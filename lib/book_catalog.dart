@@ -116,6 +116,7 @@ class BookCatalog {
     String publisher = '',
     String language = '',
     void Function()? onPartialAvailability,
+    void Function(List<BookEdition>)? onCandidates,
   }) async {
     final attempt = (available: <String>{}, failed: <String>{});
     final result = await runZoned(
@@ -125,7 +126,11 @@ class BookCatalog {
         isbn: isbn,
         publisher: publisher,
       ),
-      zoneValues: {_coverAttempt: attempt, _coverLanguage: language},
+      zoneValues: {
+        _coverAttempt: attempt,
+        _coverLanguage: language,
+        _coverCandidates: onCandidates,
+      },
     );
     if (result.isEmpty && attempt.failed.isNotEmpty) {
       if (attempt.available.isEmpty) throw const BookCoverLookupUnavailable();
@@ -135,6 +140,61 @@ class BookCatalog {
   }
 
   static final _coverLanguage = Object();
+  static final _coverCandidates = Object();
+
+  static String _authorKey(String value) {
+    final parts = value.split(',');
+    return _tokens(
+      parts.length == 2 ? '${parts.last.trim()} ${parts.first.trim()}' : value,
+    ).join(' ');
+  }
+
+  static bool _plausibleTitle(String first, String second) {
+    const stopwords = {
+      'a',
+      'o',
+      'as',
+      'os',
+      'de',
+      'do',
+      'da',
+      'dos',
+      'das',
+      'the',
+      'of',
+      'an',
+      'and',
+      'e',
+    };
+    final a = _tokens(first).where((w) => !stopwords.contains(w)).toList();
+    final b = _tokens(second).where((w) => !stopwords.contains(w)).toList();
+    if (a.isEmpty || a.length != b.length) return false;
+    if (a.join(' ') == b.join(' ')) return true;
+    // Only one one-character substitution in a long word; never auto apply.
+    if (a.length < 2) return false;
+    var differences = 0;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] == b[i]) continue;
+      if (a[i].length < 5 || a[i].length != b[i].length || ++differences > 1) {
+        return false;
+      }
+      var letters = 0;
+      for (var j = 0; j < a[i].length; j++) {
+        if (a[i][j] != b[i][j] && ++letters > 1) return false;
+      }
+    }
+    return true;
+  }
+
+  static void _reviewCandidates(Iterable<BookEdition> editions) {
+    final callback = Zone.current[_coverCandidates];
+    if (callback is! void Function(List<BookEdition>)) return;
+    final unique = <String, BookEdition>{};
+    for (final book in editions) {
+      unique.putIfAbsent(book.coverUrl, () => book);
+    }
+    if (unique.isNotEmpty) callback(unique.values.take(5).toList());
+  }
 
   /// Recover only a public cover, without modifying the local work identity.
   Future<String> recoverCover({
@@ -160,7 +220,7 @@ class BookCatalog {
     }
 
     final titleKey = _tokens(title).join(' ');
-    final authorKey = _tokens(author).join(' ');
+    final authorKey = _authorKey(author);
     final publisherKey = _tokens(publisher).join(' ');
     if (titleKey.isEmpty || authorKey.isEmpty) return '';
     final query = '$title $author'.trim();
@@ -190,10 +250,20 @@ class BookCatalog {
       Zone.current[_coverLanguage] as String? ?? '',
     );
     final matches = <String, String>{};
+    final plausible = <BookEdition>[];
     for (final book in books) {
+      final candidateLanguage = _languageCode(book.language);
+      if (_trustedRecoveryCover(book.coverUrl) &&
+          _authorKey(book.author) == authorKey &&
+          _plausibleTitle(title, book.title) &&
+          (language.isEmpty ||
+              candidateLanguage.isEmpty ||
+              candidateLanguage == language)) {
+        plausible.add(book);
+      }
       if (_trustedRecoveryCover(book.coverUrl) &&
           _tokens(book.title).join(' ') == titleKey &&
-          _tokens(book.author).join(' ') == authorKey &&
+          _authorKey(book.author) == authorKey &&
           (publisherKey.isEmpty ||
               _tokens(book.publisher).join(' ') == publisherKey)) {
         if (language.isNotEmpty && _languageCode(book.language) != language) {
@@ -212,9 +282,11 @@ class BookCatalog {
     // Apple does not reliably supply ISBN, language or publisher. Only use
     // its storefront when none of those edition constraints is required.
     if (matches.isNotEmpty ||
+        plausible.isNotEmpty ||
         publisherKey.isNotEmpty ||
         language.isNotEmpty ||
         Zone.current[_coverAttempt] == null) {
+      _reviewCandidates(plausible);
       return '';
     }
     final apple = await _json(
@@ -226,16 +298,23 @@ class BookCatalog {
         'limit': '12',
       }),
     );
+    final appleCandidates = _list(apple?['results'])
+        .map(_apple)
+        .whereType<BookEdition>()
+        .where(
+          (book) =>
+              _authorKey(book.author) == authorKey &&
+              _plausibleTitle(title, book.title) &&
+              _trustedRecoveryCover(book.coverUrl),
+        )
+        .toList();
     final covers = <String, String>{
-      for (final book in _list(
-        apple?['results'],
-      ).map(_apple).whereType<BookEdition>())
-        if (_tokens(book.title).join(' ') == titleKey &&
-            _tokens(book.author).join(' ') == authorKey &&
-            book.coverUrl.isNotEmpty)
-          book.id: book.coverUrl,
+      for (final book in appleCandidates)
+        if (_tokens(book.title).join(' ') == titleKey) book.id: book.coverUrl,
     };
-    return covers.length == 1 ? covers.values.single : '';
+    if (covers.values.toSet().length == 1) return covers.values.first;
+    _reviewCandidates(appleCandidates);
+    return '';
   }
 
   static String _languageCode(String value) {
@@ -247,6 +326,9 @@ class BookCatalog {
       _ => code,
     };
   }
+
+  static bool isTrustedRecoveryCover(String value) =>
+      _trustedRecoveryCover(value);
 
   static bool _trustedRecoveryCover(String value) {
     final uri = Uri.tryParse(value);
@@ -264,7 +346,7 @@ class BookCatalog {
       'books.google.com' ||
       'books.google.com.br' ||
       'books.googleusercontent.com' => uri.path == '/books/content',
-      _ => false,
+      _ => !uri.hasQuery && _appleCoverUrl(value) == value,
     };
   }
 

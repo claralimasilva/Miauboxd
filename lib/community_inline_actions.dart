@@ -185,8 +185,6 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       _confirmed = null;
       _invalid = true;
     });
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Resposta enviada.')));
     await _refresh();
     if (_expanded) await _loadPage(reset: true);
   });

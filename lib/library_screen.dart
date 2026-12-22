@@ -36,7 +36,34 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  late final _friendsWorkAuto = FriendsWorkAutoSync(widget.prefs);
   bool repairingBookCovers = false;
+  bool cancelCoverRepair = false;
+  int coverRepairDone = 0, coverRepairTotal = 0;
+  final coverReviewQueue = BookCoverReviewQueue();
+  void _persistCoverReviews() {
+    if (!mounted) return;
+    final prefs = view.prefs;
+    if (coverReviewQueue.hasNotices) {
+      unawaited(
+        prefs.setString(
+          BookCoverReviewQueue.prefsKey,
+          coverReviewQueue.serialize(prefs.getString(cloudLocalOwnerKey)),
+        ),
+      );
+    } else {
+      unawaited(prefs.remove(BookCoverReviewQueue.prefsKey));
+    }
+  }
+
+  void _coverAccountChanged() {
+    cancelCoverRepair = true;
+    attemptedBookCovers.clear();
+    retryableBookCovers.clear();
+    coverReviewQueue.clear();
+    unawaited(view.prefs.remove(BookCoverReviewQueue.prefsKey));
+  }
+
   final attemptedBookCovers = <String>{};
   final retryableBookCovers = <String>{};
 
@@ -105,6 +132,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       _settingsRouteOpen = false;
       _settingsRouteContext = null;
       if (mounted) {
+        if (cloudTimer?.isActive == true) {
+          scheduleCloudBackup(delay: Duration.zero);
+        }
         DevEvents.setTab(tab);
         rebuild(() {
           if (target == 1 || target == 2 || target == 4) {
@@ -179,12 +209,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       final user = await service.account();
       if (!detailsContext.mounted) return;
       if (user == null) {
-        ScaffoldMessenger.of(detailsContext).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Entre na Conta Miau pelo Perfil para indicar obras.',
-            ),
-          ),
+        await showAwardNominationNotice(
+          detailsContext,
+          'Entre na Conta Miau pelo Perfil para indicar obras.',
         );
         return;
       }
@@ -220,24 +247,18 @@ class _LibraryScreenState extends State<LibraryScreen>
         user,
       );
       if (detailsContext.mounted) {
-        ScaffoldMessenger.of(detailsContext).showSnackBar(
-          SnackBar(
-            content: Text(
-              added
-                  ? 'Indicação enviada para verificação.'
-                  : 'Obra já indicada ou já presente na cédula.',
-            ),
-          ),
+        await showAwardNominationNotice(
+          detailsContext,
+          added
+              ? 'Indicação enviada para avaliação. Você pode acompanhar em Minhas indicações, nas Premiações.'
+              : 'Obra já indicada ou já presente na cédula.',
         );
       }
     } catch (_) {
       if (detailsContext.mounted) {
-        ScaffoldMessenger.of(detailsContext).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Não foi possível indicar. Confira o período de indicações e seu limite.',
-            ),
-          ),
+        await showAwardNominationNotice(
+          detailsContext,
+          'Não foi possível indicar. Confira o período de indicações e seu limite.',
         );
       }
     } finally {
@@ -600,6 +621,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
+            coverReviews: coverReviewQueue,
+            onChooseCover: _chooseReviewedBookCover,
+            onOpenCoverReview: _openReviewedBook,
+            autoSync: _friendsWorkAuto,
             user: cloud.userId,
             initialPromotions: priceAlertsEnabled && promotions == true,
             badgeCache: _socialBadgeCache,
@@ -670,8 +695,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final checkOpening = _notificationOpening.onLifecycle(state);
-    if (state != AppLifecycleState.resumed) socialTimer?.cancel();
+    if (state != AppLifecycleState.resumed) {
+      socialTimer?.cancel();
+      cloudPollTimer?.cancel();
+    }
     if (state == AppLifecycleState.resumed) {
+      _friendsWorkAuto.retryAfterResume();
       _updatePatinhasSeason();
       unawaited(_refreshAwardEdition());
       if (!savingProgress) {
@@ -683,7 +712,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (mounted) refreshCalendar();
         }),
       );
-      scheduleCloudBackup();
+      scheduleCloudBackup(delay: Duration.zero);
+      startCloudRevisionPolling();
       unawaited(initializeSocialSync());
       if (priceAlertsEnabled) {
         unawaited(PriceWatchCancellation.flush(widget.prefs));
@@ -700,11 +730,14 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   final _notificationOpening = NotificationOpeningGate();
-  bool _startupNoticePromptBusy = false;
+  void _onNotificationAccountChanged() {
+    unawaited(AndroidSocialPush.syncDetailed(force: true));
+  }
 
   Future<void> _requestOpeningNotificationPermission() async {
     if (!mounted ||
         !isAndroidNative ||
+        widget.prefs.getBool(NotificationDefaults.masterKey) == false ||
         ModalRoute.of(context)?.isCurrent != true ||
         !_notificationOpening.beginPrompt()) {
       return;
@@ -714,8 +747,11 @@ class _LibraryScreenState extends State<LibraryScreen>
         'notificationPermissionPromptState',
       );
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      if (status == 'request') {
-        await androidServices.invokeMethod<bool>('requestNotifications');
+      if (status == 'allowed') {
+        await AndroidSocialPush.notePermissionGranted();
+        unawaited(AndroidSocialPush.sync());
+      } else if (status == 'request') {
+        await AndroidSocialPush.requestPermissionAndReconcile();
       } else if (status == 'settings') {
         final open = await showDialog<bool>(
           context: context,
@@ -748,77 +784,6 @@ class _LibraryScreenState extends State<LibraryScreen>
       // An unavailable Android bridge must not interrupt opening the app.
     } finally {
       _notificationOpening.endPrompt();
-    }
-  }
-
-  Future<void> _requestStartupNotifications() async {
-    if (!mounted || !isAndroidNative || _startupNoticePromptBusy) return;
-    _startupNoticePromptBusy = true;
-    final client = http.Client();
-    try {
-      final local = await AndroidSocialPush.state();
-      if (!mounted || local.isEmpty) return;
-      final prefs = widget.prefs;
-      await _requestOpeningNotificationPermission();
-      if (!mounted) return;
-      final cloud = MiauCloud(client);
-      await cloud.readSession();
-      final user = cloud.userId;
-      if (!mounted ||
-          user == null ||
-          local['configured'] != true ||
-          prefs.getString(AndroidSocialPush.preference) == user ||
-          prefs.getBool(AndroidSocialPush.promptDecisionKey(user)) == true) {
-        return;
-      }
-      final state = await AndroidSocialPush.state();
-      if (!mounted ||
-          state['allowed'] != true ||
-          state['channelAllowed'] == false) {
-        return;
-      }
-      final status = await SocialNotifications(cloud).inboxStatus(user);
-      if (!mounted || !status.socialEnabled) return;
-      final accept = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Avisos da comunidade'),
-          content: const Text(
-            'Quer receber avisos de seguidores, curtidas, respostas e menções na gaveta, mesmo com o Miauboxd fechado? Você pode alterar isso em Notificações.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Agora não'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Ativar avisos'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      if (accept == true) {
-        final result = await AndroidSocialPush.syncDetailed(
-          enable: true,
-          expectedUser: user,
-        );
-        if (result.success) {
-          await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
-        }
-        if (mounted && !result.success) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(result.message)));
-        }
-      } else {
-        await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
-      }
-    } catch (_) {
-      // Optional feature: never block entry into the library.
-    } finally {
-      client.close();
-      _startupNoticePromptBusy = false;
     }
   }
 
@@ -879,6 +844,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     DevEvents.setTab(1);
     if (pages.hasClients) pages.jumpToPage(1);
+    scheduleCloudBackup(delay: Duration.zero);
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
   }
@@ -914,6 +880,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     rebuild(() => savingProgress = true);
     cloudTimer?.cancel();
+    cloudPollTimer?.cancel();
     socialTimer?.cancel();
     try {
       // Stop device-scoped synchronization before removing the library.
@@ -1026,9 +993,19 @@ class _LibraryScreenState extends State<LibraryScreen>
   void dispose() {
     unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
-    if (isAndroidNative) androidServices.setMethodCallHandler(null);
+    if (isAndroidNative) {
+      androidServices.setMethodCallHandler(null);
+      MiauCloud.localAccountRevision.removeListener(
+        _onNotificationAccountChanged,
+      );
+    }
     cloudTimer?.cancel();
+    cloudPollTimer?.cancel();
     socialTimer?.cancel();
+    MiauCloud.localAccountRevision.removeListener(_coverAccountChanged);
+    coverReviewQueue.removeListener(_persistCoverReviews);
+    coverReviewQueue.dispose();
+    _friendsWorkAuto.dispose();
     calendar.dispose();
     revealedCard.dispose();
     _settingsRevision.dispose();
@@ -1111,6 +1088,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
+    MiauCloud.localAccountRevision.addListener(_coverAccountChanged);
     _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => unawaited(_showGuestQuota()),
@@ -1119,6 +1097,12 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
+    coverReviewQueue.restore(
+      widget.prefs.getString(BookCoverReviewQueue.prefsKey),
+      widget.prefs.getString(cloudLocalOwnerKey),
+      items,
+    );
+    coverReviewQueue.addListener(_persistCoverReviews);
     unawaited(
       SocialLocalVersion.initialize(
         widget.prefs,
@@ -1128,6 +1112,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     unawaited(_refreshAwardEdition());
     WidgetsBinding.instance.addObserver(this);
+    if (isAndroidNative) {
+      MiauCloud.localAccountRevision.addListener(_onNotificationAccountChanged);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (isAndroidNative) {
@@ -1143,6 +1130,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (items.length != original.length) {
         writeLibrary(items);
       }
+      scheduleCloudBackup(delay: Duration.zero);
+      startCloudRevisionPolling();
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
@@ -1157,7 +1146,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(AndroidSocialPush.sync());
       unawaited(
         _openDestinationsAndCampaign().then(
-          (_) => _requestStartupNotifications(),
+          (_) => _requestOpeningNotificationPermission(),
         ),
       );
     });
@@ -1173,6 +1162,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   DateTime? psnAttempt;
 
   Timer? cloudTimer;
+  Timer? cloudPollTimer;
+  bool cloudConflictNotified = false;
   Timer? socialTimer;
   bool socialSyncBusy = false;
   bool socialConsentChecking = false;
@@ -1233,7 +1224,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   ) async {
     final initial = entry;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final animateCover = heroTag != null && initial != null && !reduceMotion;
+    final animateCover = animateWorkDetailsCover(
+      width: MediaQuery.sizeOf(context).width,
+      hasCover: heroTag != null && initial != null,
+      reduceMotion: reduceMotion,
+    );
     final selectedKind =
         initial?.kind ?? customKind ?? (singleCategory(tab) ?? kind);
     MediaEntry? savedEntry;
@@ -1405,9 +1400,15 @@ class _LibraryScreenState extends State<LibraryScreen>
     final result = animateCover
         ? await Navigator.of(context).push<MediaEntry>(
             PageRouteBuilder<MediaEntry>(
-              pageBuilder: (_, _, _) => Scaffold(
-                body: SafeArea(child: Center(child: dialog)),
-              ),
+              pageBuilder: (routeContext, _, _) =>
+                  AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: workDetailsSystemUiStyle(
+                      Theme.of(routeContext).scaffoldBackgroundColor,
+                    ),
+                    child: Scaffold(
+                      body: SafeArea(child: Center(child: dialog)),
+                    ),
+                  ),
               transitionDuration: const Duration(milliseconds: 320),
               reverseTransitionDuration: const Duration(milliseconds: 240),
               transitionsBuilder: (_, animation, _, child) =>
@@ -1569,7 +1570,11 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
+                coverReviews: coverReviewQueue,
+                onChooseCover: _chooseReviewedBookCover,
+                onOpenCoverReview: _openReviewedBook,
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
+                autoSync: _friendsWorkAuto,
                 badgeCache: _socialBadgeCache,
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),

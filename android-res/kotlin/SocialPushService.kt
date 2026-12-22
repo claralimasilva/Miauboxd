@@ -79,7 +79,9 @@ object SocialPush {
     fun channelAllowed(c: Context): Boolean {
         if (Build.VERSION.SDK_INT < 26) return true
         ensureChannel(c)
-        return categories.keys.filter { it != "promotions" }.any { manager(c).getNotificationChannel(channelId(it))?.importance != NotificationManager.IMPORTANCE_NONE }
+        // All push categories may use the same token. An individually muted
+        // channel remains muted; do not reject a device with only prices on.
+        return categories.keys.any { manager(c).getNotificationChannel(channelId(it))?.importance != NotificationManager.IMPORTANCE_NONE }
     }
 
     fun state(c: Context): Map<String, Any?> = mapOf(

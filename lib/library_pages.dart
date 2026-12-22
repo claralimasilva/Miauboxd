@@ -19,27 +19,35 @@ extension _LibraryPages on _LibraryScreenState {
       if (user == null) {
         ScaffoldMessenger.maybeOf(origin)?.showSnackBar(
           const SnackBar(
-            content: Text('Entre na Conta Miau para usar Com amigos.'),
+            content: Text('Entre na Conta Miau para usar Juntos.'),
           ),
         );
         return;
       }
       await Navigator.of(origin).push<void>(
         MaterialPageRoute(
-          builder: (_) => FriendsCommunityPage(
+          builder: (_) => SocialNotificationsPage(
             user: user,
-            focus: focus,
-            showWithFriends: true,
+            initialFriends: true,
+            friendsFocus: focus,
             library: List.of(items),
             onOpen: (entry) => edit(entry),
-            cache: _homeFeedCache,
+            badgeCache: _socialBadgeCache,
+            releaseInbox: calendar.inbox,
+            refreshLocal: () => calendar.syncInbox(items),
+            onOpenRelease: (id) async {
+              if (!mounted) return;
+              final entry = items.where((item) => item.id == id).firstOrNull;
+              if (entry != null) await edit(entry);
+            },
+            autoSync: _friendsWorkAuto,
           ),
         ),
       );
     } on Exception {
       if (origin.mounted) {
         ScaffoldMessenger.maybeOf(origin)?.showSnackBar(
-          const SnackBar(content: Text('Não foi possível abrir a Comunidade.')),
+          const SnackBar(content: Text('Não foi possível abrir Juntos.')),
         );
       }
     } finally {
@@ -58,7 +66,10 @@ extension _LibraryPages on _LibraryScreenState {
         batchOwner: () => view.prefs.getString(cloudLocalOwnerKey),
         onBatchWorks: (expected, selection) =>
             applyBulkWorkChanges(expected, selection.ids, selection.action),
-        onSocialChanged: scheduleSocialSync,
+        onSocialChanged: () {
+          scheduleSocialSync();
+          unawaited(AndroidSocialPush.sync());
+        },
         onAccountConnected: () {
           unawaited(initializeSocialSync());
           if (_pendingProfileHandle != null) unawaited(openSharedProfile());
@@ -186,17 +197,13 @@ extension _LibraryPages on _LibraryScreenState {
     final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]
+        : tab == 0 && !favorites
+        ? index.homeCandidates(kinds: selectedKinds, platform: platform)
         : index.candidates(
             kinds: selectedKinds,
             favorite: favorites,
             platform: platform,
-            status: favorites
-                ? null
-                : switch (tab) {
-                    0 => MediaStatus.active,
-                    2 => MediaStatus.planned,
-                    _ => null,
-                  },
+            status: !favorites && tab == 2 ? MediaStatus.planned : null,
           );
     final wishlistGenres = tab == 2
         ? items
@@ -221,10 +228,15 @@ extension _LibraryPages on _LibraryScreenState {
           return false;
         }
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
-        if (wishlistStreamingOnly &&
-            (!streamingMatchesCurrent ||
-                wishlistStreamingMatches[item.id]?.isAfter(now) != true)) {
-          return false;
+        if (wishlistStreamingOnly) {
+          if (item.kind == MediaKind.book) {
+            if (GutenbergLocalCatalog.installed?.containsWork(item) != true) {
+              return false;
+            }
+          } else if (!streamingMatchesCurrent ||
+              wishlistStreamingMatches[item.id]?.isAfter(now) != true) {
+            return false;
+          }
         }
       }
       if (tab == 3) {
@@ -234,7 +246,7 @@ extension _LibraryPages on _LibraryScreenState {
       }
       if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
-        0 => item.status == MediaStatus.active,
+        0 => true, // homeCandidates already restricts status and kind.
         2 => item.status == MediaStatus.planned,
         3 =>
           item.status == MediaStatus.completed ||
@@ -476,6 +488,9 @@ extension _LibraryPages on _LibraryScreenState {
                           diaryMinimumRating > 0 ||
                           (diaryMode == 'history' && diaryPeriod != 'all'))),
               onPressed: () async {
+                if (tab == 2) await GutenbergLocalCatalog.restore();
+                if (!mounted || !context.mounted) return;
+                final hasGutenberg = GutenbergLocalCatalog.installed != null;
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
                 var draftFavorites = favorites;
                 var draftPlatform =
@@ -600,13 +615,15 @@ extension _LibraryPages on _LibraryScreenState {
                             SwitchListTile(
                               title: const Text('Nas minhas assinaturas'),
                               subtitle: Text(
-                                subscriptions.isEmpty
-                                    ? 'Configure Meus streamings no Descobrir.'
-                                    : 'Somente disponibilidade regional recente no cache. Consulte Onde assistir para atualizar uma obra.',
+                                subscriptions.isEmpty && !hasGutenberg
+                                    ? 'Configure Meus streamings ou carregue o catálogo Gutenberg no Descobrir.'
+                                    : 'Streaming: disponibilidade regional recente no cache. Livros: catálogo Gutenberg instalado.',
                               ),
                               value: draftStreamingOnly,
                               onChanged:
-                                  subscriptions.isEmpty && !draftStreamingOnly
+                                  subscriptions.isEmpty &&
+                                      !hasGutenberg &&
+                                      !draftStreamingOnly
                                   ? null
                                   : (value) => update(() {
                                       draftStreamingOnly = value;
@@ -790,18 +807,6 @@ extension _LibraryPages on _LibraryScreenState {
     ];
     final builders = <Widget Function()>[
       for (final widget in header) () => widget,
-      if (tab == 0 && !favorites)
-        () => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.group_outlined),
-          title: const Text('Com amigos'),
-          subtitle: const Text(
-            'Veja o progresso das obras que vocês acompanham.',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => openFriendsWork(context),
-        ),
     ];
     void addEntry(MediaEntry item) {
       builders.add(
@@ -1068,7 +1073,14 @@ extension _LibraryPages on _LibraryScreenState {
               .toList();
           if (source.isEmpty) continue;
           final order = readHomeOrder(view.prefs, category);
-          final group = tab == 0 ? sortHomeEntries(source, order) : source;
+          final group = tab == 0
+              ? sortHomeCategoryEntries(
+                  source,
+                  order,
+                  prioritizePlannedFilms:
+                      category == MediaKind.film && !favorites,
+                )
+              : source;
           final key = '$tab:works:${category.name}';
           builders.add(
             () => tab != 0

@@ -31,6 +31,13 @@ void main() {
     };
     expect(AndroidSocialPush.isRegistered(state, 'alice'), isTrue);
     expect(AndroidSocialPush.isRegistered(state, 'bob'), isFalse);
+    expect(
+      AndroidSocialPush.isRegistered({
+        ...state,
+        'masterEnabled': false,
+      }, 'alice'),
+      isFalse,
+    );
     expect(AndroidSocialPush.isRegistered(state, null), isFalse);
     expect(
       AndroidSocialPush.isRegistered({

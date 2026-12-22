@@ -199,6 +199,11 @@ class _EntryDialogState extends State<EntryDialog> {
   late final bookPercent = TextEditingController(
     text: currentEntry?.bookExplicitPercent?.toString() ?? '',
   );
+  late bool _bookProgressByPercent =
+      currentEntry?.bookExplicitPercent != null ||
+      (currentEntry?.progress ?? 0) == 0 ||
+      (currentEntry?.total ?? 0) <= 0;
+
   late final review = TextEditingController(text: currentEntry?.review);
   late final storyPercent = TextEditingController(
     text: currentEntry?.gameStoryPercent?.toString() ?? '',
@@ -475,6 +480,93 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
+  Future<void> _openOwnRating() async {
+    final entry = currentEntry;
+    if (isSaved &&
+        !bookFanfic &&
+        entry != null &&
+        socialCatalogId(entry).isNotEmpty &&
+        widget.onSavePosterAction != null) {
+      // Saved catalog entries can commit ratings/reviews and attach to the
+      // confirmed public projection from one evaluation dialog.
+      final snapshot = MediaEntry.fromJson(entry.toJson())
+        ..review = review.text
+        ..rating = rating
+        ..privateReview = privateReview;
+      await openCommunityReviewComposer(
+        context,
+        snapshot,
+        initialRating: rating,
+        onSyncReview: widget.onMissingCommunityWork,
+        onSaveReview: _saveOwnReview,
+        onSaveEvaluation: (dialogContext, text, isPrivate, nextRating) async {
+          if (!mounted) return false;
+          final previousRating = rating;
+          setState(() => rating = nextRating);
+          final saved = await _saveOwnReview(dialogContext, text, isPrivate);
+          if (!saved && mounted) setState(() => rating = previousRating);
+          return saved;
+        },
+      );
+      return;
+    }
+    final selection =
+        await showDialog<({double rating, String review, bool privateReview})>(
+          context: context,
+          builder: (_) => _WorkRatingDialog(
+            rating: rating,
+            review: review.text,
+            privateReview: privateReview,
+            forcePrivate: bookFanfic,
+          ),
+        );
+    if (!mounted || selection == null) return;
+    setState(() {
+      rating = selection.rating;
+      review.text = selection.review;
+      privateReview = selection.privateReview;
+    });
+  }
+
+  Future<void> _openShareOptions() async {
+    final entry = currentEntry;
+    if (entry == null) return;
+    final url = workShareUrl(entry);
+    final cardAvailable = isSaved && entry.status != MediaStatus.planned;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Compartilhar obra'),
+        children: [
+          if (url != null)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, 'link'),
+              child: const ListTile(
+                leading: Icon(Icons.link_rounded),
+                title: Text('Compartilhar link'),
+              ),
+            ),
+          if (cardAvailable)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, 'card'),
+              child: const ListTile(
+                leading: Icon(Icons.image_outlined),
+                title: Text('Compartilhar card'),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'link' && url != null) {
+      await SharePlus.instance.share(
+        ShareParams(text: '${entry.title} no Miauboxd: $url'),
+      );
+    } else if (choice == 'card' && cardAvailable) {
+      await openShareCard(context, entry);
+    }
+  }
+
   Future<bool> _saveOwnReview(
     BuildContext dialogContext,
     String text,
@@ -494,21 +586,6 @@ class _EntryDialogState extends State<EntryDialog> {
       review.text = text;
       privateReview = isPrivate;
     });
-    return true;
-  }
-
-  Future<bool> _editCommunityReview(String previous, String text) async {
-    final entry = currentEntry;
-    if (!isSaved ||
-        entry == null ||
-        entry.privateReview ||
-        String.fromCharCodes(entry.review.trim().runes.take(2000)) !=
-            previous) {
-      return false;
-    }
-    final next = MediaEntry.fromJson(entry.toJson())..review = text;
-    if (!await _savePosterChange(next) || !mounted) return false;
-    review.text = text;
     return true;
   }
 
@@ -782,9 +859,9 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final wide =
-        useSideNavigation(MediaQuery.sizeOf(context).width) &&
-        MediaQuery.sizeOf(context).width >= 1000;
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = useDesktopWorkDetails(width);
+    final wide = desktop && width >= 1000;
     final colors = Theme.of(context).colorScheme;
     final cover = <Widget>[
       if (currentEntry != null) ...[
@@ -853,6 +930,7 @@ class _EntryDialogState extends State<EntryDialog> {
             title: currentEntry!.title,
             saved: isSaved,
             archiveSource: currentEntry!.sourceUrl,
+            archiveAuthor: currentEntry!.bookAuthor,
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
             onMetadata: bookFanfic ? _useFanficMetadata : null,
@@ -954,14 +1032,7 @@ class _EntryDialogState extends State<EntryDialog> {
                             iconOnly: true,
                             iconStyle: posterActionStyle,
                             beforePublish: _confirmPublicationStatus,
-                            onEditReview:
-                                isSaved && widget.onSavePosterAction != null
-                                ? _editCommunityReview
-                                : null,
                             readEntry: () => currentEntry,
-                            onSaveReview: widget.onSavePosterAction == null
-                                ? null
-                                : _saveOwnReview,
                             onMissingWork: widget.onMissingCommunityWork,
                           ),
                         if (widget.prefs != null)
@@ -1018,22 +1089,15 @@ class _EntryDialogState extends State<EntryDialog> {
                           ),
                         IconButton.filled(
                           style: posterActionStyle,
-                          tooltip: 'Compartilhar link da obra',
+                          tooltip: 'Compartilhar obra',
                           icon: const Icon(Icons.share_outlined),
-                          onPressed: workShareUrl(currentEntry!) == null
+                          onPressed:
+                              workShareUrl(currentEntry!) == null &&
+                                  (!isSaved ||
+                                      currentEntry!.status ==
+                                          MediaStatus.planned)
                               ? null
-                              : () {
-                                  final entry = currentEntry!;
-                                  final url = workShareUrl(entry);
-                                  if (url != null) {
-                                    SharePlus.instance.share(
-                                      ShareParams(
-                                        text:
-                                            '${entry.title} no Miauboxd: $url',
-                                      ),
-                                    );
-                                  }
-                                },
+                              : _openShareOptions,
                         ),
                       ],
                     ),
@@ -1076,7 +1140,12 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
-        if (currentEntry!.source.isNotEmpty)
+        if (currentEntry!.source.isNotEmpty &&
+            !(book &&
+                isArchiveBookSource(
+                  currentEntry!.source,
+                  currentEntry!.sourceUrl,
+                )))
           _WorkSourceLink(
             name: currentEntry!.source,
             url: currentEntry!.sourceUrl,
@@ -1085,28 +1154,32 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
       ],
     ];
+    final ratingAction = OutlinedButton.icon(
+      onPressed: _adding ? null : _openOwnRating,
+      icon: const Icon(Icons.star_outline_rounded),
+      label: const Text('Minha avaliação'),
+    );
     final metadata = <Widget>[
-      if (currentEntry != null &&
-          isSaved &&
-          currentEntry!.status != MediaStatus.planned)
+      if (desktop) ...secondaryMetadata,
+      if (friendsWork != null && widget.onOpenFriendsWork != null) ...[
+        const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: () => openShareCard(context, currentEntry!),
-          icon: const Icon(Icons.share_outlined),
-          label: const Text('Compartilhar card'),
+          onPressed: _adding
+              ? null
+              : () => widget.onOpenFriendsWork!(context, friendsWork),
+          icon: const Icon(Icons.group_outlined),
+          label: Text(switch (friendsWork.kind) {
+            MediaKind.book => 'Ler com amigos',
+            MediaKind.game => 'Jogar com amigos',
+            _ => 'Assistir com amigos',
+          }),
         ),
-      if (friendsWork != null && widget.onOpenFriendsWork != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: () => widget.onOpenFriendsWork!(context, friendsWork),
-            icon: const Icon(Icons.group_outlined),
-            label: Text(switch (friendsWork.kind) {
-              MediaKind.book => 'Ler com amigos',
-              MediaKind.game => 'Jogar com amigos',
-              _ => 'Assistir com amigos',
-            }),
-          ),
-        ),
+      ],
+      if (status != MediaStatus.notGame &&
+          (status != null || currentEntry != null)) ...[
+        const SizedBox(height: 8),
+        ratingAction,
+      ],
     ];
     final csvDetails =
         currentEntry?.bookImportDetails ?? const <String, String>{};
@@ -1120,7 +1193,72 @@ class _EntryDialogState extends State<EntryDialog> {
     }
 
     final secondaryDetails = <Widget>[
-      ...secondaryMetadata,
+      if (!desktop) ...secondaryMetadata,
+      if (!imported) ...[
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: title,
+          decoration: const InputDecoration(labelText: 'Título'),
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Informe um título'
+              : null,
+        ),
+        if (book) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: bookAuthor,
+            decoration: const InputDecoration(labelText: 'Autor(a)'),
+          ),
+        ],
+      ],
+      if (book) ...[
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Fanfic'),
+          subtitle: const Text(
+            'Estante privada. Não aparece no perfil público nem no feed.',
+          ),
+          value: bookFanfic,
+          onChanged: _adding
+              ? null
+              : (value) => setState(() {
+                  bookFanfic = value;
+                  if (!value) _newFanficAttachment = null;
+                }),
+        ),
+        if (bookFanfic &&
+            currentEntry == null &&
+            widget.onNewFanficAttachment != null)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.attach_file_rounded),
+            label: Text(
+              _newFanficAttachment == null
+                  ? 'Anexar ebook'
+                  : 'Trocar ebook da fanfic',
+            ),
+            onPressed: _choosingFanficFile ? null : _pickNewFanficFile,
+          ),
+        if (bookFanfic && _newFanficAttachment != null)
+          Text(_newFanficAttachment!.filename),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: total,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Total de páginas da edição',
+            helperText: '0 = não sei o total',
+          ),
+          onChanged: (_) => setState(() {
+            if ((int.tryParse(total.text) ?? 0) == 0) {
+              _bookProgressByPercent = true;
+            }
+          }),
+          validator: (value) =>
+              (int.tryParse(value ?? '') ?? -1) < 0 ? 'Total inválido' : null,
+        ),
+      ],
+
       if (book && csvDetails.isNotEmpty)
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
@@ -1166,41 +1304,31 @@ class _EntryDialogState extends State<EntryDialog> {
           ].join(' · '),
         ),
       ],
-      if (book && !imported)
+      if (book && !imported) ...[
+        const SizedBox(height: 12),
         TextField(
           controller: bookPublisher,
           decoration: const InputDecoration(labelText: 'Editora'),
         ),
+      ],
+      if (book)
+        BookCreditsPanel(
+          key: ValueKey('book-credits:${currentEntry?.id}'),
+          entry: currentEntry,
+          characters: bookCharacters,
+          showAuthor:
+              imported ||
+              (currentEntry != null &&
+                  bookCreditsWorkKey(currentEntry!) != null),
+        ),
     ];
     final description = <Widget>[
-      if (book && !imported)
-        TextField(
-          controller: bookAuthor,
-          decoration: const InputDecoration(labelText: 'Autor(a)'),
-        ),
-      if (imported) ...[
-        const SizedBox(height: 8),
-        Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
-        Text(
-          currentEntry!.synopsis.isEmpty
-              ? 'Sinopse indisponível.'
-              : currentEntry!.synopsis,
-        ),
-      ] else ...[
-        TextFormField(
-          controller: title,
-          decoration: const InputDecoration(labelText: 'Título'),
-          validator: (value) => value == null || value.trim().isEmpty
-              ? 'Informe um título'
-              : null,
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: synopsis,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Sinopse'),
-        ),
-      ],
+      const SizedBox(height: 16),
+      Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 6),
+      Text(
+        synopsis.text.trim().isEmpty ? 'Sinopse indisponível.' : synopsis.text,
+      ),
       if (!bookFanfic &&
           status != MediaStatus.notGame &&
           (currentEntry == null ||
@@ -1296,10 +1424,14 @@ class _EntryDialogState extends State<EntryDialog> {
                     ],
                     ...description,
                   ],
-                  if (secondaryDetails.isNotEmpty)
+                  if (desktop)
+                    ...secondaryDetails
+                  else if (secondaryDetails.isNotEmpty)
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
                       title: const Text('Mais detalhes'),
+                      initiallyExpanded: currentEntry == null,
+                      maintainState: true,
                       children: secondaryDetails,
                     ),
                   if (currentEntry != null &&
@@ -1344,6 +1476,12 @@ class _EntryDialogState extends State<EntryDialog> {
                     ),
                   if (currentEntry == null) statusSelector,
                   if (currentEntry == null &&
+                      status != null &&
+                      status != MediaStatus.notGame) ...[
+                    const SizedBox(height: 8),
+                    ratingAction,
+                  ],
+                  if (currentEntry == null &&
                       widget.prefs != null &&
                       status != null &&
                       status != MediaStatus.notGame) ...[
@@ -1371,80 +1509,88 @@ class _EntryDialogState extends State<EntryDialog> {
                   ],
                   if (book) ...[
                     const SizedBox(height: 12),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Fanfic'),
-                      subtitle: const Text(
-                        'Estante privada. Não aparece no perfil público nem no feed.',
-                      ),
-                      value: bookFanfic,
-                      onChanged: _adding
-                          ? null
-                          : (value) => setState(() {
-                              bookFanfic = value;
-                              if (!value) _newFanficAttachment = null;
-                            }),
-                    ),
-                    if (bookFanfic &&
-                        currentEntry == null &&
-                        widget.onNewFanficAttachment != null)
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.attach_file_rounded),
-                        label: Text(
-                          _newFanficAttachment == null
-                              ? 'Anexar ebook'
-                              : 'Trocar ebook da fanfic',
-                        ),
-                        onPressed: _choosingFanficFile
-                            ? null
-                            : _pickNewFanficFile,
-                      ),
-                    if (bookFanfic && _newFanficAttachment != null)
-                      Text(_newFanficAttachment!.filename),
-                    TextFormField(
-                      controller: total,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Total de páginas da edição',
-                        helperText: '0 = não sei o total',
-                      ),
-                      onChanged: (_) => setState(() {}),
-                      validator: (value) =>
-                          (int.tryParse(value ?? '') ?? -1) < 0
-                          ? 'Total inválido'
-                          : null,
-                    ),
-                    if (currentEntry?.bookProgressLabel case final label?)
-                      Text(label),
-                    TextFormField(
-                      controller: bookPercent,
-                      onChanged: (_) => setState(() {}),
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Progresso de leitura (%)',
-                        helperText: 'Deixe vazio para usar as páginas lidas.',
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return null;
-                        }
-                        final percent = int.tryParse(value);
-                        return percent == null || percent < 0 || percent > 100
-                            ? 'Informe um valor de 0 a 100'
-                            : null;
-                      },
+                    Text(
+                      'Progresso de leitura',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     if ((int.tryParse(total.text) ?? 0) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Edição de ${total.text} páginas',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Porcentagem'),
+                          selected: _bookProgressByPercent,
+                          onSelected: (_) {
+                            setState(() {
+                              if (!_bookProgressByPercent &&
+                                  bookPercent.text.trim().isEmpty) {
+                                final count = int.tryParse(total.text) ?? 0;
+                                final read = int.tryParse(progress.text) ?? 0;
+                                if (count > 0) {
+                                  bookPercent.text =
+                                      '${((read * 100) ~/ count).clamp(0, 100)}';
+                                }
+                              }
+                              _bookProgressByPercent = true;
+                            });
+                          },
+                        ),
+                        ChoiceChip(
+                          label: const Text('Páginas'),
+                          selected: !_bookProgressByPercent,
+                          onSelected: (int.tryParse(total.text) ?? 0) <= 0
+                              ? null
+                              : (_) {
+                                  setState(() {
+                                    if (_bookProgressByPercent &&
+                                        (int.tryParse(bookPercent.text) ?? 0) >
+                                            0 &&
+                                        (int.tryParse(progress.text) ?? 0) ==
+                                            0) {
+                                      progress.clear();
+                                    }
+                                    _bookProgressByPercent = false;
+                                  });
+                                },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_bookProgressByPercent)
+                      TextFormField(
+                        controller: bookPercent,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Progresso de leitura (%)',
+                          suffixText: '%',
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return null;
+                          }
+                          final percent = int.tryParse(value);
+                          return percent == null || percent < 0 || percent > 100
+                              ? 'Informe um valor de 0 a 100'
+                              : null;
+                        },
+                      )
+                    else
                       TextFormField(
                         controller: progress,
-                        enabled: bookPercent.text.trim().isEmpty,
-                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Páginas lidas',
                         ),
                         validator: (value) {
-                          if (bookPercent.text.trim().isNotEmpty) return null;
                           final count = int.tryParse(value ?? '') ?? -1;
                           final limit = int.tryParse(total.text) ?? 0;
                           return count < 0 || count > limit
@@ -1504,38 +1650,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       },
                     ),
                   ],
-                  if (status != MediaStatus.notGame &&
-                      (status != null || currentEntry != null)) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Center(
-                      child: RatingStars(
-                        rating: rating,
-                        onChanged: (value) => setState(() => rating = value),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (review.text.trim().isNotEmpty)
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: const Text('Resenha anterior'),
-                        subtitle: Text(
-                          privateReview ? 'Privada' : 'Registro preservado',
-                        ),
-                        children: [SelectableText(review.text)],
-                      ),
-                  ],
-                  if (book) ...[
-                    BookCreditsPanel(
-                      key: ValueKey('book-credits:${currentEntry?.id}'),
-                      entry: currentEntry,
-                      characters: bookCharacters,
-                    ),
-                  ] else if (currentEntry != null &&
+                  if (!book &&
+                      currentEntry != null &&
                       imported &&
                       widget.kind != MediaKind.game)
                     WorkCreditsPanel(
@@ -1583,7 +1699,13 @@ class _EntryDialogState extends State<EntryDialog> {
               (status == null && rating <= 0) || _adding || _choosingFanficFile
               ? null
               : () async {
-                  if (!form.currentState!.validate()) return;
+                  if (!form.currentState!.validate()) {
+                    _showFeedback(
+                      'Confira os campos em Mais detalhes e Progresso.',
+                      error: true,
+                    );
+                    return;
+                  }
                   final changedRating =
                       rating > 0 && rating != (currentEntry?.rating ?? 0);
                   final changedReview =
@@ -1607,7 +1729,9 @@ class _EntryDialogState extends State<EntryDialog> {
                   if (status == MediaStatus.completed && count > 0) {
                     watched = count;
                   }
-                  final enteredPercent = int.tryParse(bookPercent.text.trim());
+                  final enteredPercent = _bookProgressByPercent
+                      ? int.tryParse(bookPercent.text.trim())
+                      : null;
                   final percent = !book
                       ? null
                       : status == MediaStatus.completed
@@ -1629,6 +1753,11 @@ class _EntryDialogState extends State<EntryDialog> {
                       book &&
                       status == MediaStatus.completed &&
                       currentEntry?.status != MediaStatus.completed;
+                  final finishedFilm =
+                      widget.kind == MediaKind.film &&
+                      status == MediaStatus.completed &&
+                      (!isSaved ||
+                          currentEntry?.status != MediaStatus.completed);
                   final fanficFile = _newFanficAttachment;
                   if (bookFanfic && fanficFile != null) {
                     widget.onNewFanficAttachment?.call(fanficFile);
@@ -1686,7 +1815,8 @@ class _EntryDialogState extends State<EntryDialog> {
                                 ? 'Livro lido'
                                 : 'Progresso de leitura atualizado',
                           ),
-                        if (markCompletion && !episodic && !book)
+                        if (finishedFilm ||
+                            (markCompletion && widget.kind == MediaKind.game))
                           ActivityRecord(
                             DateTime.now(),
                             null,
@@ -1798,6 +1928,114 @@ class _EntryDialogState extends State<EntryDialog> {
       ],
     );
   }
+}
+
+class _WorkRatingDialog extends StatefulWidget {
+  const _WorkRatingDialog({
+    required this.rating,
+    required this.review,
+    required this.privateReview,
+    required this.forcePrivate,
+  });
+
+  final double rating;
+  final String review;
+  final bool privateReview;
+  final bool forcePrivate;
+
+  @override
+  State<_WorkRatingDialog> createState() => _WorkRatingDialogState();
+}
+
+class _WorkRatingDialogState extends State<_WorkRatingDialog> {
+  late double _rating = widget.rating;
+  late bool _private = widget.forcePrivate || widget.privateReview;
+  late final _review = TextEditingController(text: widget.review);
+
+  @override
+  void dispose() {
+    _review.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Minha avaliação'),
+    content: SizedBox(
+      width: 420,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _rating == 0
+                ? 'Sem nota'
+                : '${_rating.toStringAsFixed(_rating % 1 == 0 ? 0 : 1).replaceAll(".", ",")} de 5',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: RatingStars(
+              rating: _rating,
+              onChanged: (value) => setState(() => _rating = value),
+            ),
+          ),
+          if (_rating > 0)
+            TextButton(
+              onPressed: () => setState(() => _rating = 0),
+              child: const Text('Remover nota'),
+            ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _review,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 2000,
+            decoration: const InputDecoration(labelText: 'Resenha (opcional)'),
+          ),
+          if (widget.forcePrivate)
+            const Text('Avaliação privada da fanfic.')
+          else
+            Row(
+              children: [
+                const Expanded(child: Text('Visibilidade da avaliação')),
+                ReviewVisibilityButton(
+                  isPrivate: _private,
+                  onChanged: (value) async {
+                    if (await confirmLegacyReviewVisibility(
+                          context,
+                          wasPrivate: _private,
+                          nextPrivate: value,
+                          legacyText: widget.review,
+                        ) &&
+                        mounted) {
+                      setState(() => _private = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          const Text('As alterações são confirmadas ao salvar a ficha.'),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, (
+          rating: _rating,
+          review: _review.text,
+          privateReview: widget.forcePrivate || _private,
+        )),
+        child: const Text('Aplicar avaliação'),
+      ),
+    ],
+  );
 }
 
 class _WorkSourceLink extends StatelessWidget {

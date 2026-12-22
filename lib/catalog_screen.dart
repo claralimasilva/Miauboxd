@@ -1413,7 +1413,10 @@ class _DiscoverPageState extends State<DiscoverPage>
     final term = SearchIntentModel.normalize(submitted);
     final relevance = <int, double>{};
     for (final kind in MediaKind.values) {
-      final entries = cache[_chartKey(kind, 'popular', null, submitted)] ?? [];
+      final entries = _currentSearchEntries(
+        kind,
+        cache[_chartKey(kind, 'popular', null, submitted)] ?? [],
+      );
       if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) {
         relevance[workSearchCategory(kind)] = 2;
       } else if (entries.any(
@@ -1486,9 +1489,50 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
   }
 
+  GutenbergLocalCatalog? _memoizedGutenberg;
+  String? _memoizedGutenbergQuery;
+  List<MediaEntry> _memoizedGutenbergMatches = const [];
+
+  /// Keep the remote results in place; refresh only local Gutenberg editions
+  /// when installing, updating or removing the CSV, including cached searches.
+  List<MediaEntry> _currentSearchEntries(
+    MediaKind kind,
+    List<MediaEntry> remoteAndLocal,
+  ) {
+    if (kind != MediaKind.book || submitted.isEmpty) return remoteAndLocal;
+    final current = GutenbergLocalCatalog.installed;
+    if (!identical(current, _memoizedGutenberg) ||
+        submitted != _memoizedGutenbergQuery) {
+      _memoizedGutenberg = current;
+      _memoizedGutenbergQuery = submitted;
+      _memoizedGutenbergMatches = current?.search(submitted) ?? const [];
+    }
+    return uniqueCatalogWorks([
+      ..._memoizedGutenbergMatches,
+      ...remoteAndLocal.where(
+        (entry) => gutenbergEditionPage(entry.id) == null,
+      ),
+    ]);
+  }
+
+  void _reconcileGutenbergFilter() {
+    if (GutenbergLocalCatalog.installed == null &&
+        onlySubscriptions &&
+        (category == MediaKind.book || subscriptions.isEmpty)) {
+      onlySubscriptions = false;
+      offerGeneration++;
+      checkingOffers = false;
+    }
+  }
+
+  void _gutenbergChanged() {
+    if (mounted) setState(_reconcileGutenbergFilter);
+  }
+
   Future<void> readPreferences() async {
     final ticket = ++_mlPreferencesGeneration;
     final prefs = await SharedPreferences.getInstance();
+    await GutenbergLocalCatalog.restore();
     final store = await currentSearchIntentStore();
     if (!mounted || ticket != _mlPreferencesGeneration) return;
     var favorites = <String>{};
@@ -1523,6 +1567,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 prefs.getBool('discover_adaptive_recommendations') ??
                 true);
       _hidden = readHiddenDiscover(prefs);
+      _reconcileGutenbergFilter();
     });
   }
 
@@ -1581,7 +1626,12 @@ class _DiscoverPageState extends State<DiscoverPage>
   Future<void> filterOffers() async {
     if (checkingOffers) return;
     final request = ++offerGeneration;
-    if (subscriptions.isEmpty) {
+    await GutenbergLocalCatalog.restore();
+    if (!mounted || request != offerGeneration) return;
+    // Gutenberg is a free installed catalog, not a paid streaming subscription.
+    if (subscriptions.isEmpty &&
+        ((category != null && category != MediaKind.book) ||
+            GutenbergLocalCatalog.installed == null)) {
       await configureSubscriptions();
       return;
     }
@@ -1591,6 +1641,8 @@ class _DiscoverPageState extends State<DiscoverPage>
       confirmedOffers.clear();
     });
     try {
+      // Books need only the local index; never ask streaming APIs for them.
+      if (category == MediaKind.book || subscriptions.isEmpty) return;
       final prefs = await SharedPreferences.getInstance();
       final tmdb = await storage.read(key: 'tmdb') ?? '';
       if (!mounted || request != offerGeneration) return;
@@ -1982,7 +2034,7 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Widget section(MediaKind kind, String chart) {
     final key = _chartKey(kind, chart, category, submitted);
-    final raw = cache[key] ?? [];
+    final raw = _currentSearchEntries(kind, cache[key] ?? []);
     final filtered = raw
         .where(
           (entry) =>
@@ -1990,8 +2042,10 @@ class _DiscoverPageState extends State<DiscoverPage>
               (!hideSpecials || !isAnimeSpecial(entry)) &&
               (!onlySubscriptions ||
                   entry.kind == MediaKind.game ||
-                  entry.kind == MediaKind.book ||
-                  confirmedOffers[entry.id] == true),
+                  (entry.kind == MediaKind.book
+                      ? GutenbergLocalCatalog.installed?.containsWork(entry) ==
+                            true
+                      : confirmedOffers[entry.id] == true)),
         )
         .toList();
     final entries =
@@ -2053,7 +2107,8 @@ class _DiscoverPageState extends State<DiscoverPage>
             !loading.contains(key) &&
             !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
-        if (!cache.containsKey(key) &&
+        if (entries.isEmpty &&
+            !cache.containsKey(key) &&
             !errors.containsKey(key) &&
             (busy || loading.contains(key)))
           DiscoverSkeleton(
@@ -2261,7 +2316,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                         ),
                       ),
                     if (category != MediaKind.game &&
-                        category != MediaKind.book)
+                        (category != MediaKind.book ||
+                            GutenbergLocalCatalog.installed != null))
                       SwitchListTile(
                         dense: true,
                         title: const Text('Nas minhas assinaturas'),
@@ -2292,7 +2348,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                       const Padding(
                         padding: EdgeInsets.all(8),
                         child: Text(
-                          'Até 12 novas verificações por vez; resultados recentes são reaproveitados. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
+                          'Até 12 novas verificações por vez; resultados recentes são reaproveitados. Livros usam o catálogo Gutenberg instalado; jogos não são filtrados por streaming.',
                           style: TextStyle(fontSize: 12),
                         ),
                       ),
@@ -2325,7 +2381,10 @@ class _DiscoverPageState extends State<DiscoverPage>
               },
             ),
             if (category == null || category == MediaKind.book)
-              GutenbergCatalogControl(onChanged: search),
+              GutenbergCatalogControl(
+                hideWhenInstalled: true,
+                onChanged: _gutenbergChanged,
+              ),
             if (category == null && submitted.isNotEmpty)
               for (final index in rankedCategories)
                 if (index == usersSearchCategory)

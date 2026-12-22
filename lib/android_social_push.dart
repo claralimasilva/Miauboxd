@@ -9,6 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 import 'cloud_backup.dart';
 import 'platform_support.dart';
+import 'notification_defaults.dart';
+import 'social_notifications.dart';
+import 'price_alerts.dart';
 
 enum AndroidPushResult {
   registered('Este aparelho foi registrado.'),
@@ -17,9 +20,9 @@ enum AndroidPushResult {
     'Este APK não contém a configuração do Firebase. Atualize o aplicativo.',
   ),
   account('Entre novamente na Conta Miau para ativar os avisos.'),
-  disabled('Avisos sociais desativados neste aparelho.'),
+  disabled('Avisos da conta desativados nas preferências ou neste aparelho.'),
   permission('Permita notificações do Miauboxd nas configurações do Android.'),
-  channel('Ative o canal Comunidade Miauboxd nas configurações do Android.'),
+  channel('Ative as categorias desejadas nas configurações do Android.'),
   firebase(
     'Não foi possível obter o registro do Firebase. Verifique a conexão e o Google Play Services.',
   ),
@@ -59,8 +62,91 @@ class AndroidSocialPush {
   static const preference = 'android_social_push_owner_v1';
   static String promptDecisionKey(String user) =>
       'android_social_push_prompt_decided_v1_$user';
+  static String choiceKey(String user) => 'android_social_push_choice_v2_$user';
+  static String _weeklyDefaultKey(String user) =>
+      'android_weekly_default_initialized_v1_$user';
+  static String? _weeklyAttemptUser;
+  static DateTime? _weeklyAttemptAt;
+
+  static bool wanted(SharedPreferences prefs, String user) =>
+      NotificationDefaults.deviceWanted(
+        explicitChoice: prefs.getBool(choiceKey(user)),
+        legacyDecision: prefs.getBool(promptDecisionKey(user)) == true,
+        previouslyRegistered: prefs.getString(preference) == user,
+      );
+
+  /// A permission already granted before an upgrade counts as consent too.
+  /// The marker only defaults in-app preferences; it never bypasses Android.
+  static Future<void> notePermissionGranted() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(NotificationDefaults.androidPermissionKey) != true) {
+      await prefs.setBool(NotificationDefaults.androidPermissionKey, true);
+    }
+  }
+
+  static Future<bool> requestPermissionAndReconcile() async {
+    if (!isAndroidNative) return false;
+    final allowed =
+        await androidServices.invokeMethod<bool>('requestNotifications') ==
+        true;
+    if (allowed) {
+      await notePermissionGranted();
+      // A pre-grant foreground check may still be finishing. Queue this
+      // exact post-grant attempt rather than coalescing it with that result.
+      unawaited(syncDetailed(force: true));
+    }
+    return allowed;
+  }
+
+  static Future<void> _ensureWeeklyDefault(
+    MiauCloud cloud,
+    SharedPreferences prefs,
+    String user,
+  ) async {
+    if (prefs.getBool(_weeklyDefaultKey(user)) == true) return;
+    final now = DateTime.now();
+    if (_weeklyAttemptUser == user &&
+        _weeklyAttemptAt != null &&
+        now.difference(_weeklyAttemptAt!) < const Duration(hours: 1)) {
+      return;
+    }
+    _weeklyAttemptUser = user;
+    _weeklyAttemptAt = now;
+    try {
+      // Atomic SQL insert-if-missing. An explicit false from any device wins.
+      await SocialNotifications(cloud).defaultWeekly(user);
+      await cloud.requireAccount(expectedUser: user);
+      await prefs.setBool(_weeklyDefaultKey(user), true);
+    } catch (_) {
+      // Older servers or offline devices may retry on a later foreground.
+    }
+  }
+
+  static bool _registeredSocialAllowed = false;
   static String? _registered;
   static DateTime? _registeredAt;
+
+  static Future<bool> _backendAllowsPush(
+    MiauCloud cloud,
+    SharedPreferences prefs,
+    String user,
+  ) async {
+    _registeredSocialAllowed = await SocialNotifications(cloud).enabled(user);
+    if (_registeredSocialAllowed) {
+      await _ensureWeeklyDefault(cloud, prefs, user);
+    }
+    // Price watches are individually opted in and independent of the
+    // community switch. Do not create watches or reactivate social notices.
+    final existingWatch =
+        !_registeredSocialAllowed &&
+        priceAlertsEnabled &&
+        await PriceAlerts(cloud).hasEnabledWatch(user);
+    return NotificationDefaults.backendAllowsPush(
+      socialEnabled: _registeredSocialAllowed,
+      priceWatchEnabled: existingWatch,
+    );
+  }
+
   static Future<void> _queue = Future.value();
   static Future<AndroidPushResult>? _foregroundSync;
 
@@ -71,7 +157,11 @@ class AndroidSocialPush {
         'socialPushState',
       );
       final prefs = await SharedPreferences.getInstance();
-      return {...?native, 'registeredOwner': prefs.getString(preference)};
+      return {
+        ...?native,
+        'registeredOwner': prefs.getString(preference),
+        'masterEnabled': prefs.getBool(NotificationDefaults.masterKey) ?? true,
+      };
     } catch (_) {
       return {};
     }
@@ -81,6 +171,7 @@ class AndroidSocialPush {
       user != null &&
       state['configured'] == true &&
       state['allowed'] == true &&
+      state['masterEnabled'] != false &&
       state['channelAllowed'] != false &&
       state['owner'] == user &&
       state['registeredOwner'] == user &&
@@ -113,9 +204,17 @@ class AndroidSocialPush {
 
   static Future<void> _clear(MiauCloud cloud, SharedPreferences prefs) async {
     final old = await state();
+    final registeredOwner = prefs.getString(preference);
+    // Preserve an old confirmed registration on logout or system permission
+    // changes. Never replace an explicit new opt-out.
+    if (registeredOwner != null &&
+        prefs.getBool(choiceKey(registeredOwner)) == null) {
+      await prefs.setBool(choiceKey(registeredOwner), true);
+    }
     await androidServices.invokeMethod<void>('socialPushClear');
     _registered = null;
     _registeredAt = null;
+    _registeredSocialAllowed = false;
     await prefs.remove(preference);
     final owner = old['owner'];
     final device = old['device'];
@@ -136,19 +235,38 @@ class AndroidSocialPush {
     await work;
   }
 
+  static Future<void> disable(MiauCloud cloud, String expectedUser) async {
+    if (!isAndroidNative) return;
+    final prefs = await SharedPreferences.getInstance();
+    final work = _queue.then((_) async {
+      await cloud.requireAccount(expectedUser: expectedUser);
+      if (!await prefs.setBool(choiceKey(expectedUser), false)) {
+        throw const CloudFailure('Não foi possível desativar os avisos.');
+      }
+      final local = await state();
+      if (local['owner'] == expectedUser ||
+          prefs.getString(preference) == expectedUser) {
+        await _clear(cloud, prefs);
+      }
+    });
+    _queue = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    await work;
+  }
+
   static Future<bool> sync({bool enable = false}) async =>
       (await syncDetailed(enable: enable)).success;
 
   static Future<AndroidPushResult> syncDetailed({
     bool enable = false,
+    bool force = false,
     String? expectedUser,
   }) async {
     if (!isAndroidNative) return AndroidPushResult.unsupported;
-    final automatic = !enable && expectedUser == null;
+    final automatic = !enable && !force && expectedUser == null;
     final pending = _foregroundSync;
     if (automatic && pending != null) return pending;
     final work = _queue.then(
-      (_) => _sync(enable: enable, expectedUser: expectedUser),
+      (_) => _sync(enable: enable, force: force, expectedUser: expectedUser),
     );
     _queue = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     if (!automatic) return work;
@@ -162,6 +280,7 @@ class AndroidSocialPush {
 
   static Future<AndroidPushResult> _sync({
     required bool enable,
+    required bool force,
     String? expectedUser,
   }) async {
     final client = http.Client();
@@ -173,31 +292,89 @@ class AndroidSocialPush {
       if (expectedUser != null && user != expectedUser) {
         return AndroidPushResult.account;
       }
-      final local = await state();
+      var local = await state();
       if (local.isEmpty) return AndroidPushResult.binding;
-      if (local['configured'] != true) return AndroidPushResult.configuration;
-      if (user == null ||
-          (prefs.getString(cloudLocalOwnerKey) != null &&
-              prefs.getString(cloudLocalOwnerKey) != user) ||
-          (local['owner'] != null && local['owner'] != user)) {
-        await _clear(cloud, prefs);
+      if (local['allowed'] == true) await notePermissionGranted();
+      final localOwner = prefs.getString(cloudLocalOwnerKey);
+      final matchingAccount =
+          prefs.getBool(cloudResetPendingKey) != true &&
+          (localOwner == null || localOwner == user);
+      if (user == null || !matchingAccount) {
+        if (local['owner'] != null ||
+            local['device'] != null ||
+            prefs.getString(preference) != null) {
+          await _clear(cloud, prefs);
+        }
         return AndroidPushResult.account;
       }
-      if (!enable && prefs.getString(preference) != user) {
-        if (local['owner'] != null) await _clear(cloud, prefs);
+      // Clear an obsolete binding before ever requesting a new token.
+      if ((local['owner'] != null && local['owner'] != user) ||
+          (prefs.getString(preference) != null &&
+              prefs.getString(preference) != user)) {
+        await _clear(cloud, prefs);
+        await cloud.requireAccount(expectedUser: user);
+        local = await state();
+        if (local.isEmpty) return AndroidPushResult.binding;
+      }
+      if (enable && !await prefs.setBool(choiceKey(user), true)) {
+        return AndroidPushResult.binding;
+      }
+      final masterEnabled =
+          prefs.getBool(NotificationDefaults.masterKey) ?? true;
+      if (!NotificationDefaults.shouldReconcile(
+        signedIn: true,
+        matchingAccount: matchingAccount,
+        masterEnabled: masterEnabled,
+        deviceWanted: wanted(prefs, user),
+      )) {
+        if (local['owner'] != null ||
+            local['device'] != null ||
+            prefs.getString(preference) != null) {
+          await _clear(cloud, prefs);
+        }
         return AndroidPushResult.disabled;
       }
-      if (enable) {
-        final allowed = await androidServices.invokeMethod<bool>(
-          'requestNotifications',
-        );
-        if (allowed != true) return AndroidPushResult.permission;
-      } else if (local['allowed'] != true) {
-        await _clear(cloud, prefs);
-        return AndroidPushResult.permission;
+      if (local['configured'] != true) return AndroidPushResult.configuration;
+      if (local['allowed'] != true) {
+        if (enable) {
+          // Only an explicit user action can request permission here.
+          final allowed = await androidServices.invokeMethod<bool>(
+            'requestNotifications',
+          );
+          if (allowed != true) return AndroidPushResult.permission;
+          await notePermissionGranted();
+          local = await state();
+        } else {
+          if (local['owner'] != null || local['device'] != null) {
+            await _clear(cloud, prefs);
+          }
+          return AndroidPushResult.permission;
+        }
       }
-      if (local['channelAllowed'] == false) {
-        return AndroidPushResult.channel;
+      if (!NotificationDefaults.mayRequestToken(
+        systemPermission: local['allowed'] == true,
+        allowedChannel: local['channelAllowed'] != false,
+      )) {
+        return local['allowed'] != true
+            ? AndroidPushResult.permission
+            : AndroidPushResult.channel;
+      }
+      final recent =
+          !enable &&
+          !force &&
+          isRegistered(local, user) &&
+          _registered != null &&
+          _registeredAt != null &&
+          DateTime.now().difference(_registeredAt!) < const Duration(hours: 24);
+      if (!recent) {
+        // Check the account preference before creating a Firebase token for
+        // an unregistered device. A refusal never changes server settings.
+        if (!await _backendAllowsPush(cloud, prefs, user)) {
+          if (local['owner'] != null || local['device'] != null) {
+            await _clear(cloud, prefs);
+          }
+          return AndroidPushResult.disabled;
+        }
       }
       final registration = await androidServices
           .invokeMapMethod<String, String>('socialPushToken')
@@ -218,7 +395,20 @@ class AndroidSocialPush {
           _registeredAt != null &&
           DateTime.now().difference(_registeredAt!) <
               const Duration(hours: 24)) {
+        // The server rechecks social opt-out before every delivery. A
+        // preference change in this app revokes immediately. Retry a failed
+        // default-only weekly request no more than once per hour.
+        if (recent && _registeredSocialAllowed) {
+          await _ensureWeeklyDefault(cloud, prefs, user);
+        }
         return AndroidPushResult.registered;
+      }
+      if (recent) {
+        // Firebase rotated a token since our cached confirmation.
+        if (!await _backendAllowsPush(cloud, prefs, user)) {
+          await _clear(cloud, prefs);
+          return AndroidPushResult.disabled;
+        }
       }
       final headers = await cloud.headers(expectedUser: user);
       final response = await client
@@ -255,7 +445,8 @@ class AndroidSocialPush {
         }
         return AndroidPushResult.binding;
       }
-      if (!await prefs.setString(preference, user)) {
+      if (!await prefs.setString(preference, user) ||
+          !await prefs.setBool(choiceKey(user), true)) {
         await _clear(cloud, prefs);
         return AndroidPushResult.binding;
       }

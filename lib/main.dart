@@ -8,7 +8,8 @@ import 'package:flutter/material.dart';
 
 import 'miau_action_feedback.dart';
 
-import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter/services.dart'
+    show MissingPluginException, SystemUiOverlayStyle;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'cloud_backup.dart';
@@ -16,6 +17,7 @@ import 'miau_oauth_browser.dart';
 import 'web_share_navigation.dart';
 import 'platform_support.dart';
 import 'adaptive_library_sidebar.dart';
+import 'work_details_presentation.dart';
 import 'database_bootstrap.dart';
 import 'web_startup_status.dart';
 import 'integration_credential_backup.dart';
@@ -32,6 +34,7 @@ import 'kosync_settings_tile.dart';
 import 'local_epub.dart' show LocalBookFileMetadata;
 import 'local_epub_reader.dart';
 import 'gutenberg_catalog_widgets.dart';
+import 'gutenberg_catalog.dart';
 import 'personal_book_catalog.dart';
 import 'miau_rewards.dart';
 import 'miau_rewards_page.dart';
@@ -70,6 +73,7 @@ import 'statistics_page.dart';
 import 'patinhas_campaign.dart';
 import 'miau_awards.dart';
 import 'miau_award_service.dart';
+import 'miau_awards_page.dart' show showAwardNominationNotice;
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
 import 'profile_faq_page.dart';
@@ -86,12 +90,13 @@ import 'search_intent_model.dart';
 import 'social_connections.dart';
 import 'social_profiles.dart';
 import 'notification_opening_gate.dart';
+import 'notification_defaults.dart';
 import 'social_notifications_page.dart';
 import 'social_notifications.dart';
 import 'social_remote_library.dart' show SocialFeedCache, SocialFeedPage;
 import 'home_friends_activity.dart';
 import 'friends_work.dart';
-import 'friends_work_page.dart';
+import 'friends_work_auto_sync.dart';
 import 'android_social_push.dart';
 import 'social_library.dart';
 import 'social_review_projection.dart';

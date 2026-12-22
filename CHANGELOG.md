@@ -1,6 +1,17 @@
 # Próxima versão
 
-- Em **Comunidade → Com amigos**, convide amigos para acompanhar uma obra e compartilhe seu progresso só quando quiser. Nas fichas, os dados secundários ficam em **Mais detalhes**.
+- Buscar capas de livros verifica automaticamente lotes de cinco, sem trocar capas existentes. Em **Notificações**, dois cartões agrupam as capas atualizadas e os livros que precisam de revisão; confira sugestões ou procure manualmente.
+- No computador, os detalhes de obras voltam ao diálogo central, com as informações secundárias visíveis. No celular, o novo visual continua e os ícones da barra de notificações têm contraste com o tema.
+- A Conta Miau sincroniza a biblioteca ao abrir, voltar ao app e logo após salvar alterações. Com a biblioteca vinculada e um backup confirmado, a sincronização começa ativa, respeitando a opção de desligar.
+- Enquanto o app está aberto, verifica apenas a revisão da biblioteca a cada 30 segundos e busca o conteúdo se houver alterações. Você também pode usar **Sincronizar agora** em Ajustes → Conta Miau. Alterações independentes são mescladas com uma base comum; conflitos de fato continuam exigindo escolha, sem sobrescrever os dados locais.
+- O filtro **Nas minhas assinaturas** inclui livros disponíveis no catálogo Gutenberg instalado. A Conta Miau também salva o endereço do catálogo pessoal sem credenciais, respeitando a remoção ou conflitos de configuração.
+- O Internet Archive não mostra um endereço fixo na ficha de livros. A consulta de disponibilidade só acontece ao tocar em **Verificar no Internet Archive** e confirma título e autoria. EPUBs de acesso aberto exigem confirmação antes de baixar.
+- Fichas de obras mais limpas: Juntos tem uma ação espaçada, sinopse é somente leitura, dados editáveis ficam em Mais detalhes e estrelas/resenha em Minha avaliação. Compartilhar reúne link e card; leitura escolhe porcentagem ou páginas.
+- Depois de carregar o Gutenberg, a barra de edições e os controles aparecem em **Ajustes do Descobrir → Livros**.
+
+- Em **Notificações → Juntos**, convide amigos para acompanhar uma obra e compartilhe seu progresso só quando quiser. Nas fichas, os dados secundários ficam em **Mais detalhes**.
+- Filmes em **Quero assistir** aparecem primeiro na seção Filmes do Início. Ao marcar **Assisti** na ficha, o filme entra no histórico do Diário sem precisar passar por **Assistindo**.
+- No grupo da obra, se quiser, ative a atualização automática do seu progresso neste aparelho. Aceitar um convite não ativa o compartilhamento.
 
 # Melhorias nos livros
 

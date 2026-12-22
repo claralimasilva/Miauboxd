@@ -5,7 +5,11 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     if (savingProgress) return;
     final next = await Navigator.of(context).push<MediaEntry>(
       MaterialPageRoute(
-        builder: (_) => EpisodeListPage(entry: item, prefs: view.prefs),
+        builder: (_) => EpisodeListPage(
+          entry: item,
+          prefs: view.prefs,
+          onMissingCommunityWork: syncCommunityWork,
+        ),
       ),
     );
     if (next == null || !mounted) return;
@@ -77,7 +81,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       privateReview: privateReview,
     );
     if (next == null) return false;
-    return persistOpenedEntry(index, next, undoMessage: 'Avaliação salva');
+    return persistOpenedEntry(index, next);
   }
 
   Future<bool> persistOpenedEntry(
@@ -169,6 +173,8 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
             return null;
           }
         },
+        onMissingCommunityWork: syncCommunityWork,
+        reviewAttachmentsEnabled: true,
         readCurrent: () => readEpisodeEntry(item.id),
         restoreSnapshot: restoreEpisodeEntry,
         onOpenDetails: () => manageEpisodes(item),

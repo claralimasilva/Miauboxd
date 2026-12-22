@@ -3,11 +3,17 @@ on:
   pull_request:
     paths:
       - 'supabase/sql/**'
+      - 'services/social-media/**'
+      - 'supabase/functions/_shared/social-media*'
+      - 'tools/epub_font_session_lab/**'
       - '.github/workflows/social-db-checks.yml'
   push:
     branches: [main]
     paths:
       - 'supabase/sql/**'
+      - 'services/social-media/**'
+      - 'supabase/functions/_shared/social-media*'
+      - 'tools/epub_font_session_lab/**'
       - '.github/workflows/social-db-checks.yml'
 permissions:
   contents: read
@@ -118,6 +124,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_61_friend_activity_eligibility.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_61_friend_activity_push.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/friend_activity_eligibility_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/weekly_notification_default_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/friend_activity_oauth_scope_test.sql
   books-backup-db:
     runs-on: ubuntu-latest
@@ -144,3 +151,55 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test backup compatibility in an isolated database
         run: psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_backup_compat_test.sql
+
+  integrated-pilots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [friends_work_progress_test, juntos_invited_test, social_attachments_fixture]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: pilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: pilot
+      FIXTURE: ${{ matrix.fixture }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run isolated migrations and permission checks
+        working-directory: supabase/sql
+        run: |
+          set -euo pipefail
+          if [[ "$FIXTURE" != social_attachments_fixture ]]; then
+            for f in tests/friends_work_progress_fixture batch_62_friends_work_progress batch_63_friends_work_auto batch_65_juntos_convites_enviados; do
+              psql -X -v ON_ERROR_STOP=1 -f "$f.sql"
+            done
+          fi
+          psql -X -v ON_ERROR_STOP=1 -f "tests/$FIXTURE.sql"
+      - name: Verify media and EPUB with simulated identities and storage
+        if: matrix.fixture == 'social_attachments_fixture'
+        run: |
+          set -euo pipefail
+          createdb social_fixture
+          npm ci --prefix services/social-media --ignore-scripts --no-audit
+          export SOCIAL_FIXTURE_DATABASE_URL=postgres://postgres:local-test-only@127.0.0.1:5432/social_fixture
+          node --test services/social-media/*.test.mjs supabase/functions/_shared/social-media*.test.ts tools/epub_font_session_lab/*.test.mjs

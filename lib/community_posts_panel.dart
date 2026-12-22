@@ -15,6 +15,10 @@ import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
 import 'social_review_widgets.dart' show ReviewVisibilityButton;
 import 'social_report_button.dart';
+import 'social_attachment_picker.dart';
+import 'social_media_client.dart';
+import 'social_media_widgets.dart';
+import 'social_giphy.dart';
 
 /// New posts are independent of existing evaluations and are not cached
 /// across account changes or route reopenings.
@@ -36,11 +40,15 @@ class CommunityPostsPanel extends StatefulWidget {
     this.initialDraft = '',
     this.initialId,
     this.onConfirmed,
+    this.socialMedia,
+    this.pickOnlineGif,
   });
   final bool episodeComments;
   final String initialDraft;
   final String? initialId;
   final VoidCallback? onConfirmed;
+  final SocialMediaAccess? socialMedia;
+  final PickOnlineGif? pickOnlineGif;
 
   final CommunityPosts service;
   final String user, catalog, workKey;
@@ -58,6 +66,17 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
   late final _draft = TextEditingController(text: widget.initialDraft);
   final _posts = <CommunityPost>[];
   final _interactions = <String, CommunityInteraction>{};
+  final _attachments = <String, SocialMediaRef>{};
+  late final SocialMediaAccess? _media =
+      widget.socialMedia ??
+      (socialMediaEnabled ? SocialMediaClient(widget.service.cloud) : null);
+  SocialAttachmentDraft? _draftMedia;
+  CommunityPost? _savedPendingMedia;
+  int? _draftAccountRevision;
+  int? _draftPermissionRevision;
+
+  bool get _canAttach => _media != null && !widget.episodeComments;
+
   bool _loading = false, _sending = false, _more = false, _loaded = false;
   bool _private = false;
   bool? _pendingPrivate;
@@ -134,7 +153,24 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
       if (revision != SocialConnections.revision) {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
+      final mediaRefs = <String, SocialMediaRef>{};
+      final media = _media;
+      if (_canAttach && media != null && page.posts.isNotEmpty) {
+        try {
+          final refs = await media.presence(widget.user, [
+            for (final post in page.posts) publicationAttachmentTarget(post.id),
+          ]);
+          for (var i = 0; i < page.posts.length; i++) {
+            if (refs[i] case final value?) mediaRefs[page.posts[i].id] = value;
+          }
+        } catch (_) {
+          // The post is visible independently of a media service outage.
+        }
+      }
+      if (!mounted || revision != SocialConnections.revision) return;
       setState(() {
+        if (!append) _attachments.clear();
+        _attachments.addAll(mediaRefs);
         if (!append) {
           _posts.clear();
           _interactions.clear();
@@ -177,25 +213,59 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
     });
     try {
       final beforePublish = widget.beforePublish;
-      if (beforePublish != null && !await beforePublish(context)) return;
+      if (_savedPendingMedia == null &&
+          beforePublish != null &&
+          !await beforePublish(context)) {
+        return;
+      }
       if (!mounted) return;
-      final post = await widget.service.publish(
-        widget.kind,
-        widget.catalog,
-        widget.episode,
-        _pendingId!,
-        text,
-        user: widget.user,
-        preferredWorkKey: widget.workKey,
-        isPrivate: _private,
-        episodeComment: widget.episodeComments,
-        onMissingWork: widget.onMissingWork,
-      );
+      final post =
+          _savedPendingMedia ??
+          await widget.service.publish(
+            widget.kind,
+            widget.catalog,
+            widget.episode,
+            _pendingId!,
+            text,
+            user: widget.user,
+            preferredWorkKey: widget.workKey,
+            isPrivate: _private,
+            episodeComment: widget.episodeComments,
+            onMissingWork: widget.onMissingWork,
+          );
       if (!mounted) return;
       if (revision != SocialConnections.revision) {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
+      final draft = _draftMedia;
+      final media = _media;
+      if (_canAttach && media != null && draft != null) {
+        _savedPendingMedia = post;
+        if (_draftAccountRevision != MiauCloud.localAccountRevision.value ||
+            _draftPermissionRevision != SocialConnections.revision) {
+          throw const CloudFailure(
+            'A conta ou a permissão mudou. Retire o anexo.',
+          );
+        }
+        try {
+          final ref = await media.upload(
+            widget.user,
+            publicationAttachmentTarget(post.id),
+            draft,
+          );
+          if (!mounted || revision != SocialConnections.revision) return;
+          _attachments[post.id] = ref;
+        } catch (_) {
+          throw const CloudFailure(
+            'O texto foi publicado, mas o anexo não foi confirmado. Tente novamente ou remova o anexo.',
+          );
+        }
+      }
       setState(() {
+        _savedPendingMedia = null;
+        _draftMedia = null;
+        _draftAccountRevision = null;
+        _draftPermissionRevision = null;
         _posts.removeWhere((row) => row.id == post.id);
         _posts.insert(0, post);
         _interactions[post.id] = const CommunityInteraction(0, false, 0);
@@ -270,7 +340,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                       Expanded(
                         child: TextField(
                           controller: _draft,
-                          enabled: !_sending,
+                          enabled: !_sending && _savedPendingMedia == null,
                           minLines: 1,
                           maxLines: null,
                           maxLength: widget.episodeComments ? 500 : 2000,
@@ -294,6 +364,8 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                       'Comente apenas sobre este episódio e os anteriores.',
                       style: theme.textTheme.bodySmall,
                     ),
+                  if (_draftMedia case final draft?)
+                    SocialMediaImage(draft: draft, preview: true),
                   if (_sendError != null)
                     Text(
                       _sendError!,
@@ -304,11 +376,32 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                     children: [
                       ReviewVisibilityButton(
                         isPrivate: _private,
-                        onChanged: _sending
+                        onChanged: _sending || _savedPendingMedia != null
                             ? null
                             : (value) => setState(() => _private = value),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      if (_canAttach)
+                        SocialMediaClip(
+                          value: _draftMedia,
+                          enabled: !_sending,
+                          pickOnlineGif:
+                              widget.pickOnlineGif ??
+                              (SocialGiphy.platformKey.isEmpty
+                                  ? null
+                                  : pickSocialGiphy),
+                          onChanged: (value) {
+                            if (_sending || !mounted) return;
+                            setState(() {
+                              _draftMedia = value;
+                              _draftAccountRevision =
+                                  MiauCloud.localAccountRevision.value;
+                              _draftPermissionRevision =
+                                  SocialConnections.revision;
+                              _sendError = null;
+                            });
+                          },
+                        ),
                       FilledButton(
                         onPressed:
                             _sending || _loading || _draft.text.trim().isEmpty
@@ -319,6 +412,8 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                               ? 'Enviando…'
                               : widget.episodeComments
                               ? 'Comentar'
+                              : _savedPendingMedia != null
+                              ? 'Concluir'
                               : 'Postar',
                         ),
                       ),
@@ -360,6 +455,11 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
             verified: !_loading,
             service: widget.service,
             interaction: _interactions[post.id],
+            media: _media,
+            attachment: _attachments[post.id],
+            onAttachmentRemoved: () {
+              if (mounted) setState(() => _attachments.remove(post.id));
+            },
             onInteraction: (value) {
               if (mounted) setState(() => _interactions[post.id] = value);
             },
@@ -373,6 +473,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
               setState(() {
                 _posts.removeWhere((row) => row.id == post.id);
                 _interactions.remove(post.id);
+                _attachments.remove(post.id);
               });
             },
           ),
@@ -401,9 +502,15 @@ class _CommunityPostTile extends StatefulWidget {
     required this.onInteraction,
     required this.onEdited,
     required this.onDeleted,
+    this.media,
+    this.attachment,
+    this.onAttachmentRemoved,
   });
 
   final CommunityPost post;
+  final SocialMediaAccess? media;
+  final SocialMediaRef? attachment;
+  final VoidCallback? onAttachmentRemoved;
   final String user;
   final bool verified;
   final CommunityPosts service;
@@ -603,6 +710,18 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(post.body),
+                    if (widget.media case final media?)
+                      if (widget.attachment case final ref?)
+                        SocialMediaInline(
+                          key: ValueKey(ref.id),
+                          service: media,
+                          user: user,
+                          target: publicationAttachmentTarget(post.id),
+                          reference: ref,
+                          onRemoved: post.author == user
+                              ? widget.onAttachmentRemoved
+                              : null,
+                        ),
                     CommunityInlineActions(
                       key: ValueKey('actions:${post.id}'),
                       interaction: widget.interaction,

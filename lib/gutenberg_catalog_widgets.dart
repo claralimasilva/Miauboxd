@@ -14,8 +14,12 @@ class GutenbergCatalogControl extends StatefulWidget {
     super.key,
     required this.onChanged,
     this.pick,
+    this.hideWhenInstalled = false,
   });
   final VoidCallback onChanged;
+
+  /// Discover offers first-time setup; its settings manage installed catalogs.
+  final bool hideWhenInstalled;
   final Future<Uint8List?> Function()? pick;
 
   @override
@@ -131,7 +135,12 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
   @override
   Widget build(BuildContext context) {
     final count = GutenbergLocalCatalog.installed?.length;
+    if (widget.hideWhenInstalled && count != null) {
+      return const SizedBox.shrink();
+    }
     return ExpansionTile(
+      // Keep the expanded bool separate from the enclosing list's scroll offset.
+      key: const PageStorageKey<String>('discover-gutenberg-catalog'),
       title: const Text('Catálogo Project Gutenberg'),
       subtitle: Text(
         count == null

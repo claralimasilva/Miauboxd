@@ -116,10 +116,12 @@ class BookCreditsPanel extends StatefulWidget {
     super.key,
     required this.entry,
     required this.characters,
+    this.showAuthor = true,
   });
 
   final MediaEntry? entry;
   final TextEditingController characters;
+  final bool showAuthor;
 
   @override
   State<BookCreditsPanel> createState() => _BookCreditsPanelState();
@@ -135,7 +137,7 @@ class _BookCreditsPanelState extends State<BookCreditsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (entry != null)
+        if (entry != null && widget.showAuthor)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             leading: const Icon(Icons.edit_note_rounded),

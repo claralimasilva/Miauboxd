@@ -57,11 +57,14 @@ class FriendsWorkReference {
 class FriendsWorkProgress {
   const FriendsWorkProgress.episode(int season, int episode)
     : this._(season: season, episode: episode);
+  const FriendsWorkProgress.absoluteEpisode(int episode)
+    : this._(absoluteEpisode: episode);
   const FriendsWorkProgress.done(bool done) : this._(done: done);
   const FriendsWorkProgress.percent(int percent) : this._(percent: percent);
   const FriendsWorkProgress._({
     this.season,
     this.episode,
+    this.absoluteEpisode,
     this.done,
     this.percent,
   });
@@ -70,9 +73,13 @@ class FriendsWorkProgress {
     if (raw is! Map) return null;
     final season = raw['season'];
     final episode = raw['episode'];
+    final absolute = raw['absolute_episode'];
     final percent = raw['percent'];
     final done = raw['done'];
     return switch (kind) {
+      MediaKind.series || MediaKind.anime
+          when absolute is int && absolute >= 1 && absolute <= 99999 =>
+        FriendsWorkProgress.absoluteEpisode(absolute),
       MediaKind.series || MediaKind.anime
           when season is int &&
               episode is int &&
@@ -104,19 +111,33 @@ class FriendsWorkProgress {
         MediaKind.series || MediaKind.anime => null,
       };
 
-  final int? season, episode, percent;
+  static FriendsWorkProgress? forAutoSync(MediaEntry entry) {
+    if (!entry.episodic) return fromLocal(entry);
+    // Position in the library's absolute numbering. A gap or specials
+    // cannot reveal a season, so never fabricate one.
+    var last = 0;
+    for (final episode in entry.watchedEpisodes) {
+      if (episode <= 99999 && episode > last) last = episode;
+    }
+    return last == 0 ? null : FriendsWorkProgress.absoluteEpisode(last);
+  }
+
+  final int? season, episode, absoluteEpisode, percent;
   final bool? done;
 
   Map<String, Object> toJson() => {
     'season': ?season,
     'episode': ?episode,
+    'absolute_episode': ?absoluteEpisode,
     'done': ?done,
     'percent': ?percent,
   };
 
   String label(MediaKind kind) => switch (kind) {
-    MediaKind.series ||
-    MediaKind.anime => 'Temporada $season · Episódio $episode',
+    MediaKind.series || MediaKind.anime =>
+      absoluteEpisode == null
+          ? 'Temporada $season · Episódio $episode'
+          : 'Episódio $absoluteEpisode',
     MediaKind.film => done == true ? 'Assistido' : 'Não assistido',
     MediaKind.game => done == true ? 'Jogado' : 'Não jogado',
     MediaKind.book => '$percent% lido',
@@ -137,6 +158,7 @@ class FriendsWorkGroup {
     required this.ownerName,
     required this.accepted,
     required this.members,
+    this.generation,
   });
 
   factory FriendsWorkGroup.fromJson(Map<String, dynamic> raw) {
@@ -152,6 +174,7 @@ class FriendsWorkGroup {
       ownerId: raw['owner_id'] as String,
       ownerName: raw['owner_name'] as String,
       accepted: accepted,
+      generation: accepted ? raw['membership_generation'] as String? : null,
       members: accepted
           ? [
               for (final member in (raw['participants'] as List? ?? const []))
@@ -168,6 +191,7 @@ class FriendsWorkGroup {
   final String id, ownerId, ownerName;
   final FriendsWorkReference work;
   final bool accepted;
+  final String? generation;
   final List<FriendsWorkMember> members;
 }
 
@@ -193,9 +217,11 @@ class FriendsWorkService implements FriendsWorkAccess {
   Future<Object?> _rpc(
     String user,
     String operation,
-    Map<String, Object?> data,
-  ) async {
+    Map<String, Object?> data, {
+    bool Function()? stillAllowed,
+  }) async {
     final headers = await cloud.headers(expectedUser: user);
+    if (stillAllowed?.call() == false) return null;
     final response = await transport.post(
       Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_friends_work_$operation'),
       headers: {...headers, 'Content-Type': 'application/json'},
@@ -203,7 +229,7 @@ class FriendsWorkService implements FriendsWorkAccess {
     );
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CloudFailure('Não foi possível acessar Com amigos.');
+      throw const CloudFailure('Não foi possível abrir Juntos.');
     }
     return jsonDecode(response.body);
   }
@@ -218,6 +244,24 @@ class FriendsWorkService implements FriendsWorkAccess {
       for (final row in data)
         FriendsWorkGroup.fromJson(row as Map<String, dynamic>),
     ];
+  }
+
+  Future<Map<String, bool>> invited(
+    String user,
+    FriendsWorkReference work,
+  ) async {
+    final data = await _rpc(user, 'invited', {'p_work_key': work.key});
+    if (data is! List || data.length > 25) {
+      throw const FormatException('Lista de convites inválida.');
+    }
+    return {
+      for (final row in data)
+        if (row case {
+          'user_id': final String id,
+          'accepted': final bool accepted,
+        })
+          id: accepted,
+    };
   }
 
   @override
@@ -261,4 +305,18 @@ class FriendsWorkService implements FriendsWorkAccess {
       throw const FormatException('Progresso não confirmado.');
     }
   }
+
+  Future<bool> autoProgress(
+    String user,
+    String groupId,
+    String generation,
+    FriendsWorkProgress progress,
+    bool Function() stillAllowed,
+  ) async =>
+      await _rpc(user, 'auto_progress', {
+        'p_generation': generation,
+        'p_group': groupId,
+        'p_progress': progress.toJson(),
+      }, stillAllowed: stillAllowed) ==
+      true;
 }

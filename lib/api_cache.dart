@@ -9,6 +9,16 @@ import 'request_queue.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// JSON payloads from catalog APIs are UTF-8, including vendor +json types.
+/// Fall back to the transport's decoding only for genuinely non-UTF-8 bodies.
+String catalogJsonBody(http.Response response) {
+  try {
+    return utf8.decode(response.bodyBytes);
+  } on FormatException {
+    return response.body;
+  }
+}
+
 class ApiCacheClient extends http.BaseClient {
   ApiCacheClient(
     this.inner,
@@ -186,7 +196,7 @@ class ApiCacheClient extends http.BaseClient {
     final limit = prefix == episodePrefix ? 5000 : 120;
     final payload = jsonEncode({
       'time': clock().millisecondsSinceEpoch,
-      'body': response.body,
+      'body': catalogJsonBody(response),
     });
     final store = await CacheStore.ready();
     if (prefix == episodePrefix && generation != episodeGeneration) return;
@@ -368,7 +378,7 @@ class ApiCacheClient extends http.BaseClient {
         return await fallback(response);
       }
       if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
+        final decoded = jsonDecode(catalogJsonBody(response));
         if (decoded is Map &&
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           failed = true;

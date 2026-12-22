@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_updater.dart';
+import 'android_social_push.dart';
 
 class AndroidServicesPanel extends StatefulWidget {
   const AndroidServicesPanel({
@@ -62,8 +63,7 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
 
   Future<bool> requestPermission() async {
     try {
-      return await androidServices.invokeMethod<bool>('requestNotifications') ??
-          false;
+      return await AndroidSocialPush.requestPermissionAndReconcile();
     } catch (_) {
       return false;
     }
@@ -146,10 +146,14 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
               await widget.prefs.setBool('notifications_enabled', value);
               if (!mounted) return;
               setState(() {});
-              if (value && !await requestPermission()) {
-                await message(
-                  'Permita notificações nas configurações do Android.',
-                );
+              if (value) {
+                if (!await requestPermission()) {
+                  await message(
+                    'Permita notificações nas configurações do Android.',
+                  );
+                }
+              } else {
+                await AndroidSocialPush.syncDetailed(force: true);
               }
               await widget.onNotificationsChanged?.call();
             },

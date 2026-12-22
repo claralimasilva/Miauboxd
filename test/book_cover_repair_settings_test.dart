@@ -50,6 +50,10 @@ void main() {
         bookAuthor: 'Ana Silva',
         bookLanguage: 'pt',
       );
+      final copies = [
+        for (var i = 0; i < 4; i++)
+          MediaEntry.fromJson({...book.toJson(), 'id': 'copy-$i'}),
+      ];
       var requests = 0;
       var allowRetry = false;
       final catalog = BookCatalog(
@@ -112,7 +116,7 @@ void main() {
           home: LibraryScreen(
             prefs: prefs,
             initialTab: 3,
-            initialEntries: [book, existing, fanfic, retryBook],
+            initialEntries: [book, existing, fanfic, retryBook, ...copies],
             bookCoverCatalog: catalog,
           ),
         ),
@@ -140,8 +144,10 @@ void main() {
       expect(repair, findsOneWidget);
       await tester.tap(repair);
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
       expect(requests, 3);
-      expect(find.textContaining('1 de 2 capas preenchidas'), findsOneWidget);
+      expect(find.textContaining('5 de 6 capas preenchidas'), findsOneWidget);
       expect(find.textContaining('1 com consulta parcial'), findsOneWidget);
       allowRetry = true;
       await tester.tap(find.text('Tentar capas novamente'));
@@ -153,6 +159,7 @@ void main() {
         existing.id,
         fanfic.id,
         retryBook.id,
+        ...copies.map((item) => item.id),
       ]);
       expect(entries.first.toJson(), {
         ...book.toJson(),
@@ -160,6 +167,12 @@ void main() {
       });
       expect(entries[1].toJson(), existing.toJson());
       expect(entries[2].toJson(), fanfic.toJson());
+      for (var i = 0; i < copies.length; i++) {
+        expect(entries[i + 4].toJson(), {
+          ...copies[i].toJson(),
+          'poster': 'https://books.google.com/books/content?id=matching',
+        });
+      }
       expect(entries[3].toJson(), {
         ...retryBook.toJson(),
         'poster': 'https://books.google.com/books/content?id=retry',
