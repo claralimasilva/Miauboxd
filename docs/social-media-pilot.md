@@ -40,15 +40,33 @@ por plataforma, integrar a marca oficial e validar os eventos recomendados
 quando autorizados. O texto de atribuição neste rascunho não substitui a marca
 oficial. Não incluir valores de chaves em Git nem reutilizar as do casamento.
 
-## Antes do preview integrado
+## Servidor de preview
 
-- Compor e testar a função com validação de JWT, leitura de presença com o token
-  do visitante e permissões limitadas. CORS somente na origem aprovada.
-- Implementar o decoder com limites de dimensões, tempo, frames e pixels
-  decodificados; reencodar/limpar metadados preservando a animação. A
-  assinatura de arquivo sozinha não valida uma mídia.
-- Conectar um bucket/prefixo versionado isolado com IAM mínimo e um coletor
-  que processe reservas expiradas e apague a versão exata dos tombstones.
-- No preview com duas contas fictícias, testar anexo público/privado, mudança
-  de visibilidade, exclusão com verificação no storage, GIF animado, erros e
-  repetição de envio. Android e web, sem usar a biblioteca de Clara.
+O serviço Node 24 está em `services/social-media`. Rode `npm ci` nessa pasta.
+O teste de integração usa um PostgreSQL descartável local chamado
+`social_fixture` vazio com os papéis anon, authenticated e service_role.
+Defina `SOCIAL_FIXTURE_DATABASE_URL` para esse banco e rode `npm test`.
+O teste simula Auth e S3, usa PostgreSQL real e reencoda imagens com Sharp.
+A matriz de CI também executa as migrações de Juntos em bancos separados.
+
+No preview isolado, o esquema 64 requer as tabelas de posts e resenhas.
+Use um gateway HTTPS que encaminhe somente `/functions/v1/miauboxd-social-media`
+e a subrota `/presence` para o processo local `node server.mjs` na porta 8787.
+Limite o corpo a 5 MiB e aplique limite por origem de rede antes do proxy.
+O serviço verifica a identidade no Supabase Auth, limita operações por conta
+e usa o papel authenticated para consultar a visibilidade de cada anexo.
+
+- Configure SOCIAL_WEB_ORIGIN, SUPABASE_URL, SUPABASE_ANON_KEY e
+  SOCIAL_DATABASE_URL somente no servidor. O papel do serviço precisa poder
+  assumir authenticated, executar os RPCs do 64 e acessar os limites no
+  esquema privado. Não use a conta administrativa do banco.
+- Configure SOCIAL_BUCKET privado e versionado, diferente de ESTANTE_BUCKET.
+  O serviço precisa verificar o versionamento, criar objetos e ler versões
+  apenas em social-media/. Use outra identidade para `node server.mjs cleanup`
+  com permissão de listar versões nesse prefixo, apagar versões exatas e
+  atualizar e remover somente registros de limpeza e reservas vencidas.
+  Agende a coleta a cada 15 minutos e monitore falhas e reservas sem versão.
+- A liberação depende de MIAU_SOCIAL_MEDIA_ENABLED no app e no servidor.
+  Mantenha ambas desligadas até validar o gateway, as permissões reais do
+  bucket, a alteração de privacidade e a exclusão com duas contas de teste.
+  O catálogo GIPHY tem controle independente no app e no servidor.

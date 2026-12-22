@@ -1,5 +1,11 @@
 -- Draft: execute only after deploying a dedicated private storage/cleanup integration.
 begin;
+create table miauboxd_private.social_media_limits (
+ actor uuid not null, operation text not null, window_start timestamptz not null,
+ hits integer not null, primary key(actor,operation)
+);
+revoke all on miauboxd_private.social_media_limits from public,anon,authenticated;
+grant select,insert,update on miauboxd_private.social_media_limits to service_role;
 create table public.miauboxd_social_attachments (
  id uuid primary key default gen_random_uuid(),
  owner_id uuid not null,
@@ -11,6 +17,7 @@ create table public.miauboxd_social_attachments (
  state text not null default 'reserved' check(state in ('reserved','ready','cleanup')),
  version text check(length(version) between 1 and 1024 and version <> 'null'),
  giphy_id text check(giphy_id is null or giphy_id ~ '^[A-Za-z0-9]{1,64}$'),
+ checked_at timestamptz,
  created_at timestamptz not null default now(),
  check((post_id is not null and review_kind is null and review_catalog is null and review_episode is null)
    or (post_id is null and review_kind is not null and review_kind between 0 and 4
