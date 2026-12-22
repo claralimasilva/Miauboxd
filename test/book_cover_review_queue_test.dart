@@ -57,6 +57,75 @@ void main() {
     restored.dispose();
   });
 
+  test(
+    'cached candidate synopsis survives restoration without a new lookup',
+    () {
+      const edition = BookEdition(
+        id: 'google:one',
+        title: 'Livro A',
+        author: 'Ana Silva',
+        provider: 'Google Books',
+        coverUrl: 'https://books.google.com/books/content?id=one',
+        description: 'Um&#xa0;livro &amp; uma história.',
+      );
+      final a = book('A');
+      final queue = BookCoverReviewQueue()..add(BookCoverReview(a, [edition]));
+      final restored = BookCoverReviewQueue();
+      restored.restore(queue.serialize('owner-a'), 'owner-a', [a]);
+      expect(
+        restored.rows.single.options.single.description,
+        'Um livro & uma história.',
+      );
+      queue.dispose();
+      restored.dispose();
+    },
+  );
+
+  testWidgets(
+    'unrecognized review can search directly and advances only after cover save',
+    (tester) async {
+      final queue = BookCoverReviewQueue()
+        ..add(BookCoverReview(book('A'), []))
+        ..add(BookCoverReview(book('B'), []));
+      var accept = false;
+      final calls = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SocialNotificationsPage(
+            user: null,
+            coverReviews: queue,
+            onSearchReviewedBook: (context, row) async {
+              calls.add(row.book.id);
+              if (!accept) return false;
+              queue.recordUpdated(
+                book(row.book.id, poster: candidate.coverUrl),
+              );
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Capas sem reconhecimento'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
+      await tester.pumpAndSettle();
+      expect(find.text('Buscar capa e sinopse'), findsOneWidget);
+      await tester.tap(find.text('Buscar capa e sinopse'));
+      await tester.pumpAndSettle();
+      expect(queue.contains('A'), isTrue);
+      expect(find.text('Livro 1 de 2'), findsOneWidget);
+      accept = true;
+      await tester.tap(find.text('Buscar capa e sinopse'));
+      await tester.pumpAndSettle();
+      expect(queue.updated.single.id, 'A');
+      expect(find.text('Livro 2 de 2'), findsOneWidget);
+      expect(calls, ['A', 'A']);
+      await tester.pumpWidget(const SizedBox());
+      queue.dispose();
+    },
+  );
+
   testWidgets('one grouped card per type opens a list', (tester) async {
     final queue = BookCoverReviewQueue()
       ..add(BookCoverReview(book('A'), [candidate, secondCandidate]))
@@ -372,12 +441,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Adicionar da galeria'));
+    await tester.tap(find.text('Adicionar imagem'));
     await tester.pumpAndSettle();
     expect(find.text('Livro 1 de 2'), findsOneWidget);
     expect(queue.contains('A'), isTrue);
     confirm = true;
-    await tester.tap(find.text('Adicionar da galeria'));
+    await tester.tap(find.text('Adicionar imagem'));
     await tester.pumpAndSettle();
     expect(find.text('Livro 2 de 2'), findsOneWidget);
     expect(queue.updated.single.poster, isEmpty);

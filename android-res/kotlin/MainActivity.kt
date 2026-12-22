@@ -221,6 +221,51 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
+    private fun readCoverClipboard(result: MethodChannel.Result) {
+        if (!readerActivityResumed || !hasWindowFocus()) {
+            result.error("CLIPBOARD", "Abra o editor de capa para colar.", null)
+            return
+        }
+        val uri = try {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = clipboard.primaryClip
+            if (clip?.itemCount == 1) clip.getItemAt(0).uri else null
+        } catch (_: Exception) { null }
+        if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT ||
+            uri.authority.isNullOrBlank()) {
+            result.error("CLIPBOARD", "Copie uma imagem, não o endereço dela.", null)
+            return
+        }
+        Thread {
+            try {
+                val mime = contentResolver.getType(uri)?.lowercase()
+                if (mime !in setOf("image/png", "image/jpeg", "image/webp", "image/avif")) {
+                    error("Unsupported MIME")
+                }
+                val limit = 8 * 1024 * 1024
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (n > limit - output.size()) error("Image exceeds limit")
+                        output.write(buffer, 0, n)
+                    }
+                    output.toByteArray()
+                } ?: error("Unavailable")
+                runOnUiThread {
+                    if (readerActivityResumed && hasWindowFocus()) result.success(bytes)
+                    else result.error("CLIPBOARD", "Abra o editor de capa para colar.", null)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    result.error("CLIPBOARD", "Não foi possível colar esta imagem. Use JPG, PNG, WebP ou AVIF de até 8 MiB.", null)
+                }
+            }
+        }.start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         captureOAuthCallback(intent)
@@ -248,6 +293,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/cover_clipboard")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "readImage") readCoverClipboard(result)
+                else result.notImplemented()
+            }
         engine.platformViewsController.registry.registerViewFactory(
             "com.clara.miauboxd/epub_font_view",
             EpubFontViewFactory(engine.dartExecutor.binaryMessenger),

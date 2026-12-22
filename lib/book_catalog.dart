@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'catalog_synopsis.dart';
+
 class BookEdition {
   const BookEdition({
     required this.id,
@@ -1017,7 +1019,7 @@ class BookCatalog {
               title: _text(row?['title']),
               provider: 'Open Library',
               workKey: work,
-              description: _text(
+              description: cleanCatalogSynopsis(
                 description is Map ? description['value'] : description,
               ),
               coverUrl: exact.isNotEmpty || image == null
@@ -1334,10 +1336,7 @@ class BookCatalog {
       title: title,
       author: _text(item?['artistName']),
       coverUrl: _appleCoverUrl(item?['artworkUrl100']),
-      description: _text(item?['description'])
-          .replaceAll(RegExp(r'<[^>]+>'), ' ')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim(),
+      description: cleanCatalogSynopsis(item?['description']),
       sourceUrl: link.toString().split(RegExp(r'[?#]')).first,
       publicationDate: _text(item?['releaseDate']).split('T').first,
       provider: 'Apple Books',
@@ -1430,7 +1429,7 @@ class BookCatalog {
       language: _text(info?['language']),
       isbn: isbn,
       coverUrl: _image(images?['thumbnail'] ?? images?['smallThumbnail']),
-      description: _text(info?['description']),
+      description: cleanCatalogSynopsis(info?['description']),
       publicationDate: _text(info?['publishedDate']),
       pageCount: _pages(info?['pageCount']),
       provider: 'Google Books',
@@ -1447,7 +1446,7 @@ class BookCatalog {
       publisher: _text(item?['publisher']),
       isbn: isbn,
       coverUrl: _image(item?['cover_url']),
-      description: _text(item?['synopsis']),
+      description: cleanCatalogSynopsis(item?['synopsis']),
       publicationDate: _text(item?['year']),
       pageCount: _pages(item?['page_count']),
       provider: 'BrasilAPI',

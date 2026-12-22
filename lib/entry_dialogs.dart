@@ -184,7 +184,11 @@ class EntryDialog extends StatefulWidget {
 class _EntryDialogState extends State<EntryDialog> {
   late MediaEntry? currentEntry = widget.entry;
   late final title = TextEditingController(text: currentEntry?.title);
-  late final synopsis = TextEditingController(text: currentEntry?.synopsis);
+  late final synopsis = TextEditingController(
+    text: currentEntry?.kind == MediaKind.book && currentEntry?.isFanfic != true
+        ? cleanCatalogSynopsis(currentEntry?.synopsis)
+        : currentEntry?.synopsis,
+  );
   late final total = TextEditingController(text: '${currentEntry?.total ?? 0}');
   late final progress = TextEditingController(
     text: '${currentEntry?.progress ?? 0}',
@@ -526,9 +530,10 @@ class _EntryDialogState extends State<EntryDialog> {
           coverUri.host.isNotEmpty &&
           coverUri.userInfo.isEmpty &&
           candidate.poster != base.poster;
+      final cleanSummary = cleanCatalogSynopsis(candidate.synopsis);
       final summary =
-          candidate.synopsis.trim().isNotEmpty &&
-          candidate.synopsis.trim() != base.synopsis.trim();
+          cleanSummary.isNotEmpty &&
+          cleanSummary != cleanCatalogSynopsis(base.synopsis);
       if (!cover && !summary) {
         _showFeedback('A fonte não trouxe uma capa ou sinopse diferente.');
         return;
@@ -547,7 +552,7 @@ class _EntryDialogState extends State<EntryDialog> {
       next = MediaEntry.fromJson({
         ...base.toJson(),
         if (selection.cover) 'poster': candidate.poster,
-        if (selection.summary) 'synopsis': candidate.synopsis,
+        if (selection.summary) 'synopsis': cleanSummary,
       });
     }
     if (replaceBrokenPoster && next.poster == base.poster) {
@@ -651,7 +656,8 @@ class _EntryDialogState extends State<EntryDialog> {
                     onPressed: () => Navigator.pop(context, 'gallery'),
                     child: const ListTile(
                       leading: Icon(Icons.photo_library_outlined),
-                      title: Text('Escolher da galeria'),
+                      title: Text('Adicionar imagem'),
+                      subtitle: Text('Galeria ou colar imagem'),
                     ),
                   ),
                 if (hasGallery)
@@ -2463,7 +2469,7 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
 
   Widget _buildDialog(BuildContext context, BoxConstraints constraints) {
     final theme = Theme.of(context);
-    final text = widget.candidate.synopsis;
+    final text = cleanCatalogSynopsis(widget.candidate.synopsis);
     final summaryStyle = theme.textTheme.bodyMedium;
     // AlertDialog measures its content intrinsically. Measure the synopsis
     // against the route's available width before entering that subtree;

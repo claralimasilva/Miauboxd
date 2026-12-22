@@ -499,6 +499,160 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     return coverReviewQueue.isLocalUpdated(now.id);
   }
 
+  // The review screen can search the catalog directly without opening the
+  // full work editor. Only chosen cover/synopsis fields are written.
+  Future<bool> _searchReviewedBookMetadata(
+    BuildContext origin,
+    BookCoverReview review,
+  ) async {
+    if (!origin.mounted ||
+        !mounted ||
+        savingProgress ||
+        !coverReviewQueue.containsReview(review)) {
+      return false;
+    }
+    final scope = MiauCloud.localAccountRevision.value;
+    final current = items
+        .where((item) => item.id == review.book.id)
+        .firstOrNull;
+    if (current == null ||
+        !review.matches(current) ||
+        !_missingBookCover(current)) {
+      return false;
+    }
+    final candidate = await showDialog<MediaEntry>(
+      context: origin,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 620,
+          height: MediaQuery.sizeOf(dialogContext).height * .82,
+          child: CatalogScreen(
+            embedded: true,
+            kind: MediaKind.book,
+            query: current.title,
+            matchMode: true,
+            existingWork: current,
+            alreadySaved: (work) =>
+                conflictingCatalogIdentity(current, work) ||
+                items.any(
+                  (item) =>
+                      item.id != current.id &&
+                      sameCatalogWork(
+                        item,
+                        fillMissingWorkMetadata(current, work),
+                      ),
+                ),
+          ),
+        ),
+      ),
+    );
+    if (!origin.mounted ||
+        !mounted ||
+        scope != MiauCloud.localAccountRevision.value ||
+        candidate == null ||
+        conflictingCatalogIdentity(current, candidate)) {
+      return false;
+    }
+    return _applyReviewedBookMetadata(origin, review, candidate);
+  }
+
+  Future<bool> _applyReviewedBookMetadata(
+    BuildContext origin,
+    BookCoverReview review,
+    MediaEntry candidate,
+  ) async {
+    final scope = MiauCloud.localAccountRevision.value;
+    MediaEntry? current() =>
+        items.where((item) => item.id == review.book.id).firstOrNull;
+    bool active() {
+      final live = current();
+      return mounted &&
+          origin.mounted &&
+          scope == MiauCloud.localAccountRevision.value &&
+          !savingProgress &&
+          coverReviewQueue.containsReview(review) &&
+          live != null &&
+          review.matches(live) &&
+          _missingBookCover(live);
+    }
+
+    void feedback(String message) {
+      if (origin.mounted) {
+        ScaffoldMessenger.of(origin)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    if (!active()) return false;
+    if (await GalleryBookCovers.hasStored(review.book.id)) return false;
+    if (!origin.mounted || !active()) return false;
+    final original = current()!;
+    final url = Uri.tryParse(candidate.poster);
+    final cover =
+        url != null &&
+        url.scheme == 'https' &&
+        url.host.isNotEmpty &&
+        url.userInfo.isEmpty &&
+        candidate.poster != original.poster;
+    final summaryText = cleanCatalogSynopsis(candidate.synopsis);
+    final summary =
+        summaryText.isNotEmpty &&
+        summaryText != cleanCatalogSynopsis(original.synopsis);
+    if (!cover && !summary) {
+      feedback('A fonte não trouxe uma capa ou sinopse diferente.');
+      return false;
+    }
+    final selection = await showDialog<({bool cover, bool summary})>(
+      context: origin,
+      builder: (_) => BookMetadataUpdateDialog(
+        candidate: candidate,
+        coverAvailable: cover,
+        summaryAvailable: summary,
+        initialCover: cover,
+        initialSummary: summary && original.synopsis.trim().isEmpty,
+      ),
+    );
+    if (!origin.mounted || selection == null || !active()) return false;
+    if (await GalleryBookCovers.hasStored(review.book.id)) return false;
+    if (!origin.mounted ||
+        !active() ||
+        current()!.synopsis != original.synopsis ||
+        current()!.poster != original.poster) {
+      feedback('O livro mudou. Tente novamente.');
+      return false;
+    }
+    final next = items
+        .map(
+          (item) => item.id == original.id
+              ? MediaEntry.fromJson({
+                  ...item.toJson(),
+                  if (selection.cover) 'poster': candidate.poster,
+                  if (selection.summary) 'synopsis': summaryText,
+                })
+              : item,
+        )
+        .toList();
+    final saved = await _saveRepairedBookCovers(next);
+    if (!saved || !mounted || scope != MiauCloud.localAccountRevision.value) {
+      feedback('Não foi possível salvar as alterações.');
+      return false;
+    }
+    final updated = current();
+    if (updated == null || !review.matches(updated)) return false;
+    if (selection.cover &&
+        updated.poster == candidate.poster &&
+        coverReviewQueue.containsReview(review)) {
+      coverReviewQueue.recordUpdated(updated);
+      return true;
+    }
+    // Saving just a synopsis must not mark a missing cover as resolved or
+    // advance the sequence. The user can keep reviewing the same book.
+    feedback('Sinopse atualizada. A capa continua pendente.');
+    return false;
+  }
+
   Future<bool> _chooseReviewedBookCover(
     BookCoverReview review,
     BookEdition? edition,
@@ -515,6 +669,21 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (!review.options.contains(edition) ||
         !BookCatalog.isTrustedRecoveryCover(edition.coverUrl)) {
       return false;
+    }
+    // Reuse public descriptions already returned by the bulk lookup; no
+    // extra API request is needed to preview and choose both fields.
+    if (cleanCatalogSynopsis(edition.description).isNotEmpty) {
+      return _applyReviewedBookMetadata(
+        context,
+        review,
+        MediaEntry(
+          id: edition.id,
+          title: edition.title,
+          kind: MediaKind.book,
+          poster: edition.coverUrl,
+          synopsis: edition.description,
+        ),
+      );
     }
     final current = items
         .where((item) => item.id == review.book.id)

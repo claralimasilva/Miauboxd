@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'library.dart';
 import 'book_catalog.dart';
+import 'catalog_synopsis.dart';
 import 'gutenberg_catalog.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
@@ -198,7 +199,7 @@ class Catalog {
           bookPublisher: book.publisher,
           bookIsbn: book.isbn,
           bookLanguage: book.language,
-          synopsis: cleanText(book.description),
+          synopsis: cleanCatalogSynopsis(book.description),
           total: book.pageCount ?? 0,
           poster: book.coverUrl,
           source: book.provider,

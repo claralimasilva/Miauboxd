@@ -4,6 +4,9 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+import 'cover_clipboard.dart';
 
 import 'cloud_backup.dart';
 import 'local_epub_reader.dart';
@@ -79,10 +82,31 @@ class GalleryBookCovers {
   static bool _isSupported(Uint8List bytes) {
     if (bytes.length < 12) return false;
     const png = [137, 80, 78, 71, 13, 10, 26, 10];
-    return List.generate(8, (i) => bytes[i]).join(',') == png.join(',') ||
+    return _isAvif(bytes) ||
+        List.generate(8, (i) => bytes[i]).join(',') == png.join(',') ||
         (bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255) ||
         (String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
             String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP');
+  }
+
+  static bool _isAvif(Uint8List bytes) {
+    if (bytes.length < 16 ||
+        String.fromCharCodes(bytes.sublist(4, 8)) != 'ftyp') {
+      return false;
+    }
+    final size = ByteData.sublistView(bytes).getUint32(0);
+    if (size < 16 || size > bytes.length || size > 4096 || size % 4 != 0) {
+      return false;
+    }
+    bool isBrand(int offset) => const [
+      'avif',
+      'avis',
+    ].contains(String.fromCharCodes(bytes.sublist(offset, offset + 4)));
+    if (isBrand(8)) return true;
+    for (var i = 16; i + 4 <= size; i += 4) {
+      if (isBrand(i)) return true;
+    }
+    return false;
   }
 
   static Future<Uint8List?> _preview(Uint8List original) async {
@@ -133,39 +157,18 @@ class GalleryBookCovers {
         revision == MiauCloud.localAccountRevision.value;
     try {
       final key = await EpubShelf.key(bookId, fresh: true);
-      if (!active()) return false;
+      if (!context.mounted || !active()) return false;
       Uint8List? image;
       if (remove) {
         if (await EpubShelf.store.readBookCover(key) == null || !active()) {
           return false;
         }
       } else {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
-          withData: false,
-          withReadStream: true,
+        image = await showDialog<Uint8List>(
+          context: context,
+          builder: (_) => _CoverImageSourceDialog(active: active),
         );
-        final file = result?.files.single;
-        if (!active() || file == null) return false;
-        final stream = file.readStream;
-        if (stream == null || file.size <= 0 || file.size > maxInputBytes) {
-          throw const FormatException(
-            'Escolha um JPG, PNG ou WebP de até 8 MiB.',
-          );
-        }
-        final input = BytesBuilder(copy: false);
-        await for (final chunk in stream) {
-          if (!active()) return false;
-          if (chunk.length > maxInputBytes - input.length) {
-            throw const FormatException('A imagem ultrapassa 8 MiB.');
-          }
-          input.add(chunk);
-        }
-        image = await _preview(input.takeBytes());
-        if (image == null) {
-          throw const FormatException('Não foi possível preparar esta imagem.');
-        }
+        if (!active() || image == null) return false;
       }
       if (!context.mounted || !active()) return false;
       final preview = image;
@@ -228,6 +231,177 @@ class GalleryBookCovers {
       return false;
     }
   }
+}
+
+/// Explicit local image chooser. Native clipboard and browser event handlers
+/// exist only while this dialog is the active route.
+class _CoverImageSourceDialog extends StatefulWidget {
+  const _CoverImageSourceDialog({required this.active});
+  final bool Function() active;
+
+  @override
+  State<_CoverImageSourceDialog> createState() =>
+      _CoverImageSourceDialogState();
+}
+
+class _CoverImageSourceDialogState extends State<_CoverImageSourceDialog> {
+  final _dropZone = GlobalKey();
+  VoidCallback? _stopListening;
+  bool _busy = false;
+  String? _error;
+  bool get _active =>
+      mounted && widget.active() && ModalRoute.of(context)?.isCurrent == true;
+  bool get _canAccept => _active && !_busy;
+  bool get _desktopWeb =>
+      kIsWeb &&
+      const [
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+        TargetPlatform.macOS,
+      ].contains(defaultTargetPlatform);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_desktopWeb) {
+      _stopListening = listenCoverClipboard(
+        active: () => _canAccept,
+        insideDropZone: (x, y) {
+          final box = _dropZone.currentContext?.findRenderObject();
+          if (box is! RenderBox || !box.hasSize) return false;
+          final point = box.globalToLocal(Offset(x, y));
+          return (Offset.zero & box.size).contains(point);
+        },
+        limit: GalleryBookCovers.maxInputBytes,
+        accept: (image) => _choose(() => image),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopListening?.call();
+    super.dispose();
+  }
+
+  Future<Uint8List?> _pickGallery() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'avif'],
+      withData: false,
+      withReadStream: true,
+    );
+    final file = result?.files.single;
+    if (!_active || file == null) return null;
+    final stream = file.readStream;
+    if (stream == null ||
+        file.size <= 0 ||
+        file.size > GalleryBookCovers.maxInputBytes) {
+      throw const FormatException(
+        'Escolha um JPG, PNG, WebP ou AVIF de até 8 MiB.',
+      );
+    }
+    final input = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      if (!_active) return null;
+      if (chunk.length > GalleryBookCovers.maxInputBytes - input.length) {
+        throw const FormatException('A imagem ultrapassa 8 MiB.');
+      }
+      input.add(chunk);
+    }
+    return input.takeBytes();
+  }
+
+  Future<void> _choose(Future<Uint8List?> Function() source) async {
+    if (!_canAccept) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final input = await source();
+      if (!_active || input == null) return;
+      if (input.isEmpty || input.length > GalleryBookCovers.maxInputBytes) {
+        throw const FormatException('Escolha uma imagem de até 8 MiB.');
+      }
+      final preview = await GalleryBookCovers._preview(input);
+      if (!mounted || !_active) return;
+      if (preview == null) {
+        throw const FormatException(
+          'Não foi possível abrir a imagem. Tente JPG, PNG ou WebP se o AVIF não for compatível.',
+        );
+      }
+      Navigator.pop(context, preview);
+    } catch (error) {
+      if (_active) {
+        setState(() {
+          _error = error is FormatException
+              ? error.message.toString()
+              : 'Não foi possível abrir a imagem.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Adicionar capa'),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_desktopWeb)
+          Container(
+            key: _dropZone,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              border: Border.all(color: Theme.of(context).colorScheme.outline),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.file_upload_outlined),
+                SizedBox(height: 8),
+                Text('Arraste a imagem até aqui', textAlign: TextAlign.center),
+                Text('ou use Ctrl+V', textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+        if (_desktopWeb) const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => _choose(_pickGallery),
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('Escolher da galeria'),
+        ),
+        if (kIsWeb || defaultTargetPlatform == TargetPlatform.android)
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _choose(
+                    () => readCoverClipboard(GalleryBookCovers.maxInputBytes),
+                  ),
+            icon: const Icon(Icons.content_paste),
+            label: const Text('Colar imagem'),
+          ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+    ],
+  );
 }
 
 /// The saved book details can expose this action explicitly. Removal touches
