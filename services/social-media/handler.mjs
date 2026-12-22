@@ -25,7 +25,19 @@ async function visible(pool,actor,list) {
   } finally {db.release()}
 }
 
-export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,bucket,giphy=false,giphyOnly=false,request=fetch}) {
+export async function verifyMediaUser({token,authUrl,apiKey,allowedUserIds,request=fetch}) {
+  if(!authUrl?.startsWith('https://')||!apiKey)return null
+  const res=await request(new URL('/auth/v1/user',authUrl),{redirect:'error',
+    headers:{apikey:apiKey,Authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)})
+  if(!res.ok)return null
+  const u=await res.json()
+  if(u.is_anonymous!==false || u.role!=='authenticated' || typeof u.id!=='string')return null
+  // Only trust the user returned by Supabase Auth's /user, never client claims.
+  if(allowedUserIds && !allowedUserIds.includes(u.id.toLowerCase()))return null
+  return u.id
+}
+
+export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,bucket,giphy=false,giphyOnly=false,expectedOwner,allowedUserIds,request=fetch,verifiedAuth}) {
   if(!enabled) return async()=>new Response(null,{status:404})
   if(!origin || origin!==new URL(origin).origin || !authUrl.startsWith('https://') ||
     !apiKey || !pool || (giphyOnly ? !giphy : (!bucket || !s3))) throw Error('missing preview configuration')
@@ -44,14 +56,12 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
         async sanitize(){throw Error('binary disabled')},
         async putPrivate(){throw Error('binary disabled')},
         async getPrivate(){throw Error('binary disabled')},
-      } : storage(s3,bucket)),
+      } : storage(s3,bucket,expectedOwner)),
       async authenticate(token) {
-        const res=await request(new URL('/auth/v1/user',authUrl),{redirect:'error',
-          headers:{apikey:apiKey,Authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)})
-        if(!res.ok) return null
-        const u=await res.json()
-        if(u.is_anonymous!==false || u.role!=='authenticated') return null
-        return actor=u.id
+        const user=verifiedAuth ? await verifiedAuth(token) : await verifyMediaUser({token,authUrl,apiKey,allowedUserIds,request})
+        // Preserve defense in depth in every route, including direct handler callers.
+        if(typeof user!=='string'||(allowedUserIds&&!allowedUserIds.includes(user.toLowerCase())))return null
+        return actor=user
       },
       async permit(user,op) {
         const limit={upload:12,read:120,delete:30,presence:90}[op]
