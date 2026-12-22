@@ -38,7 +38,35 @@
     }
     return !!registration.active;
   }
+  function gateTransaction(mode, action) {
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open('miauboxd-push-control-v1',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('control');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result, tx=db.transaction('control',mode);
+        const store=tx.objectStore('control'), read=store.get('epoch');
+        let outcome;
+        read.onsuccess=()=>{outcome=action(store,Number.isSafeInteger(read.result)?read.result:0);};
+        tx.oncomplete=()=>{db.close();resolve(outcome)};
+        tx.onerror=()=>{db.close();reject(tx.error)};
+        tx.onabort=()=>{db.close();reject(tx.error)};
+      };
+    });
+  }
+  function deliveryEpoch() {
+    return gateTransaction('readonly',(_store,epoch)=>epoch);
+  }
+  function deliveryEnabled(enabled, expectedEpoch) {
+    return gateTransaction('readwrite',(store,epoch)=>{
+      if(enabled===true && expectedEpoch!==epoch)return false;
+      if(enabled!==true)store.put(epoch+1,'epoch');
+      store.put(enabled===true,'enabled');
+      return true;
+    });
+  }
   window.miauPush = {
+    deliveryEnabled, deliveryEpoch,
     prepare,
     async current() {
       if (!registration) return '';
@@ -54,7 +82,11 @@
       return JSON.stringify(sub.toJSON());
     },
     async unsubscribe() {
+      // Even when unsubscribing fails offline, the new worker must stop
+      // delivery immediately. Clear already displayed notifications too.
+      await deliveryEnabled(false);
       if(!registration && !await prepare())return true;
+      for(const notice of await registration.getNotifications()) notice.close();
       const sub=await registration.pushManager.getSubscription();
       return !sub || await sub.unsubscribe();
     }

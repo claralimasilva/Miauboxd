@@ -187,6 +187,9 @@ void main() {
     expect(picks, 0);
     await tester.tap(find.text('Catálogo Project Gutenberg'));
     await tester.pumpAndSettle();
+    expect(find.text('Carregar CSV do catálogo'), findsNothing);
+    await tester.tap(find.text('Opções de CSV'));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.text('Carregar CSV do catálogo'));
       for (var i = 0; i < 100 && changed == 0; i++) {
@@ -220,6 +223,8 @@ void main() {
         ),
       );
       await tester.tap(find.text('Catálogo Project Gutenberg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Opções de CSV'));
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
         await tester.tap(find.text('Carregar CSV do catálogo'));

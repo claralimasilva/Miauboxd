@@ -133,4 +133,66 @@ void main() {
       expect((await store.read('book'))!.bytes.last, 11);
     },
   );
+
+  test(
+    'ordinary covers are private, separate from fanfic and ebook, and bounded',
+    () async {
+      final photo = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+      await store.writeBookCover('owner-a:book', photo);
+      await store.writeFanficCover(
+        'owner-a:book',
+        Uint8List.fromList([1, 2, 3]),
+      );
+      expect(await store.readBookCover('owner-a:book'), orderedEquals(photo));
+      expect(await store.readBookCover('owner-b:book'), isNull);
+      expect(await store.existingBookCovers(['owner-a:book', 'owner-b:book']), {
+        'owner-a:book',
+      });
+      expect(
+        await store.readFanficCover('owner-a:book'),
+        orderedEquals([1, 2, 3]),
+      );
+      expect(await store.contains('owner-a:book'), isFalse);
+      await expectLater(
+        store.writeBookCover(
+          'owner-a:book',
+          Uint8List(LocalEpubStore.maxCoverBytes + 1),
+        ),
+        throwsFormatException,
+      );
+      expect(await store.readBookCover('owner-a:book'), orderedEquals(photo));
+      await store.save('owner-a:book', synthetic(11), filename: 'Book.epub');
+      await store.updateLocation('owner-a:book', 'chapter:2');
+      await store.close();
+      expect(await store.readBookCover('owner-a:book'), orderedEquals(photo));
+      await store.writeBookCover('owner-a:book', null);
+      expect(await store.readBookCover('owner-a:book'), isNull);
+      expect(
+        await store.readFanficCover('owner-a:book'),
+        orderedEquals([1, 2, 3]),
+      );
+      expect((await store.read('owner-a:book'))?.location, 'chapter:2');
+    },
+  );
+
+  test(
+    'v4 database migrates without changing existing cover and ebook',
+    () async {
+      final key = 'owner-a:book';
+      final oldCover = Uint8List.fromList([1, 2, 3]);
+      await store.writeFanficCover(key, oldCover);
+      await store.save(key, synthetic(11), filename: 'Old.epub');
+      await store.close();
+      // Reproduce the v4 schema by dropping only the new table and restoring its version.
+      final old = await databaseFactoryFfi.openDatabase('${temp.path}/epub.db');
+      await old.execute('DROP TABLE local_book_covers');
+      await old.setVersion(4);
+      await old.close();
+      expect(await store.readFanficCover(key), orderedEquals(oldCover));
+      expect(await store.contains(key), isTrue);
+      expect(await store.readBookCover(key), isNull);
+      await store.writeBookCover(key, Uint8List.fromList([4, 5, 6]));
+      expect(await store.readBookCover(key), orderedEquals([4, 5, 6]));
+    },
+  );
 }

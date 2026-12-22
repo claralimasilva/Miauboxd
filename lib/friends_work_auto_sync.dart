@@ -18,20 +18,35 @@ typedef FriendsWorkAutoSend = Future<bool> Function(
 
 /// Explicit per-device, per-account, per-group consent. No payload is persisted.
 class FriendsWorkAutoSync {
-  FriendsWorkAutoSync(this.prefs, {FriendsWorkAutoSend? send})
-    : _send = send ?? _defaultSend {
+  FriendsWorkAutoSync(
+    this.prefs, {
+    FriendsWorkAutoSend? send,
+    this.canRetryNow,
+    this.retryStillCurrent,
+    this.retryDelays = const [
+      Duration(seconds: 30),
+      Duration(seconds: 90),
+      Duration(minutes: 5),
+    ],
+  }) : _send = send ?? _defaultSend {
     MiauCloud.localAccountRevision.addListener(_clear);
   }
 
   final SharedPreferences prefs;
   final FriendsWorkAutoSend _send;
+  final List<Duration> retryDelays;
+  final bool Function()? canRetryNow;
+  final bool Function(String workKey, FriendsWorkProgress progress)?
+  retryStillCurrent;
   final _pending =
       <(String, String), (String, String, int, FriendsWorkProgress)>{};
   final _retry =
       <(String, String), (String, String, int, FriendsWorkProgress)>{};
   final _lastSent = <(String, String), String>{};
   final _version = <(String, String), int>{};
-  Timer? _timer;
+  final _retryAttempts = <(String, String), int>{};
+  Timer? _timer, _retryTimer;
+  bool _foreground = true;
   bool _sending = false;
   bool _disposed = false;
 
@@ -63,6 +78,7 @@ class FriendsWorkAutoSync {
     final target = (owner, group);
     _pending.remove(target);
     _retry.remove(target);
+    _retryAttempts.remove(target);
     _version[target] = (_version[target] ?? 0) + 1;
     _lastSent.remove(target);
   }
@@ -119,6 +135,7 @@ class FriendsWorkAutoSync {
       final target = (owner, group);
       _version[target] = (_version[target] ?? 0) + 1;
       _retry.remove(target);
+      _retryAttempts.remove(target);
       _pending[target] = (ref.key, generation, revision, progress);
     }
     if (_pending.isNotEmpty && !_sending) _schedule();
@@ -126,24 +143,58 @@ class FriendsWorkAutoSync {
 
   void _schedule() {
     _timer?.cancel();
+    if (!_foreground || _disposed) return;
     _timer = Timer(const Duration(milliseconds: 450), () => unawaited(flush()));
   }
 
+  void pause() {
+    _foreground = false;
+    _timer?.cancel();
+    _retryTimer?.cancel();
+  }
+
   void retryAfterResume() {
-    if (_disposed || _retry.isEmpty) return;
-    for (final entry in _retry.entries) {
-      _pending.putIfAbsent(entry.key, () => entry.value);
+    if (_disposed) return;
+    _foreground = true;
+    if (_retry.isNotEmpty) _scheduleRetry();
+    if (_pending.isNotEmpty && !_sending) _schedule();
+  }
+
+  void _scheduleRetry() {
+    if (!_foreground ||
+        _disposed ||
+        _retry.isEmpty ||
+        _retryTimer?.isActive == true) {
+      return;
     }
-    _retry.clear();
-    if (!_sending) _schedule();
+    final attempts = _retry.keys
+        .map((target) => _retryAttempts[target] ?? 0)
+        .reduce((a, b) => a > b ? a : b);
+    if (attempts >= retryDelays.length) return;
+    _retryTimer = Timer(retryDelays[attempts], () {
+      if (!_foreground || _disposed) return;
+      // Let a local write finish before checking the latest snapshot.
+      if (canRetryNow?.call() == false) {
+        _scheduleRetry();
+        return;
+      }
+      for (final entry in _retry.entries) {
+        final previous = _retryAttempts[entry.key] ?? 0;
+        if (previous >= retryDelays.length) continue;
+        _retryAttempts[entry.key] = previous + 1;
+        _pending.putIfAbsent(entry.key, () => entry.value);
+      }
+      _retry.clear();
+      if (!_sending) unawaited(flush());
+    });
   }
 
   Future<void> flush() async {
-    if (_disposed || _sending) return;
+    if (_disposed || _sending || !_foreground) return;
     _timer?.cancel();
     _sending = true;
     try {
-      while (_pending.isNotEmpty && !_disposed) {
+      while (_pending.isNotEmpty && !_disposed && _foreground) {
         final target = _pending.keys.first;
         final (owner, group) = target;
         final queued = _pending.remove(target)!;
@@ -154,7 +205,9 @@ class FriendsWorkAutoSync {
             _version[target] == version &&
             revision == MiauCloud.localAccountRevision.value &&
             prefs.getString(cloudLocalOwnerKey) == owner &&
-            enabled(owner, group, workKey, generation);
+            enabled(owner, group, workKey, generation) &&
+            ((_retryAttempts[target] ?? 0) == 0 ||
+                (retryStillCurrent?.call(workKey, progress) ?? true));
         final payload = jsonEncode(progress.toJson());
         if (!allowed() || _lastSent[target] == payload) continue;
         try {
@@ -167,18 +220,21 @@ class FriendsWorkAutoSync {
               revision == MiauCloud.localAccountRevision.value &&
               enabled(owner, group, workKey, generation)) {
             _lastSent[target] = payload;
+            _retryAttempts.remove(target);
           }
         } catch (error) {
           if (allowed() &&
+              (_retryAttempts[target] ?? 0) < retryDelays.length &&
               (error is TimeoutException || error is http.ClientException)) {
             _retry[target] = queued;
           }
-          // Retry only transient failures on a later app resume, for this
-          // same session. Never persist or poll with a progress payload.
+          // Retry only transient failures in this session, never persist or
+          // poll with a progress payload. New updates supersede failed ones.
         }
       }
     } finally {
       _sending = false;
+      _scheduleRetry();
     }
   }
 
@@ -200,6 +256,8 @@ class FriendsWorkAutoSync {
 
   void _clear() {
     _timer?.cancel();
+    _retryTimer?.cancel();
+    _retryAttempts.clear();
     _pending.clear();
     _retry.clear();
     _lastSent.clear();

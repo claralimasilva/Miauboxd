@@ -122,6 +122,7 @@ class CommunityReviewButton extends StatefulWidget {
     this.beforePublish,
     this.onMissingWork,
     this.iconOnly = false,
+    this.menuTile = false,
     this.iconStyle,
     this.alreadyWatched,
     this.readEntry,
@@ -134,6 +135,7 @@ class CommunityReviewButton extends StatefulWidget {
   final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
   final bool iconOnly;
+  final bool menuTile;
   final ButtonStyle? iconStyle;
   final bool? alreadyWatched;
 
@@ -218,6 +220,14 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
       }
     }
 
+    if (widget.menuTile) {
+      return ListTile(
+        leading: const Icon(Icons.article_outlined),
+        title: const Text('Avaliações da comunidade'),
+        enabled: !_opening,
+        onTap: _opening ? null : open,
+      );
+    }
     if (widget.iconOnly) {
       return IconButton.filled(
         style: widget.iconStyle,

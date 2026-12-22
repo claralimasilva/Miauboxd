@@ -10,10 +10,39 @@ import 'library_backup.dart';
 
 enum CredentialBackupChoice { automatic, local, remote }
 
+/// A conflict preview contains only integration labels and digests; never keys
+/// or tokens. Decisions are invalidated if either side changes before saving.
+class CredentialConflictPreview {
+  const CredentialConflictPreview(
+    this.groups,
+    this.localDigest,
+    this.remoteDigest,
+    this.revision,
+  );
+  final List<String> groups;
+  final String localDigest, remoteDigest;
+  final int revision;
+}
+
 /// Private companion backup. No Miau password/session or derived IGDB token.
 class IntegrationCredentialBackup {
   IntegrationCredentialBackup(this.cloud);
   final MiauCloud cloud;
+  static const groups = <String, Set<String>>{
+    'OMDb': {'omdb'},
+    'RAWG': {'rawg'},
+    'TMDB': {'tmdb'},
+    'Steam': {'steam_api_key', 'steam_id'},
+    'PlayStation': {'psn_access_token', 'psn_authorization_v1'},
+    'IGDB': {'igdb_client_id', 'igdb_client_secret'},
+  };
+  static Map<String, String> groupValues(
+    Map<String, String> values,
+    String group,
+  ) => {
+    for (final key in groups[group]!)
+      if (values.containsKey(key)) key: values[key]!,
+  };
   static String baselineKey(String user) =>
       'miauboxd_credential_baseline:$user';
   static Map<String, String> decode(Object? raw) {
@@ -102,11 +131,41 @@ class IntegrationCredentialBackup {
     }
   }
 
+  Future<CredentialConflictPreview?> preview(
+    String user,
+    SharedPreferences prefs,
+  ) async {
+    await cloud.requireAccount(expectedUser: user);
+    if (prefs.getString(cloudLocalOwnerKey) != user) {
+      throw const CloudFailure(
+        'Vincule a biblioteca à conta antes de sincronizar integrações.',
+      );
+    }
+    final local = await readLocal();
+    final remote = await _fetch(user);
+    if (remote == null) return null;
+    final different = [
+      for (final group in groups.keys)
+        if (digest(groupValues(local, group)) !=
+            digest(groupValues(remote.values, group)))
+          group,
+    ];
+    return CredentialConflictPreview(
+      different,
+      digest(local),
+      digest(remote.values),
+      remote.revision,
+    );
+  }
+
   /// First contact merges nonconflicting keys; diverging changes require choice.
   Future<void> sync(
     String user,
     SharedPreferences prefs, {
     CredentialBackupChoice choice = CredentialBackupChoice.automatic,
+    CredentialConflictPreview? expectedPreview,
+    Map<String, CredentialBackupChoice>? decisions,
+    bool expectedAbsent = false,
   }) async {
     await cloud.requireAccount(expectedUser: user);
     if (prefs.getString(cloudLocalOwnerKey) != user) {
@@ -117,12 +176,41 @@ class IntegrationCredentialBackup {
     final local = await readLocal();
     final remote = await _fetch(user);
     final base = await cloud.secure.read(key: baselineKey(user));
+    if (expectedAbsent && remote != null) {
+      throw const CloudFailure('As integrações mudaram. Revise novamente.');
+    }
     Map<String, String> chosen = local;
-    if (remote == null) {
+    if (expectedPreview != null || decisions != null) {
+      if (expectedPreview == null ||
+          decisions == null ||
+          remote == null ||
+          remote.revision != expectedPreview.revision ||
+          digest(local) != expectedPreview.localDigest ||
+          digest(remote.values) != expectedPreview.remoteDigest ||
+          decisions.length != expectedPreview.groups.length ||
+          !expectedPreview.groups.every(
+            (group) =>
+                groups.containsKey(group) &&
+                decisions[group] != null &&
+                decisions[group] != CredentialBackupChoice.automatic,
+          )) {
+        throw const CloudFailure('As integrações mudaram. Revise novamente.');
+      }
+      chosen = {...local};
+      for (final group in expectedPreview.groups) {
+        if (decisions[group] == CredentialBackupChoice.remote) {
+          for (final key in groups[group]!) {
+            chosen.remove(key);
+          }
+          chosen.addAll(groupValues(remote.values, group));
+        }
+      }
+    } else if (remote == null) {
       if (local.isEmpty) return;
       if (base != null && choice != CredentialBackupChoice.local) {
         throw const CloudFailure(
-          'Backup de integrações ausente. Envie o backup manualmente.',
+          'Backup de integrações ausente. Revise as integrações antes de recriá-lo.',
+          code: 'credential_conflict',
         );
       }
     } else {
@@ -142,13 +230,18 @@ class IntegrationCredentialBackup {
             ? {...other, ...local}
             : local;
       } else if (base == null &&
-          local.keys.every(
-            (k) => !other.containsKey(k) || other[k] == local[k],
-          )) {
+          groups.keys.every((group) {
+            final here = groupValues(local, group);
+            final there = groupValues(other, group);
+            return here.isEmpty ||
+                there.isEmpty ||
+                digest(here) == digest(there);
+          })) {
         chosen = {...other, ...local};
       } else {
         throw const CloudFailure(
-          'Integrações diferentes nos dispositivos. Use Enviar backup ou Restaurar backup para escolher a versão.',
+          'Integrações diferentes nos dispositivos. Revise cada integração.',
+          code: 'credential_conflict',
         );
       }
     }

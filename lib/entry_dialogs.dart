@@ -242,6 +242,132 @@ class _EntryDialogState extends State<EntryDialog> {
 
   LocalReadingAttachment? _newFanficAttachment;
   bool _choosingFanficFile = false;
+  bool _posterActionsExpanded = false;
+  bool _editingCover = false;
+  final _coverAccountRevision = MiauCloud.localAccountRevision.value;
+  final _epubActionsKey = GlobalKey<EpubDetailsActionsState>();
+
+  String? _validateTitle(String? value) =>
+      value == null || value.trim().isEmpty ? 'Informe um título' : null;
+
+  String? _validateTotal(String? value) =>
+      (int.tryParse(value?.trim() ?? '') ?? -1) < 0 ? 'Total inválido' : null;
+
+  void _updateTotalMode() {
+    if ((int.tryParse(total.text) ?? 0) == 0) {
+      _bookProgressByPercent = true;
+    }
+  }
+
+  Future<void> _editDetailField({
+    required String label,
+    required TextEditingController controller,
+    String? Function(String?)? validator,
+    TextInputType? keyboardType,
+    String? helperText,
+    VoidCallback? onChanged,
+  }) async {
+    if (_adding) return;
+    final fieldForm = GlobalKey<FormState>();
+    var draft = controller.text;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Editar ${label.toLowerCase()}'),
+        content: Form(
+          key: fieldForm,
+          child: TextFormField(
+            initialValue: draft,
+            autofocus: true,
+            keyboardType: keyboardType,
+            decoration: InputDecoration(
+              labelText: label,
+              helperText: helperText,
+            ),
+            validator: validator,
+            onChanged: (value) => draft = value,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (fieldForm.currentState?.validate() == true) {
+                Navigator.pop(dialogContext, draft.trim());
+              }
+            },
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      controller.text = result;
+      onChanged?.call();
+    });
+  }
+
+  Widget _detailField({
+    required String label,
+    required TextEditingController controller,
+    String? placeholder,
+    String? Function(String?)? validator,
+    TextInputType? keyboardType,
+    String? helperText,
+    VoidCallback? onChanged,
+  }) {
+    // A genuinely new record has no values to display yet. Existing works
+    // are read-only until the individual pencil is selected.
+    if (currentEntry == null) {
+      return TextFormField(
+        controller: controller,
+        keyboardType: keyboardType,
+        decoration: InputDecoration(labelText: label, helperText: helperText),
+        validator: validator,
+        onChanged: onChanged == null ? null : (_) => setState(onChanged),
+      );
+    }
+    final value = controller.text.trim();
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
+      subtitle: Text(
+        value.isEmpty || (keyboardType == TextInputType.number && value == '0')
+            ? placeholder ?? 'Não informado'
+            : value,
+      ),
+      trailing: IconButton(
+        tooltip: 'Editar ${label.toLowerCase()}',
+        icon: const Icon(Icons.edit_outlined),
+        onPressed: _adding
+            ? null
+            : () => _editDetailField(
+                label: label,
+                controller: controller,
+                validator: validator,
+                keyboardType: keyboardType,
+                helperText: helperText,
+                onChanged: onChanged,
+              ),
+      ),
+    );
+  }
+
+  MediaEntry _withEditedBookDetails(MediaEntry entry) {
+    return MediaEntry.fromJson({
+      ...entry.toJson(),
+      'title': title.text.trim(),
+      if (book) ...{
+        'bookAuthor': bookAuthor.text.trim(),
+        'bookPublisher': bookPublisher.text.trim(),
+        'total': int.tryParse(total.text) ?? entry.total,
+      },
+    });
+  }
 
   void _useFanficMetadata(LocalBookFileMetadata metadata) {
     if (!mounted || !bookFanfic || imported) return;
@@ -298,6 +424,7 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<void> _matchMetadata({
     bool replaceBrokenPoster = false,
     bool editBookMetadata = false,
+    bool coverOnly = false,
   }) async {
     if (title.text.trim().length < 2) {
       _showFeedback(
@@ -310,24 +437,32 @@ class _EntryDialogState extends State<EntryDialog> {
       return;
     }
     final original = currentEntry;
-    final candidate = await Navigator.of(context).push<MediaEntry>(
-      MaterialPageRoute(
-        builder: (_) => CatalogScreen(
-          kind: widget.kind,
-          query: title.text.trim(),
-          matchMode: true,
-          existingWork: original,
-          replaceBrokenPoster: replaceBrokenPoster,
-          alreadySaved: (work) {
-            if (original != null &&
-                conflictingCatalogIdentity(original, work)) {
-              return true;
-            }
-            final proposed = original == null
-                ? work
-                : fillMissingWorkMetadata(original, work);
-            return widget.isCatalogDuplicate?.call(proposed) ?? false;
-          },
+    final candidate = await showDialog<MediaEntry>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 620,
+          height: MediaQuery.sizeOf(dialogContext).height * .82,
+          child: CatalogScreen(
+            embedded: true,
+            kind: widget.kind,
+            query: title.text.trim(),
+            matchMode: true,
+            existingWork: original,
+            replaceBrokenPoster: replaceBrokenPoster,
+            alreadySaved: (work) {
+              if (original != null &&
+                  conflictingCatalogIdentity(original, work)) {
+                return true;
+              }
+              final proposed = original == null
+                  ? work
+                  : fillMissingWorkMetadata(original, work);
+              return widget.isCatalogDuplicate?.call(proposed) ?? false;
+            },
+          ),
         ),
       ),
     );
@@ -339,6 +474,30 @@ class _EntryDialogState extends State<EntryDialog> {
       );
       return;
     }
+    if (coverOnly && original != null) {
+      if (_coverAccountRevision != MiauCloud.localAccountRevision.value ||
+          currentEntry?.id != original.id) {
+        return;
+      }
+      final uri = Uri.tryParse(candidate.poster);
+      if (uri == null ||
+          uri.scheme != 'https' ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty ||
+          candidate.poster == original.poster) {
+        _showFeedback('A fonte não forneceu uma capa diferente.', error: true);
+        return;
+      }
+      // A cover-picker choice is only a poster edit, never a metadata merge.
+      // Keep the existing details draft and existing confirmation flow.
+      final next = MediaEntry.fromJson({
+        ...original.toJson(),
+        'poster': candidate.poster,
+      });
+      setState(() => currentEntry = next);
+      _showFeedback('Capa selecionada. Salve para confirmar.');
+      return;
+    }
     final base = MediaEntry.fromJson({
       ...(original?.toJson() ??
           MediaEntry(
@@ -348,6 +507,11 @@ class _EntryDialogState extends State<EntryDialog> {
           ).toJson()),
       'title': title.text.trim(),
       'synopsis': synopsis.text,
+      if (book) ...{
+        'bookAuthor': bookAuthor.text.trim(),
+        'bookPublisher': bookPublisher.text.trim(),
+        'total': int.tryParse(total.text) ?? original?.total ?? 0,
+      },
     });
     var next = fillMissingWorkMetadata(
       base,
@@ -369,65 +533,21 @@ class _EntryDialogState extends State<EntryDialog> {
         _showFeedback('A fonte não trouxe uma capa ou sinopse diferente.');
         return;
       }
-      var useCover = cover && base.poster.trim().isEmpty;
-      var useSummary = summary && base.synopsis.trim().isEmpty;
-      final confirmed = await showDialog<bool>(
+      final selection = await showDialog<({bool cover, bool summary})>(
         context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            title: const Text('Escolher o que atualizar'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(candidate.title),
-                  if (cover)
-                    CheckboxListTile(
-                      title: const Text('Usar esta capa'),
-                      subtitle: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Image.network(
-                          candidate.poster,
-                          height: 112,
-                          errorBuilder: (_, _, _) =>
-                              const Text('Prévia da capa indisponível'),
-                        ),
-                      ),
-                      value: useCover,
-                      onChanged: (value) =>
-                          update(() => useCover = value ?? false),
-                    ),
-                  if (summary)
-                    CheckboxListTile(
-                      title: const Text('Usar esta sinopse'),
-                      subtitle: Text(candidate.synopsis),
-                      value: useSummary,
-                      onChanged: (value) =>
-                          update(() => useSummary = value ?? false),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: useCover || useSummary
-                    ? () => Navigator.pop(context, true)
-                    : null,
-                child: const Text('Aplicar seleção'),
-              ),
-            ],
-          ),
+        builder: (_) => BookMetadataUpdateDialog(
+          candidate: candidate,
+          coverAvailable: cover,
+          summaryAvailable: summary,
+          initialCover: cover && base.poster.trim().isEmpty,
+          initialSummary: summary && base.synopsis.trim().isEmpty,
         ),
       );
-      if (!mounted || confirmed != true) return;
+      if (!mounted || selection == null) return;
       next = MediaEntry.fromJson({
         ...base.toJson(),
-        if (useCover) 'poster': candidate.poster,
-        if (useSummary) 'synopsis': candidate.synopsis,
+        if (selection.cover) 'poster': candidate.poster,
+        if (selection.summary) 'synopsis': candidate.synopsis,
       });
     }
     if (replaceBrokenPoster && next.poster == base.poster) {
@@ -444,9 +564,15 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       currentEntry = next;
       synopsis.text = next.synopsis;
-      if (book && (!editBookMetadata || original == null) && next.total > 0) {
-        total.text = '${next.total}';
-        progress.text = '${next.progress}';
+      if (book && (!editBookMetadata || original == null)) {
+        if (bookAuthor.text.trim().isEmpty) bookAuthor.text = next.bookAuthor;
+        if (bookPublisher.text.trim().isEmpty) {
+          bookPublisher.text = next.bookPublisher;
+        }
+        if (next.total > 0) {
+          total.text = '${next.total}';
+          progress.text = '${next.progress}';
+        }
       }
       if (original == null &&
           episodic &&
@@ -456,6 +582,105 @@ class _EntryDialogState extends State<EntryDialog> {
       }
     });
     _showFeedback('Correspondência selecionada. Salve para confirmar.');
+  }
+
+  Future<void> _openCoverOptions() async {
+    final entry = currentEntry;
+    if (entry == null ||
+        _adding ||
+        _editingCover ||
+        status == MediaStatus.notGame ||
+        _coverAccountRevision != MiauCloud.localAccountRevision.value ||
+        (bookFanfic && !isSaved)) {
+      return;
+    }
+    bool active() =>
+        mounted &&
+        currentEntry?.id == entry.id &&
+        _coverAccountRevision == MiauCloud.localAccountRevision.value;
+    setState(() => _editingCover = true);
+    try {
+      if (bookFanfic) {
+        // Fanfic covers already have a separate account-local store.
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('Editar capa'),
+            content: FanficLocalCoverActions(bookId: entry.id),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Fechar'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      final canGallery = book && isSaved;
+      // The catalog/gallery choices do not depend on SQLite. Open them
+      // immediately; only the optional remove action needs local presence.
+      final presence = canGallery
+          ? GalleryBookCovers.hasStored(entry.id)
+          : null;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => FutureBuilder<bool>(
+          future: presence,
+          initialData: canGallery && GalleryBookCovers.hasKnown(entry.id),
+          builder: (context, snapshot) {
+            final hasGallery = canGallery && snapshot.data == true && active();
+            return SimpleDialog(
+              title: const Text('Editar capa'),
+              children: [
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, 'catalog'),
+                  child: ListTile(
+                    leading: const Icon(Icons.image_search_outlined),
+                    title: const Text('Buscar outra capa'),
+                    subtitle: hasGallery
+                        ? const Text(
+                            'A capa da galeria continua neste dispositivo até ser removida.',
+                          )
+                        : null,
+                  ),
+                ),
+                if (canGallery)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, 'gallery'),
+                    child: const ListTile(
+                      leading: Icon(Icons.photo_library_outlined),
+                      title: Text('Escolher da galeria'),
+                    ),
+                  ),
+                if (hasGallery)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, 'remove'),
+                    child: const ListTile(
+                      leading: Icon(Icons.delete_outline_rounded),
+                      title: Text('Remover capa da galeria'),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      );
+      if (!mounted || !active() || choice == null) return;
+      if (choice == 'catalog') {
+        await _matchMetadata(replaceBrokenPoster: true, coverOnly: true);
+      } else if (canGallery && (choice == 'gallery' || choice == 'remove')) {
+        await GalleryBookCovers.edit(
+          context,
+          entry.id,
+          stillCurrent: () => active() && isSaved && !bookFanfic,
+          remove: choice == 'remove',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _editingCover = false);
+    }
   }
 
   Future<bool> _savePosterChange(MediaEntry next) async {
@@ -702,11 +927,202 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
+  Widget _posterActions(ColorScheme colors) {
+    final entry = currentEntry!;
+    const buttonSize = 40.0;
+    final actionStyle = IconButton.styleFrom(
+      backgroundColor: colors.primary,
+      foregroundColor: colors.onPrimary,
+      disabledBackgroundColor: colors.onSurface.withValues(alpha: .12),
+      disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
+      minimumSize: Size.square(buttonSize),
+      maximumSize: Size.square(buttonSize),
+      fixedSize: Size.square(buttonSize),
+      visualDensity: VisualDensity.standard,
+      iconSize: 22,
+      tapTargetSize: MaterialTapTargetSize.padded,
+      shape: const CircleBorder(),
+    );
+    final completed = isSaved && status == MediaStatus.completed;
+    final checkColor = completed
+        ? (Theme.of(context).brightness == Brightness.dark
+              ? Colors.greenAccent.shade200
+              : Colors.green.shade800)
+        : colors.onSurfaceVariant;
+    final savedActionStyle = actionStyle.copyWith(
+      backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+      foregroundColor: WidgetStatePropertyAll(checkColor),
+      side: WidgetStatePropertyAll(
+        BorderSide(color: completed ? checkColor : colors.outline),
+      ),
+    );
+    final shareEnabled =
+        workShareUrl(entry) != null ||
+        (isSaved && entry.status != MediaStatus.planned);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TooltipTheme(
+          data: TooltipTheme.of(context).copyWith(
+            triggerMode: TooltipTriggerMode.longPress,
+            showDuration: const Duration(seconds: 2),
+          ),
+          child: Row(
+            key: const ValueKey('entry-actions-row'),
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 6,
+            children: [
+              IconButton.filled(
+                style: isSaved ? savedActionStyle : actionStyle,
+                tooltip: isSaved
+                    ? 'Remover obra da biblioteca'
+                    : status != null
+                    ? 'Salve para adicionar à biblioteca'
+                    : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded),
+                onPressed: _adding
+                    ? null
+                    : isSaved
+                    ? (widget.onDelete == null ? null : confirmDelete)
+                    : status != null
+                    ? null
+                    : _quickAdd,
+              ),
+              IconButton.filled(
+                key: const ValueKey('entry-more-actions'),
+                style: actionStyle,
+                tooltip: _posterActionsExpanded
+                    ? 'Recolher opções'
+                    : 'Mais opções',
+                icon: const Icon(Icons.more_horiz_rounded),
+                onPressed: _adding
+                    ? null
+                    : () => setState(
+                        () => _posterActionsExpanded = !_posterActionsExpanded,
+                      ),
+              ),
+            ],
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Visibility(
+            visible: _posterActionsExpanded,
+            maintainState: true,
+            child: Card(
+              margin: const EdgeInsets.only(top: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      favorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                    ),
+                    title: Text(
+                      favorite
+                          ? 'Remover dos favoritos'
+                          : 'Adicionar aos favoritos',
+                    ),
+                    enabled: !_adding,
+                    onTap: _adding ? null : _toggleFavorite,
+                  ),
+                  if (!bookFanfic)
+                    CommunityReviewButton(
+                      entry: entry,
+                      menuTile: true,
+                      beforePublish: _confirmPublicationStatus,
+                      readEntry: () => currentEntry,
+                      onMissingWork: widget.onMissingCommunityWork,
+                    ),
+                  if (widget.prefs != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: WorkReminderTile(
+                        reminder: reminder,
+                        globallyEnabled:
+                            widget.prefs!.getBool('notifications_enabled') ??
+                            true,
+                        onChanged: _changeReminder,
+                        enabled: !_adding && status != MediaStatus.notGame,
+                      ),
+                    ),
+                  if (widget.prefs != null && isOnlineCatalogEntry(entry))
+                    ValueListenableBuilder<int>(
+                      valueListenable: discoverHiddenRevision,
+                      builder: (context, _, _) {
+                        final hidden = isDiscoverHidden(
+                          entry,
+                          readHiddenDiscover(widget.prefs!),
+                        );
+                        return ListTile(
+                          leading: Icon(
+                            hidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          title: Text(hidden ? 'Mostrar obra' : 'Ocultar obra'),
+                          subtitle: const Text('No Descobrir'),
+                          enabled: !_adding,
+                          onTap: _adding
+                              ? null
+                              : () => confirmDiscoverVisibility(
+                                  context,
+                                  widget.prefs!,
+                                  entry,
+                                  onChanged: widget.onHiddenChanged,
+                                  onFeedback: (message, error) =>
+                                      _showFeedback(message, error: error),
+                                ),
+                        );
+                      },
+                    ),
+                  if (widget.onAddArtistCollection != null)
+                    ListTile(
+                      leading: const Icon(Icons.collections_bookmark_outlined),
+                      title: const Text('Adicionar à coleção'),
+                      enabled: !_adding,
+                      onTap: _adding ? null : _addToCollection,
+                    ),
+                  if (book && !bookFanfic)
+                    ListTile(
+                      leading: const Icon(Icons.local_library_outlined),
+                      title: const Text('Verificar no Internet Archive'),
+                      enabled: !_adding,
+                      onTap: _adding
+                          ? null
+                          : () async {
+                              setState(() => _posterActionsExpanded = false);
+                              await _epubActionsKey.currentState
+                                  ?.verifyInternetArchive();
+                            },
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.share_outlined),
+                    title: const Text('Compartilhar obra'),
+                    enabled: shareEnabled,
+                    onTap: shareEnabled ? _openShareOptions : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _quickAdd() async {
     final entry = currentEntry;
     if (entry == null || _adding || isSaved || status != null) return;
     final planned =
-        MediaEntry.fromJson({...entry.toJson(), 'reminder': reminder?.toJson()})
+        MediaEntry.fromJson({
+            ..._withEditedBookDetails(entry).toJson(),
+            'reminder': reminder?.toJson(),
+          })
           ..status = MediaStatus.planned
           ..favorite = favorite;
     final save = widget.onQuickAdd;
@@ -740,7 +1156,7 @@ class _EntryDialogState extends State<EntryDialog> {
     final save = widget.onQuickAdd;
     if (isSaved) return true;
     if (!book || entry == null || save == null || _adding) return false;
-    final next = MediaEntry.fromJson(entry.toJson())
+    final next = _withEditedBookDetails(entry)
       ..status = status ?? MediaStatus.planned
       ..favorite = favorite;
     setState(() => _adding = true);
@@ -897,216 +1313,55 @@ class _EntryDialogState extends State<EntryDialog> {
           key: const ValueKey('entry-details-poster'),
           child: EpubLocalCover(
             bookId: book ? currentEntry!.id : null,
-            child: widget.heroTag == null
-                ? ExpandableWorkPoster(
-                    url: currentEntry!.poster,
-                    height: wide ? 220 : 200,
-                    kind: widget.kind,
-                    title: currentEntry!.title,
-                    onRepair: bookFanfic || status == MediaStatus.notGame
-                        ? null
-                        : () => _matchMetadata(replaceBrokenPoster: true),
-                  )
-                : Hero(
-                    tag: widget.heroTag!,
-                    child: ExpandableWorkPoster(
-                      url: currentEntry!.poster,
-                      height: wide ? 220 : 200,
-                      kind: widget.kind,
-                      title: currentEntry!.title,
-                      onRepair: bookFanfic || status == MediaStatus.notGame
-                          ? null
-                          : () => _matchMetadata(replaceBrokenPoster: true),
-                    ),
-                  ),
+            child: const SizedBox.shrink(),
+            imageBuilder: (provider) {
+              final poster = ExpandableWorkPoster(
+                url: currentEntry!.poster,
+                height: wide ? 220 : 200,
+                kind: widget.kind,
+                title: currentEntry!.title,
+                imageProvider: provider,
+                scopeRevision: MiauCloud.localAccountRevision,
+                onEdit:
+                    _adding ||
+                        _editingCover ||
+                        status == MediaStatus.notGame ||
+                        (bookFanfic && !isSaved) ||
+                        _coverAccountRevision !=
+                            MiauCloud.localAccountRevision.value
+                    ? null
+                    : _openCoverOptions,
+              );
+              return widget.heroTag == null
+                  ? poster
+                  : Hero(tag: widget.heroTag!, child: poster);
+            },
           ),
         ),
+        const SizedBox(height: 8),
+        _posterActions(colors),
         const SizedBox(height: 8),
         if (book && !bookFanfic) GutenbergEditionLink(id: currentEntry!.id),
         if (book)
           EpubDetailsActions(
-            key: ValueKey('epub-actions:${currentEntry!.id}'),
+            key: _epubActionsKey,
             bookId: currentEntry!.id,
-            title: currentEntry!.title,
+            title: title.text.trim(),
             saved: isSaved,
             archiveSource: currentEntry!.sourceUrl,
-            archiveAuthor: currentEntry!.bookAuthor,
+            archiveAuthor: bookAuthor.text.trim(),
+            showArchiveAction: false,
+            centered: true,
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
             onMetadata: bookFanfic ? _useFanficMetadata : null,
             fanfic: bookFanfic,
           ),
-        if (bookFanfic && isSaved)
-          FanficLocalCoverActions(bookId: currentEntry!.id),
         if (book && !bookFanfic)
           PersonalBookCatalogActions(
             prefs: widget.prefs,
-            title: currentEntry!.title,
+            title: title.text.trim(),
           ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final count =
-                4 +
-                (widget.onAddArtistCollection != null ? 1 : 0) +
-                (widget.prefs != null ? 1 : 0) +
-                (widget.prefs != null && isOnlineCatalogEntry(currentEntry!)
-                    ? 1
-                    : 0);
-            final width = constraints.maxWidth;
-            // Keep compact visual circles within accessible touch targets.
-            // Center the row rather than inflating buttons to fill the card.
-            const buttonSize = 40.0;
-            final gap = ((width - count * 48) / (count - 1))
-                .clamp(0.0, 6.0)
-                .floorToDouble();
-            final posterActionStyle = IconButton.styleFrom(
-              backgroundColor: colors.primary,
-              foregroundColor: colors.onPrimary,
-              disabledBackgroundColor: colors.onSurface.withValues(alpha: .12),
-              disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
-              minimumSize: Size.square(buttonSize),
-              maximumSize: Size.square(buttonSize),
-              fixedSize: Size.square(buttonSize),
-              visualDensity: VisualDensity.standard,
-              iconSize: 22,
-              tapTargetSize: MaterialTapTargetSize.padded,
-              shape: const CircleBorder(),
-            );
-            final savedActionStyle = posterActionStyle.copyWith(
-              backgroundColor: WidgetStatePropertyAll(
-                colors.surfaceContainerHighest,
-              ),
-              foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
-              side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
-            );
-            // Tooltips use a long press, never the action's normal tap.
-            // On desktop/web a mouse hover still shows the same label.
-            return TooltipTheme(
-              data: TooltipTheme.of(context).copyWith(
-                triggerMode: TooltipTriggerMode.longPress,
-                showDuration: const Duration(seconds: 2),
-              ),
-              child: SizedBox(
-                width: width,
-                child: SingleChildScrollView(
-                  key: const ValueKey('entry-actions-scroll'),
-                  scrollDirection: Axis.horizontal,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minWidth: width),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: gap,
-                      children: [
-                        IconButton.filled(
-                          style: isSaved ? savedActionStyle : posterActionStyle,
-                          tooltip: isSaved
-                              ? 'Remover obra da biblioteca'
-                              : status != null
-                              ? 'Salve para adicionar à biblioteca'
-                              : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                          icon: Icon(
-                            isSaved ? Icons.check_rounded : Icons.add_rounded,
-                          ),
-                          onPressed: _adding
-                              ? null
-                              : isSaved
-                              ? (widget.onDelete == null ? null : confirmDelete)
-                              : status != null
-                              ? null
-                              : _quickAdd,
-                        ),
-                        IconButton.filled(
-                          style: posterActionStyle,
-                          tooltip: favorite
-                              ? 'Remover dos favoritos'
-                              : 'Adicionar aos favoritos',
-                          isSelected: favorite,
-                          icon: const Icon(Icons.favorite_border_rounded),
-                          selectedIcon: const Icon(Icons.favorite_rounded),
-                          onPressed: _adding ? null : _toggleFavorite,
-                        ),
-                        if (!bookFanfic)
-                          CommunityReviewButton(
-                            entry: currentEntry!,
-                            iconOnly: true,
-                            iconStyle: posterActionStyle,
-                            beforePublish: _confirmPublicationStatus,
-                            readEntry: () => currentEntry,
-                            onMissingWork: widget.onMissingCommunityWork,
-                          ),
-                        if (widget.prefs != null)
-                          WorkReminderTile(
-                            reminder: reminder,
-                            globallyEnabled:
-                                widget.prefs!.getBool(
-                                  'notifications_enabled',
-                                ) ??
-                                true,
-                            onChanged: _changeReminder,
-                            iconOnly: true,
-                            iconStyle: posterActionStyle,
-                            enabled: !_adding && status != MediaStatus.notGame,
-                          ),
-                        if (widget.prefs != null &&
-                            isOnlineCatalogEntry(currentEntry!))
-                          ValueListenableBuilder<int>(
-                            valueListenable: discoverHiddenRevision,
-                            builder: (context, _, _) {
-                              final hidden = isDiscoverHidden(
-                                currentEntry!,
-                                readHiddenDiscover(widget.prefs!),
-                              );
-                              return IconButton.filled(
-                                style: posterActionStyle,
-                                tooltip: hidden
-                                    ? 'Mostrar no Descobrir'
-                                    : 'Não mostrar no Descobrir',
-                                icon: Icon(
-                                  hidden
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                ),
-                                onPressed: () => confirmDiscoverVisibility(
-                                  context,
-                                  widget.prefs!,
-                                  currentEntry!,
-                                  onChanged: widget.onHiddenChanged,
-                                  onFeedback: (message, error) =>
-                                      _showFeedback(message, error: error),
-                                ),
-                              );
-                            },
-                          ),
-                        if (widget.onAddArtistCollection != null)
-                          IconButton.filled(
-                            style: posterActionStyle,
-                            tooltip: 'Adicionar à coleção',
-                            icon: const Icon(
-                              Icons.collections_bookmark_outlined,
-                            ),
-                            onPressed: _adding ? null : _addToCollection,
-                          ),
-                        IconButton.filled(
-                          style: posterActionStyle,
-                          tooltip: 'Compartilhar obra',
-                          icon: const Icon(Icons.share_outlined),
-                          onPressed:
-                              workShareUrl(currentEntry!) == null &&
-                                  (!isSaved ||
-                                      currentEntry!.status ==
-                                          MediaStatus.planned)
-                              ? null
-                              : _openShareOptions,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
       ],
     ];
     final friendsWork =
@@ -1192,24 +1447,47 @@ class _EntryDialogState extends State<EntryDialog> {
           : MaterialLocalizations.of(context).formatCompactDate(date);
     }
 
+    final coverSource = switch (Uri.tryParse(currentEntry?.poster ?? '')?.host
+        .toLowerCase()) {
+      'public.kafka.com.br' => 'BAU',
+      'uploads.mangadex.org' => 'MangaDex',
+      'cdn.mangaupdates.com' => 'MangaUpdates',
+      _ => null,
+    };
     final secondaryDetails = <Widget>[
       if (!desktop) ...secondaryMetadata,
-      if (!imported) ...[
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: title,
-          decoration: const InputDecoration(labelText: 'Título'),
-          validator: (value) => value == null || value.trim().isEmpty
-              ? 'Informe um título'
-              : null,
-        ),
-        if (book) ...[
-          const SizedBox(height: 12),
-          TextField(
-            controller: bookAuthor,
-            decoration: const InputDecoration(labelText: 'Autor(a)'),
+      if (book && coverSource != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            'Capa: $coverSource',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.onSurfaceVariant),
           ),
-        ],
+        ),
+      if (book || !imported) ...[
+        const SizedBox(height: 8),
+        _detailField(
+          label: 'Título',
+          controller: title,
+          validator: _validateTitle,
+        ),
+      ],
+      if (book) ...[
+        const SizedBox(height: 8),
+        _detailField(label: 'Autor(a)', controller: bookAuthor),
+        const SizedBox(height: 8),
+        _detailField(label: 'Editora', controller: bookPublisher),
+        const SizedBox(height: 8),
+        _detailField(
+          label: 'Total de páginas da edição',
+          controller: total,
+          keyboardType: TextInputType.number,
+          helperText: '0 = não sei o total',
+          placeholder: 'Não informado',
+          validator: _validateTotal,
+          onChanged: _updateTotalMode,
+        ),
       ],
       if (book) ...[
         const SizedBox(height: 12),
@@ -1241,22 +1519,6 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         if (bookFanfic && _newFanficAttachment != null)
           Text(_newFanficAttachment!.filename),
-        const SizedBox(height: 12),
-        TextFormField(
-          controller: total,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Total de páginas da edição',
-            helperText: '0 = não sei o total',
-          ),
-          onChanged: (_) => setState(() {
-            if ((int.tryParse(total.text) ?? 0) == 0) {
-              _bookProgressByPercent = true;
-            }
-          }),
-          validator: (value) =>
-              (int.tryParse(value ?? '') ?? -1) < 0 ? 'Total inválido' : null,
-        ),
       ],
 
       if (book && csvDetails.isNotEmpty)
@@ -1291,24 +1553,14 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       if (book &&
           imported &&
-          (currentEntry!.bookPublisher.isNotEmpty ||
-              currentEntry!.releaseYear.isNotEmpty ||
+          (currentEntry!.releaseYear.isNotEmpty ||
               currentEntry!.bookIsbn.isNotEmpty)) ...[
         Text(
           [
-            if (currentEntry!.bookPublisher.isNotEmpty)
-              currentEntry!.bookPublisher,
             if (currentEntry!.releaseYear.isNotEmpty) currentEntry!.releaseYear,
             if (currentEntry!.bookIsbn.isNotEmpty)
               'ISBN ${currentEntry!.bookIsbn}',
           ].join(' · '),
-        ),
-      ],
-      if (book && !imported) ...[
-        const SizedBox(height: 12),
-        TextField(
-          controller: bookPublisher,
-          decoration: const InputDecoration(labelText: 'Editora'),
         ),
       ],
       if (book)
@@ -1317,9 +1569,7 @@ class _EntryDialogState extends State<EntryDialog> {
           entry: currentEntry,
           characters: bookCharacters,
           showAuthor:
-              imported ||
-              (currentEntry != null &&
-                  bookCreditsWorkKey(currentEntry!) != null),
+              currentEntry != null && bookCreditsWorkKey(currentEntry!) != null,
         ),
     ];
     final description = <Widget>[
@@ -1368,7 +1618,7 @@ class _EntryDialogState extends State<EntryDialog> {
     final year = currentEntry?.releaseYear.trim() ?? '';
     final workTitle = currentEntry == null
         ? 'Nova obra'
-        : '${currentEntry!.title}${year.isEmpty ? '' : ' ($year)'}';
+        : '${title.text.trim()}${year.isEmpty ? '' : ' ($year)'}';
     final dialog = AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
@@ -1424,7 +1674,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     ],
                     ...description,
                   ],
-                  if (desktop)
+                  if (desktop && !book)
                     ...secondaryDetails
                   else if (secondaryDetails.isNotEmpty)
                     ExpansionTile(
@@ -1513,14 +1763,6 @@ class _EntryDialogState extends State<EntryDialog> {
                       'Progresso de leitura',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    if ((int.tryParse(total.text) ?? 0) > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          'Edição de ${total.text} páginas',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -1699,7 +1941,9 @@ class _EntryDialogState extends State<EntryDialog> {
               (status == null && rating <= 0) || _adding || _choosingFanficFile
               ? null
               : () async {
-                  if (!form.currentState!.validate()) {
+                  if (_validateTitle(title.text) != null ||
+                      (book && _validateTotal(total.text) != null) ||
+                      !form.currentState!.validate()) {
                     _showFeedback(
                       'Confira os campos em Mais detalhes e Progresso.',
                       error: true,
@@ -1774,16 +2018,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       status: status!,
                       total: count,
                       progress: book && count == 0 ? 0 : watched,
-                      bookAuthor: book
-                          ? (imported
-                                ? currentEntry!.bookAuthor
-                                : bookAuthor.text.trim())
-                          : '',
-                      bookPublisher: book
-                          ? (imported
-                                ? currentEntry!.bookPublisher
-                                : bookPublisher.text.trim())
-                          : '',
+                      bookAuthor: book ? bookAuthor.text.trim() : '',
+                      bookPublisher: book ? bookPublisher.text.trim() : '',
                       bookCharacters: book
                           ? normalizeBookCharacters(
                               bookCharacters.text.split('\n'),
@@ -2194,4 +2430,137 @@ class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
       ),
     ],
   );
+}
+
+class BookMetadataUpdateDialog extends StatefulWidget {
+  const BookMetadataUpdateDialog({
+    super.key,
+    required this.candidate,
+    required this.coverAvailable,
+    required this.summaryAvailable,
+    required this.initialCover,
+    required this.initialSummary,
+  });
+
+  final MediaEntry candidate;
+  final bool coverAvailable;
+  final bool summaryAvailable;
+  final bool initialCover;
+  final bool initialSummary;
+
+  @override
+  State<BookMetadataUpdateDialog> createState() =>
+      _BookMetadataUpdateDialogState();
+}
+
+class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
+  late bool useCover = widget.coverAvailable && widget.initialCover;
+  late bool useSummary = widget.summaryAvailable && widget.initialSummary;
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);
+
+  Widget _buildDialog(BuildContext context, BoxConstraints constraints) {
+    final theme = Theme.of(context);
+    final text = widget.candidate.synopsis;
+    final summaryStyle = theme.textTheme.bodyMedium;
+    // AlertDialog measures its content intrinsically. Measure the synopsis
+    // against the route's available width before entering that subtree;
+    // a LayoutBuilder inside it cannot answer intrinsic size requests.
+    final availableWidth =
+        constraints.maxWidth -
+        MediaQuery.viewInsetsOf(context).horizontal -
+        32 -
+        40;
+    final contentWidth = availableWidth.clamp(1.0, 520.0).toDouble();
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: summaryStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 5,
+      ellipsis: '…',
+    )..layout(maxWidth: contentWidth);
+    final long = painter.didExceedMaxLines;
+    painter.dispose();
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      constraints: const BoxConstraints(maxWidth: 560),
+      scrollable: true,
+      title: const Text('Escolher o que atualizar'),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      content: SizedBox(
+        key: const ValueKey('book-metadata-update-content'),
+        width: contentWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.candidate.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+            if (widget.coverAvailable) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Usar esta capa'),
+                value: useCover,
+                onChanged: (value) => setState(() => useCover = value ?? false),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Image.network(
+                  widget.candidate.poster,
+                  width: 76,
+                  height: 112,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      const Text('Prévia da capa indisponível'),
+                ),
+              ),
+            ],
+            if (widget.summaryAvailable) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Usar esta sinopse'),
+                value: useSummary,
+                onChanged: (value) =>
+                    setState(() => useSummary = value ?? false),
+              ),
+              Text(
+                text,
+                style: summaryStyle,
+                maxLines: expanded ? null : 5,
+                overflow: expanded ? null : TextOverflow.ellipsis,
+              ),
+              if (long)
+                TextButton(
+                  onPressed: () => setState(() => expanded = !expanded),
+                  child: Text(expanded ? 'Recolher' : 'Ler mais'),
+                ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: useCover || useSummary
+              ? () => Navigator.pop(context, (
+                  cover: useCover,
+                  summary: useSummary,
+                ))
+              : null,
+          child: const Text('Aplicar seleção'),
+        ),
+      ],
+    );
+  }
 }

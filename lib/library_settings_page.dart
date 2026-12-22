@@ -72,7 +72,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   bool _missingBookCover(MediaEntry item) =>
       item.kind == MediaKind.book &&
       !item.isFanfic &&
-      item.poster.trim().isEmpty;
+      item.poster.trim().isEmpty &&
+      !GalleryBookCovers.hasKnown(item.id);
 
   Widget _bookCoverRepairTile(BuildContext context) {
     final missing = items.where(_missingBookCover).length;
@@ -82,7 +83,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
         )
         .length;
-    final reviewCount = coverReviewQueue.length;
+    final reviewCount = coverReviewQueue.ambiguous.length;
+    final unrecognizedCount = coverReviewQueue.unrecognized.length;
     final retry = pending == 0;
     final failed = items
         .where(
@@ -96,16 +98,24 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       subtitle: Text(
         repairingBookCovers
             ? 'Buscando capas de 5 em 5 · $coverRepairDone de $coverRepairTotal…'
+            : _coverResumeRequested && failed > 0
+            ? 'Consultas pendentes: $failed · serão retomadas automaticamente.'
             : missing == 0
             ? 'Todos os livros elegíveis já têm capa.'
             : retry
-            ? '$missing sem capa. $reviewCount aguardando escolha nas notificações.'
+            ? '$missing sem capa. $unrecognizedCount sem reconhecimento; '
+                  '$reviewCount para revisar nas notificações.'
+                  '${failed > 0 ? ' $failed com consulta pendente.' : ''}'
             : '$pending ainda sem busca. Uma busca em lotes de 5 sem trocar capas existentes.',
       ),
-      trailing: repairingBookCovers
+      trailing: repairingBookCovers || _coverResumeRequested
           ? IconButton(
               tooltip: 'Pausar busca de capas',
-              onPressed: () => rebuild(() => cancelCoverRepair = true),
+              onPressed: () => rebuild(() {
+                cancelCoverRepair = true;
+                _coverResumeRequested = false;
+                _coverRetryTimer?.cancel();
+              }),
               icon: const Icon(Icons.stop_circle_outlined),
             )
           : failed > 0 && !retry && !savingProgress
@@ -115,53 +125,123 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               icon: const Icon(Icons.refresh_rounded),
             )
           : null,
-      onTap: missing == 0 || repairingBookCovers || savingProgress
+      onTap:
+          missing == 0 ||
+              repairingBookCovers ||
+              _coverResumeRequested ||
+              savingProgress
           ? null
           : () => _repairBookCovers(context, retry: retry),
     );
   }
 
+  void _scheduleCoverResume() {
+    _coverRetryTimer?.cancel();
+    if (!mounted ||
+        !_coverForeground ||
+        !_coverResumeRequested ||
+        repairingBookCovers) {
+      return;
+    }
+    final pending = items.any(
+      (item) =>
+          _missingBookCover(item) &&
+          !attemptedBookCovers.contains(item.id) &&
+          !coverReviewQueue.hasChoices(item.id),
+    );
+    final failed = items.any(
+      (item) =>
+          _missingBookCover(item) &&
+          retryableBookCovers.contains(item.id) &&
+          !coverReviewQueue.hasChoices(item.id),
+    );
+    const delays = [60, 120, 300];
+    if (!pending && (!failed || _coverRetryAttempts >= delays.length)) {
+      _coverResumeRequested = false;
+      return;
+    }
+    final delay = pending ? 3 : delays[_coverRetryAttempts];
+    _coverRetryTimer = Timer(Duration(seconds: delay), () {
+      if (!mounted || !_coverForeground || !_coverResumeRequested) return;
+      if (savingProgress || repairingBookCovers) {
+        _scheduleCoverResume();
+        return;
+      }
+      unawaited(_repairBookCovers(viewContext, retry: true, automatic: true));
+    });
+  }
+
   Future<void> _repairBookCovers(
     BuildContext settingsContext, {
     required bool retry,
+    bool automatic = false,
   }) async {
-    if (repairingBookCovers || savingProgress || !mounted) return;
+    if (repairingBookCovers ||
+        savingProgress ||
+        !mounted ||
+        !_coverForeground) {
+      return;
+    }
+    await _refreshGalleryCoverPresence();
+    if (repairingBookCovers ||
+        savingProgress ||
+        !mounted ||
+        !_coverForeground) {
+      return;
+    }
+    if (!automatic) {
+      _coverRetryTimer?.cancel();
+      _coverRetryAttempts = 0;
+    }
     final missing = items.where(_missingBookCover).toList();
     final failed = [
       for (final id in retryableBookCovers)
         ...missing.where((item) => item.id == id),
     ];
-    if (retry && failed.isEmpty) {
+    if (!automatic && retry && failed.isEmpty) {
       attemptedBookCovers.removeWhere((id) => !coverReviewQueue.hasChoices(id));
     }
-    final queue =
-        (retry && failed.isNotEmpty
-                ? failed
-                : missing.where(
-                    (item) => !attemptedBookCovers.contains(item.id),
-                  ))
-            .where((item) => !coverReviewQueue.hasChoices(item.id))
-            .toList();
-    if (queue.isEmpty) return;
+    final pending = missing
+        .where(
+          (item) =>
+              !attemptedBookCovers.contains(item.id) &&
+              !coverReviewQueue.hasChoices(item.id),
+        )
+        .toList();
+    final retryOnly = automatic ? pending.isEmpty : retry && failed.isNotEmpty;
+    if (automatic && retryOnly && _coverRetryAttempts >= 3) return;
+    final queue = (retryOnly ? failed : pending)
+        .where((item) => !coverReviewQueue.hasChoices(item.id))
+        .toList();
+    if (queue.isEmpty) {
+      _coverResumeRequested = false;
+      return;
+    }
+    if (automatic && retryOnly) _coverRetryAttempts++;
+    _coverResumeRequested = true;
     rebuild(() {
       repairingBookCovers = true;
       cancelCoverRepair = false;
       coverRepairDone = 0;
       coverRepairTotal = queue.length;
     });
-    final client = http.Client();
+    final client = ApiCacheClient(
+      http.Client(),
+      view.prefs,
+      background: true,
+      allowSharedFallback: false,
+    );
     final accountRevision = MiauCloud.localAccountRevision.value;
     bool stillCurrent() =>
         mounted &&
+        _coverForeground &&
         !cancelCoverRepair &&
         accountRevision == MiauCloud.localAccountRevision.value;
     try {
-      final catalog = view.bookCoverCatalog ?? BookCatalog(client);
-      var filledTotal = 0,
-          checkedTotal = 0,
-          missingTotal = 0,
-          errorTotal = 0,
-          partialTotal = 0;
+      final catalog =
+          view.bookCoverCatalog ??
+          BookCatalog(client, specializedSources: true);
+      var checkedTotal = 0;
       final memo =
           <
             (String, String, String, String, String),
@@ -177,10 +257,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         final batch = queue.skip(offset).take(_coverBatchSize).toList();
         final covers = <String, (MediaEntry, String)>{};
         final reviews = <BookCoverReview>[];
-        var missingMatch = 0;
         final retryIds = <String>{};
-        var partial = 0;
-        var errors = 0;
         for (final item in batch) {
           if (!stillCurrent()) break;
           final live = items.where((row) => row.id == item.id).firstOrNull;
@@ -224,19 +301,18 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               );
             }
           }();
-          if (result.cover.isEmpty) {
+          if ((result.failed || result.partial) && result.options.isEmpty) {
+            // A failed source is not proof that a matching edition is absent.
+            retryIds.add(item.id);
+          }
+          // A provider failure does not invalidate plausible choices from
+          // another available catalog. Only unresolved empty failures retry.
+          if (result.cover.isEmpty &&
+              ((!result.failed && !result.partial) ||
+                  result.options.isNotEmpty)) {
             reviews.add(BookCoverReview(item, result.options));
           }
-          if (result.partial) {
-            partial++;
-            retryIds.add(item.id);
-          }
-          if (result.failed) {
-            errors++;
-            retryIds.add(item.id);
-          } else if (result.cover.isEmpty) {
-            missingMatch++;
-          } else {
+          if (!result.failed && result.cover.isNotEmpty) {
             covers[item.id] = (item, result.cover);
           }
         }
@@ -259,6 +335,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             if (!identical(next[i], items[i])) next[i],
         ];
         if (changed.isNotEmpty && !await _saveRepairedBookCovers(next)) {
+          _coverResumeRequested = false;
           if (settingsContext.mounted) {
             ScaffoldMessenger.of(settingsContext).showSnackBar(
               const SnackBar(content: Text(AppFailure.storageMessage)),
@@ -269,6 +346,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         if (mounted &&
             accountRevision == MiauCloud.localAccountRevision.value) {
           rebuild(() {
+            for (final id in retryIds) {
+              // A former no-match card must not mislabel a new transient failure.
+              if (!coverReviewQueue.hasChoices(id)) coverReviewQueue.remove(id);
+            }
             for (final review in reviews) {
               final current = items
                   .where((item) => item.id == review.book.id)
@@ -284,10 +365,6 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             }
             checkedTotal += batch.length;
             coverRepairDone = checkedTotal;
-            filledTotal += changed.length;
-            missingTotal += missingMatch;
-            errorTotal += errors;
-            partialTotal += partial;
             attemptedBookCovers.addAll(batch.map((item) => item.id));
             retryableBookCovers.removeAll(batch.map((item) => item.id));
             retryableBookCovers.addAll(retryIds);
@@ -297,43 +374,129 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           await Future<void>.delayed(const Duration(milliseconds: 900));
         }
       } // batch loop
-      if (settingsContext.mounted &&
-          accountRevision == MiauCloud.localAccountRevision.value) {
-        ScaffoldMessenger.of(settingsContext).showSnackBar(
-          SnackBar(
-            content: Text(
-              '$filledTotal de $checkedTotal capas preenchidas · '
-              '$missingTotal sem correspondência segura · $errorTotal com erro. '
-              '${partialTotal > 0 ? '$partialTotal com consulta parcial; você pode tentar de novo. ' : ''}'
-              '${coverReviewQueue.length} aguardando escolha nas notificações.',
-            ),
-          ),
-        );
-      }
+      // The three aggregated cards in Notifications are the result summary.
+      // Transient failures remain pending and are retried with a bound.
     } finally {
       client.close();
-      if (mounted) rebuild(() => repairingBookCovers = false);
+      if (mounted) {
+        rebuild(() => repairingBookCovers = false);
+        _scheduleCoverResume();
+      }
     }
   }
 
-  Future<void> _openReviewedBook(BookCoverReview review) async {
-    if (!mounted || !coverReviewQueue.containsReview(review)) return;
+  Future<void> _refreshGalleryCoverPresence() async {
+    if (!mounted) return;
+    final scope = MiauCloud.localAccountRevision.value;
+    // A temporarily unavailable local gallery must not stall public catalog
+    // lookup. Local bytes remain separate and take priority even if this probe
+    // completes later; the next reconciliation can refresh the queue.
+    final present = await GalleryBookCovers.refresh([
+      for (final item in items)
+        if (item.kind == MediaKind.book && !item.isFanfic) item.id,
+    ]).timeout(const Duration(seconds: 2), onTimeout: () => null);
+    if (!mounted ||
+        scope != MiauCloud.localAccountRevision.value ||
+        present == null) {
+      return;
+    }
+    coverReviewQueue.reconcileLocalCovers(present, items);
+    rebuild(() {});
+  }
+
+  Future<bool> _openReviewedBook(BookCoverReview review) async {
+    if (!mounted ||
+        savingProgress ||
+        !coverReviewQueue.containsReview(review)) {
+      return false;
+    }
     final current = items
         .where((item) => item.id == review.book.id)
         .firstOrNull;
     if (current == null || !review.matches(current)) {
       coverReviewQueue.remove(review.book.id);
-      return;
+      return false;
     }
     final scope = MiauCloud.localAccountRevision.value;
+    final previousPoster = current.poster;
+    final previousLocal = await GalleryBookCovers.hasStored(current.id);
+    if (!mounted ||
+        scope != MiauCloud.localAccountRevision.value ||
+        !coverReviewQueue.containsReview(review)) {
+      return false;
+    }
+    if (previousPoster.isNotEmpty || previousLocal) {
+      coverReviewQueue.recordUpdated(current, local: previousLocal);
+      return false;
+    }
     await edit(current);
-    if (!mounted || scope != MiauCloud.localAccountRevision.value) return;
+    if (!mounted || scope != MiauCloud.localAccountRevision.value) return false;
     final now = items.where((item) => item.id == current.id).firstOrNull;
     if (now == null || !review.matches(now)) {
-      coverReviewQueue.remove(review.book.id);
-    } else if (now.poster.isNotEmpty) {
-      coverReviewQueue.recordUpdated(now);
+      if (coverReviewQueue.containsReview(review)) {
+        coverReviewQueue.remove(review.book.id);
+      }
+      return false;
     }
+    final hasLocal = await GalleryBookCovers.hasStored(now.id);
+    if (!mounted || scope != MiauCloud.localAccountRevision.value) return false;
+    if (hasLocal && !previousLocal) {
+      if (coverReviewQueue.containsReview(review)) {
+        coverReviewQueue.recordUpdated(now, local: true);
+      }
+      return coverReviewQueue.isLocalUpdated(now.id);
+    }
+    if (!coverReviewQueue.containsReview(review) ||
+        now.poster.isEmpty ||
+        now.poster == previousPoster) {
+      return false;
+    }
+    coverReviewQueue.recordUpdated(now);
+    return true;
+  }
+
+  Future<bool> _pickReviewedBookCover(
+    BuildContext origin,
+    BookCoverReview review,
+  ) async {
+    final scope = MiauCloud.localAccountRevision.value;
+    MediaEntry? live() =>
+        items.where((item) => item.id == review.book.id).firstOrNull;
+    bool active() {
+      final item = live();
+      return mounted &&
+          origin.mounted &&
+          scope == MiauCloud.localAccountRevision.value &&
+          !savingProgress &&
+          coverReviewQueue.containsReview(review) &&
+          item != null &&
+          review.matches(item) &&
+          item.poster.isEmpty &&
+          item.kind == MediaKind.book &&
+          !item.isFanfic;
+    }
+
+    if (!active()) return false;
+    final existing = await GalleryBookCovers.hasStored(review.book.id);
+    if (!origin.mounted || !active()) return false;
+    if (existing) {
+      coverReviewQueue.recordUpdated(live()!, local: true);
+      return false;
+    }
+    final saved = await GalleryBookCovers.edit(
+      origin,
+      review.book.id,
+      stillCurrent: active,
+    );
+    if (!saved || !mounted || scope != MiauCloud.localAccountRevision.value) {
+      return false;
+    }
+    final now = live();
+    if (now == null || !review.matches(now)) return false;
+    if (coverReviewQueue.containsReview(review)) {
+      coverReviewQueue.recordUpdated(now, local: true);
+    }
+    return coverReviewQueue.isLocalUpdated(now.id);
   }
 
   Future<bool> _chooseReviewedBookCover(
@@ -356,9 +519,25 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     final current = items
         .where((item) => item.id == review.book.id)
         .firstOrNull;
-    if (current == null ||
-        !_missingBookCover(current) ||
-        !review.matches(current)) {
+    if (current == null || !review.matches(current)) {
+      coverReviewQueue.remove(review.book.id);
+      return false;
+    }
+    final ownerRevision = MiauCloud.localAccountRevision.value;
+    final local = await GalleryBookCovers.hasStored(current.id);
+    if (!mounted ||
+        ownerRevision != MiauCloud.localAccountRevision.value ||
+        !coverReviewQueue.containsReview(review) ||
+        savingProgress) {
+      return false;
+    }
+    final live = items.where((item) => item.id == current.id).firstOrNull;
+    if (live == null || !review.matches(live)) return false;
+    if (local) {
+      coverReviewQueue.recordUpdated(live, local: true);
+      return false;
+    }
+    if (!_missingBookCover(live)) {
       coverReviewQueue.remove(review.book.id);
       return false;
     }

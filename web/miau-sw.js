@@ -56,16 +56,32 @@ function destination(raw) {
     return root.href;
   } catch (_) { return root.href; }
 }
+async function pushDeliveryEnabled() {
+  try {
+    return await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('miauboxd-push-control-v1',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('control');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result,tx=db.transaction('control','readonly');
+        const read=tx.objectStore('control').get('enabled');
+        read.onsuccess=()=>{db.close();resolve(read.result===true)};
+        read.onerror=()=>{db.close();reject(read.error)};
+      };
+    });
+  } catch (_) { return false; }
+}
 self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data?.json() || {}; } catch (_) {}
   const title = typeof payload.title === 'string' ? payload.title.slice(0,100) : 'Miauboxd';
   const body = typeof payload.body === 'string' ? payload.body.slice(0,240) : 'Você tem uma nova notificação.';
-  event.waitUntil(self.registration.showNotification(title,{
+  event.waitUntil((async()=>{if(!await pushDeliveryEnabled())return;
+  await self.registration.showNotification(title,{
     body, icon:new URL('icons/icon-192.png',root).href,
     tag:typeof payload.tag === 'string' ? payload.tag.slice(0,128) : 'miau-notification',
     data:{url:destination(payload.url)}
-  }));
+  });})());
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();

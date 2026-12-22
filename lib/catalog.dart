@@ -126,7 +126,10 @@ class Catalog {
   Catalog(this.client, {BookCatalog? books})
     : _bookCatalog = books ?? _publicBooks;
   final http.Client client;
-  static final _publicBooks = BookCatalog(http.Client());
+  static final _publicBooks = BookCatalog(
+    http.Client(),
+    specializedSources: true,
+  );
   final BookCatalog _bookCatalog;
 
   Future<dynamic> get(Uri uri) async {

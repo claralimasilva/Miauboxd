@@ -59,6 +59,10 @@ void main() {
       final catalog = BookCatalog(
         MockClient((request) async {
           requests++;
+          if (request.url.host == 'itunes.apple.com') {
+            expect(request.url.queryParameters['country'], 'br');
+            return http.Response('{"resultCount":0,"results":[]}', 200);
+          }
           if (request.url.host == 'openlibrary.org') {
             return http.Response('{"docs":[]}', 200);
           }
@@ -144,15 +148,21 @@ void main() {
       expect(repair, findsOneWidget);
       await tester.tap(repair);
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(requests, 3);
-      expect(find.textContaining('5 de 6 capas preenchidas'), findsOneWidget);
-      expect(find.textContaining('1 com consulta parcial'), findsOneWidget);
+      expect(requests, 4);
+      expect(find.textContaining('Consultas pendentes: 1'), findsOneWidget);
+      final notices =
+          jsonDecode(prefs.getString('book_cover_review_local_v1')!) as Map;
+      expect(notices['reviews'], isEmpty);
+      expect(notices['updated'], hasLength(5));
+      expect(find.textContaining('5 de 6 capas preenchidas'), findsNothing);
       allowRetry = true;
-      await tester.tap(find.text('Tentar capas novamente'));
+      // The retry is automatic; no second user tap.
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
-      expect(requests, 5);
+      expect(requests, 6);
       final entries = decodeLibrary(prefs.getString('library_v1')!);
       expect(entries.map((item) => item.id), [
         book.id,

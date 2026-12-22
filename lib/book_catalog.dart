@@ -18,6 +18,7 @@ class BookEdition {
     this.publicationDate = '',
     this.pageCount,
     this.workKey = '',
+    this.recoveryReviewOnly = false,
   });
 
   final String id;
@@ -33,6 +34,8 @@ class BookEdition {
   final String provider;
   final int? pageCount;
   final String workKey;
+  // A truncated edition list may offer choices but cannot prove uniqueness.
+  final bool recoveryReviewOnly;
 }
 
 enum BookDiscovery { popular, trending, recent }
@@ -47,11 +50,13 @@ class BookCatalog {
     this._client, {
     this._timeout = const Duration(seconds: 6),
     this._ttl = const Duration(minutes: 15),
+    this.specializedSources = false,
   });
 
   final http.Client _client;
   final Duration _timeout;
   final Duration _ttl;
+  final bool specializedSources;
   final _cache = <String, (DateTime, List<BookEdition>)>{};
   final _pending = <String, Future<List<BookEdition>>>{};
 
@@ -104,7 +109,24 @@ class BookCatalog {
     if (value.isEmpty || value.length > 160) return Future.value(const []);
     final isbn = _isbn(value);
     final key = isbn.isEmpty ? 'search:${value.toLowerCase()}' : 'isbn:$isbn';
-    return _cached(key, () => _search(value, isbn));
+    return _cached(key, () async {
+      final results = await _search(value, isbn);
+      if (!specializedSources ||
+          Zone.current[_coverAttempt] != null ||
+          results.any(
+            (book) =>
+                book.coverUrl.isNotEmpty &&
+                (isbn.isNotEmpty ? book.isbn == isbn : _matches(book, value)),
+          )) {
+        return results;
+      }
+      final qualified = _authorQualifiedTitle(value);
+      final clean = qualified == null
+          ? _seriesSearchTitle(value)
+          : '${_seriesSearchTitle(qualified.title)} ${qualified.author}';
+      final brazil = await _bauBooks(clean, isbn);
+      return _rankSearch([...brazil, ...results], value);
+    });
   }
 
   static final _coverAttempt = Object();
@@ -149,6 +171,72 @@ class BookCatalog {
     ).join(' ');
   }
 
+  // Imported series labels (e.g. "O Timbre (Scythe #3)" or
+  // "The Murder of Roger Ackroyd (Poirot)") are not necessarily printed in
+  // the edition title. Keep the original identity and use the main title
+  // only to retrieve candidates for explicit review.
+  static final _titleSuffix = RegExp(r'\s+\(([^()]+)\)\s*$');
+  static final _volumeSuffix = RegExp(
+    r'(?:\s*[-–—,:]\s*|\s+)(?:livro|book|volume|vol\.?)\s*(?:\d+|[IVXLCDM]+)\s*$',
+    caseSensitive: false,
+  );
+  static final _seriesVolume = RegExp(
+    r'(?:#\s*|(?:livro|book|volume|vol\.?)\s*)(\d+|[IVXLCDM]+)\b',
+    caseSensitive: false,
+  );
+
+  static int? _volumeNumber(String? text) {
+    if (text == null) return null;
+    final numeric = int.tryParse(text);
+    if (numeric != null) return numeric;
+    const digits = {
+      'I': 1,
+      'V': 5,
+      'X': 10,
+      'L': 50,
+      'C': 100,
+      'D': 500,
+      'M': 1000,
+    };
+    var total = 0;
+    var previous = 0;
+    for (final character in text.toUpperCase().split('').reversed) {
+      final value = digits[character];
+      if (value == null) return null;
+      total += value < previous ? -value : value;
+      previous = value;
+    }
+    return total > 0 ? total : null;
+  }
+
+  static final _subtitleSeparator = RegExp(r'\s*:\s*|\s+[–—-]\s+');
+
+  static String _seriesSearchTitle(String value) {
+    final stripped = value
+        .trim()
+        .replaceFirst(_titleSuffix, '')
+        .replaceFirst(_volumeSuffix, '')
+        .trim();
+    return stripped.isEmpty ? value.trim() : stripped;
+  }
+
+  static bool _seriesTitleCandidate(String first, String second) {
+    final core = _seriesSearchTitle(first);
+    if (core == first.trim()) return false;
+    final candidate = _seriesSearchTitle(second);
+    final requestedVolume = _seriesVolume.firstMatch(first)?.group(1);
+    final returnedVolume = _seriesVolume.firstMatch(second)?.group(1);
+    if (requestedVolume != null &&
+        returnedVolume != null &&
+        _volumeNumber(requestedVolume) != _volumeNumber(returnedVolume)) {
+      return false;
+    }
+    final key = _tokens(core).join(' ');
+    if (key.isEmpty) return false;
+    return _tokens(candidate).join(' ') == key ||
+        _tokens(candidate.split(_subtitleSeparator).first).join(' ') == key;
+  }
+
   static bool _plausibleTitle(String first, String second) {
     const stopwords = {
       'a',
@@ -166,6 +254,7 @@ class BookCatalog {
       'and',
       'e',
     };
+    if (_seriesTitleCandidate(first, second)) return true;
     final a = _tokens(first).where((w) => !stopwords.contains(w)).toList();
     final b = _tokens(second).where((w) => !stopwords.contains(w)).toList();
     if (a.isEmpty || a.length != b.length) return false;
@@ -212,44 +301,90 @@ class BookCatalog {
         }
       }
       final book = await details('', exact);
-      return book != null &&
-              _isbn(book.isbn) == exact &&
-              _trustedRecoveryCover(book.coverUrl)
-          ? book.coverUrl
-          : '';
+      if (book != null &&
+          _isbn(book.isbn) == exact &&
+          _trustedRecoveryCover(book.coverUrl)) {
+        return book.coverUrl;
+      }
+      if (specializedSources) {
+        final brazil = await _bauBooks('', exact);
+        _reviewCandidates(brazil.where((row) => row.isbn == exact));
+      }
+      return '';
     }
 
     final titleKey = _tokens(title).join(' ');
     final authorKey = _authorKey(author);
     final publisherKey = _tokens(publisher).join(' ');
     if (titleKey.isEmpty || authorKey.isEmpty) return '';
-    final query = '$title $author'.trim();
+    final query = '${_seriesSearchTitle(title)} $author'.trim();
     if (query.length > 160) return '';
-    final books = await _cached('cover:${query.toLowerCase()}', () async {
-      final google = await _json(
-        Uri.https('www.googleapis.com', '/books/v1/volumes', {
-          'q': query,
-          'maxResults': '20',
-          'printType': 'books',
-        }),
-      );
-      final open = await _json(
-        Uri.https('openlibrary.org', '/search.json', {
-          'q': query,
-          'limit': '20',
-          'lang': 'pt',
-          'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
-        }),
-      );
-      return [
-        ..._list(google?['items']).map(_google).whereType<BookEdition>(),
-        ..._list(open?['docs']).map(_openWork).whereType<BookEdition>(),
-      ];
-    });
     final language = _languageCode(
       Zone.current[_coverLanguage] as String? ?? '',
     );
+    final preferredLanguage = RegExp(r'^[a-z]{2}$').hasMatch(language)
+        ? language
+        : '';
+    final books = await _cached(
+      'cover-v2:${title.toLowerCase()}:${author.toLowerCase()}:$language',
+      () async {
+        final google = await _json(
+          Uri.https('www.googleapis.com', '/books/v1/volumes', {
+            'q': query,
+            'maxResults': '20',
+            'printType': 'books',
+            if (preferredLanguage.isNotEmpty) 'langRestrict': preferredLanguage,
+          }),
+        );
+        final open = await _json(
+          Uri.https('openlibrary.org', '/search.json', {
+            'q': query,
+            'limit': '20',
+            if (preferredLanguage.isNotEmpty) 'lang': preferredLanguage,
+            'fields':
+                'key,title,author_name,cover_i,editions,editions.key,'
+                'editions.title,editions.language,editions.cover_i,'
+                'editions.publisher,editions.isbn',
+          }),
+        );
+        final candidates = [
+          ..._list(google?['items']).map(_google).whereType<BookEdition>(),
+          ...await _openRecoveryCandidates(
+            _list(open?['docs']),
+            title: title,
+            authorKey: authorKey,
+            requestedLanguage: language,
+          ),
+        ];
+        // Imported books often do not specify a language. Search the
+        // Portuguese catalog only when the broad search was inconclusive;
+        // never repeat an unavailable provider just to try another query.
+        if (language.isEmpty &&
+            Zone.current[_coverAttempt] != null &&
+            google != null &&
+            !candidates.any(
+              (book) =>
+                  _authorKey(book.author) == authorKey &&
+                  _plausibleTitle(title, book.title) &&
+                  _trustedRecoveryCover(book.coverUrl),
+            )) {
+          final local = await _json(
+            Uri.https('www.googleapis.com', '/books/v1/volumes', {
+              'q': query,
+              'maxResults': '20',
+              'printType': 'books',
+              'langRestrict': 'pt',
+            }),
+          );
+          candidates.addAll(
+            _list(local?['items']).map(_google).whereType<BookEdition>(),
+          );
+        }
+        return candidates;
+      },
+    );
     final matches = <String, String>{};
+    var requiresReview = false;
     final plausible = <BookEdition>[];
     for (final book in books) {
       final candidateLanguage = _languageCode(book.language);
@@ -269,6 +404,10 @@ class BookCatalog {
         if (language.isNotEmpty && _languageCode(book.language) != language) {
           continue;
         }
+        if (book.recoveryReviewOnly) {
+          requiresReview = true;
+          continue;
+        }
         final edition = _isbn(book.isbn);
         matches.putIfAbsent(
           edition.isEmpty ? book.coverUrl : 'isbn:$edition',
@@ -277,15 +416,22 @@ class BookCatalog {
       }
     }
     // Different covers for a verified same edition are not ambiguous.
-    if (matches.length == 1) return matches.values.single;
-    if (matches.values.toSet().length == 1) return matches.values.first;
-    // Apple does not reliably supply ISBN, language or publisher. Only use
-    // its storefront when none of those edition constraints is required.
-    if (matches.isNotEmpty ||
-        plausible.isNotEmpty ||
-        publisherKey.isNotEmpty ||
-        language.isNotEmpty ||
+    if (!requiresReview && matches.length == 1) return matches.values.single;
+    if (!requiresReview && matches.values.toSet().length == 1) {
+      return matches.values.first;
+    }
+    // The Brazilian storefront supplies translated titles, including recent
+    // editions. Its search result does not prove the publisher or language.
+    // If either is known, keep matches as explicit choices, never auto-apply.
+    if (requiresReview ||
+        matches.isNotEmpty ||
+        (language.isNotEmpty && language != 'pt') ||
         Zone.current[_coverAttempt] == null) {
+      if (specializedSources &&
+          plausible.isEmpty &&
+          Zone.current[_coverAttempt] != null) {
+        plausible.addAll(await _extraCoverCandidates(title, author, language));
+      }
       _reviewCandidates(plausible);
       return '';
     }
@@ -312,13 +458,440 @@ class BookCatalog {
       for (final book in appleCandidates)
         if (_tokens(book.title).join(' ') == titleKey) book.id: book.coverUrl,
     };
-    if (covers.values.toSet().length == 1) return covers.values.first;
-    _reviewCandidates(appleCandidates);
+    if (language.isEmpty &&
+        publisherKey.isEmpty &&
+        plausible.isEmpty &&
+        covers.values.toSet().length == 1) {
+      return covers.values.first;
+    }
+    final suggestions = [...plausible, ...appleCandidates];
+    if (specializedSources && suggestions.isEmpty) {
+      suggestions.addAll(await _extraCoverCandidates(title, author, language));
+    }
+    _reviewCandidates(suggestions);
     return '';
+  }
+
+  // Brazilian editions come from the BAU public catalogue. The image
+  // must belong to that edition's own ISBN, not the aggregate work.
+  Future<List<BookEdition>> _bauBooks(String query, String isbn) async {
+    final result = isbn.isNotEmpty
+        ? await _json(Uri.https('meta.kafka.com.br', '/v1/editions/$isbn'))
+        : await _json(
+            Uri.https('meta.kafka.com.br', '/v1/works/editions', {
+              'q': query,
+              'size': '5',
+            }),
+          );
+    final rows = isbn.isNotEmpty
+        ? [
+            {
+              'editions': [?result],
+            },
+          ]
+        : _list(result?['results']);
+    final books = <BookEdition>[];
+    for (final raw in rows.take(5)) {
+      final group = _map(raw);
+      final work = _map(group?['work']);
+      for (final rawEdition in _list(group?['editions']).take(10)) {
+        final edition = _map(rawEdition);
+        final editionIsbn = _isbn(_text(edition?['isbn']));
+        final title = _text(edition?['title']);
+        if (editionIsbn.isEmpty ||
+            title.isEmpty ||
+            (isbn.isNotEmpty && editionIsbn != isbn)) {
+          continue;
+        }
+        final authors =
+            [..._list(work?['credits']), ..._list(edition?['credits'])]
+                .map(_map)
+                .whereType<Map<String, dynamic>>()
+                .where((credit) => _text(credit['role']) == 'A01')
+                .map((credit) => _text(credit['name']))
+                .where((name) => name.isNotEmpty)
+                .toSet();
+        final images = _list(edition?['images']);
+        final cover = images
+            .map((image) => _text(_map(image)?['url']))
+            .where(
+              (url) =>
+                  _trustedRecoveryCover(url) &&
+                  Uri.parse(url).host == 'public.kafka.com.br' &&
+                  Uri.parse(url).pathSegments.last.split('.').first ==
+                      editionIsbn,
+            )
+            .firstOrNull;
+        if (cover == null) continue;
+        books.add(
+          BookEdition(
+            id: 'isbn:$editionIsbn',
+            title: title,
+            author: authors.join(', '),
+            publisher: _text(_map(edition?['publisher'])?['name']),
+            language: _languageCode(_text(edition?['language'])),
+            isbn: editionIsbn,
+            coverUrl: cover,
+            publicationDate: _text(edition?['year']),
+            sourceUrl: 'https://meta.kafka.com.br/v1/editions/$editionIsbn',
+            provider: 'BAU',
+          ),
+        );
+      }
+    }
+    return books;
+  }
+
+  static bool _sameAuthor(String author, String candidate) =>
+      _authorKey(author) == _authorKey(candidate) ||
+      _authorKey(author) == _authorKey(_seriesSearchTitle(candidate));
+
+  static String? _matchedSeriesTitle(String title, Iterable<String> names) {
+    final key = _tokens(_seriesSearchTitle(title)).join(' ');
+    if (key.isEmpty) return null;
+    return names.where((name) => _tokens(name).join(' ') == key).firstOrNull;
+  }
+
+  static final _coverUuid = RegExp(
+    r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
+    caseSensitive: false,
+  );
+  static final _coverFile = RegExp(
+    r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpg|jpeg|png|webp)$',
+    caseSensitive: false,
+  );
+
+  Future<List<BookEdition>> _mangaDexCovers(
+    String title,
+    String author,
+    String language,
+  ) async {
+    final data = await _json(
+      Uri.https('api.mangadex.org', '/manga', {
+        'title': _seriesSearchTitle(title),
+        'limit': '5',
+        'includes[]': ['author', 'cover_art'],
+        'contentRating[]': ['safe', 'suggestive'],
+      }),
+    );
+    final candidates = <BookEdition>[];
+    final volume = _volumeNumber(_seriesVolume.firstMatch(title)?.group(1));
+    for (final row in _list(data?['data']).take(5)) {
+      final item = _map(row);
+      final id = _text(item?['id']);
+      final attr = _map(item?['attributes']);
+      if (!_coverUuid.hasMatch(id) || _text(item?['type']) != 'manga') continue;
+      final titles = [
+        ...?_map(attr?['title'])?.values,
+        for (final alt in _list(attr?['altTitles'])) ...?_map(alt)?.values,
+      ].map(_text);
+      final matched = _matchedSeriesTitle(title, titles);
+      if (matched == null) continue;
+      final rel = _list(item?['relationships'])
+          .map(_map)
+          .whereType<Map<String, dynamic>>();
+      final verifiedAuthor = rel
+          .where((r) => r['type'] == 'author')
+          .map((r) => _text(_map(r['attributes'])?['name']))
+          .where((name) => _sameAuthor(author, name))
+          .firstOrNull;
+      if (verifiedAuthor == null) continue;
+      final cover = rel
+          .where((r) => r['type'] == 'cover_art')
+          .map((r) => _map(r['attributes']))
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      // The expanded cover is usually the latest volume. Query the bounded
+      // cover list only for a specific volume or when looking for PT-BR art.
+      if (volume != null || language == 'pt') {
+        final byVolume = await _json(
+          Uri.https('api.mangadex.org', '/cover', {
+            'manga[]': id,
+            'limit': '12',
+            if (volume != null) 'volume': '$volume',
+          }),
+        );
+        cover.addAll(
+          _list(byVolume?['data'])
+              .map((r) => _map(_map(r)?['attributes']))
+              .whereType<Map<String, dynamic>>(),
+        );
+      }
+      for (final art in cover) {
+        final file = _text(art['fileName']);
+        final locale = _text(art['locale']);
+        final actualVolume = _text(art['volume']);
+        if (!_coverFile.hasMatch(file) ||
+            (volume != null && int.tryParse(actualVolume) != volume)) {
+          continue;
+        }
+        final coverUrl =
+            'https://uploads.mangadex.org/covers/$id/$file.256.jpg';
+        candidates.add(
+          BookEdition(
+            id: 'mangadex:$id:$file',
+            title: matched,
+            author: verifiedAuthor,
+            language: locale,
+            coverUrl: coverUrl,
+            sourceUrl: 'https://mangadex.org/title/$id',
+            provider: actualVolume.isEmpty
+                ? 'MangaDex'
+                : 'MangaDex · vol. $actualVolume',
+          ),
+        );
+      }
+      if (candidates.isNotEmpty) break;
+    }
+    final unique = {for (final row in candidates) row.coverUrl: row};
+    final list = unique.values.toList();
+    // Prefer Brazilian art; otherwise keep the edition labelled for manual selection.
+    list.sort(
+      (a, b) => (b.language == 'pt-br' ? 1 : 0).compareTo(
+        a.language == 'pt-br' ? 1 : 0,
+      ),
+    );
+    return list.take(5).toList();
+  }
+
+  Future<List<BookEdition>> _mangaUpdatesCovers(
+    String title,
+    String author,
+  ) async {
+    // MangaUpdates supplies work-level art, not an identified volume.
+    if (_seriesVolume.hasMatch(title)) return const [];
+    final found = await _json(
+      Uri.https('api.mangaupdates.com', '/v1/series/search'),
+      body: {'search': _seriesSearchTitle(title), 'perpage': 5, 'page': 1},
+    );
+    final records = _list(found?['results'])
+        .map((r) => _map(_map(r)?['record']))
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final exact = records
+        .where(
+          (row) => _matchedSeriesTitle(title, [_text(row['title'])]) != null,
+        )
+        .toList();
+    // Aliases may differ from the search result's primary title. Cap detail calls.
+    for (final record in (exact.isEmpty ? records : exact).take(2)) {
+      final id = _text(record['series_id']);
+      if (!RegExp(r'^\d{1,16}$').hasMatch(id)) continue;
+      final details = await _json(
+        Uri.https('api.mangaupdates.com', '/v1/series/$id'),
+      );
+      if (_text(details?['series_id']) != id) continue;
+      final matched = _matchedSeriesTitle(title, [
+        _text(details?['title']),
+        ..._list(details?['associated'])
+            .map((row) => _text(_map(row)?['title'])),
+      ]);
+      final creator = _list(details?['authors'])
+          .map(_map)
+          .whereType<Map<String, dynamic>>()
+          .where((row) => row['type'] == 'Author')
+          .map((row) => _text(row['name']))
+          .where((name) => _sameAuthor(author, name))
+          .firstOrNull;
+      final image = _map(_map(details?['image'])?['url']);
+      final cover = _text(image?['thumb']);
+      if (matched == null ||
+          creator == null ||
+          !_trustedRecoveryCover(cover) ||
+          Uri.parse(cover).host != 'cdn.mangaupdates.com') {
+        continue;
+      }
+      return [
+        BookEdition(
+          id: 'mangaupdates:$id',
+          title: matched,
+          author: creator,
+          coverUrl: cover,
+          sourceUrl: 'https://www.mangaupdates.com/',
+          provider: 'MangaUpdates',
+        ),
+      ];
+    }
+    return const [];
+  }
+
+  Future<List<BookEdition>> _extraCoverCandidates(
+    String title,
+    String author,
+    String language,
+  ) async {
+    if (language.isEmpty || language == 'pt') {
+      final brazil = await _bauBooks(
+        '${_seriesSearchTitle(title)} $author',
+        '',
+      );
+      final matches = brazil
+          .where(
+            (row) =>
+                _plausibleTitle(title, row.title) &&
+                row.author.split(', ').any((name) => _sameAuthor(author, name)),
+          )
+          .toList();
+      if (matches.isNotEmpty) return matches;
+    }
+    final manga = await _mangaDexCovers(title, author, language);
+    if (manga.isNotEmpty) return manga;
+    return _mangaUpdatesCovers(title, author);
+  }
+
+  // Search returns only the best nested edition even when numFound is
+  // larger. Fetch a bounded list for plausible works; incomplete results
+  // can be shown for review, not treated as uniquely identified.
+  Future<List<BookEdition>> _openRecoveryCandidates(
+    List<dynamic> rows, {
+    required String title,
+    required String authorKey,
+    required String requestedLanguage,
+  }) async {
+    final candidates = <BookEdition>[];
+    var remainingLookups = 2;
+    for (final raw in rows) {
+      final item = _map(raw);
+      final work = _openWork(raw);
+      if (item == null ||
+          work == null ||
+          _authorKey(work.author) != authorKey) {
+        continue;
+      }
+      final editionGroup = _map(item['editions']);
+      final editions = _list(editionGroup?['docs']);
+      final nestedCount = _pages(editionGroup?['numFound']);
+      final truncated = nestedCount != null && nestedCount > editions.length;
+      final workId = _workKey(work.id.replaceFirst('openlibrary:', ''));
+      final plausible =
+          _plausibleTitle(title, _text(item['title'])) ||
+          editions.any(
+            (row) => _plausibleTitle(title, _text(_map(row)?['title'])),
+          );
+      if (truncated && plausible && workId.isNotEmpty && remainingLookups > 0) {
+        remainingLookups--;
+        final full = await _json(
+          Uri.https('openlibrary.org', '$workId/editions.json', {
+            'limit': '20',
+          }),
+        );
+        final entries = _list(full?['entries']);
+        final size = int.tryParse(_text(full?['size']));
+        if (entries.isNotEmpty) {
+          final parsed = entries
+              .map(
+                (row) => _openRecoveryEdition(
+                  row,
+                  work,
+                  requestedLanguage,
+                  detailed: true,
+                  reviewOnly: size == null || size > entries.length,
+                ),
+              )
+              .whereType<BookEdition>()
+              .toList();
+          if (parsed.isNotEmpty) {
+            candidates.addAll(parsed);
+            continue;
+          }
+        }
+      }
+      if (editions.isEmpty) {
+        // A work-level cover cannot supply edition language or publisher.
+        // Preserve the existing fallback only when no edition was returned.
+        if (!truncated) candidates.add(work);
+        continue;
+      }
+      candidates.addAll(
+        editions
+            .map(
+              (row) => _openRecoveryEdition(
+                row,
+                work,
+                requestedLanguage,
+                reviewOnly: truncated,
+              ),
+            )
+            .whereType<BookEdition>(),
+      );
+    }
+    return candidates;
+  }
+
+  // Never copy the aggregate work's cover onto a localized edition.
+  static BookEdition? _openRecoveryEdition(
+    dynamic value,
+    BookEdition work,
+    String requestedLanguage, {
+    bool detailed = false,
+    bool reviewOnly = false,
+  }) {
+    final edition = _map(value);
+    if (edition == null) return null;
+    final title = _text(edition['title']);
+    final rawKey = _text(edition['key']);
+    final key = rawKey.startsWith('/') ? rawKey : '/books/$rawKey';
+    final cover = detailed
+        ? _list(edition['covers']).map(_pages).whereType<int>().firstOrNull
+        : _pages(edition['cover_i']);
+    if (title.isEmpty ||
+        cover == null ||
+        !RegExp(r'^/books/OL\d{1,12}M$').hasMatch(key)) {
+      return null;
+    }
+    final languages =
+        (detailed
+                ? _list(
+                    edition['languages'],
+                  ).map((value) => _text(_map(value)?['key']).split('/').last)
+                : _list(edition['language']).map(_text))
+            .map(_languageCode)
+            .where((code) => code.isNotEmpty)
+            .toSet();
+    if (requestedLanguage.isNotEmpty &&
+        languages.isNotEmpty &&
+        !languages.contains(requestedLanguage)) {
+      return null;
+    }
+    final isbn =
+        (detailed
+                ? [..._list(edition['isbn_13']), ..._list(edition['isbn_10'])]
+                : _list(edition['isbn']))
+            .map((number) => _isbn(_text(number)))
+            .firstWhere((number) => number.isNotEmpty, orElse: () => '');
+    return BookEdition(
+      id: 'openlibrary:$key',
+      title: title,
+      author: work.author,
+      publisher: _join(edition[detailed ? 'publishers' : 'publisher']),
+      language: languages.contains(requestedLanguage)
+          ? requestedLanguage
+          : languages.length == 1
+          ? languages.single
+          : '',
+      isbn: isbn,
+      coverUrl: 'https://covers.openlibrary.org/b/id/$cover-M.jpg',
+      sourceUrl: 'https://openlibrary.org$key',
+      provider: 'Open Library',
+      recoveryReviewOnly: reviewOnly,
+    );
   }
 
   static String _languageCode(String value) {
     final code = value.trim().toLowerCase().split(RegExp('[-_]')).first;
+    final name = _tokens(value).join(' ');
+    if (name == 'portugues' ||
+        name.startsWith('portugues ') ||
+        name == 'portuguese' ||
+        name == 'ptbr') {
+      return 'pt';
+    }
+    if (name == 'english' || name == 'ingles' || name.startsWith('ingles ')) {
+      return 'en';
+    }
+    if (name == 'spanish' || name == 'espanhol' || name == 'espanol') {
+      return 'es';
+    }
     return switch (code) {
       'por' => 'pt',
       'eng' => 'en',
@@ -346,6 +919,24 @@ class BookCatalog {
       'books.google.com' ||
       'books.google.com.br' ||
       'books.googleusercontent.com' => uri.path == '/books/content',
+      'public.kafka.com.br' =>
+        !uri.hasQuery &&
+            RegExp(
+              r'^/covers/(?:97[89]\d{10})\.(?:jpg|jpeg|png|webp)$',
+              caseSensitive: false,
+            ).hasMatch(uri.path),
+      'uploads.mangadex.org' =>
+        !uri.hasQuery &&
+            RegExp(
+              r'^/covers/[a-f0-9-]{36}/[a-f0-9-]{36}\.(?:jpg|png|jpeg|webp)(?:\.256\.jpg)?$',
+              caseSensitive: false,
+            ).hasMatch(uri.path),
+      'cdn.mangaupdates.com' =>
+        !uri.hasQuery &&
+            RegExp(
+              r'^/image/(?:thumb/)?i\d+\.(?:jpg|jpeg|png|webp)$',
+              caseSensitive: false,
+            ).hasMatch(uri.path),
       _ => !uri.hasQuery && _appleCoverUrl(value) == value,
     };
   }
@@ -766,17 +1357,31 @@ class BookCatalog {
     return url.toString().split(RegExp(r'[?#]')).first;
   }
 
-  Future<Map<String, dynamic>?> _json(Uri uri) async {
+  Future<Map<String, dynamic>?> _json(
+    Uri uri, {
+    Map<String, Object>? body,
+  }) async {
     final attempt =
         Zone.current[_coverAttempt]
             as ({Set<String> available, Set<String> failed})?;
     try {
-      final request = http.Request('GET', uri)..followRedirects = false;
+      final request = http.Request(body == null ? 'GET' : 'POST', uri)
+        ..followRedirects = false;
       request.headers['Accept'] = 'application/json';
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
       final response = await _client.send(request).timeout(_timeout);
-      final body = await response.stream.bytesToString(utf8).timeout(_timeout);
+      final responseBody = await response.stream
+          .bytesToString(utf8)
+          .timeout(_timeout);
+      if (attempt != null && response.headers['x-miau-stale'] == 'true') {
+        attempt.failed.add(uri.host);
+        return null;
+      }
       if (response.statusCode == 200) {
-        final result = _map(jsonDecode(body));
+        final result = _map(jsonDecode(responseBody));
         if (result != null) {
           attempt?.available.add(uri.host);
           return result;

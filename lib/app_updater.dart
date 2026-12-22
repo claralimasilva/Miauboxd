@@ -124,6 +124,30 @@ class AppUpdater {
   static const _cacheKey = 'miauboxd_update_manifest_v1';
   static const _timeKey = 'miauboxd_update_manifest_checked_at_v1';
   static const _ttl = Duration(minutes: 5);
+  static const _intentKey = 'miauboxd_update_intent_v1';
+
+  // Persist only an accepted release identity, never an arbitrary filesystem
+  // path or APK URL. Every attempt uses the official validated manifest and
+  // still opens Android's confirmation screen.
+  static String intentIdentity(ReleaseUpdate release) =>
+      '${release.version}:${release.sha256Digest}';
+
+  static bool hasIntent(SharedPreferences prefs, ReleaseUpdate release) =>
+      prefs.getString(_intentKey) == intentIdentity(release);
+
+  static Future<void> rememberIntent(
+    SharedPreferences prefs,
+    ReleaseUpdate release,
+  ) async {
+    if (!await prefs.setString(_intentKey, intentIdentity(release))) {
+      throw StateError('Não foi possível guardar a atualização.');
+    }
+  }
+
+  static Future<void> clearIntent(SharedPreferences prefs) async {
+    await prefs.remove(_intentKey);
+  }
+
   Future<ReleaseUpdate>? _pending;
   bool _pendingForced = false;
   static bool _installing = false;
@@ -161,7 +185,15 @@ class AppUpdater {
     final future = _pending!;
     try {
       final update = await future;
-      return compareVersions(update.version, installed) > 0 ? update : null;
+      if (compareVersions(update.version, installed) <= 0) {
+        await clearIntent(prefs);
+        return null;
+      }
+      // Never carry an earlier acceptance to another release or digest.
+      if (prefs.containsKey(_intentKey) && !hasIntent(prefs, update)) {
+        await clearIntent(prefs);
+      }
+      return update;
     } finally {
       if (identical(_pending, future)) {
         _pending = null;

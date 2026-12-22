@@ -167,6 +167,7 @@ class EpubShelf {
     try {
       final storageKey = await key(bookId);
       final bytes =
+          await store.readBookCover(storageKey) ??
           await store.readFanficCover(storageKey) ??
           await store.readCover(storageKey);
       return await key(bookId) == storageKey ? bytes : null;
@@ -411,7 +412,16 @@ class EpubReadOutcome {
 
 /// An opted-in EPUB cover; the catalog cover remains the device-independent one.
 class EpubLocalCover extends StatefulWidget {
-  const EpubLocalCover({super.key, required this.bookId, required this.child});
+  const EpubLocalCover({
+    super.key,
+    required this.bookId,
+    required this.child,
+    this.imageBuilder,
+  });
+
+  /// The details viewer may use exactly the local provider as its thumbnail.
+  /// Regular cards retain the existing overlay path.
+  final Widget Function(ImageProvider<Object>? provider)? imageBuilder;
 
   final String? bookId;
   final Widget child;
@@ -459,6 +469,10 @@ class _EpubLocalCoverState extends State<EpubLocalCover> {
       final image = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
+      final builder = widget.imageBuilder;
+      if (builder != null) {
+        return builder(image == null ? null : MemoryImage(image));
+      }
       if (image == null) return widget.child;
       return Stack(
         children: [
@@ -770,6 +784,8 @@ class EpubDetailsActions extends StatefulWidget {
     this.ensureSaved,
     this.archiveSource = '',
     this.archiveAuthor = '',
+    this.showArchiveAction = true,
+    this.centered = false,
     this.onRead,
     this.onMetadata,
     this.fanfic = false,
@@ -783,6 +799,8 @@ class EpubDetailsActions extends StatefulWidget {
   final bool saved;
   final String archiveSource;
   final String archiveAuthor;
+  final bool showArchiveAction;
+  final bool centered;
   final Future<bool> Function()? ensureSaved;
   final Future<void> Function(int percent)? onRead;
   final void Function(LocalBookFileMetadata)? onMetadata;
@@ -793,10 +811,10 @@ class EpubDetailsActions extends StatefulWidget {
   final String? estanteAuthor;
 
   @override
-  State<EpubDetailsActions> createState() => _EpubDetailsActionsState();
+  State<EpubDetailsActions> createState() => EpubDetailsActionsState();
 }
 
-class _EpubDetailsActionsState extends State<EpubDetailsActions> {
+class EpubDetailsActionsState extends State<EpubDetailsActions> {
   late Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})>
   _available = EpubShelf.pagination(widget.bookId);
   late Future<Uri?>? _ao3Link = widget.fanfic
@@ -891,6 +909,12 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   ArchiveEpubOffer? _archiveOffer;
   bool get _archiveDownloadSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Shared entry point for the visible button and the work's actions menu.
+  Future<void> verifyInternetArchive() async {
+    if (widget.fanfic || _busy) return;
+    await _fromArchive();
+  }
 
   Future<void> _fromArchive() => _run(() async {
     final bookId = widget.bookId;
@@ -1347,9 +1371,15 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
           snapshot.data?.hasFile == true;
       final pages = hasFile ? snapshot.data?.pages : null;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: widget.centered
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
         children: [
           Wrap(
+            alignment: widget.centered
+                ? WrapAlignment.center
+                : WrapAlignment.start,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
@@ -1387,9 +1417,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                 icon: const Icon(Icons.attach_file_rounded),
                 label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
               ),
-              if (!widget.fanfic)
+              if (!widget.fanfic && widget.showArchiveAction)
                 TextButton.icon(
-                  onPressed: _busy ? null : _fromArchive,
+                  onPressed: _busy ? null : verifyInternetArchive,
                   icon: const Icon(Icons.local_library_outlined),
                   label: const Text('Verificar no Internet Archive'),
                 ),

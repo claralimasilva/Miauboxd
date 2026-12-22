@@ -262,9 +262,19 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
 
   void scheduleCloudBackup({Duration delay = const Duration(seconds: 3)}) {
     cloudTimer?.cancel();
-    if (!mounted || !cloudAutomaticEnabled(view.prefs)) return;
+    if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
+      return;
+    }
     cloudTimer = Timer(delay, () {
-      if (!mounted || !cloudAutomaticEnabled(view.prefs)) return;
+      if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
+        return;
+      }
+      final owner = view.prefs.getString(cloudLocalOwnerKey);
+      if (owner != null &&
+          (cloudNeedsDecision(view.prefs, owner) ||
+              !cloudRetryDue(view.prefs, owner))) {
+        return;
+      }
       // Do not discard the only scheduled sync during a save, modal, or
       // another backup. Waiting locally avoids repeated network requests.
       if (savingProgress ||
@@ -283,9 +293,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
 
   void startCloudRevisionPolling() {
     cloudPollTimer?.cancel();
-    if (!mounted || !cloudAutomaticEnabled(view.prefs)) return;
+    if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
+      return;
+    }
     cloudPollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (!mounted || !cloudAutomaticEnabled(view.prefs)) {
+      if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
         cloudPollTimer?.cancel();
         return;
       }
@@ -296,24 +308,37 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      final status = view.prefs.getString(cloudStatusKey) ?? '';
-      // Retry a failed transport on foreground, save or an explicit sync rather
-      // than repeatedly querying an unavailable endpoint. Conflicts also need
-      // an explicit choice and are not automatically overwritten.
-      if (status.startsWith('Backup pendente.') ||
-          status.contains('Use Mesclar dispositivos.')) {
+      final owner = view.prefs.getString(cloudLocalOwnerKey);
+      if (owner != null &&
+          (cloudNeedsDecision(view.prefs, owner) ||
+              !cloudRetryDue(view.prefs, owner))) {
         return;
       }
+      // Pending failures use account-scoped exponential backoff. Healthy idle
+      // checks still request only the revision; no bulk refetch.
       unawaited(runAutomaticCloudSync(revisionCheckFirst: true));
     });
   }
 
+  bool get cloudForeground {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
   Future<void> runAutomaticCloudSync({bool revisionCheckFirst = false}) async {
+    if (!mounted ||
+        !cloudForeground ||
+        cloudSyncBlocked ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     await automaticCloudBackup(
       List.of(items),
       view.prefs,
       applyRemote: applyAutomaticCloud,
       revisionCheckFirst: revisionCheckFirst,
+      canContinue: () =>
+          mounted && cloudForeground && cloudAutomaticEnabled(view.prefs),
     );
     if (!mounted) return;
     final status = view.prefs.getString(cloudStatusKey) ?? '';
@@ -347,6 +372,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       List.of(items),
       view.prefs,
       force: true,
+      canContinue: () => mounted && cloudForeground,
       applyRemote: (payload, digest) =>
           applyAutomaticCloud(payload, digest, allowSettings: true),
     );
@@ -362,6 +388,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     bool allowSettings = false,
   }) async {
     if (!mounted ||
+        !cloudForeground ||
         savingProgress ||
         rewardsBusy ||
         syncingSteam ||

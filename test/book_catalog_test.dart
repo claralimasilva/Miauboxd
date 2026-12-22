@@ -322,6 +322,866 @@ void main() {
     );
   });
 
+  // Public edition identifiers are from Open Library; the cover IDs below
+  // are synthetic fixtures so tests never fetch the actual images.
+  test('English recovery expands a truncated Open Library work', () async {
+    final requests = <Uri>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        requests.add(request.url);
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['langRestrict'], 'en');
+          return json({'items': []});
+        }
+        if (request.url.path == '/search.json') {
+          expect(request.url.queryParameters['lang'], 'en');
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL38405068W',
+                'title': 'The Sunshine Court',
+                'author_name': ['Nora Sakavic'],
+                'cover_i': 999,
+                'editions': {
+                  'numFound': 3,
+                  'docs': [
+                    {
+                      'key': '/books/OL52245867M',
+                      'title': 'The Sunshine Court',
+                      'language': ['eng'],
+                      'publisher': ['Independently published'],
+                      'isbn': ['9798323194506'],
+                      'cover_i': 42,
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.path, '/works/OL38405068W/editions.json');
+        expect(request.url.queryParameters['limit'], '20');
+        return json({
+          'size': 3,
+          'entries': [
+            {
+              'key': '/books/OL52245867M',
+              'title': 'The Sunshine Court',
+              'languages': [
+                {'key': '/languages/eng'},
+              ],
+              'publishers': ['Independently published'],
+              'isbn_13': ['9798323194506'],
+              'covers': [42],
+            },
+            {
+              'key': '/books/OL2M',
+              'title': 'La cancha del sol',
+              'languages': [
+                {'key': '/languages/spa'},
+              ],
+              'publishers': ['Kakao Books'],
+              'covers': [43],
+            },
+            {
+              'key': '/books/OL3M',
+              'title': 'The Sunshine Court',
+              'languages': [
+                {'key': '/languages/eng'},
+              ],
+              'publishers': ['Another publisher'],
+              'covers': [44],
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'The Sunshine Court',
+        author: 'Nora Sakavic',
+        isbn: '',
+        language: 'Inglês',
+        publisher: 'Independently published',
+      ),
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+    );
+    expect(requests.length, 3);
+  });
+
+  test('English editions are considered without a stored language', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['langRestrict'], isNull);
+          return json({'items': []});
+        }
+        expect(request.url.path, '/search.json');
+        expect(request.url.queryParameters['lang'], isNull);
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL38405068W',
+              'title': 'The Sunshine Court',
+              'author_name': ['Nora Sakavic'],
+              'cover_i': 999,
+              'editions': {
+                'numFound': 1,
+                'docs': [
+                  {
+                    'key': '/books/OL52245867M',
+                    'title': 'The Sunshine Court',
+                    'language': ['eng'],
+                    'publisher': ['Independently published'],
+                    'cover_i': 42,
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'The Sunshine Court',
+        author: 'Nora Sakavic',
+        isbn: '',
+        publisher: 'Independently published',
+      ),
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+    );
+  });
+
+  test('multiple exact English covers stay in review', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return json({'items': []});
+        }
+        expect(request.url.path, '/search.json');
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL38405068W',
+              'title': 'The Sunshine Court',
+              'author_name': ['Nora Sakavic'],
+              'cover_i': 999,
+              'editions': {
+                'numFound': 2,
+                'docs': [
+                  for (final id in [42, 43])
+                    {
+                      'key': '/books/OL${id}M',
+                      'title': 'The Sunshine Court',
+                      'language': ['eng'],
+                      'publisher': ['Independently published'],
+                      'cover_i': id,
+                    },
+                ],
+              },
+            },
+          ],
+        });
+      }),
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'The Sunshine Court',
+        author: 'Nora Sakavic',
+        isbn: '',
+        language: 'eng',
+        publisher: 'Independently published',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.map((row) => row.coverUrl), [
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+      'https://covers.openlibrary.org/b/id/43-M.jpg',
+    ]);
+  });
+
+  test(
+    'incomplete Open Library edition list remains a manual choice',
+    () async {
+      final requests = <Uri>[];
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          requests.add(request.url);
+          if (request.url.host == 'www.googleapis.com') {
+            return json({'items': []});
+          }
+          if (request.url.path.endsWith('/editions.json')) {
+            return json({'size': 300, 'entries': []});
+          }
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL38405068W',
+                'title': 'The Sunshine Court',
+                'author_name': ['Nora Sakavic'],
+                'cover_i': 999,
+                'editions': {
+                  'numFound': 300,
+                  'docs': [
+                    {
+                      'key': '/books/OL52245867M',
+                      'title': 'The Sunshine Court',
+                      'language': ['eng'],
+                      'publisher': ['Independently published'],
+                      'cover_i': 42,
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }),
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'The Sunshine Court',
+          author: 'Nora Sakavic',
+          isbn: '',
+          language: 'en',
+          publisher: 'Independently published',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(
+        choices.single.coverUrl,
+        'https://covers.openlibrary.org/b/id/42-M.jpg',
+      );
+      expect(requests.length, 3);
+    },
+  );
+
+  test('Brazilian language uses Portuguese Google Books results', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['langRestrict'], 'pt');
+          return json({
+            'items': [
+              {
+                'id': 'br-cover',
+                'volumeInfo': {
+                  'title': 'O jardim secreto',
+                  'authors': ['Ana Silva'],
+                  'language': 'pt',
+                  'imageLinks': {
+                    'thumbnail': 'https://books.google.com/books/content?id=br',
+                  },
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.host, 'openlibrary.org');
+        return json({'docs': []});
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'Português (Brasil)',
+      ),
+      'https://books.google.com/books/content?id=br',
+    );
+  });
+
+  test('Portuguese edition never inherits an unrelated work cover', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return json({'items': []});
+        }
+        expect(request.url.host, 'openlibrary.org');
+        expect(
+          request.url.queryParameters['fields'],
+          contains('editions.cover_i'),
+        );
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL10W',
+              'title': 'The Secret Garden',
+              'author_name': ['Ana Silva'],
+              'cover_i': 99,
+              'editions': {
+                'docs': [
+                  {
+                    'key': '/books/OL10M',
+                    'title': 'O jardim secreto',
+                    'language': ['por'],
+                    'cover_i': 42,
+                    'publisher': ['Editora Brasileira'],
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        publisher: 'Editora Brasileira',
+      ),
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+    );
+  });
+
+  test('unverified Brazilian storefront editions go to review', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return json({'items': []});
+        }
+        if (request.url.host == 'openlibrary.org') {
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL10W',
+                'title': 'The Secret Garden',
+                'author_name': ['Ana Silva'],
+                'cover_i': 99,
+                'editions': {
+                  'docs': [
+                    {
+                      'key': '/books/OL10M',
+                      'title': 'O jardim secreto',
+                      'language': ['por'],
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.host, 'itunes.apple.com');
+        expect(request.url.queryParameters['country'], 'br');
+        return json({
+          'results': [
+            for (final id in [101, 102])
+              {
+                'kind': 'ebook',
+                'trackId': id,
+                'trackName': 'O jardim secreto',
+                'artistName': 'Ana Silva',
+                'trackViewUrl': 'https://books.apple.com/br/book/a/id$id',
+                'artworkUrl100':
+                    'https://is1-ssl.mzstatic.com/image/thumb/$id.jpg',
+              },
+          ],
+        });
+      }),
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.map((row) => row.id), ['applebooks:101', 'applebooks:102']);
+    expect(choices.every((row) => row.provider == 'Apple Books'), isTrue);
+  });
+
+  test('import without language tries Portuguese only after a miss', () async {
+    final languages = <String?>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'openlibrary.org') return json({'docs': []});
+        expect(request.url.host, 'www.googleapis.com');
+        final language = request.url.queryParameters['langRestrict'];
+        languages.add(language);
+        return json({
+          'items': [
+            if (language == 'pt')
+              {
+                'id': 'local',
+                'volumeInfo': {
+                  'title': 'O jardim secreto',
+                  'authors': ['Ana Silva'],
+                  'language': 'pt',
+                  'imageLinks': {
+                    'thumbnail':
+                        'https://books.google.com/books/content?id=local',
+                  },
+                },
+              },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+      ),
+      'https://books.google.com/books/content?id=local',
+    );
+    expect(languages, [null, 'pt']);
+  });
+
+  test(
+    'direct search falls back to BAU when title with volume is absent',
+    () async {
+      final hosts = <String>[];
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          hosts.add(request.url.host);
+          switch (request.url.host) {
+            case 'www.googleapis.com':
+              return json({'items': []});
+            case 'openlibrary.org':
+              return json({'docs': []});
+            case 'itunes.apple.com':
+              return json({'results': []});
+            case 'meta.kafka.com.br':
+              expect(
+                request.url.queryParameters['q'],
+                'Coração de Aço Brandon Sanderson',
+              );
+              return json({
+                'results': [
+                  {
+                    'work': {
+                      'credits': [
+                        {'role': 'A01', 'name': 'Brandon Sanderson'},
+                      ],
+                    },
+                    'editions': [
+                      {
+                        'title': 'Coração de Aço',
+                        'isbn': '9788576573463',
+                        'language': 'por',
+                        'images': [
+                          {
+                            'url': 'https://public.kafka.com.br/covers/9788576573463.jpg',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              });
+            default:
+              throw StateError('unexpected provider');
+          }
+        }),
+        specializedSources: true,
+      );
+      final rows = await catalog.search(
+        'Coração de Aço livro 1 do Brandon Sanderson',
+      );
+      expect(rows.single.isbn, '9788576573463');
+      expect(hosts.last, 'meta.kafka.com.br');
+      await catalog.search('Coração de Aço livro 1 do Brandon Sanderson');
+      expect(hosts.where((host) => host == 'meta.kafka.com.br').length, 1);
+    },
+  );
+
+  test('BAU finds Brazilian edition from a volume-suffixed title', () async {
+    final hosts = <String>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == 'www.googleapis.com') {
+          expect(
+            request.url.queryParameters['q'],
+            'Coração de Aço Brandon Sanderson',
+          );
+          return json({'items': []});
+        }
+        if (request.url.host == 'openlibrary.org') return json({'docs': []});
+        if (request.url.host == 'itunes.apple.com') {
+          return json({'results': []});
+        }
+        expect(request.url.host, 'meta.kafka.com.br');
+        expect(
+          request.url.queryParameters['q'],
+          'Coração de Aço Brandon Sanderson',
+        );
+        return json({
+          'results': [
+            {
+              'work': {
+                'credits': [
+                  {'role': 'A01', 'name': 'Brandon Sanderson'},
+                ],
+              },
+              'editions': [
+                {
+                  'title': 'Coração de Aço',
+                  'isbn': '9788576573500',
+                  'language': 'por',
+                  'images': [
+                    {
+                      'url': 'https://public.kafka.com.br/covers/9788576573463.jpg',
+                    },
+                  ],
+                },
+                {
+                  'title': 'Coração de Aço',
+                  'isbn': '9788576573463',
+                  'language': 'por',
+                  'publisher': {'name': 'Editora Aleph'},
+                  'images': [
+                    {
+                      'url': 'https://public.kafka.com.br/covers/9788576573463.jpg',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }),
+      specializedSources: true,
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'Coração de Aço livro 1',
+        author: 'Brandon Sanderson',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.single.isbn, '9788576573463');
+    expect(choices.single.provider, 'BAU');
+    expect(hosts, [
+      'www.googleapis.com',
+      'openlibrary.org',
+      'itunes.apple.com',
+      'meta.kafka.com.br',
+    ]);
+  });
+
+  test(
+    'MangaDex matches exact title alias and author, picks correct PT volume',
+    () async {
+      const id = '32d76d19-8a05-4db0-9fc2-e0b0648fe9d0';
+      const wrong = 'e90bdc47-c8b9-4df7-b2c0-17641b645ee1.jpg';
+      const right = '1272e8b9-74b7-425c-aaf2-b481800113a0.jpg';
+      final hosts = <String>[];
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          hosts.add(request.url.host);
+          if (request.url.host == 'www.googleapis.com') {
+            return json({'items': []});
+          }
+          if (request.url.host == 'openlibrary.org') return json({'docs': []});
+          if (request.url.host == 'itunes.apple.com' ||
+              request.url.host == 'meta.kafka.com.br') {
+            return json({'results': []});
+          }
+          expect(request.url.host, 'api.mangadex.org');
+          if (request.url.path == '/manga') {
+            expect(request.url.queryParameters['title'], 'Solo Leveling');
+            return json({
+              'data': [
+                {
+                  'id': id,
+                  'type': 'manga',
+                  'attributes': {
+                    'title': {'ko-ro': 'Na Honjaman Level-Up'},
+                    'altTitles': [
+                      {'en': 'Solo Leveling'},
+                    ],
+                  },
+                  'relationships': [
+                    {
+                      'type': 'author',
+                      'attributes': {'name': 'Chugong (추공)'},
+                    },
+                    {
+                      'type': 'cover_art',
+                      'attributes': {
+                        'fileName': wrong,
+                        'locale': 'ko',
+                        'volume': '4',
+                      },
+                    },
+                  ],
+                },
+              ],
+            });
+          }
+          expect(request.url.path, '/cover');
+          expect(request.url.queryParameters['volume'], '1');
+          return json({
+            'data': [
+              {
+                'attributes': {
+                  'fileName': wrong,
+                  'locale': 'ko',
+                  'volume': '4',
+                },
+              },
+              {
+                'attributes': {
+                  'fileName': right,
+                  'locale': 'pt-br',
+                  'volume': '1',
+                },
+              },
+            ],
+          });
+        }),
+        specializedSources: true,
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'Solo Leveling vol. 1',
+          author: 'Chugong',
+          isbn: '',
+          language: 'pt',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(
+        choices.single.coverUrl,
+        'https://uploads.mangadex.org/covers/$id/$right.256.jpg',
+      );
+      expect(choices.single.language, 'pt-br');
+      expect(hosts.where((host) => host == 'api.mangadex.org').length, 2);
+      expect(hosts, isNot(contains('api.mangaupdates.com')));
+    },
+  );
+
+  test(
+    'MangaUpdates verifies title and creator before offering series art',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com') {
+            return json({'items': []});
+          }
+          if (request.url.host == 'openlibrary.org') return json({'docs': []});
+          if (request.url.host == 'itunes.apple.com' ||
+              request.url.host == 'meta.kafka.com.br') {
+            return json({'results': []});
+          }
+          if (request.url.host == 'api.mangadex.org') return json({'data': []});
+          expect(request.url.host, 'api.mangaupdates.com');
+          if (request.url.path == '/v1/series/search') {
+            expect(request.method, 'POST');
+            expect(jsonDecode(request.body)['search'], 'Solo Leveling');
+            return json({
+              'results': [
+                {
+                  'record': {
+                    'series_id': 15180124327,
+                    'title': 'Solo Leveling',
+                  },
+                },
+              ],
+            });
+          }
+          expect(request.url.path, '/v1/series/15180124327');
+          return json({
+            'series_id': 15180124327,
+            'title': 'Solo Leveling',
+            'authors': [
+              {'name': 'Chugong', 'type': 'Author'},
+            ],
+            'image': {
+              'url': {
+                'thumb': 'https://cdn.mangaupdates.com/image/thumb/i515366.jpg',
+              },
+            },
+          });
+        }),
+        specializedSources: true,
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'Solo Leveling',
+          author: 'Chugong',
+          isbn: '',
+          language: 'pt',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(choices.single.provider, 'MangaUpdates');
+      expect(choices.single.coverUrl, endsWith('/i515366.jpg'));
+    },
+  );
+
+  test('series suffix searches the main title and requires cover review', () async {
+    final hosts = <String>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['q'], 'O Timbre Neal Shusterman');
+          return json({
+            'items': [
+              for (final row in [
+                ('match', 'O Timbre', 'Neal Shusterman'),
+                (
+                  'subtitle',
+                  'O Timbre: O Ceifador, livro 3',
+                  'Neal Shusterman',
+                ),
+                ('wrong-volume', 'O Timbre (O Ceifador #2)', 'Neal Shusterman'),
+                ('wrong-author', 'O Timbre', 'Outra pessoa'),
+                ('wrong-title', 'O Timbre perdido', 'Neal Shusterman'),
+              ])
+                {
+                  'id': row.$1,
+                  'volumeInfo': {
+                    'title': row.$2,
+                    'authors': [row.$3],
+                    'language': 'pt',
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=${row.$1}',
+                    },
+                  },
+                },
+            ],
+          });
+        }
+        if (request.url.host == 'openlibrary.org') {
+          expect(request.url.queryParameters['q'], 'O Timbre Neal Shusterman');
+          return json({'docs': []});
+        }
+        expect(request.url.host, 'itunes.apple.com');
+        expect(request.url.queryParameters['term'], 'O Timbre Neal Shusterman');
+        return json({'results': []});
+      }),
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O Timbre (Scythe #3)',
+        author: 'Neal Shusterman',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.map((row) => row.title), [
+      'O Timbre',
+      'O Timbre: O Ceifador, livro 3',
+    ]);
+    expect(hosts, [
+      'www.googleapis.com',
+      'openlibrary.org',
+      'itunes.apple.com',
+    ]);
+  });
+
+  test('parentheses in the middle remain part of the searched title', () async {
+    const title = 'O (grande) livro';
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          expect(
+            request.url.queryParameters['q'],
+            'O (grande) livro Ana Silva',
+          );
+          return json({
+            'items': [
+              {
+                'id': 'matching',
+                'volumeInfo': {
+                  'title': title,
+                  'authors': ['Ana Silva'],
+                  'imageLinks': {
+                    'thumbnail':
+                        'https://books.google.com/books/content?id=matching',
+                  },
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.host, 'openlibrary.org');
+        expect(request.url.queryParameters['q'], 'O (grande) livro Ana Silva');
+        return json({'docs': []});
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: title,
+        author: 'Ana Silva',
+        isbn: '',
+      ),
+      'https://books.google.com/books/content?id=matching',
+    );
+  });
+
+  test(
+    'a parenthesized series name need not match the edition title',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com') {
+            expect(
+              request.url.queryParameters['q'],
+              'The Murder of Roger Ackroyd Agatha Christie',
+            );
+            return json({
+              'items': [
+                {
+                  'id': 'poirot',
+                  'volumeInfo': {
+                    'title': 'The Murder of Roger Ackroyd',
+                    'authors': ['Agatha Christie'],
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=poirot',
+                    },
+                  },
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'openlibrary.org') return json({'docs': []});
+          return json({'results': []});
+        }),
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'The Murder of Roger Ackroyd (Poirot)',
+          author: 'Agatha Christie',
+          isbn: '',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(choices.single.title, 'The Murder of Roger Ackroyd');
+    },
+  );
+
   test('finds The Extra with a natural-language author connector', () async {
     final calls = <String>[];
     final catalog = BookCatalog(
@@ -631,6 +1491,28 @@ void main() {
         'itunes.apple.com',
         'itunes.apple.com',
       ]);
+    },
+  );
+  test(
+    'stale metadata cannot confirm that a book has no matching cover',
+    () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          '{"docs":[]}',
+          200,
+          headers: {'x-miau-stale': 'true'},
+        ),
+      );
+      addTearDown(client.close);
+      final catalog = BookCatalog(client);
+      await expectLater(
+        catalog.recoverCoverWithStatus(
+          title: 'Livro de teste',
+          author: 'Autora',
+          isbn: '',
+        ),
+        throwsA(isA<BookCoverLookupUnavailable>()),
+      );
     },
   );
 }

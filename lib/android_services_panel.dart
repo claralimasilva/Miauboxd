@@ -102,7 +102,11 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
           await showDialog<void>(
             context: context,
             barrierDismissible: false,
-            builder: (_) => UpdateDialog(update: release, updater: updater),
+            builder: (_) => UpdateDialog(
+              update: release,
+              updater: updater,
+              prefs: widget.prefs,
+            ),
           );
         } finally {
           _showingUpdate = false;
@@ -201,9 +205,15 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
 }
 
 class UpdateDialog extends StatefulWidget {
-  const UpdateDialog({super.key, required this.update, required this.updater});
+  const UpdateDialog({
+    super.key,
+    required this.update,
+    required this.updater,
+    required this.prefs,
+  });
   final ReleaseUpdate update;
   final AppUpdater updater;
+  final SharedPreferences prefs;
   @override
   State<UpdateDialog> createState() => _UpdateDialogState();
 }
@@ -222,19 +232,33 @@ class _UpdateDialogState extends State<UpdateDialog> {
       progress = null;
     });
     try {
+      await AppUpdater.rememberIntent(widget.prefs, widget.update);
       if (isAndroidNative &&
           await androidServices.invokeMethod<bool>('canInstallApk') != true) {
         await androidServices.invokeMethod<bool>('openInstallSettings');
         if (mounted) {
           setState(() {
             downloading = false;
-            error = 'Permita instalar apps desta fonte, volte e toque em Baixar e instalar.';
+            error = 'Permita instalar apps desta fonte, volte e toque em Retomar atualização.';
           });
         }
         return;
       }
+      // Do not install a silently superseded or republished release.
+      final fresh = await widget.updater.check(
+        preferences: widget.prefs,
+        forceRefresh: true,
+      );
+      if (fresh == null ||
+          AppUpdater.intentIdentity(fresh) !=
+              AppUpdater.intentIdentity(widget.update)) {
+        await AppUpdater.clearIntent(widget.prefs);
+        throw const FormatException(
+          'A versão disponível mudou. Verifique as atualizações novamente.',
+        );
+      }
       await widget.updater.install(
-        widget.update,
+        fresh,
         progress: (value) {
           if (mounted) setState(() => progress = value);
         },
@@ -245,6 +269,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
         Navigator.pop(context);
       }
     } catch (failure) {
+      if (cancelled) await AppUpdater.clearIntent(widget.prefs);
       if (mounted) {
         setState(() {
           downloading = false;
@@ -309,18 +334,23 @@ class _UpdateDialogState extends State<UpdateDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () {
+          onPressed: () async {
             if (downloading) {
               setState(() => cancelled = true);
             } else {
-              Navigator.pop(context);
+              await AppUpdater.clearIntent(widget.prefs);
+              if (context.mounted) Navigator.pop(context);
             }
           },
           child: Text(downloading ? 'Cancelar download' : 'Depois'),
         ),
         FilledButton(
           onPressed: downloading ? null : download,
-          child: const Text('Baixar e instalar'),
+          child: Text(
+            AppUpdater.hasIntent(widget.prefs, widget.update)
+                ? 'Retomar atualização'
+                : 'Baixar e instalar',
+          ),
         ),
       ],
     ),

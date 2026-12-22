@@ -5,7 +5,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueListenable;
 
 import 'loading_skeleton.dart';
 
@@ -218,8 +218,11 @@ class ExpandableWorkPoster extends StatelessWidget {
     this.height = 200,
     this.imageProvider,
     this.onRepair,
+    this.onEdit,
+    this.scopeRevision,
   });
-  final VoidCallback? onRepair;
+  final VoidCallback? onRepair, onEdit;
+  final ValueListenable<int>? scopeRevision;
   final String url, title;
   final MediaKind kind;
   final double height;
@@ -229,8 +232,9 @@ class ExpandableWorkPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(url);
     final fallback = MediaPoster(url: '', kind: kind, height: height);
-    if (imageProvider == null &&
-        (uri == null || uri.scheme != 'https' || uri.host.isEmpty)) {
+    final hasRemote =
+        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+    if (imageProvider == null && !hasRemote && onEdit == null) {
       return fallback;
     }
     final width =
@@ -239,99 +243,159 @@ class ExpandableWorkPoster extends StatelessWidget {
             .round()
             .clamp(1, 1080)
             .toInt();
-    final provider =
+    final ImageProvider<Object>? provider =
         imageProvider ??
-        ResizeImage.resizeIfNeeded(
-          width,
-          null,
-          CachedNetworkImageProvider(url),
-        );
+        (hasRemote
+            ? ResizeImage.resizeIfNeeded(
+                width,
+                null,
+                CachedNetworkImageProvider(url),
+              )
+            : null);
     return Semantics(
       button: true,
       label: 'Ampliar capa de $title',
       child: GestureDetector(
         key: const ValueKey('expand-work-poster'),
-        onTap: () => showDialog<void>(
-          context: context,
-          barrierDismissible: true,
-          barrierColor: Colors.black87,
-          builder: (dialogContext) => Dialog(
-            backgroundColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            insetPadding: const EdgeInsets.all(12),
-            child: SafeArea(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  GestureDetector(
-                    key: const ValueKey('expanded-work-poster'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.pop(dialogContext),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: 1000,
-                        maxHeight:
-                            MediaQuery.sizeOf(dialogContext).height * .85,
-                      ),
-                      child: Image(
-                        image: provider,
-                        width: 1000,
-                        height: MediaQuery.sizeOf(dialogContext).height * .85,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'Capa ampliada de $title',
-                        errorBuilder: (_, _, _) => const Padding(
-                          padding: EdgeInsets.all(32),
-                          child: Text(
-                            'Capa indisponível',
-                            style: TextStyle(color: Colors.white),
+        onTap: () {
+          final revision = scopeRevision?.value;
+          showDialog<void>(
+            context: context,
+            barrierDismissible: true,
+            barrierColor: Colors.black87,
+            builder: (dialogContext) {
+              Widget viewer() => Dialog(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                insetPadding: const EdgeInsets.all(12),
+                child: SafeArea(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      GestureDetector(
+                        key: const ValueKey('expanded-work-poster'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.pop(dialogContext),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: 1000,
+                            maxHeight:
+                                MediaQuery.sizeOf(dialogContext).height * .85,
                           ),
+                          child: provider == null
+                              ? SizedBox(
+                                  width: 1000,
+                                  height:
+                                      MediaQuery.sizeOf(dialogContext).height *
+                                      .85,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.image_outlined,
+                                      color: Colors.white70,
+                                      size: 96,
+                                      semanticLabel: 'Capa indisponível',
+                                    ),
+                                  ),
+                                )
+                              : Image(
+                                  image: provider,
+                                  width: 1000,
+                                  height:
+                                      MediaQuery.sizeOf(dialogContext).height *
+                                      .85,
+                                  fit: BoxFit.contain,
+                                  semanticLabel: 'Capa ampliada de $title',
+                                  errorBuilder: (_, _, _) => const Padding(
+                                    padding: EdgeInsets.all(32),
+                                    child: Text(
+                                      'Capa indisponível',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: IconButton.filled(
-                      tooltip: 'Fechar capa ampliada',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => Navigator.pop(dialogContext),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image(
-            image: provider,
-            height: height,
-            width: height * .7,
-            fit: BoxFit.cover,
-            semanticLabel: 'Capa de $title',
-            frameBuilder: (_, child, frame, synchronous) =>
-                synchronous || frame != null ? child : fallback,
-            errorBuilder: (_, _, _) => onRepair == null
-                ? fallback
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      fallback,
-                      TextButton.icon(
-                        onPressed: onRepair,
-                        icon: const Icon(Icons.image_search_outlined),
-                        label: const Text('Recuperar capa'),
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (onEdit != null)
+                              IconButton.filled(
+                                tooltip: 'Editar capa',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black54,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(dialogContext);
+                                  if (context.mounted) onEdit!();
+                                },
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                            IconButton.filled(
+                              tooltip: 'Fechar capa ampliada',
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(dialogContext),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-          ),
-        ),
+                ),
+              );
+              final scope = scopeRevision;
+              if (scope == null) return viewer();
+              return ValueListenableBuilder<int>(
+                valueListenable: scope,
+                builder: (_, value, _) => value == revision
+                    ? viewer()
+                    : AlertDialog(
+                        content: const Text('A Conta Miau mudou.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: const Text('Fechar'),
+                          ),
+                        ],
+                      ),
+              );
+            },
+          );
+        },
+        child: provider == null
+            ? fallback
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image(
+                  image: provider,
+                  height: height,
+                  width: height * .7,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Capa de $title',
+                  frameBuilder: (_, child, frame, synchronous) =>
+                      synchronous || frame != null ? child : fallback,
+                  errorBuilder: (_, _, _) => onRepair == null
+                      ? fallback
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            fallback,
+                            TextButton.icon(
+                              onPressed: onRepair,
+                              icon: const Icon(Icons.image_search_outlined),
+                              label: const Text('Recuperar capa'),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
       ),
     );
   }
@@ -857,6 +921,7 @@ class CatalogScreen extends StatefulWidget {
     this.onCustom,
     this.deferDetails = false,
     this.matchMode = false,
+    this.embedded = false,
     this.alreadySaved,
     this.existingWork,
     this.replaceBrokenPoster = false,
@@ -864,6 +929,7 @@ class CatalogScreen extends StatefulWidget {
 
   final bool deferDetails;
   final bool matchMode;
+  final bool embedded;
   final bool Function(MediaEntry)? alreadySaved;
   final MediaEntry? existingWork;
   final bool replaceBrokenPoster;
@@ -1134,7 +1200,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         rawg: await storage.read(key: 'rawg') ?? '',
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
-      if (mounted) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         if (widget.alreadySaved?.call(result) == true) {
           setState(() => message = 'Esta obra já está na biblioteca.');
         } else {
@@ -1142,7 +1208,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         }
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         if (widget.matchMode) {
           // Search metadata is sufficient for an explicit match.
           Navigator.pop(context, entry);
@@ -1161,115 +1227,157 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.matchMode ? 'Encontrar correspondência' : 'Catálogo online',
+  Widget build(BuildContext context) {
+    final searchControls = <Widget>[
+      TextField(
+        controller: query,
+        enabled: !busy,
+        onChanged: _scheduleMatch,
+        onSubmitted: (_) => search(1),
+        decoration: const InputDecoration(labelText: 'Título da obra'),
       ),
-    ),
-    body: ListView(
-      padding: EdgeInsets.symmetric(
-        horizontal: MediaQuery.sizeOf(context).width > 640
-            ? (MediaQuery.sizeOf(context).width - 608) / 2
-            : 16,
-        vertical: 16,
+      FilledButton(
+        onPressed: busy ? null : () => search(1),
+        child: const Text('Pesquisar'),
       ),
-      children: [
-        TextField(
-          controller: query,
-          enabled: !busy,
-          onChanged: _scheduleMatch,
-          onSubmitted: (_) => search(1),
-          decoration: const InputDecoration(labelText: 'Título da obra'),
+      if (widget.onCustom != null)
+        TextButton(
+          onPressed: busy ? null : widget.onCustom,
+          child: const Text('Adicionar personalizado'),
         ),
-        FilledButton(
-          onPressed: busy ? null : () => search(1),
-          child: const Text('Pesquisar'),
+      if (widget.matchMode && widget.kind == MediaKind.game)
+        TextButton.icon(
+          onPressed: busy ? null : _searchIgdb,
+          icon: const Icon(Icons.sports_esports_outlined),
+          label: const Text('Buscar no IGDB'),
         ),
-        if (widget.onCustom != null)
-          TextButton(
-            onPressed: busy ? null : widget.onCustom,
-            child: const Text('Adicionar personalizado'),
-          ),
-        if (widget.matchMode && widget.kind == MediaKind.game)
-          TextButton.icon(
-            onPressed: busy ? null : _searchIgdb,
-            icon: const Icon(Icons.sports_esports_outlined),
-            label: const Text('Buscar no IGDB'),
-          ),
-        if (widget.kind == MediaKind.book && !widget.matchMode)
-          GutenbergCatalogControl(onChanged: () => search(1)),
-        if (widget.matchMode)
-          const Text(
-            'Escolha a obra correspondente ou volte para continuar manualmente.',
-          ),
-        if (busy) const LinearProgressIndicator(),
-        if (message.isNotEmpty) Text(message),
-        if (retry != null)
-          TextButton.icon(
-            onPressed: busy ? null : retry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Tentar novamente'),
-          ),
-        for (final entry in results)
-          Card(
-            child: ListTile(
-              leading: MediaPoster(url: entry.poster),
-              title: Text(
-                entry.title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              subtitle: Text(
-                [
-                  if (entry.kind == MediaKind.book) ...[
-                    entry.bookAuthor,
-                    entry.bookPublisher,
-                    if (entry.source == gutenbergSource) entry.bookLanguage,
-                    if (entry.total > 0) '${entry.total} páginas',
-                  ],
-                  entry.releaseYear,
-                  entry.source,
-                  if (widget.matchMode) ...entry.platforms.take(3),
-                  entry.externalRating,
-                  if (widget.alreadySaved?.call(entry) == true)
-                    'Já está na biblioteca',
-                ].where((value) => value.isNotEmpty).join(' · '),
-              ),
-              trailing: Icon(
-                widget.alreadySaved?.call(entry) == true
-                    ? Icons.check_circle_outline
-                    : Icons.add_circle_outline,
-              ),
-              onTap: busy || widget.alreadySaved?.call(entry) == true
-                  ? null
-                  : () => select(entry),
+      if (widget.kind == MediaKind.book && !widget.matchMode)
+        GutenbergCatalogControl(onChanged: () => search(1)),
+    ];
+    final resultWidgets = <Widget>[
+      if (busy) const LinearProgressIndicator(),
+      if (message.isNotEmpty) Text(message),
+      if (retry != null)
+        TextButton.icon(
+          onPressed: busy ? null : retry,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Tentar novamente'),
+        ),
+      for (final entry in results)
+        Card(
+          child: ListTile(
+            leading: MediaPoster(url: entry.poster, kind: entry.kind),
+            title: Text(
+              entry.title,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
+            subtitle: Text(
+              [
+                if (entry.kind == MediaKind.book) ...[
+                  entry.bookAuthor,
+                  entry.bookPublisher,
+                  if (entry.source == gutenbergSource) entry.bookLanguage,
+                  if (entry.total > 0) '${entry.total} páginas',
+                ],
+                entry.releaseYear,
+                entry.source,
+                if (widget.matchMode) ...entry.platforms.take(3),
+                entry.externalRating,
+                if (widget.alreadySaved?.call(entry) == true)
+                  'Já está na biblioteca',
+              ].where((value) => value.isNotEmpty).join(' · '),
+            ),
+            trailing: Icon(
+              widget.alreadySaved?.call(entry) == true
+                  ? Icons.check_circle_outline
+                  : Icons.add_circle_outline,
+            ),
+            onTap: busy || widget.alreadySaved?.call(entry) == true
+                ? null
+                : () => select(entry),
           ),
-        if (widget.kind != MediaKind.book)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        ),
+      if (widget.kind != MediaKind.book)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: busy || _igdbResults || page <= 1
+                  ? null
+                  : () => search(page - 1),
+              child: const Text('Anterior'),
+            ),
+            TextButton(
+              onPressed:
+                  busy ||
+                      _igdbResults ||
+                      results.isEmpty ||
+                      (widget.matchMode && page >= 3)
+                  ? null
+                  : () => search(page + 1),
+              child: const Text('Próxima'),
+            ),
+          ],
+        ),
+    ];
+    return Scaffold(
+      resizeToAvoidBottomInset: !widget.embedded,
+      appBar: AppBar(
+        primary: !widget.embedded,
+        automaticallyImplyLeading: !widget.embedded,
+        title: Text(
+          widget.matchMode ? 'Encontrar correspondência' : 'Catálogo online',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          if (widget.embedded)
+            IconButton(
+              tooltip: 'Fechar',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded),
+            ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final padding = EdgeInsets.symmetric(
+            horizontal: constraints.maxWidth > 640
+                ? (constraints.maxWidth - 608) / 2
+                : 16,
+            vertical: widget.embedded ? 12 : 16,
+          );
+          // Keep the search visible in the modal. On very short windows or
+          // while the keyboard occupies most of the screen, allow the entire
+          // body to scroll so no controls overflow.
+          final searchHeight = widget.kind == MediaKind.game ? 300.0 : 200.0;
+          if (!widget.embedded || constraints.maxHeight < searchHeight) {
+            return ListView(
+              padding: padding,
+              children: [...searchControls, ...resultWidgets],
+            );
+          }
+          return Column(
             children: [
-              TextButton(
-                onPressed: busy || _igdbResults || page <= 1
-                    ? null
-                    : () => search(page - 1),
-                child: const Text('Anterior'),
+              Padding(
+                padding: padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: searchControls,
+                ),
               ),
-              TextButton(
-                onPressed:
-                    busy ||
-                        _igdbResults ||
-                        results.isEmpty ||
-                        (widget.matchMode && page >= 3)
-                    ? null
-                    : () => search(page + 1),
-                child: const Text('Próxima'),
+              Expanded(
+                child: ListView(
+                  padding: padding.copyWith(top: 0),
+                  children: resultWidgets,
+                ),
               ),
             ],
-          ),
-      ],
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Poster-first discovery tile. Adding and rating belong to work details.
