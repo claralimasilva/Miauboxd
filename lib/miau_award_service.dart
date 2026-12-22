@@ -18,6 +18,17 @@ class AwardReceipt {
   );
 }
 
+class AwardSuggestionStatus {
+  const AwardSuggestionStatus(this.title, this.state);
+  final String title, state;
+
+  String get label => switch (state) {
+    'approved' => 'Aprovada',
+    'rejected' => 'Não aprovada',
+    _ => 'Em avaliação',
+  };
+}
+
 /// Public slate and private receipt are separate, never shared in a disk cache.
 class MiauAwardService {
   MiauAwardService(this.cloud)
@@ -152,6 +163,43 @@ class MiauAwardService {
     return rows.isEmpty
         ? null
         : AwardReceipt.fromJson(rows.single as Map<String, dynamic>);
+  }
+
+  /// Private owner-only suggestions. Never reuse the public edition cache.
+  Future<List<AwardSuggestionStatus>> ownSuggestions(
+    int year,
+    AwardCategory category,
+  ) async {
+    final revision = MiauCloud.localAccountRevision.value;
+    final user = await account();
+    if (user == null) return const [];
+    final headers = await cloud.headers(expectedUser: user);
+    final response = await transport.get(
+      uri('miauboxd_award_suggestions').replace(
+        queryParameters: {
+          'year': 'eq.$year',
+          'category_key': 'eq.${category.key}',
+          'user_id': 'eq.$user',
+          'select': 'suggested_title,moderation',
+          'order': 'created_at.desc',
+          'limit': '3',
+        },
+      ),
+      headers: headers,
+    );
+    await cloud.requireAccount(expectedUser: user);
+    if (revision != MiauCloud.localAccountRevision.value) {
+      return const [];
+    }
+    final rows = decode(response) as List;
+    return [
+      for (final row in rows)
+        if (row case {
+          'suggested_title': final String title,
+          'moderation': final String state,
+        })
+          AwardSuggestionStatus(title, state),
+    ];
   }
 
   Future<bool> suggest(

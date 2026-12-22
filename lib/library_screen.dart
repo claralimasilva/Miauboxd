@@ -180,12 +180,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       final user = await service.account();
       if (!detailsContext.mounted) return;
       if (user == null) {
-        ScaffoldMessenger.of(detailsContext).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Entre na Conta Miau pelo Perfil para indicar obras.',
-            ),
-          ),
+        await showAwardNominationNotice(
+          detailsContext,
+          'Entre na Conta Miau pelo Perfil para indicar obras.',
         );
         return;
       }
@@ -221,24 +218,18 @@ class _LibraryScreenState extends State<LibraryScreen>
         user,
       );
       if (detailsContext.mounted) {
-        ScaffoldMessenger.of(detailsContext).showSnackBar(
-          SnackBar(
-            content: Text(
-              added
-                  ? 'Indicação enviada para verificação.'
-                  : 'Obra já indicada ou já presente na cédula.',
-            ),
-          ),
+        await showAwardNominationNotice(
+          detailsContext,
+          added
+              ? 'Indicação enviada para avaliação. Você pode acompanhar em Minhas indicações, nas Premiações.'
+              : 'Obra já indicada ou já presente na cédula.',
         );
       }
     } catch (_) {
       if (detailsContext.mounted) {
-        ScaffoldMessenger.of(detailsContext).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Não foi possível indicar. Confira o período de indicações e seu limite.',
-            ),
-          ),
+        await showAwardNominationNotice(
+          detailsContext,
+          'Não foi possível indicar. Confira o período de indicações e seu limite.',
         );
       }
     } finally {
