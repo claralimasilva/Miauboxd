@@ -333,12 +333,13 @@ class _CoverImageSourceDialogState extends State<_CoverImageSourceDialog> {
       }
       Navigator.pop(context, preview);
     } catch (error) {
-      if (_active)
+      if (_active) {
         setState(() {
           _error = error is FormatException
               ? error.message.toString()
               : 'Não foi possível abrir a imagem.';
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
