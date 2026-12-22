@@ -127,7 +127,9 @@ class _SocialMediaImageState extends State<SocialMediaImage> {
             height: widget.preview ? 128 : 240,
             child: SocialGiphyImage(url: url),
           ),
-          const Text('Powered by GIPHY'),
+          if (widget.draft.giphyCredit case final credit?)
+            Text(credit, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SocialGiphyAttribution(),
         ],
       );
     }

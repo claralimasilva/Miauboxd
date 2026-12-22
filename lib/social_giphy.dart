@@ -11,11 +11,14 @@ const socialGiphyEnabled = bool.fromEnvironment('MIAU_SOCIAL_GIPHY_ENABLED');
 const _webKey = String.fromEnvironment('MIAU_GIPHY_WEB_CLIENT_KEY');
 const _androidKey = String.fromEnvironment('MIAU_GIPHY_ANDROID_CLIENT_KEY');
 final validGiphyId = RegExp(r'^[A-Za-z0-9]{1,64}$');
+final _creditHandle = RegExp(r'^[A-Za-z0-9_.-]{1,80}$');
+final _creditDomain = RegExp(r'^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$');
 final _numberedCdnHost = RegExp(r'^media[0-9]+\.giphy\.com$');
 
 class GiphyChoice {
-  const GiphyChoice(this.id, this.title, this.url);
+  const GiphyChoice(this.id, this.title, this.url, {this.credit});
   final String id, title, url;
+  final String? credit;
 }
 
 bool isGiphyImage(String text) {
@@ -89,18 +92,25 @@ class SocialGiphy {
       return null;
     }
     final title = raw['title'];
+    final username = raw['username'];
+    final sourceDomain = raw['source_tld'];
+    final credit = username is String && _creditHandle.hasMatch(username)
+        ? '@$username'
+        : sourceDomain is String && _creditDomain.hasMatch(sourceDomain)
+        ? sourceDomain
+        : null;
     return GiphyChoice(
       id,
       title is String ? String.fromCharCodes(title.runes.take(100)) : 'GIF',
       url,
+      credit: credit,
     );
   }
 
   Future<List<GiphyChoice>> search(String input) async {
-    final query = input.trim();
-    if (query.runes.length < 2 || query.runes.length > 80) return const [];
+    if (input.trim().isEmpty || input.runes.length > 50) return const [];
     final rows = await _get('/v1/gifs/search', {
-      'q': query,
+      'q': input,
       'limit': '16',
       'rating': 'pg',
       'lang': 'pt',
@@ -132,7 +142,11 @@ Future<SocialAttachmentDraft?> loadSocialGiphy(String id) async {
     final result = await SocialGiphy(client, key).load(id);
     return result == null
         ? null
-        : SocialAttachmentDraft.giphy(result.id, result.url);
+        : SocialAttachmentDraft.giphy(
+            result.id,
+            result.url,
+            giphyCredit: result.credit,
+          );
   } finally {
     client.close();
   }
@@ -148,7 +162,11 @@ Future<SocialAttachmentDraft?> pickSocialGiphy(BuildContext context) async {
       builder: (_) => _GiphyPicker(client: SocialGiphy(client, key)),
     );
     if (selected == null) return null;
-    return SocialAttachmentDraft.giphy(selected.id, selected.url);
+    return SocialAttachmentDraft.giphy(
+      selected.id,
+      selected.url,
+      giphyCredit: selected.credit,
+    );
   } finally {
     client.close();
   }
@@ -164,11 +182,37 @@ class _GiphyPicker extends StatefulWidget {
 class _GiphyPickerState extends State<_GiphyPicker> {
   final _query = TextEditingController();
   Future<List<GiphyChoice>>? _results;
+  bool _selecting = false;
+  bool _selectionFailed = false;
   void _search() {
-    if (_query.text.trim().runes.length < 2) return;
+    if (_selecting || _query.text.trim().isEmpty) return;
     final future = widget.client.search(_query.text);
     setState(() {
+      _selectionFailed = false;
       _results = future;
+    });
+  }
+
+  Future<void> _choose(GiphyChoice choice) async {
+    if (_selecting) return;
+    setState(() {
+      _selecting = true;
+      _selectionFailed = false;
+    });
+    try {
+      final animated = await widget.client.load(choice.id);
+      if (!mounted) return;
+      if (animated != null) {
+        Navigator.pop(context, animated);
+        return;
+      }
+    } catch (_) {
+      // Keep the picker open to retry or choose another GIF.
+    }
+    if (!mounted) return;
+    setState(() {
+      _selecting = false;
+      _selectionFailed = true;
     });
   }
 
@@ -188,19 +232,23 @@ class _GiphyPickerState extends State<_GiphyPicker> {
         children: [
           TextField(
             controller: _query,
-            maxLength: 80,
+            maxLength: 50,
+            enabled: !_selecting,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _search(),
             decoration: InputDecoration(
               labelText: 'Pesquisar GIFs',
               suffixIcon: IconButton(
-                onPressed: _search,
+                onPressed: _selecting ? null : _search,
                 tooltip: 'Buscar GIFs',
                 icon: const Icon(Icons.search_rounded),
               ),
             ),
           ),
-          const Text('Powered by GIPHY'),
+          const SocialGiphyAttribution(),
+          if (_selecting) const LinearProgressIndicator(),
+          if (_selectionFailed)
+            const Text('Não foi possível abrir esse GIF. Tente outro.'),
           Expanded(
             child: FutureBuilder<List<GiphyChoice>>(
               key: ObjectKey(_results),
@@ -234,7 +282,10 @@ class _GiphyPickerState extends State<_GiphyPicker> {
                         child: SocialGiphyImage(url: choice.url),
                       ),
                       title: Text(choice.title, maxLines: 2),
-                      onTap: () => Navigator.pop(context, choice),
+                      subtitle: choice.credit == null
+                          ? null
+                          : Text(choice.credit!, maxLines: 1),
+                      onTap: _selecting ? null : () => _choose(choice),
                     );
                   },
                 );
@@ -251,6 +302,23 @@ class _GiphyPickerState extends State<_GiphyPicker> {
       ),
     ],
   );
+}
+
+class SocialGiphyAttribution extends StatelessWidget {
+  const SocialGiphyAttribution({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = Theme.of(context).brightness == Brightness.dark
+        ? 'dark'
+        : 'light';
+    return Image.asset(
+      'assets/giphy_powered_by_$tone.png',
+      width: 128,
+      fit: BoxFit.contain,
+      semanticLabel: 'Powered by GIPHY',
+    );
+  }
 }
 
 class SocialGiphyImage extends StatefulWidget {

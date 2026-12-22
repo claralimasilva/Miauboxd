@@ -7,8 +7,9 @@ const socialAttachmentMaxBytes = 5 * 1024 * 1024;
 class SocialAttachmentDraft {
   const SocialAttachmentDraft(this.bytes, this.mimeType)
     : giphyId = null,
-      giphyPreview = null;
-  SocialAttachmentDraft.giphy(String id, String preview)
+      giphyPreview = null,
+      giphyCredit = null;
+  SocialAttachmentDraft.giphy(String id, String preview, {this.giphyCredit})
     : bytes = Uint8List(0),
       mimeType = 'image/gif',
       giphyId = id,
@@ -16,7 +17,7 @@ class SocialAttachmentDraft {
 
   final Uint8List bytes;
   final String mimeType;
-  final String? giphyId, giphyPreview;
+  final String? giphyId, giphyPreview, giphyCredit;
 }
 
 String? detectSocialAttachmentMime(List<int> bytes) {

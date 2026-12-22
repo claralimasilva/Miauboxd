@@ -36,9 +36,9 @@ resolve o identificador diretamente no fornecedor. Referência:
 A busca fica API-off por padrão (`MIAU_SOCIAL_GIPHY_ENABLED` falso, além de
 `MIAU_SOCIAL_MEDIA_ENABLED` falso). Antes de liberar: confirmar o uso de IDs em
 postagens e termos com a GIPHY, registrar chaves **públicas de cliente** próprias
-por plataforma, integrar a marca oficial e validar os eventos recomendados
-quando autorizados. O texto de atribuição neste rascunho não substitui a marca
-oficial. Não incluir valores de chaves em Git nem reutilizar as do casamento.
+por plataforma e validar o fluxo com elas. O app inclui as artes oficiais de
+atribuição da GIPHY para fundos claros e escuros, e mostra o autor ou a fonte
+fornecida pela API. Eventos de analytics não são enviados neste piloto. Não incluir valores de chaves em Git nem reutilizar as do casamento.
 
 ## Servidor de preview
 
