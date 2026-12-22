@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/app_updater.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import '../lib/app_updater.dart';
 
 void main() {
   test(

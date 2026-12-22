@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-
-import '../lib/push_retry_policy.dart';
+import 'package:miauboxd/push_retry_policy.dart';
 
 void main() {
   test('bounded retries and clock rollback', () {

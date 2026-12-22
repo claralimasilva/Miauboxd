@@ -380,7 +380,7 @@ class AndroidSocialPush {
         return AndroidPushResult.account;
       }
       var local = await state();
-      if (local.isEmpty) return finish(AndroidPushResult.binding);
+      if (local.isEmpty) return await finish(AndroidPushResult.binding);
       if (local['allowed'] == true) await notePermissionGranted();
       final localOwner = prefs.getString(cloudLocalOwnerKey);
       final matchingAccount =
@@ -403,10 +403,10 @@ class AndroidSocialPush {
         await _clear(cloud, prefs);
         await cloud.requireAccount(expectedUser: user);
         local = await state();
-        if (local.isEmpty) return finish(AndroidPushResult.binding);
+        if (local.isEmpty) return await finish(AndroidPushResult.binding);
       }
       if (enable && !await prefs.setBool(choiceKey(user), true)) {
-        return finish(AndroidPushResult.binding);
+        return await finish(AndroidPushResult.binding);
       }
       final masterEnabled =
           prefs.getBool(NotificationDefaults.masterKey) ?? true;
@@ -481,7 +481,7 @@ class AndroidSocialPush {
           device == null ||
           device.isEmpty ||
           token.length > 4096) {
-        return finish(AndroidPushResult.firebase);
+        return await finish(AndroidPushResult.firebase);
       }
       final identity = '$user:$device:$token';
       if (!enable &&
@@ -496,7 +496,7 @@ class AndroidSocialPush {
         if (recent && _registeredSocialAllowed) {
           await _ensureWeeklyDefault(cloud, prefs, user);
         }
-        return finish(AndroidPushResult.registered);
+        return await finish(AndroidPushResult.registered);
       }
       if (recent) {
         // Firebase rotated a token since our cached confirmation.
@@ -523,7 +523,7 @@ class AndroidSocialPush {
           )
           .timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return finish(AndroidPushResult.fromHttp(response.statusCode));
+        return await finish(AndroidPushResult.fromHttp(response.statusCode));
       }
       await cloud.requireAccount(expectedUser: user);
       if (!wanted(prefs, user) ||
@@ -547,25 +547,25 @@ class AndroidSocialPush {
           // A remote registration cannot display a message without the
           // corresponding local account/device binding.
         }
-        return finish(AndroidPushResult.binding);
+        return await finish(AndroidPushResult.binding);
       }
       if (!await prefs.setString(preference, user)) {
         await _clear(cloud, prefs);
-        return finish(AndroidPushResult.binding);
+        return await finish(AndroidPushResult.binding);
       }
       _registered = identity;
       _registeredAt = DateTime.now();
-      return finish(AndroidPushResult.registered);
+      return await finish(AndroidPushResult.registered);
     } on PlatformException catch (error) {
-      return finish(AndroidPushResult.fromNativeCode(error.code));
+      return await finish(AndroidPushResult.fromNativeCode(error.code));
     } on TimeoutException {
-      return finish(AndroidPushResult.network);
+      return await finish(AndroidPushResult.network);
     } on http.ClientException {
-      return finish(AndroidPushResult.network);
+      return await finish(AndroidPushResult.network);
     } on CloudFailure {
       return AndroidPushResult.authorization;
     } catch (_) {
-      return finish(AndroidPushResult.server);
+      return await finish(AndroidPushResult.server);
     } finally {
       client.close();
     }
