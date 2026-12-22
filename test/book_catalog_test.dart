@@ -10,6 +10,48 @@ void main() {
       http.Response.bytes(utf8.encode(jsonEncode(value)), status);
 
   test(
+    'near titles require matching authors and explicit cover review',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((r) async {
+          if (r.url.host != 'www.googleapis.com') return json({'docs': []});
+          return json({
+            'items': [
+              for (final (id, title, author) in [
+                ('near', 'O segredo do jardim', 'Silva, Ana'),
+                ('wrong-author', 'O segredo do jardim', 'Outra Silva'),
+                ('wrong-title', 'O segredo da porta', 'Ana Silva'),
+              ])
+                {
+                  'id': id,
+                  'volumeInfo': {
+                    'title': title,
+                    'authors': [author],
+                    'language': 'pt',
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=$id',
+                    },
+                  },
+                },
+            ],
+          });
+        }),
+      );
+      List<BookEdition> candidates = [];
+      final cover = await catalog.recoverCoverWithStatus(
+        title: 'O segredo de jardim',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => candidates = rows,
+      );
+      expect(cover, isEmpty);
+      expect(candidates.map((row) => row.id), ['google:near']);
+    },
+  );
+
+  test(
     'cover repair accepts the equivalent ISBN-10 and rejects other editions',
     () async {
       final catalog = BookCatalog(

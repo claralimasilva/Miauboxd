@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -24,8 +26,160 @@ import 'miau_award_notices.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
+import 'book_catalog.dart';
 import 'game_prices.dart';
 import 'price_alerts.dart';
+
+/// Local-only review queue for potential covers. The owning library clears
+/// it on account changes. Nothing is sent to the social inbox.
+class BookCoverReview {
+  BookCoverReview(this.book, List<BookEdition> options)
+    : options = List.unmodifiable(options);
+  final MediaEntry book;
+  final List<BookEdition> options;
+  bool matches(MediaEntry entry) =>
+      entry.id == book.id &&
+      entry.title == book.title &&
+      entry.bookAuthor == book.bookAuthor &&
+      entry.bookIsbn == book.bookIsbn &&
+      entry.bookPublisher == book.bookPublisher &&
+      entry.bookLanguage == book.bookLanguage;
+}
+
+class BookCoverReviewQueue extends ChangeNotifier {
+  final _rows = <String, BookCoverReview>{};
+  final _updated = <String, MediaEntry>{};
+  List<MediaEntry> get updated => List.unmodifiable(_updated.values);
+  bool get hasNotices => _rows.isNotEmpty || _updated.isNotEmpty;
+  bool hasChoices(String id) => _rows[id]?.options.isNotEmpty == true;
+  void recordUpdated(MediaEntry book) {
+    _rows.remove(book.id);
+    _updated[book.id] = book;
+    notifyListeners();
+  }
+
+  void clearUpdated() {
+    _updated.clear();
+    notifyListeners();
+  }
+
+  int get length => _rows.length;
+  List<BookCoverReview> get rows => List.unmodifiable(_rows.values);
+  bool contains(String id) => _rows.containsKey(id);
+  bool containsReview(BookCoverReview review) =>
+      identical(_rows[review.book.id], review);
+  void add(BookCoverReview review) {
+    _rows[review.book.id] = review;
+    notifyListeners();
+  }
+
+  void remove(String id) {
+    if (_rows.remove(id) != null) notifyListeners();
+  }
+
+  static const prefsKey = 'book_cover_review_local_v1';
+  static List<String> _identity(MediaEntry book) => [
+    book.id,
+    book.title,
+    book.bookAuthor,
+    book.bookIsbn,
+    book.bookPublisher,
+    book.bookLanguage,
+  ];
+
+  /// Only public candidate metadata and a minimal local identity are stored.
+  /// Never serializes a review, notes, progress or the full library entry.
+  String serialize(String? owner) => jsonEncode({
+    'owner': owner,
+    'updated': _updated.values.map(_identity).toList(),
+    'reviews': [
+      for (final review in rows)
+        {
+          'book': _identity(review.book),
+          'options': [
+            for (final option in review.options)
+              {
+                'id': option.id,
+                'title': option.title,
+                'author': option.author,
+                'publisher': option.publisher,
+                'language': option.language,
+                'isbn': option.isbn,
+                'cover': option.coverUrl,
+                'provider': option.provider,
+              },
+          ],
+        },
+    ],
+  });
+
+  void restore(String? raw, String? owner, List<MediaEntry> library) {
+    if (raw == null || raw.length > 8 * 1024 * 1024) return;
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map || data['owner'] != owner) return;
+      final byId = {for (final book in library) book.id: book};
+      MediaEntry? current(dynamic identity) {
+        if (identity is! List || identity.length != 6) return null;
+        final book = byId[identity.first];
+        if (book == null || book.kind != MediaKind.book || book.isFanfic) {
+          return null;
+        }
+        return jsonEncode(identity) == jsonEncode(_identity(book))
+            ? book
+            : null;
+      }
+
+      for (final identity in (data['updated'] as List? ?? []).take(5000)) {
+        final book = current(identity);
+        if (book != null && book.poster.isNotEmpty) _updated[book.id] = book;
+      }
+      for (final raw
+          in (data['reviews'] as List? ?? []).take(5000).whereType<Map>()) {
+        final book = current(raw['book']);
+        if (book == null || book.poster.isNotEmpty) continue;
+        final options = <BookEdition>[];
+        for (final option
+            in (raw['options'] as List? ?? []).take(5).whereType<Map>()) {
+          final cover = option['cover'];
+          if (cover is! String || !BookCatalog.isTrustedRecoveryCover(cover)) {
+            continue;
+          }
+          String value(String key) =>
+              option[key] is String ? option[key] as String : '';
+          options.add(
+            BookEdition(
+              id: value('id'),
+              title: value('title'),
+              author: value('author'),
+              publisher: value('publisher'),
+              language: value('language'),
+              isbn: value('isbn'),
+              coverUrl: cover,
+              provider: value('provider'),
+            ),
+          );
+        }
+        _rows[book.id] = BookCoverReview(book, options);
+      }
+    } catch (_) {
+      _rows.clear();
+      _updated.clear();
+    }
+  }
+
+  void clear() {
+    if (!hasNotices) return;
+    _rows.clear();
+    _updated.clear();
+    notifyListeners();
+  }
+}
+
+typedef ChooseReviewedCover = Future<bool> Function(
+  BookCoverReview,
+  BookEdition?,
+);
 
 /// In-memory, account-scoped inbox cache. No notification content is persisted.
 /// A different account or connection revision invalidates every snapshot.
@@ -157,6 +311,9 @@ class SocialInboxButton extends StatefulWidget {
     this.onOpenRelease,
     this.library = const [],
     this.autoSync,
+    this.coverReviews,
+    this.onChooseCover,
+    this.onOpenCoverReview,
   });
   final Color? color;
   final SocialInboxBadgeCache? badgeCache;
@@ -167,6 +324,9 @@ class SocialInboxButton extends StatefulWidget {
   final Future<void> Function(String id)? onOpenRelease;
   final List<MediaEntry> library;
   final FriendsWorkAutoSync? autoSync;
+  final BookCoverReviewQueue? coverReviews;
+  final ChooseReviewedCover? onChooseCover;
+  final Future<void> Function(BookCoverReview)? onOpenCoverReview;
   @override
   State<SocialInboxButton> createState() => _SocialInboxButtonState();
 }
@@ -182,6 +342,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.releaseInbox?.addListener(_localChanged);
+    widget.coverReviews?.addListener(_localChanged);
     _check();
   }
 
@@ -193,6 +354,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.releaseInbox?.removeListener(_localChanged);
+    widget.coverReviews?.removeListener(_localChanged);
     _generation++;
     super.dispose();
   }
@@ -213,6 +375,10 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     if (oldWidget.releaseInbox != widget.releaseInbox) {
       oldWidget.releaseInbox?.removeListener(_localChanged);
       widget.releaseInbox?.addListener(_localChanged);
+    }
+    if (oldWidget.coverReviews != widget.coverReviews) {
+      oldWidget.coverReviews?.removeListener(_localChanged);
+      widget.coverReviews?.addListener(_localChanged);
     }
     if (oldWidget.user != widget.user) {
       widget.badgeCache?.clear();
@@ -259,7 +425,10 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     tooltip: 'Notificações',
     color: widget.color,
     icon: Badge(
-      isLabelVisible: _unread || (widget.releaseInbox?.unread ?? false),
+      isLabelVisible:
+          _unread ||
+          (widget.releaseInbox?.unread ?? false) ||
+          (widget.coverReviews?.hasNotices ?? false),
       child: const Icon(Icons.notifications_none_rounded),
     ),
     onPressed: _opening
@@ -281,6 +450,9 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                     onOpenRelease: widget.onOpenRelease,
                     autoSync: widget.autoSync,
                     library: widget.library,
+                    coverReviews: widget.coverReviews,
+                    onChooseCover: widget.onChooseCover,
+                    onOpenCoverReview: widget.onOpenCoverReview,
                   ),
                 ),
               );
@@ -304,6 +476,9 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.onOpenRelease,
     this.library = const [],
     this.autoSync,
+    this.coverReviews,
+    this.onChooseCover,
+    this.onOpenCoverReview,
   });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
@@ -313,6 +488,9 @@ class HomeSocialInboxButton extends StatefulWidget {
   final Future<void> Function(String id)? onOpenRelease;
   final List<MediaEntry> library;
   final FriendsWorkAutoSync? autoSync;
+  final BookCoverReviewQueue? coverReviews;
+  final ChooseReviewedCover? onChooseCover;
+  final Future<void> Function(BookCoverReview)? onOpenCoverReview;
 
   @override
   State<HomeSocialInboxButton> createState() => _HomeSocialInboxButtonState();
@@ -361,6 +539,9 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
           onOpenRelease: widget.onOpenRelease,
           autoSync: widget.autoSync,
           library: widget.library,
+          coverReviews: widget.coverReviews,
+          onChooseCover: widget.onChooseCover,
+          onOpenCoverReview: widget.onOpenCoverReview,
         );
       }
       return IconButton(
@@ -393,6 +574,9 @@ class SocialNotificationsPage extends StatefulWidget {
     this.onOpenRelease,
     this.library = const [],
     this.autoSync,
+    this.coverReviews,
+    this.onChooseCover,
+    this.onOpenCoverReview,
   });
   final String? user;
   final bool initialPromotions;
@@ -407,6 +591,9 @@ class SocialNotificationsPage extends StatefulWidget {
   final Future<void> Function(String id)? onOpenRelease;
   final List<MediaEntry> library;
   final FriendsWorkAutoSync? autoSync;
+  final BookCoverReviewQueue? coverReviews;
+  final ChooseReviewedCover? onChooseCover;
+  final Future<void> Function(BookCoverReview)? onOpenCoverReview;
   @override
   State<SocialNotificationsPage> createState() =>
       _SocialNotificationsPageState();
@@ -476,6 +663,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
     widget.releaseInbox?.addListener(_localChanged);
+    widget.coverReviews?.addListener(_localChanged);
     if (widget.user != null) {
       if (widget.settingsOnly) {
         _load();
@@ -583,6 +771,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.releaseInbox?.removeListener(_localChanged);
+    widget.coverReviews?.removeListener(_localChanged);
     if (widget.user != null && _enabled != null && _scroll.hasClients) {
       widget.badgeCache?.savePosition(_user, _scroll.offset);
     }
@@ -1293,6 +1482,174 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     ),
   );
 
+  Future<void> _openCoverReviewList({required bool updated}) async {
+    final queue = widget.coverReviews;
+    if (queue == null) return;
+    final revision = MiauCloud.localAccountRevision.value;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (routeContext) => Scaffold(
+          appBar: AppBar(
+            title: Text(updated ? 'Capas atualizadas' : 'Capas para revisar'),
+          ),
+          body: ListenableBuilder(
+            listenable: queue,
+            builder: (context, _) {
+              if (revision != MiauCloud.localAccountRevision.value) {
+                return const Center(child: Text('A Conta Miau mudou.'));
+              }
+              return ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  if (updated) ...[
+                    for (final book in queue.updated)
+                      ListTile(
+                        leading: BookCatalog.isTrustedRecoveryCover(book.poster)
+                            ? SizedBox(
+                                width: 42,
+                                height: 56,
+                                child: Image.network(
+                                  book.poster,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stack) =>
+                                      const Icon(Icons.check_circle_outline),
+                                ),
+                              )
+                            : const Icon(Icons.check_circle_outline),
+                        title: Text(book.title),
+                        subtitle: Text(book.bookAuthor),
+                      ),
+                    if (queue.updated.isNotEmpty)
+                      TextButton(
+                        onPressed: queue.clearUpdated,
+                        child: const Text('Limpar resumo'),
+                      ),
+                  ] else ...[
+                    for (final row in queue.rows)
+                      ListTile(
+                        leading: const Icon(Icons.image_search_rounded),
+                        title: Text(row.book.title),
+                        subtitle: Text(
+                          row.options.isEmpty
+                              ? 'Sem correspondência confirmada · buscar manualmente'
+                              : '${row.options.length} sugestões · escolher capa',
+                        ),
+                        onTap: () => _reviewCover(row, routeContext),
+                      ),
+                    if (queue.rows.isEmpty)
+                      const Center(child: Text('Nenhuma revisão pendente.')),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reviewCover(BookCoverReview review, BuildContext origin) async {
+    final queue = widget.coverReviews;
+    final choose = widget.onChooseCover;
+    final scope = MiauCloud.localAccountRevision.value;
+    if (queue == null || choose == null || !queue.containsReview(review)) {
+      return;
+    }
+    final selection =
+        await showDialog<({bool dismiss, bool manual, BookEdition? edition})>(
+          context: origin,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: Text('Escolher capa · ${review.book.title}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  review.options.isEmpty
+                      ? 'Não houve correspondência segura. Abra a ficha do livro para buscar manualmente.'
+                      : 'Confira a edição antes de escolher. Apenas a capa será alterada.',
+                ),
+
+                for (final edition in review.options)
+                  ListTile(
+                    leading: SizedBox(
+                      width: 56,
+                      height: 80,
+                      child: Image.network(
+                        edition.coverUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stack) =>
+                            const Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                    title: Text(edition.title),
+                    subtitle: Text(
+                      [
+                        edition.author,
+                        edition.publisher,
+                        edition.language,
+                        edition.isbn,
+                        edition.provider,
+                      ].where((value) => value.isNotEmpty).join(' · '),
+                    ),
+                    onTap: () => Navigator.pop(context, (
+                      dismiss: false,
+                      manual: false,
+                      edition: edition,
+                    )),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Depois'),
+              ),
+              if (widget.onOpen != null)
+                TextButton(
+                  onPressed: () => Navigator.pop(context, (
+                    dismiss: false,
+                    manual: true,
+                    edition: null,
+                  )),
+                  child: const Text('Abrir ficha do livro'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, (
+                  dismiss: true,
+                  manual: false,
+                  edition: null,
+                )),
+                child: const Text('Ignorar sugestões'),
+              ),
+            ],
+          ),
+        );
+    if (!mounted ||
+        selection == null ||
+        !queue.containsReview(review) ||
+        scope != MiauCloud.localAccountRevision.value) {
+      return;
+    }
+    if (selection.manual) {
+      await widget.onOpenCoverReview?.call(review);
+      return;
+    }
+    final result = await choose(review, selection.edition);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result
+              ? selection.dismiss
+                    ? 'Sugestões ignoradas.'
+                    : 'Capa atualizada.'
+              : 'O livro mudou ou não foi possível salvar a capa.',
+        ),
+      ),
+    );
+  }
+
   Widget _notificationList(BuildContext context) => RefreshIndicator(
     onRefresh: _refreshAll,
     child: ListView(
@@ -1392,6 +1749,34 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             ),
         ],
         if (!widget.settingsOnly) ...[
+          if (!_promotionsTab &&
+              (_communityTab || widget.user == null) &&
+              widget.coverReviews?.hasNotices == true) ...[
+            if (widget.coverReviews!.updated.isNotEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.check_circle_outline_rounded),
+                  title: const Text('Capas atualizadas'),
+                  subtitle: Text(
+                    '${widget.coverReviews!.updated.length} livros · ver lista',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openCoverReviewList(updated: true),
+                ),
+              ),
+            if (widget.coverReviews!.length > 0)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.image_search_rounded),
+                  title: const Text('Capas para revisar'),
+                  subtitle: Text(
+                    '${widget.coverReviews!.length} livros · ver lista',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openCoverReviewList(updated: false),
+                ),
+              ),
+          ],
           if (priceAlertsEnabled && _tab == _InboxTab.releases)
             Align(
               alignment: Alignment.centerLeft,
