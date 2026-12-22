@@ -195,3 +195,10 @@ Referências oficiais:
 [Functions Limits](https://vercel.com/docs/functions/limitations),
 [Schedules Limits](https://vercel.com/docs/schedules/limits),
 [Function targets](https://vercel.com/docs/schedules/handle-runs).
+
+### Two-account production pilot gate
+Before turning on media in the dedicated gateway set `SOCIAL_MEDIA_ACCESS_MODE=pilot` and `SOCIAL_MEDIA_PILOT_USERS=<confirmed-auth-uuid-1>,<confirmed-auth-uuid-2>` as Production-only server environment variables. The flag `MIAU_SOCIAL_MEDIA_ENABLED=true` alone is insufficient: a missing/invalid mode or malformed, duplicated or extra ID denies all requests. Only Supabase Auth's verified user ID is trusted; caller-supplied IDs or spoofed JWT claims cannot enroll anybody. All media routes (presence, GET, POST, DELETE) apply this restriction. Keep GIPHY off. Test only private fixture posts; do not publish real attachments to the open feed. Explicit `public` mode requires a separate decision and an empty/unset pilot list; cleanup is independent of the gateway flag/access mode. None of the two real account UUIDs should be committed to the repo.
+
+For both runtimes use the shared Supabase **Session pooler** on port 5432, role usernames `miauboxd_media_gateway.<project-ref>` and `miauboxd_media_cleanup.<project-ref>`. Include exactly `?sslmode=verify-full` in each connection URL. Configure `SOCIAL_DATABASE_CA_PEM` with the official root certificate downloaded from the project Database Settings (PEM text, not the path). The runtime explicitly pins that CA, requires TLS hostname validation and rejects additional connection URL parameters. Never commit password/connection URI. Do not use transaction pooling on 6543 for the session-level advisory lock.
+
+The gateway authenticates and checks the allowlist before opening either AWS or the database, so fake Bearer tokens and non-pilot accounts generate no S3/STS/DB work. The verified identity is scoped to that single request; the media handler reuses it without a duplicate Auth call.

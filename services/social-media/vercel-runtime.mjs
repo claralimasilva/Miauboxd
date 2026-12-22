@@ -1,4 +1,5 @@
 import pg from 'pg'
+import {createSecureContext} from 'node:tls'
 import { S3Client, GetBucketVersioningCommand } from '@aws-sdk/client-s3'
 import { STSClient, AssumeRoleWithWebIdentityCommand } from '@aws-sdk/client-sts'
 import { socialStorageConfig } from './storage-config.mjs'
@@ -20,11 +21,17 @@ export function runtimeConfig(env, kind) {
   if(role!==`arn:aws:iam::${expectedOwner}:role/miau-social-media-${kind}-${env.VERCEL_ENV}`) throw Error('Invalid AWS role')
   const database=new URL(env.SOCIAL_DATABASE_URL)
   if(!['postgresql:','postgres:'].includes(database.protocol) ||
-      database.searchParams.get('sslmode')!=='verify-full' ||
-      ['sslrootcert','sslkey','sslcert'].some(k=>database.searchParams.has(k))) throw Error('TLS required')
-  const username=decodeURIComponent(database.username).split('.')[0]
-  if(username!=='miauboxd_media_'+kind) throw Error('Dedicated database identity required')
-  return {bucket,expectedOwner,role,database:database.toString(),project,team}
+      database.searchParams.get('sslmode')!=='verify-full' || [...database.searchParams].length!==1 ||
+      !/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(database.hostname) || database.port!=='5432' || database.pathname!=='/postgres' || !database.password) throw Error('TLS required')
+  const username=decodeURIComponent(database.username)
+  if(!new RegExp('^miauboxd_media_'+kind+'\\.[a-z0-9]{20}$').test(username)) throw Error('Dedicated database identity required')
+  const ca=env.SOCIAL_DATABASE_CA_PEM
+  if(typeof ca!=='string'||ca.length>32768||!/^\s*(-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----\s*)+$/.test(ca))throw Error('Supabase root CA required')
+  createSecureContext({ca}) // Invalid PEM is rejected during validation.
+  // pg's connection-string parser replaces explicit ssl options when sslmode is present.
+  // Validate the mode above and remove it so the pinned CA and host verification survive.
+  database.searchParams.delete('sslmode')
+  return {bucket,expectedOwner,role,database:database.toString(),ssl:{ca,rejectUnauthorized:true,servername:database.hostname},project,team}
 }
 export function verifyOidc(token, config, env) {
   if(typeof token!=='string'||token.length>8192) throw Error('Missing identity')
@@ -48,7 +55,7 @@ export async function openRuntime(req,kind,env=process.env) {
       accessKeyId:c.AccessKeyId,secretAccessKey:c.SecretAccessKey,sessionToken:c.SessionToken}})
     const version=await s3.send(new GetBucketVersioningCommand({Bucket:config.bucket,ExpectedBucketOwner:config.expectedOwner}))
     if(version.Status!=='Enabled') throw Error('Versioning required')
-    pool=new pg.Pool({connectionString:config.database,max:1,statement_timeout:5000,connectionTimeoutMillis:5000})
+    pool=new pg.Pool({connectionString:config.database,ssl:config.ssl,max:1,statement_timeout:5000,connectionTimeoutMillis:5000})
     return {...config,s3,pool,async close(){try{await pool.end()}finally{s3.destroy()}}}
   }catch(e){try{await pool?.end()}finally{s3?.destroy()}throw e}
   finally{sts.destroy()}
