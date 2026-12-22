@@ -135,9 +135,7 @@ CREATE TABLE local_book_covers (
       'local_book_covers',
       columns: ['id'],
     );
-    return {
-      for (final row in rows) ?byHash[row['id']],
-    };
+    return {for (final row in rows) ?byHash[row['id']]};
   }
 
   Future<void> writeBookCover(String scopedBookId, Uint8List? data) async {

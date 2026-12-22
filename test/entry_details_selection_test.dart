@@ -41,49 +41,50 @@ void main() {
 
   for (final width in [360.0, 1100.0]) {
     for (final brightness in [Brightness.light, Brightness.dark]) {
-      testWidgets('completed book has a centered green check at $width ($brightness)', (
-        tester,
-      ) async {
-        await tester.binding.setSurfaceSize(Size(width, 850));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(brightness: brightness),
-            home: Scaffold(
-              body: EntryDialog(
-                kind: MediaKind.book,
-                entry: MediaEntry(
-                  id: 'finished-book',
-                  title: 'Livro lido',
+      testWidgets(
+        'completed book has a centered green check at $width ($brightness)',
+        (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 850));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(brightness: brightness),
+              home: Scaffold(
+                body: EntryDialog(
                   kind: MediaKind.book,
-                  status: MediaStatus.completed,
+                  entry: MediaEntry(
+                    id: 'finished-book',
+                    title: 'Livro lido',
+                    kind: MediaKind.book,
+                    status: MediaStatus.completed,
+                  ),
+                  isSaved: true,
+                  onDelete: () {},
                 ),
-                isSaved: true,
-                onDelete: () {},
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final check = posterButton('Remover obra da biblioteca');
-        final color = tester.widget<IconButton>(check).style!.foregroundColor;
-        expect(
-          color!.resolve({}),
-          brightness == Brightness.dark
-              ? Colors.greenAccent.shade200
-              : Colors.green.shade800,
-        );
-        final poster = tester.getRect(
-          find.byKey(const ValueKey('entry-details-poster')),
-        );
-        final first = tester.getRect(check);
-        final last = tester.getRect(moreActions());
-        expect((first.left + last.right) / 2, closeTo(poster.center.dx, 1));
-        expect(first.center.dy, closeTo(last.center.dy, 1));
-        expect(first.top, greaterThanOrEqualTo(poster.bottom));
-        expect(first.top - poster.bottom, lessThan(32));
-        expect(tester.takeException(), isNull);
-      });
+          );
+          await tester.pumpAndSettle();
+          final check = posterButton('Remover obra da biblioteca');
+          final color = tester.widget<IconButton>(check).style!.foregroundColor;
+          expect(
+            color!.resolve({}),
+            brightness == Brightness.dark
+                ? Colors.greenAccent.shade200
+                : Colors.green.shade800,
+          );
+          final poster = tester.getRect(
+            find.byKey(const ValueKey('entry-details-poster')),
+          );
+          final first = tester.getRect(check);
+          final last = tester.getRect(moreActions());
+          expect((first.left + last.right) / 2, closeTo(poster.center.dx, 1));
+          expect(first.center.dy, closeTo(last.center.dy, 1));
+          expect(first.top, greaterThanOrEqualTo(poster.bottom));
+          expect(first.top - poster.bottom, lessThan(32));
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
   }
 

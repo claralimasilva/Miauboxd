@@ -779,7 +779,9 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 800),
                             child: Row(
-                              key: const ValueKey('cover-review-side-navigation'),
+                              key: const ValueKey(
+                                'cover-review-side-navigation',
+                              ),
                               children: [
                                 _previousButton(),
                                 Expanded(child: pages),

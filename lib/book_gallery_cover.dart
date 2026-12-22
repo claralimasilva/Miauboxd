@@ -68,9 +68,7 @@ class GalleryBookCovers {
           generation != _generation) {
         return null;
       }
-      final result = {
-        for (final key in found) ?byKey[key],
-      };
+      final result = {for (final key in found) ?byKey[key]};
       _known = result;
       return Set.unmodifiable(result);
     } catch (_) {
