@@ -155,7 +155,7 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Use o mesmo servidor e login do seu leitor. Este teste não envia livros nem altera o progresso.',
+            'Use o mesmo servidor e login do seu leitor. Ao abrir um EPUB, o app consulta a posição e pergunta antes de mudar de trecho. O livro não é enviado.',
           ),
           const SizedBox(height: 8),
           TextField(

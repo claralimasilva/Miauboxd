@@ -58,6 +58,7 @@ void main() {
       expect(calls, 1);
       expect(preview.status, KoSyncPreviewStatus.found);
       expect(preview.fraction, .74);
+      expect(preview.pointer, '/body/DocFragment[2]/body/p[1]/text()[1].4');
       expect(preview.updatedAt?.millisecondsSinceEpoch, 1780000000000);
     },
   );

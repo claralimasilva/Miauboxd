@@ -12,10 +12,11 @@ typedef KoSyncPreview = ({
   KoSyncPreviewStatus status,
   double? fraction,
   DateTime? updatedAt,
+  String? pointer,
 });
 
 KoSyncPreview _status(KoSyncPreviewStatus status) =>
-    (status: status, fraction: null, updatedAt: null);
+    (status: status, fraction: null, updatedAt: null, pointer: null);
 
 /// The standard KOReader file-mode document identifier, not a security
 /// boundary or evidence of byte-for-byte equality. Use the same EPUB copy.
@@ -73,7 +74,9 @@ class KoSyncProgressPreview {
           stamp > 253402300799) {
         return _status(KoSyncPreviewStatus.incompatible);
       }
+      final pointer = payload['progress'];
       return (
+        pointer: pointer is String && pointer.length <= 2048 ? pointer : null,
         status: KoSyncPreviewStatus.found,
         fraction: fraction.toDouble(),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(

@@ -246,6 +246,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        engine.platformViewsController.registry.registerViewFactory(
+            "com.clara.miauboxd/epub_font_view",
+            EpubFontViewFactory(engine.dartExecutor.binaryMessenger),
+        )
         readerFocusBars?.dispose()
         readerFocusBars = ReaderFocusBars(window, engine.dartExecutor.binaryMessenger).also {
             it.resumed(readerActivityResumed)

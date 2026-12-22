@@ -44,6 +44,46 @@ void main() {
     expect(index.byId['3'], same(game));
   });
 
+  test(
+    'Home includes planned films but not other planned or completed works',
+    () {
+      MediaEntry entry(String id, MediaKind kind, MediaStatus status) =>
+          MediaEntry(id: id, title: id, kind: kind, status: status);
+
+      final plannedFilm = entry('film', MediaKind.film, MediaStatus.planned);
+      final activeFilm = entry('active', MediaKind.film, MediaStatus.active);
+      final plannedSeries = entry(
+        'series',
+        MediaKind.series,
+        MediaStatus.planned,
+      );
+      final activeSeries = entry(
+        'watching',
+        MediaKind.series,
+        MediaStatus.active,
+      );
+      final watched = entry('done', MediaKind.film, MediaStatus.completed);
+      final index = LibraryIndex([
+        activeSeries,
+        activeFilm,
+        plannedSeries,
+        plannedFilm,
+        watched,
+      ]);
+
+      expect(index.homeCandidates(), [plannedFilm, activeSeries, activeFilm]);
+      expect(index.homeCandidates(kinds: {MediaKind.film}), [
+        plannedFilm,
+        activeFilm,
+      ]);
+      expect(index.homeCandidates(kinds: {MediaKind.series}), [activeSeries]);
+      expect(index.candidates(status: MediaStatus.planned), [
+        plannedSeries,
+        plannedFilm,
+      ]);
+    },
+  );
+
   test('history count and sorted records include all matching entries', () {
     final older = ActivityRecord(DateTime(2026, 1, 1), null, 'Watched');
     final newer = ActivityRecord(DateTime(2026, 2, 1), null, 'Watched');

@@ -1,9 +1,14 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/friends_work.dart';
+import 'package:miauboxd/friends_contributions.dart';
+import 'package:miauboxd/social_notifications_page.dart';
+import 'package:miauboxd/friends_work_auto_sync.dart';
 import 'package:miauboxd/friends_work_page.dart';
+import 'package:miauboxd/catalog_screen.dart' show MediaPoster;
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/social_connections.dart';
 
@@ -30,6 +35,7 @@ class _FakeFriends implements FriendsWorkAccess {
         ownerId: 'peer',
         ownerName: 'Amiga',
         accepted: accepted,
+        generation: accepted ? 'generation' : null,
         members: [
           if (accepted) ...[
             const FriendsWorkMember(
@@ -80,6 +86,7 @@ Future<void> _open(
   WidgetTester tester,
   _FakeFriends service, {
   FriendsWorkReference? focus,
+  FriendsWorkAutoSync? autoSync,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -88,7 +95,7 @@ Future<void> _open(
           builder: (context) => FilledButton(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => FriendsCommunityPage(
+                builder: (_) => SocialNotificationsPage(
                   user: 'me',
                   library: [
                     MediaEntry(
@@ -100,23 +107,129 @@ Future<void> _open(
                     ),
                   ],
                   onOpen: (_) async {},
-                  focus: focus,
-                  showWithFriends: true,
+                  friendsFocus: focus,
+                  initialFriends: true,
                   friendsService: service,
+                  autoSync: autoSync,
                 ),
               ),
             ),
-            child: const Text('Abrir Com amigos'),
+            child: const Text('Abrir Juntos'),
           ),
         ),
       ),
     ),
   );
-  await tester.tap(find.text('Abrir Com amigos'));
+  await tester.tap(find.text('Abrir Juntos'));
   await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets('an arrow opens only a known visible contribution', (
+    tester,
+  ) async {
+    final service = _FakeFriends()..accepted = true;
+    const note = (id: 'review-fixture', author: 'peer', review: true);
+    FriendsContribution? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FriendsWorkPanel(
+            service: service,
+            user: 'me',
+            library: const [],
+            focus: _book,
+            onFocus: (_) {},
+            loadContributions: (user, work, members) async {
+              expect(members, {'me', 'peer'});
+              return [note];
+            },
+            openContribution: (context, work, item) async {
+              opened = item;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Abrir resenha'), findsOneWidget);
+    expect(find.byTooltip('Abrir publicação ou comentário'), findsNothing);
+    await tester.tap(find.byTooltip('Abrir resenha'));
+    expect(opened, note);
+  });
+
+  testWidgets('a confirmed invite is labelled and cannot be sent again', (
+    tester,
+  ) async {
+    final service = _FakeFriends();
+    await _open(tester, service, focus: _book);
+    final invite = find.text('Convidar amigo');
+    await tester.ensureVisible(invite);
+    await tester.tap(invite);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Outra amiga'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Convidar'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(invite);
+    await tester.tap(invite);
+    await tester.pumpAndSettle();
+    expect(find.text('Convidado'), findsOneWidget);
+    final row = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Outra amiga'),
+    );
+    expect(row.onTap, isNull);
+    expect(service.calls.where((call) => call.startsWith('invite:')).length, 1);
+  });
+
+  test(
+    'progress for an episodic work preserves season and episode numbers',
+    () {
+      expect(
+        const FriendsWorkProgress.episode(2, 7).label(MediaKind.series),
+        'Temporada 2 · Episódio 7',
+      );
+    },
+  );
+
+  testWidgets(
+    'work poster opens details and the progress arrow stays separate',
+    (tester) async {
+      final service = _FakeFriends();
+      MediaEntry? opened;
+      FriendsWorkReference? progress;
+      final local = MediaEntry(
+        id: 'local',
+        title: 'Matilda',
+        kind: MediaKind.book,
+        bookIsbn: '9780140328721',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FriendsWorkPanel(
+              service: service,
+              user: 'me',
+              library: [local],
+              onFocus: (work) => progress = work,
+              onOpenWork: (entry) async {
+                opened = entry;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaPoster), findsOneWidget);
+      await tester.tap(find.byType(MediaPoster));
+      await tester.pumpAndSettle();
+      expect(opened?.id, local.id);
+      expect(progress, isNull);
+      await tester.tap(find.byTooltip('Ver convite'));
+      expect(progress?.title, 'Matilda');
+    },
+  );
+
   test('linked IDs are stable and fanfics or manual titles are never sent', () {
     final entry = MediaEntry(
       id: 'different-local-instance',
@@ -188,8 +301,8 @@ void main() {
   ) async {
     final service = _FakeFriends();
     await _open(tester, service);
-    expect(find.text('Com amigos'), findsOneWidget);
-    await tester.tap(find.text('Matilda'));
+    expect(find.text('Juntos'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ver convite'));
     await tester.pumpAndSettle();
     expect(find.text('15% lido'), findsNothing);
     await tester.ensureVisible(find.text('Aceitar'));
@@ -237,5 +350,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.calls, contains('respond:false'));
     expect(find.text('Aceitar'), findsNothing);
+  });
+  testWidgets('acceptance is separate from the locally persisted auto option', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({cloudLocalOwnerKey: 'me'});
+    final prefs = await SharedPreferences.getInstance();
+    final auto = FriendsWorkAutoSync(prefs);
+    addTearDown(auto.dispose);
+    final service = _FakeFriends();
+    await _open(tester, service, focus: _book, autoSync: auto);
+    final consent = find.widgetWithText(
+      SwitchListTile,
+      'Atualizar meu progresso automaticamente nesta obra',
+    );
+    expect(consent, findsNothing);
+    await tester.ensureVisible(find.text('Aceitar'));
+    await tester.tap(find.text('Aceitar'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(consent).value, isFalse);
+    expect(service.published, isNull);
+    await Scrollable.ensureVisible(tester.element(consent), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(consent.hitTestable(), findsOneWidget);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(consent).value, isTrue);
+    final recreated = FriendsWorkAutoSync(prefs);
+    addTearDown(recreated.dispose);
+    expect(recreated.enabled('me', 'group', _book.key, 'generation'), isTrue);
+    expect(service.published, isNull);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    expect(recreated.enabled('me', 'group', _book.key, 'generation'), isFalse);
   });
 }

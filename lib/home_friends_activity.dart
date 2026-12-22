@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_backup.dart';
 import 'library.dart';
-import 'friends_work_page.dart';
 import 'social_remote_library.dart';
 
 /// The friends feed is loaded only after an explicit tap. No hidden Discover
@@ -82,11 +81,12 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
             child: SizedBox(
               width: 600,
               height: size.height * .78,
-              child: FriendsCommunityPage(
+              child: SocialFeedPage(
                 user: user,
                 onOpen: widget.onOpen,
                 library: widget.library,
                 cache: _cache,
+                popup: true,
                 clientFactory: widget.clientFactory,
               ),
             ),

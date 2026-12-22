@@ -36,6 +36,7 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  late final _friendsWorkAuto = FriendsWorkAutoSync(widget.prefs);
   bool repairingBookCovers = false;
   final attemptedBookCovers = <String>{};
   final retryableBookCovers = <String>{};
@@ -600,6 +601,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
+            autoSync: _friendsWorkAuto,
             user: cloud.userId,
             initialPromotions: priceAlertsEnabled && promotions == true,
             badgeCache: _socialBadgeCache,
@@ -672,6 +674,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final checkOpening = _notificationOpening.onLifecycle(state);
     if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
+      _friendsWorkAuto.retryAfterResume();
       _updatePatinhasSeason();
       unawaited(_refreshAwardEdition());
       if (!savingProgress) {
@@ -1029,6 +1032,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
     socialTimer?.cancel();
+    _friendsWorkAuto.dispose();
     calendar.dispose();
     revealedCard.dispose();
     _settingsRevision.dispose();
@@ -1570,6 +1574,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
+                autoSync: _friendsWorkAuto,
                 badgeCache: _socialBadgeCache,
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),

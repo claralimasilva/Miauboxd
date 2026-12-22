@@ -173,7 +173,9 @@ extension _LibraryCards on _LibraryScreenState {
                                       .textTheme
                                       .titleMedium,
                                 ),
-                                if (!home)
+                                if (!home ||
+                                    (item.kind == MediaKind.film &&
+                                        item.status == MediaStatus.planned))
                                   Text(
                                     statusLabel(item.kind, item.status),
                                     maxLines: 1,
