@@ -573,8 +573,9 @@ void main() {
           return json({'items': []});
         }
         if (request.url.host == 'openlibrary.org') return json({'docs': []});
-        if (request.url.host == 'itunes.apple.com')
+        if (request.url.host == 'itunes.apple.com') {
           return json({'results': []});
+        }
         expect(request.url.host, 'meta.kafka.com.br');
         expect(
           request.url.queryParameters['q'],
@@ -648,8 +649,9 @@ void main() {
       final catalog = BookCatalog(
         MockClient((request) async {
           hosts.add(request.url.host);
-          if (request.url.host == 'www.googleapis.com')
+          if (request.url.host == 'www.googleapis.com') {
             return json({'items': []});
+          }
           if (request.url.host == 'openlibrary.org') return json({'docs': []});
           if (request.url.host == 'itunes.apple.com' ||
               request.url.host == 'meta.kafka.com.br') {
@@ -736,8 +738,9 @@ void main() {
     () async {
       final catalog = BookCatalog(
         MockClient((request) async {
-          if (request.url.host == 'www.googleapis.com')
+          if (request.url.host == 'www.googleapis.com') {
             return json({'items': []});
+          }
           if (request.url.host == 'openlibrary.org') return json({'docs': []});
           if (request.url.host == 'itunes.apple.com' ||
               request.url.host == 'meta.kafka.com.br') {
