@@ -364,9 +364,8 @@ class BookCatalog {
     for (final raw in editions) {
       final edition = _map(raw);
       if (edition == null ||
-          !_list(edition['language']).any(
-            (language) => _languageCode(_text(language)) == 'pt',
-          )) {
+          !_list(edition['language'])
+              .any((language) => _languageCode(_text(language)) == 'pt')) {
         continue;
       }
       final title = _text(edition['title']);

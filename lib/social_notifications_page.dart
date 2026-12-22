@@ -1506,8 +1506,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               if (revision != MiauCloud.localAccountRevision.value) {
                 return const Center(child: Text('A Conta Miau mudou.'));
               }
-              final reviews =
-                  unrecognized ? queue.unrecognized : queue.ambiguous;
+              final reviews = unrecognized
+                  ? queue.unrecognized
+                  : queue.ambiguous;
               return ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
@@ -1815,10 +1816,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                     '${widget.coverReviews!.unrecognized.length} livros · ver lista',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openCoverReviewList(
-                    updated: false,
-                    unrecognized: true,
-                  ),
+                  onTap: () =>
+                      _openCoverReviewList(updated: false, unrecognized: true),
                 ),
               ),
             if (widget.coverReviews!.ambiguous.isNotEmpty)
