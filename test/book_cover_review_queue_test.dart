@@ -106,6 +106,41 @@ void main() {
     queue.dispose();
   });
 
+  testWidgets('desktop cover navigation has arrows outside the review', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final queue = BookCoverReviewQueue()
+      ..add(BookCoverReview(book('A'), [candidate, secondCandidate]))
+      ..add(BookCoverReview(book('B'), [candidate, secondCandidate]));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SocialNotificationsPage(user: null, coverReviews: queue),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Capas para revisar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
+    await tester.pumpAndSettle();
+    final previous = find.byTooltip('Livro anterior');
+    final next = find.byTooltip('Próximo livro');
+    final pages = tester.getRect(find.byType(PageView));
+    expect(tester.getRect(previous).right, lessThanOrEqualTo(pages.left));
+    expect(tester.getRect(next).left, greaterThanOrEqualTo(pages.right));
+    expect(tester.widget<IconButton>(previous).onPressed, isNull);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Livro 2 de 2'), findsOneWidget);
+    expect(tester.widget<IconButton>(next).onPressed, isNull);
+    await tester.tap(previous);
+    await tester.pumpAndSettle();
+    expect(find.text('Livro 1 de 2'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    queue.dispose();
+  });
+
   testWidgets(
     'cover sequence advances after verified save, swipes, and stays on cancellation',
     (tester) async {

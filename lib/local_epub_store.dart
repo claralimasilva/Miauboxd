@@ -136,8 +136,7 @@ CREATE TABLE local_book_covers (
       columns: ['id'],
     );
     return {
-      for (final row in rows)
-        if (byHash[row['id']] case final id?) id,
+      for (final row in rows) ?byHash[row['id']],
     };
   }
 

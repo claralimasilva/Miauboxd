@@ -642,6 +642,20 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
     }
   }
 
+  Widget _previousButton() => IconButton(
+    tooltip: 'Livro anterior',
+    onPressed: !_busy && _page > 0 ? () => _go(_page - 1) : null,
+    icon: const Icon(Icons.chevron_left_rounded),
+  );
+
+  Widget _nextButton() => IconButton(
+    tooltip: 'Próximo livro',
+    onPressed: !_busy && _page + 1 < widget.reviews.length
+        ? () => _go(_page + 1)
+        : null,
+    icon: const Icon(Icons.chevron_right_rounded),
+  );
+
   Widget _pageBody(BookCoverReview review) {
     final resolved = _resolved[review];
     final pending = widget.queue.containsReview(review);
@@ -745,18 +759,36 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                       ),
                     ),
                   Expanded(
-                    child: PageView.builder(
-                      controller: _controller,
-                      physics: _busy
-                          ? const NeverScrollableScrollPhysics()
-                          : null,
-                      itemCount: widget.reviews.length,
-                      onPageChanged: (index) => setState(() {
-                        _page = index;
-                        _error = null;
-                      }),
-                      itemBuilder: (_, index) =>
-                          _pageBody(widget.reviews[index]),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final pages = PageView.builder(
+                          controller: _controller,
+                          physics: _busy
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          itemCount: widget.reviews.length,
+                          onPageChanged: (index) => setState(() {
+                            _page = index;
+                            _error = null;
+                          }),
+                          itemBuilder: (_, index) =>
+                              _pageBody(widget.reviews[index]),
+                        );
+                        if (constraints.maxWidth < 760) return pages;
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 800),
+                            child: Row(
+                              key: const ValueKey('cover-review-side-navigation'),
+                              children: [
+                                _previousButton(),
+                                Expanded(child: pages),
+                                _nextButton(),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                   SafeArea(
@@ -769,27 +801,16 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                         spacing: 8,
                         runSpacing: 4,
                         children: [
-                          IconButton(
-                            tooltip: 'Livro anterior',
-                            onPressed: !_busy && _page > 0
-                                ? () => _go(_page - 1)
-                                : null,
-                            icon: const Icon(Icons.chevron_left_rounded),
-                          ),
+                          if (MediaQuery.sizeOf(context).width < 760)
+                            _previousButton(),
                           Semantics(
                             liveRegion: true,
                             child: Text(
                               'Livro ${_page + 1} de ${widget.reviews.length}',
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Próximo livro',
-                            onPressed:
-                                !_busy && _page + 1 < widget.reviews.length
-                                ? () => _go(_page + 1)
-                                : null,
-                            icon: const Icon(Icons.chevron_right_rounded),
-                          ),
+                          if (MediaQuery.sizeOf(context).width < 760)
+                            _nextButton(),
                           TextButton(
                             onPressed: _busy
                                 ? null

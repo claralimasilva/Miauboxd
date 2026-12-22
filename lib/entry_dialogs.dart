@@ -853,10 +853,18 @@ class _EntryDialogState extends State<EntryDialog> {
       tapTargetSize: MaterialTapTargetSize.padded,
       shape: const CircleBorder(),
     );
+    final completed = isSaved && status == MediaStatus.completed;
+    final checkColor = completed
+        ? (Theme.of(context).brightness == Brightness.dark
+              ? Colors.greenAccent.shade200
+              : Colors.green.shade800)
+        : colors.onSurfaceVariant;
     final savedActionStyle = actionStyle.copyWith(
       backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
-      foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
-      side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+      foregroundColor: WidgetStatePropertyAll(checkColor),
+      side: WidgetStatePropertyAll(
+        BorderSide(color: completed ? checkColor : colors.outline),
+      ),
     );
     final shareEnabled =
         workShareUrl(entry) != null ||
@@ -1240,6 +1248,8 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
         const SizedBox(height: 8),
+        _posterActions(colors),
+        const SizedBox(height: 8),
         if (book && !bookFanfic) GutenbergEditionLink(id: currentEntry!.id),
         if (book)
           EpubDetailsActions(
@@ -1264,7 +1274,6 @@ class _EntryDialogState extends State<EntryDialog> {
             prefs: widget.prefs,
             title: title.text.trim(),
           ),
-        _posterActions(colors),
       ],
     ];
     final friendsWork =
