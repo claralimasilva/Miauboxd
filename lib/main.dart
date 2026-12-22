@@ -70,6 +70,7 @@ import 'statistics_page.dart';
 import 'patinhas_campaign.dart';
 import 'miau_awards.dart';
 import 'miau_award_service.dart';
+import 'miau_awards_page.dart' show showAwardNominationNotice;
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
 import 'profile_faq_page.dart';
