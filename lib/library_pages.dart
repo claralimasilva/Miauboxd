@@ -19,27 +19,34 @@ extension _LibraryPages on _LibraryScreenState {
       if (user == null) {
         ScaffoldMessenger.maybeOf(origin)?.showSnackBar(
           const SnackBar(
-            content: Text('Entre na Conta Miau para usar Com amigos.'),
+            content: Text('Entre na Conta Miau para usar Juntos.'),
           ),
         );
         return;
       }
       await Navigator.of(origin).push<void>(
         MaterialPageRoute(
-          builder: (_) => FriendsCommunityPage(
+          builder: (_) => SocialNotificationsPage(
             user: user,
-            focus: focus,
-            showWithFriends: true,
+            initialFriends: true,
+            friendsFocus: focus,
             library: List.of(items),
             onOpen: (entry) => edit(entry),
-            cache: _homeFeedCache,
+            badgeCache: _socialBadgeCache,
+            releaseInbox: calendar.inbox,
+            refreshLocal: () => calendar.syncInbox(items),
+            onOpenRelease: (id) async {
+              if (!mounted) return;
+              final entry = items.where((item) => item.id == id).firstOrNull;
+              if (entry != null) await edit(entry);
+            },
           ),
         ),
       );
     } on Exception {
       if (origin.mounted) {
         ScaffoldMessenger.maybeOf(origin)?.showSnackBar(
-          const SnackBar(content: Text('Não foi possível abrir a Comunidade.')),
+          const SnackBar(content: Text('Não foi possível abrir Juntos.')),
         );
       }
     } finally {
@@ -790,18 +797,6 @@ extension _LibraryPages on _LibraryScreenState {
     ];
     final builders = <Widget Function()>[
       for (final widget in header) () => widget,
-      if (tab == 0 && !favorites)
-        () => ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.group_outlined),
-          title: const Text('Com amigos'),
-          subtitle: const Text(
-            'Veja o progresso das obras que vocês acompanham.',
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => openFriendsWork(context),
-        ),
     ];
     void addEntry(MediaEntry item) {
       builders.add(

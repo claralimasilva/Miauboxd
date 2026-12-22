@@ -1,108 +1,15 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import 'cloud_backup.dart';
+import 'catalog_screen.dart' show MediaPoster;
+import 'friends_contributions.dart';
+import 'social_library.dart' show SharedWork;
+import 'social_remote_library.dart' show resolveSharedCatalog, SocialOpenWork;
 import 'friends_work.dart';
 import 'library.dart';
 import 'social_connections.dart';
 import 'social_notifications.dart';
-import 'social_remote_library.dart';
-
-/// One Community route serves the home shortcut and a work's detail shortcut.
-class FriendsCommunityPage extends StatefulWidget {
-  const FriendsCommunityPage({
-    super.key,
-    required this.user,
-    required this.library,
-    required this.onOpen,
-    this.focus,
-    this.showWithFriends = false,
-    this.cache,
-    this.clientFactory,
-    this.friendsService,
-  });
-
-  final String user;
-  final List<MediaEntry> library;
-  final SocialOpenWork onOpen;
-  final FriendsWorkReference? focus;
-  final bool showWithFriends;
-  final SocialFeedCache? cache;
-  final http.Client Function()? clientFactory;
-  final FriendsWorkAccess? friendsService;
-
-  @override
-  State<FriendsCommunityPage> createState() => _FriendsCommunityPageState();
-}
-
-class _FriendsCommunityPageState extends State<FriendsCommunityPage> {
-  late final _client = widget.clientFactory?.call() ?? http.Client();
-  late final _service =
-      widget.friendsService ?? FriendsWorkService(MiauCloud(_client));
-  late bool _withFriends = widget.showWithFriends || widget.focus != null;
-  FriendsWorkReference? _focus;
-  final _accountRevision = MiauCloud.localAccountRevision.value;
-
-  @override
-  void initState() {
-    super.initState();
-    _focus = widget.focus;
-  }
-
-  @override
-  void dispose() {
-    _client.close();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Comunidade')),
-    body: ValueListenableBuilder<int>(
-      valueListenable: MiauCloud.localAccountRevision,
-      builder: (context, revision, _) => revision != _accountRevision
-          ? const Center(
-              child: Text('A Conta Miau mudou. Abra a Comunidade novamente.'),
-            )
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Atividades')),
-                      ButtonSegment(value: true, label: Text('Com amigos')),
-                    ],
-                    selected: {_withFriends},
-                    onSelectionChanged: (value) =>
-                        setState(() => _withFriends = value.single),
-                  ),
-                ),
-                Expanded(
-                  child: _withFriends
-                      ? FriendsWorkPanel(
-                          key: ValueKey(_focus?.key),
-                          service: _service,
-                          user: widget.user,
-                          library: widget.library,
-                          focus: _focus,
-                          onFocus: (next) => setState(() => _focus = next),
-                        )
-                      : SocialFeedPage(
-                          user: widget.user,
-                          onOpen: widget.onOpen,
-                          library: widget.library,
-                          popup: true,
-                          cache: widget.cache,
-                          clientFactory: widget.clientFactory,
-                        ),
-                ),
-              ],
-            ),
-    ),
-  );
-}
 
 class FriendsWorkPanel extends StatefulWidget {
   const FriendsWorkPanel({
@@ -112,6 +19,9 @@ class FriendsWorkPanel extends StatefulWidget {
     required this.library,
     required this.onFocus,
     this.focus,
+    this.onOpenWork,
+    this.loadContributions,
+    this.openContribution,
   });
 
   final FriendsWorkAccess service;
@@ -119,6 +29,14 @@ class FriendsWorkPanel extends StatefulWidget {
   final List<MediaEntry> library;
   final FriendsWorkReference? focus;
   final ValueChanged<FriendsWorkReference?> onFocus;
+  final SocialOpenWork? onOpenWork;
+  final LoadFriendsContributions? loadContributions;
+  final Future<void> Function(
+    BuildContext,
+    FriendsWorkReference,
+    FriendsContribution,
+  )?
+  openContribution;
 
   @override
   State<FriendsWorkPanel> createState() => _FriendsWorkPanelState();
@@ -126,6 +44,10 @@ class FriendsWorkPanel extends StatefulWidget {
 
 class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
   List<FriendsWorkGroup> _groups = const [];
+  List<FriendsContribution> _contributions = const [];
+  final _sentThisSession = <String, Set<String>>{};
+  bool _openingInvite = false;
+  int _permissionRevision = SocialConnections.revision;
   var _busy = false;
   var _saving = false;
   var _invalidAccount = false;
@@ -147,6 +69,8 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
   void _accountChanged() => setState(() {
     _invalidAccount = true;
     _groups = const [];
+    _contributions = const [];
+    _sentThisSession.clear();
   });
 
   bool get _available => mounted && !_invalidAccount;
@@ -162,7 +86,32 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
         widget.user,
         workKey: widget.focus?.key,
       );
-      if (_available) setState(() => _groups = groups);
+      if (!_available) return;
+      final revision = SocialConnections.revision;
+      setState(() {
+        _groups = groups;
+        _contributions = const [];
+        _permissionRevision = revision;
+      });
+      final focus = widget.focus;
+      final load = widget.loadContributions;
+      if (focus != null && load != null) {
+        final people = {
+          for (final group in groups)
+            if (group.accepted)
+              for (final member in group.members) member.id,
+        };
+        if (people.isNotEmpty) {
+          try {
+            final rows = await load(widget.user, focus, people);
+            if (_available && revision == SocialConnections.revision) {
+              setState(() => _contributions = rows);
+            }
+          } catch (_) {
+            // Progress remains usable when a contribution lookup fails.
+          }
+        }
+      }
     } catch (_) {
       if (_available) {
         setState(() => _error = 'Não foi possível carregar. Tente de novo.');
@@ -170,6 +119,49 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
     } finally {
       if (_available) setState(() => _busy = false);
     }
+  }
+
+  Widget? _contributionArrow(FriendsWorkReference work, String memberId) {
+    final open = widget.openContribution;
+    if (open == null || _permissionRevision != SocialConnections.revision) {
+      return null;
+    }
+    final choices = _contributions
+        .where((row) => row.author == memberId)
+        .toList();
+    if (choices.isEmpty) return null;
+    if (choices.length == 1) {
+      final item = choices.single;
+      return IconButton(
+        tooltip: item.review
+            ? 'Abrir resenha'
+            : 'Abrir publicação ou comentário',
+        icon: const Icon(Icons.arrow_outward_rounded),
+        onPressed: () {
+          if (_available && _permissionRevision == SocialConnections.revision) {
+            open(context, work, item);
+          }
+        },
+      );
+    }
+    return PopupMenuButton<FriendsContribution>(
+      tooltip: 'Abrir resenha ou comentário',
+      icon: const Icon(Icons.arrow_outward_rounded),
+      onSelected: (item) {
+        if (_available && _permissionRevision == SocialConnections.revision) {
+          open(context, work, item);
+        }
+      },
+      itemBuilder: (_) => [
+        for (final item in choices)
+          PopupMenuItem(
+            value: item,
+            child: Text(
+              item.review ? 'Abrir resenha' : 'Abrir publicação ou comentário',
+            ),
+          ),
+      ],
+    );
   }
 
   Future<void> _mutate(Future<void> Function() action) async {
@@ -192,10 +184,38 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
   }
 
   Future<void> _invite(FriendsWorkReference work) async {
+    if (_openingInvite) return;
+    _openingInvite = true;
+    try {
+      await _openInvite(work);
+    } finally {
+      _openingInvite = false;
+    }
+  }
+
+  Future<void> _openInvite(FriendsWorkReference work) async {
+    final access = widget.service;
+    final invited = <String, bool>{
+      for (final id in _sentThisSession[work.key] ?? const <String>{})
+        id: false,
+      for (final group in _groups)
+        if (group.ownerId == widget.user && group.work.key == work.key)
+          for (final member in group.members)
+            if (member.id != widget.user) member.id: true,
+    };
+    if (access is FriendsWorkService) {
+      try {
+        invited.addAll(await access.invited(widget.user, work));
+      } catch (_) {
+        // Continue to mark confirmed sends from this session on older servers.
+      }
+    }
+    if (!mounted || _invalidAccount) return;
     final candidate = await showDialog<SocialPerson>(
       context: context,
       builder: (_) => _InviteFriendDialog(
         load: (offset) => widget.service.friends(widget.user, offset: offset),
+        invited: invited,
       ),
     );
     if (candidate == null || !mounted || _invalidAccount) return;
@@ -220,9 +240,12 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       ),
     );
     if (send == true && _available) {
-      await _mutate(
-        () => widget.service.invite(widget.user, candidate.id, work),
-      );
+      await _mutate(() async {
+        await widget.service.invite(widget.user, candidate.id, work);
+        if (_available) {
+          (_sentThisSession[work.key] ??= <String>{}).add(candidate.id);
+        }
+      });
     }
   }
 
@@ -292,6 +315,13 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
               ),
             ),
           ],
+          if (focus != null)
+            _FriendsWorkTile(
+              key: ValueKey('details:${focus.key}'),
+              work: focus,
+              library: widget.library,
+              onOpen: widget.onOpenWork,
+            ),
           if (_busy || _saving) const LinearProgressIndicator(),
           if (_error case final message?)
             ListTile(
@@ -310,15 +340,13 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
             ),
           if (focus == null)
             for (final (work, pending) in works.values)
-              ListTile(
+              _FriendsWorkTile(
                 key: ValueKey(work.key),
-                leading: Icon(
-                  pending ? Icons.mail_outline : Icons.group_outlined,
-                ),
-                title: Text(work.title),
-                subtitle: Text(pending ? 'Ver convite' : 'Ver progresso'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => widget.onFocus(work),
+                work: work,
+                library: widget.library,
+                onOpen: widget.onOpenWork,
+                onProgress: () => widget.onFocus(work),
+                pending: pending,
               ),
           if (focus != null)
             for (final group in _groups)
@@ -346,6 +374,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
                               member.progress?.label(group.work.kind) ??
                                   'Progresso não compartilhado',
                             ),
+                            trailing: _contributionArrow(group.work, member.id),
                           ),
                         TextButton.icon(
                           onPressed: _saving || _busy
@@ -401,9 +430,111 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
   }
 }
 
+class _FriendsWorkTile extends StatefulWidget {
+  const _FriendsWorkTile({
+    super.key,
+    required this.work,
+    required this.library,
+    this.onOpen,
+    this.onProgress,
+    this.pending = false,
+  });
+
+  final FriendsWorkReference work;
+  final List<MediaEntry> library;
+  final SocialOpenWork? onOpen;
+  final VoidCallback? onProgress;
+  final bool pending;
+
+  @override
+  State<_FriendsWorkTile> createState() => _FriendsWorkTileState();
+}
+
+class _FriendsWorkTileState extends State<_FriendsWorkTile> {
+  MediaEntry? _local;
+  SharedWork? _shared;
+  Future<MediaEntry?>? _remote;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPoster();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FriendsWorkTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.work.key != widget.work.key ||
+        oldWidget.library != widget.library) {
+      _loadPoster();
+    }
+  }
+
+  void _loadPoster() {
+    final work = widget.work;
+    final catalog = friendsWorkCatalogId(work);
+    _local = widget.library
+        .where(
+          (entry) => FriendsWorkReference.fromEntry(entry)?.key == work.key,
+        )
+        .firstOrNull;
+    _shared = catalog == null
+        ? null
+        : SharedWork(
+            key: work.key,
+            kind: work.kind,
+            status: MediaStatus.planned,
+            favorite: false,
+            title: work.title,
+            catalogId: catalog,
+            platform: 0,
+          );
+    final shared = _shared;
+    _remote =
+        widget.onOpen == null ||
+            shared == null ||
+            (_local?.poster.isNotEmpty ?? false)
+        ? null
+        : resolveSharedCatalog(shared);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<MediaEntry?>(
+    future: _remote,
+    builder: (context, state) {
+      final entry = _local ?? _shared?.newEntry(catalog: state.data);
+      final open = widget.onOpen;
+      if (open == null && widget.onProgress == null) {
+        return const SizedBox.shrink();
+      }
+      return ListTile(
+        leading: MediaPoster(
+          url: (_local?.poster.isNotEmpty ?? false)
+              ? _local!.poster
+              : state.data?.poster ?? '',
+          kind: widget.work.kind,
+          height: 48,
+        ),
+        title: Text(widget.work.title),
+        onTap: entry != null && open != null
+            ? () => open(entry)
+            : widget.onProgress,
+        trailing: widget.onProgress == null
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.chevron_right_rounded),
+                tooltip: widget.pending ? 'Ver convite' : 'Ver progresso',
+                onPressed: widget.onProgress,
+              ),
+      );
+    },
+  );
+}
+
 class _InviteFriendDialog extends StatefulWidget {
-  const _InviteFriendDialog({required this.load});
+  const _InviteFriendDialog({required this.load, required this.invited});
   final Future<List<SocialPerson>> Function(int) load;
+  final Map<String, bool> invited;
 
   @override
   State<_InviteFriendDialog> createState() => _InviteFriendDialogState();
@@ -456,7 +587,16 @@ class _InviteFriendDialogState extends State<_InviteFriendDialog> {
               ListTile(
                 title: Text(friend.name),
                 subtitle: Text('@${friend.username}'),
-                onTap: () => Navigator.pop(context, friend),
+                trailing: widget.invited.containsKey(friend.id)
+                    ? Text(
+                        widget.invited[friend.id] == true
+                            ? 'No grupo'
+                            : 'Convidado',
+                      )
+                    : null,
+                onTap: widget.invited.containsKey(friend.id)
+                    ? null
+                    : () => Navigator.pop(context, friend),
               ),
             if (_busy) const LinearProgressIndicator(),
             if (!_busy && _more)

@@ -203,7 +203,7 @@ class FriendsWorkService implements FriendsWorkAccess {
     );
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CloudFailure('Não foi possível acessar Com amigos.');
+      throw const CloudFailure('Não foi possível abrir Juntos.');
     }
     return jsonDecode(response.body);
   }
@@ -218,6 +218,24 @@ class FriendsWorkService implements FriendsWorkAccess {
       for (final row in data)
         FriendsWorkGroup.fromJson(row as Map<String, dynamic>),
     ];
+  }
+
+  Future<Map<String, bool>> invited(
+    String user,
+    FriendsWorkReference work,
+  ) async {
+    final data = await _rpc(user, 'invited', {'p_work_key': work.key});
+    if (data is! List || data.length > 25) {
+      throw const FormatException('Lista de convites inválida.');
+    }
+    return {
+      for (final row in data)
+        if (row case {
+          'user_id': final String id,
+          'accepted': final bool accepted,
+        })
+          id: accepted,
+    };
   }
 
   @override
