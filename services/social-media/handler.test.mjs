@@ -87,4 +87,29 @@ test('isolated PostgreSQL with two simulated Auth identities and versioned stora
   const presence=user=>send(user,'/presence','POST',JSON.stringify({targets:[Object.fromEntries(new URLSearchParams(review))]})).then(r=>r.json())
   assert.equal((await presence('a')).items[0].giphyId,'Demo1')
   assert.deepEqual((await presence('b')).items,[null])
+  const only=createMediaHandler({enabled:true,origin,pool:db,giphy:true,giphyOnly:true,
+    authUrl:'https://auth.invalid',apiKey:'fixture',request:async(_,options)=>{
+      const id={'Bearer a':owner,'Bearer b':owner.slice(0,-1)+'2'}[options.headers.Authorization]
+      return Response.json({id,role:'authenticated',is_anonymous:false},{status:id?200:401})
+    }})
+  const selectedId=(await link.json()).id
+  const requestOnly=(user,path,method='GET',body,type='application/json')=>only(new Request(base+path,{
+    method,body,headers:{authorization:'Bearer '+user,origin,'content-type':type}
+  }))
+  // Binary stays off, but an authorized provider reference can be read and retired.
+  assert.equal((await requestOnly('a',target,'POST',png,'image/png')).status,404)
+  assert.equal((await requestOnly('a',review+'&attachmentId='+selectedId)).status,404)
+  const lookupOnly=user=>requestOnly(user,'/presence','POST',JSON.stringify({
+    targets:[Object.fromEntries(new URLSearchParams(review))],
+  })).then(r=>r.json())
+  assert.equal((await lookupOnly('a')).items[0].giphyId,'Demo1')
+  assert.deepEqual((await lookupOnly('b')).items,[null])
+  assert.equal((await requestOnly('b',review+'&attachmentId='+selectedId,'DELETE')).status,404)
+  assert.equal((await requestOnly('a',review+'&attachmentId='+selectedId,'DELETE')).status,204)
+  const next=await requestOnly('a',review,'POST','{"giphyId":"Demo2"}','application/vnd.miauboxd.giphy+json')
+  assert.equal(next.status,201)
+  assert.equal((await lookupOnly('a')).items[0].giphyId,'Demo2')
+  await db.query("update public.miauboxd_social_attachments set created_at=now()-interval '2 hours' where state='cleanup'")
+  assert.deepEqual(await sweep(db,null,null,{giphyOnly:true}),{processed:1,failed:0})
+
 })

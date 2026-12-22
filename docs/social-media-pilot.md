@@ -84,3 +84,12 @@ O script lê `MIAU_GIPHY_WEB_CLIENT_KEY` apenas em `Preview`, com
 `MIAU_SOCIAL_MEDIA_ORIGIN`. Sem chave, o piloto permite apenas arquivos
 locais; sem gateway, não habilite o piloto. A configuração não modifica
 login, proteção da prévia nem o build de produção.
+
+#### Prévia só de GIFs da GIPHY
+
+Num serviço de preview conectado a um banco de teste com o esquema 64,
+`SOCIAL_GIPHY_ONLY=true` permite salvar, listar e remover referências da
+GIPHY sem configurar nenhum bucket ou credencial AWS. Exige
+`MIAU_SOCIAL_MEDIA_ENABLED=true` e `MIAU_SOCIAL_GIPHY_ENABLED=true`; uploads
+binários e leitura de bytes falham fechados. A limpeza nesse modo só toca
+referências da GIPHY. Arquivos locais ficam para a prévia com S3 versionado.

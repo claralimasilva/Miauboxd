@@ -25,10 +25,10 @@ async function visible(pool,actor,list) {
   } finally {db.release()}
 }
 
-export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,bucket,giphy=false,request=fetch}) {
+export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,bucket,giphy=false,giphyOnly=false,request=fetch}) {
   if(!enabled) return async()=>new Response(null,{status:404})
   if(!origin || origin!==new URL(origin).origin || !authUrl.startsWith('https://') ||
-    !apiKey || !bucket || !s3 || !pool) throw Error('missing preview configuration')
+    !apiKey || !pool || (giphyOnly ? !giphy : (!bucket || !s3))) throw Error('missing preview configuration')
   return async req=>{
     const source=req.headers.get('origin')
     if(source && source!==origin) return new Response(null,{status:403})
@@ -36,9 +36,15 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
     const rpc=async(name,args)=>(await pool.query(
       'select public.miauboxd_social_attachment_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result
     const lookup=async(t,id)=>(await pool.query(`select a.id,a.version,a.mime as type,a.owner_id from
-      ${targets} join ${table} a on ${match} where a.id=$2 and a.state='ready'`,[JSON.stringify([t]),id])).rows[0]
+      ${targets} join ${table} a on ${match} where a.id=$2 and a.state='ready'
+      and (not $3::boolean or a.giphy_id is not null)`,[JSON.stringify([t]),id,giphyOnly])).rows[0]
     const handler=socialMediaHttp({
-      ...storage(s3,bucket),
+      ...(giphyOnly ? {
+        allowBinary:false,
+        async sanitize(){throw Error('binary disabled')},
+        async putPrivate(){throw Error('binary disabled')},
+        async getPrivate(){throw Error('binary disabled')},
+      } : storage(s3,bucket)),
       async authenticate(token) {
         const res=await request(new URL('/auth/v1/user',authUrl),{redirect:'error',
           headers:{apikey:apiKey,Authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)})
@@ -56,7 +62,10 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
           where l.window_start<>excluded.window_start or l.hits<$3 returning hits`,[user,op,limit])
         return result.rowCount===1
       },
-      presence:(_,list)=>visible(pool,actor,list),
+      async presence(_,list) {
+        const rows=await visible(pool,actor,list)
+        return giphyOnly ? rows.map(row=>row?.giphyId ? row : null) : rows
+      },
       async reserve(user,t,mime) {
         const id=await rpc('reserve',[user,...fields(t),mime])
         return id?{id,key:keyOf(id)}:null

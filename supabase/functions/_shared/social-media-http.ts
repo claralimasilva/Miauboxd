@@ -12,6 +12,7 @@ interface HttpDependencies extends MediaDependencies {
   retire(actor: string, target: Target, attachment: string): Promise<boolean>
   // Store only the chosen GIF ID, never call GIPHY or write it into S3.
   linkGif?(actor: string, target: Target, giphyId: string): Promise<string | null>
+  allowBinary?: boolean
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const GIF_ID = /^[a-zA-Z0-9]{1,64}$/
@@ -107,6 +108,7 @@ export function socialMediaHttp(deps: HttpDependencies, enabled = false) {
           const id = await deps.linkGif(actor, parsed, giphyId)
           return isUuid(id) ? wrap(201, {id,type:'image/gif',giphyId}) : wrap(409)
         }
+        if (deps.allowBinary === false) return wrap(404)
         if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mime)) return wrap(415)
         const bytes = await bounded(req, MAX_BYTES)
         if (!bytes) return wrap(413)
@@ -115,6 +117,7 @@ export function socialMediaHttp(deps: HttpDependencies, enabled = false) {
       }
       if (!isUuid(params.attachmentId)) return wrap(400)
       if (operation === 'delete') return wrap(await deps.retire(actor,parsed,params.attachmentId) ? 204 : 404)
+      if (deps.allowBinary === false) return wrap(404)
       // RLS gate receives verified caller token, even though the storage adapter is privileged.
       const visible = await deps.presence(auth[1], [parsed])
       if (visible.length !== 1 || visible[0]?.id !== params.attachmentId || visible[0]?.giphyId) return wrap(404)
