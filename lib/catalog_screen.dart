@@ -921,6 +921,7 @@ class CatalogScreen extends StatefulWidget {
     this.onCustom,
     this.deferDetails = false,
     this.matchMode = false,
+    this.embedded = false,
     this.alreadySaved,
     this.existingWork,
     this.replaceBrokenPoster = false,
@@ -928,6 +929,7 @@ class CatalogScreen extends StatefulWidget {
 
   final bool deferDetails;
   final bool matchMode;
+  final bool embedded;
   final bool Function(MediaEntry)? alreadySaved;
   final MediaEntry? existingWork;
   final bool replaceBrokenPoster;
@@ -1198,7 +1200,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         rawg: await storage.read(key: 'rawg') ?? '',
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
-      if (mounted) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         if (widget.alreadySaved?.call(result) == true) {
           setState(() => message = 'Esta obra já está na biblioteca.');
         } else {
@@ -1206,7 +1208,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         }
       }
     } catch (error) {
-      if (mounted) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         if (widget.matchMode) {
           // Search metadata is sufficient for an explicit match.
           Navigator.pop(context, entry);
@@ -1225,115 +1227,157 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.matchMode ? 'Encontrar correspondência' : 'Catálogo online',
+  Widget build(BuildContext context) {
+    final searchControls = <Widget>[
+      TextField(
+        controller: query,
+        enabled: !busy,
+        onChanged: _scheduleMatch,
+        onSubmitted: (_) => search(1),
+        decoration: const InputDecoration(labelText: 'Título da obra'),
       ),
-    ),
-    body: ListView(
-      padding: EdgeInsets.symmetric(
-        horizontal: MediaQuery.sizeOf(context).width > 640
-            ? (MediaQuery.sizeOf(context).width - 608) / 2
-            : 16,
-        vertical: 16,
+      FilledButton(
+        onPressed: busy ? null : () => search(1),
+        child: const Text('Pesquisar'),
       ),
-      children: [
-        TextField(
-          controller: query,
-          enabled: !busy,
-          onChanged: _scheduleMatch,
-          onSubmitted: (_) => search(1),
-          decoration: const InputDecoration(labelText: 'Título da obra'),
+      if (widget.onCustom != null)
+        TextButton(
+          onPressed: busy ? null : widget.onCustom,
+          child: const Text('Adicionar personalizado'),
         ),
-        FilledButton(
-          onPressed: busy ? null : () => search(1),
-          child: const Text('Pesquisar'),
+      if (widget.matchMode && widget.kind == MediaKind.game)
+        TextButton.icon(
+          onPressed: busy ? null : _searchIgdb,
+          icon: const Icon(Icons.sports_esports_outlined),
+          label: const Text('Buscar no IGDB'),
         ),
-        if (widget.onCustom != null)
-          TextButton(
-            onPressed: busy ? null : widget.onCustom,
-            child: const Text('Adicionar personalizado'),
-          ),
-        if (widget.matchMode && widget.kind == MediaKind.game)
-          TextButton.icon(
-            onPressed: busy ? null : _searchIgdb,
-            icon: const Icon(Icons.sports_esports_outlined),
-            label: const Text('Buscar no IGDB'),
-          ),
-        if (widget.kind == MediaKind.book && !widget.matchMode)
-          GutenbergCatalogControl(onChanged: () => search(1)),
-        if (widget.matchMode)
-          const Text(
-            'Escolha a obra correspondente ou volte para continuar manualmente.',
-          ),
-        if (busy) const LinearProgressIndicator(),
-        if (message.isNotEmpty) Text(message),
-        if (retry != null)
-          TextButton.icon(
-            onPressed: busy ? null : retry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Tentar novamente'),
-          ),
-        for (final entry in results)
-          Card(
-            child: ListTile(
-              leading: MediaPoster(url: entry.poster),
-              title: Text(
-                entry.title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              subtitle: Text(
-                [
-                  if (entry.kind == MediaKind.book) ...[
-                    entry.bookAuthor,
-                    entry.bookPublisher,
-                    if (entry.source == gutenbergSource) entry.bookLanguage,
-                    if (entry.total > 0) '${entry.total} páginas',
-                  ],
-                  entry.releaseYear,
-                  entry.source,
-                  if (widget.matchMode) ...entry.platforms.take(3),
-                  entry.externalRating,
-                  if (widget.alreadySaved?.call(entry) == true)
-                    'Já está na biblioteca',
-                ].where((value) => value.isNotEmpty).join(' · '),
-              ),
-              trailing: Icon(
-                widget.alreadySaved?.call(entry) == true
-                    ? Icons.check_circle_outline
-                    : Icons.add_circle_outline,
-              ),
-              onTap: busy || widget.alreadySaved?.call(entry) == true
-                  ? null
-                  : () => select(entry),
+      if (widget.kind == MediaKind.book && !widget.matchMode)
+        GutenbergCatalogControl(onChanged: () => search(1)),
+    ];
+    final resultWidgets = <Widget>[
+      if (busy) const LinearProgressIndicator(),
+      if (message.isNotEmpty) Text(message),
+      if (retry != null)
+        TextButton.icon(
+          onPressed: busy ? null : retry,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Tentar novamente'),
+        ),
+      for (final entry in results)
+        Card(
+          child: ListTile(
+            leading: MediaPoster(url: entry.poster, kind: entry.kind),
+            title: Text(
+              entry.title,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
+            subtitle: Text(
+              [
+                if (entry.kind == MediaKind.book) ...[
+                  entry.bookAuthor,
+                  entry.bookPublisher,
+                  if (entry.source == gutenbergSource) entry.bookLanguage,
+                  if (entry.total > 0) '${entry.total} páginas',
+                ],
+                entry.releaseYear,
+                entry.source,
+                if (widget.matchMode) ...entry.platforms.take(3),
+                entry.externalRating,
+                if (widget.alreadySaved?.call(entry) == true)
+                  'Já está na biblioteca',
+              ].where((value) => value.isNotEmpty).join(' · '),
+            ),
+            trailing: Icon(
+              widget.alreadySaved?.call(entry) == true
+                  ? Icons.check_circle_outline
+                  : Icons.add_circle_outline,
+            ),
+            onTap: busy || widget.alreadySaved?.call(entry) == true
+                ? null
+                : () => select(entry),
           ),
-        if (widget.kind != MediaKind.book)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        ),
+      if (widget.kind != MediaKind.book)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: busy || _igdbResults || page <= 1
+                  ? null
+                  : () => search(page - 1),
+              child: const Text('Anterior'),
+            ),
+            TextButton(
+              onPressed:
+                  busy ||
+                      _igdbResults ||
+                      results.isEmpty ||
+                      (widget.matchMode && page >= 3)
+                  ? null
+                  : () => search(page + 1),
+              child: const Text('Próxima'),
+            ),
+          ],
+        ),
+    ];
+    return Scaffold(
+      resizeToAvoidBottomInset: !widget.embedded,
+      appBar: AppBar(
+        primary: !widget.embedded,
+        automaticallyImplyLeading: !widget.embedded,
+        title: Text(
+          widget.matchMode ? 'Encontrar correspondência' : 'Catálogo online',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          if (widget.embedded)
+            IconButton(
+              tooltip: 'Fechar',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close_rounded),
+            ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final padding = EdgeInsets.symmetric(
+            horizontal: constraints.maxWidth > 640
+                ? (constraints.maxWidth - 608) / 2
+                : 16,
+            vertical: widget.embedded ? 12 : 16,
+          );
+          // Keep the search visible in the modal. On very short windows or
+          // while the keyboard occupies most of the screen, allow the entire
+          // body to scroll so no controls overflow.
+          final searchHeight = widget.kind == MediaKind.game ? 300.0 : 200.0;
+          if (!widget.embedded || constraints.maxHeight < searchHeight) {
+            return ListView(
+              padding: padding,
+              children: [...searchControls, ...resultWidgets],
+            );
+          }
+          return Column(
             children: [
-              TextButton(
-                onPressed: busy || _igdbResults || page <= 1
-                    ? null
-                    : () => search(page - 1),
-                child: const Text('Anterior'),
+              Padding(
+                padding: padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: searchControls,
+                ),
               ),
-              TextButton(
-                onPressed:
-                    busy ||
-                        _igdbResults ||
-                        results.isEmpty ||
-                        (widget.matchMode && page >= 3)
-                    ? null
-                    : () => search(page + 1),
-                child: const Text('Próxima'),
+              Expanded(
+                child: ListView(
+                  padding: padding.copyWith(top: 0),
+                  children: resultWidgets,
+                ),
               ),
             ],
-          ),
-      ],
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Poster-first discovery tile. Adding and rating belong to work details.

@@ -437,24 +437,32 @@ class _EntryDialogState extends State<EntryDialog> {
       return;
     }
     final original = currentEntry;
-    final candidate = await Navigator.of(context).push<MediaEntry>(
-      MaterialPageRoute(
-        builder: (_) => CatalogScreen(
-          kind: widget.kind,
-          query: title.text.trim(),
-          matchMode: true,
-          existingWork: original,
-          replaceBrokenPoster: replaceBrokenPoster,
-          alreadySaved: (work) {
-            if (original != null &&
-                conflictingCatalogIdentity(original, work)) {
-              return true;
-            }
-            final proposed = original == null
-                ? work
-                : fillMissingWorkMetadata(original, work);
-            return widget.isCatalogDuplicate?.call(proposed) ?? false;
-          },
+    final candidate = await showDialog<MediaEntry>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 620,
+          height: MediaQuery.sizeOf(dialogContext).height * .82,
+          child: CatalogScreen(
+            embedded: true,
+            kind: widget.kind,
+            query: title.text.trim(),
+            matchMode: true,
+            existingWork: original,
+            replaceBrokenPoster: replaceBrokenPoster,
+            alreadySaved: (work) {
+              if (original != null &&
+                  conflictingCatalogIdentity(original, work)) {
+                return true;
+              }
+              final proposed = original == null
+                  ? work
+                  : fillMissingWorkMetadata(original, work);
+              return widget.isCatalogDuplicate?.call(proposed) ?? false;
+            },
+          ),
         ),
       ),
     );
@@ -525,65 +533,21 @@ class _EntryDialogState extends State<EntryDialog> {
         _showFeedback('A fonte não trouxe uma capa ou sinopse diferente.');
         return;
       }
-      var useCover = cover && base.poster.trim().isEmpty;
-      var useSummary = summary && base.synopsis.trim().isEmpty;
-      final confirmed = await showDialog<bool>(
+      final selection = await showDialog<({bool cover, bool summary})>(
         context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-            title: const Text('Escolher o que atualizar'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(candidate.title),
-                  if (cover)
-                    CheckboxListTile(
-                      title: const Text('Usar esta capa'),
-                      subtitle: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Image.network(
-                          candidate.poster,
-                          height: 112,
-                          errorBuilder: (_, _, _) =>
-                              const Text('Prévia da capa indisponível'),
-                        ),
-                      ),
-                      value: useCover,
-                      onChanged: (value) =>
-                          update(() => useCover = value ?? false),
-                    ),
-                  if (summary)
-                    CheckboxListTile(
-                      title: const Text('Usar esta sinopse'),
-                      subtitle: Text(candidate.synopsis),
-                      value: useSummary,
-                      onChanged: (value) =>
-                          update(() => useSummary = value ?? false),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: useCover || useSummary
-                    ? () => Navigator.pop(context, true)
-                    : null,
-                child: const Text('Aplicar seleção'),
-              ),
-            ],
-          ),
+        builder: (_) => BookMetadataUpdateDialog(
+          candidate: candidate,
+          coverAvailable: cover,
+          summaryAvailable: summary,
+          initialCover: cover && base.poster.trim().isEmpty,
+          initialSummary: summary && base.synopsis.trim().isEmpty,
         ),
       );
-      if (!mounted || confirmed != true) return;
+      if (!mounted || selection == null) return;
       next = MediaEntry.fromJson({
         ...base.toJson(),
-        if (useCover) 'poster': candidate.poster,
-        if (useSummary) 'synopsis': candidate.synopsis,
+        if (selection.cover) 'poster': candidate.poster,
+        if (selection.summary) 'synopsis': candidate.synopsis,
       });
     }
     if (replaceBrokenPoster && next.poster == base.poster) {
@@ -655,43 +619,52 @@ class _EntryDialogState extends State<EntryDialog> {
         return;
       }
       final canGallery = book && isSaved;
-      final hasGallery =
-          canGallery && await GalleryBookCovers.hasStored(entry.id);
-      if (!mounted || !active()) return;
+      // The catalog/gallery choices do not depend on SQLite. Open them
+      // immediately; only the optional remove action needs local presence.
+      final presence = canGallery
+          ? GalleryBookCovers.hasStored(entry.id)
+          : null;
       final choice = await showDialog<String>(
         context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('Editar capa'),
-          children: [
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, 'catalog'),
-              child: ListTile(
-                leading: const Icon(Icons.image_search_outlined),
-                title: const Text('Buscar outra capa'),
-                subtitle: hasGallery
-                    ? const Text(
-                        'A capa da galeria continua neste dispositivo até ser removida.',
-                      )
-                    : null,
-              ),
-            ),
-            if (canGallery)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, 'gallery'),
-                child: const ListTile(
-                  leading: Icon(Icons.photo_library_outlined),
-                  title: Text('Escolher da galeria'),
+        builder: (context) => FutureBuilder<bool>(
+          future: presence,
+          initialData: canGallery && GalleryBookCovers.hasKnown(entry.id),
+          builder: (context, snapshot) {
+            final hasGallery = canGallery && snapshot.data == true && active();
+            return SimpleDialog(
+              title: const Text('Editar capa'),
+              children: [
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, 'catalog'),
+                  child: ListTile(
+                    leading: const Icon(Icons.image_search_outlined),
+                    title: const Text('Buscar outra capa'),
+                    subtitle: hasGallery
+                        ? const Text(
+                            'A capa da galeria continua neste dispositivo até ser removida.',
+                          )
+                        : null,
+                  ),
                 ),
-              ),
-            if (hasGallery)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, 'remove'),
-                child: const ListTile(
-                  leading: Icon(Icons.delete_outline_rounded),
-                  title: Text('Remover capa da galeria'),
-                ),
-              ),
-          ],
+                if (canGallery)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, 'gallery'),
+                    child: const ListTile(
+                      leading: Icon(Icons.photo_library_outlined),
+                      title: Text('Escolher da galeria'),
+                    ),
+                  ),
+                if (hasGallery)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, 'remove'),
+                    child: const ListTile(
+                      leading: Icon(Icons.delete_outline_rounded),
+                      title: Text('Remover capa da galeria'),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       );
       if (!mounted || !active() || choice == null) return;
@@ -2457,4 +2430,135 @@ class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
       ),
     ],
   );
+}
+
+class BookMetadataUpdateDialog extends StatefulWidget {
+  const BookMetadataUpdateDialog({
+    super.key,
+    required this.candidate,
+    required this.coverAvailable,
+    required this.summaryAvailable,
+    required this.initialCover,
+    required this.initialSummary,
+  });
+
+  final MediaEntry candidate;
+  final bool coverAvailable;
+  final bool summaryAvailable;
+  final bool initialCover;
+  final bool initialSummary;
+
+  @override
+  State<BookMetadataUpdateDialog> createState() =>
+      _BookMetadataUpdateDialogState();
+}
+
+class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
+  late bool useCover = widget.coverAvailable && widget.initialCover;
+  late bool useSummary = widget.summaryAvailable && widget.initialSummary;
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = widget.candidate.synopsis;
+    final summaryStyle = theme.textTheme.bodyMedium;
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      constraints: const BoxConstraints(maxWidth: 580),
+      scrollable: true,
+      title: const Text('Escolher o que atualizar'),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      content: SizedBox(
+        key: const ValueKey('book-metadata-update-content'),
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.candidate.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+            if (widget.coverAvailable) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Usar esta capa'),
+                value: useCover,
+                onChanged: (value) => setState(() => useCover = value ?? false),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Image.network(
+                  widget.candidate.poster,
+                  width: 76,
+                  height: 112,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) =>
+                      const Text('Prévia da capa indisponível'),
+                ),
+              ),
+            ],
+            if (widget.summaryAvailable) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Usar esta sinopse'),
+                value: useSummary,
+                onChanged: (value) =>
+                    setState(() => useSummary = value ?? false),
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final painter = TextPainter(
+                    text: TextSpan(text: text, style: summaryStyle),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 5,
+                    ellipsis: '…',
+                  )..layout(maxWidth: constraints.maxWidth);
+                  final long = painter.didExceedMaxLines;
+                  painter.dispose();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        text,
+                        style: summaryStyle,
+                        maxLines: expanded ? null : 5,
+                        overflow: expanded ? null : TextOverflow.ellipsis,
+                      ),
+                      if (long)
+                        TextButton(
+                          onPressed: () => setState(() => expanded = !expanded),
+                          child: Text(expanded ? 'Recolher' : 'Ler mais'),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: useCover || useSummary
+              ? () => Navigator.pop(context, (
+                  cover: useCover,
+                  summary: useSummary,
+                ))
+              : null,
+          child: const Text('Aplicar seleção'),
+        ),
+      ],
+    );
+  }
 }

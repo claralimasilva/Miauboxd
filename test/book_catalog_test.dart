@@ -860,6 +860,46 @@ void main() {
     ]);
   });
 
+  test('parentheses in the middle remain part of the searched title', () async {
+    const title = 'O (grande) livro';
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          expect(
+            request.url.queryParameters['q'],
+            'O (grande) livro Ana Silva',
+          );
+          return json({
+            'items': [
+              {
+                'id': 'matching',
+                'volumeInfo': {
+                  'title': title,
+                  'authors': ['Ana Silva'],
+                  'imageLinks': {
+                    'thumbnail':
+                        'https://books.google.com/books/content?id=matching',
+                  },
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.host, 'openlibrary.org');
+        expect(request.url.queryParameters['q'], 'O (grande) livro Ana Silva');
+        return json({'docs': []});
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: title,
+        author: 'Ana Silva',
+        isbn: '',
+      ),
+      'https://books.google.com/books/content?id=matching',
+    );
+  });
+
   test(
     'a parenthesized series name need not match the edition title',
     () async {

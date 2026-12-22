@@ -7,7 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/local_epub_reader.dart';
 import 'package:miauboxd/discover_hidden.dart';
-import 'package:miauboxd/catalog_screen.dart' show discoverCardSpacing;
+import 'package:miauboxd/catalog_screen.dart'
+    show CatalogScreen, discoverCardSpacing;
 import 'package:miauboxd/main.dart';
 import "package:miauboxd/rating_stars.dart";
 
@@ -1204,5 +1205,141 @@ void main() {
         expect(find.text('https://${source.key}/example.png'), findsNothing);
       },
     );
+  }
+
+  for (final width in [390.0, 1200.0]) {
+    testWidgets('metadata choices compact long synopsis at $width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      ({bool cover, bool summary})? selection;
+      final synopsis = List.filled(
+        50,
+        'Uma longa sinopse de exemplo.',
+      ).join(' ');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  selection = await showDialog<({bool cover, bool summary})>(
+                    context: context,
+                    builder: (_) => BookMetadataUpdateDialog(
+                      candidate: MediaEntry(
+                        id: 'match',
+                        title: 'Livro correspondente',
+                        kind: MediaKind.book,
+                        poster: 'https://example.com/cover.jpg',
+                        synopsis: synopsis,
+                      ),
+                      coverAvailable: true,
+                      summaryAvailable: true,
+                      initialCover: false,
+                      initialSummary: true,
+                    ),
+                  );
+                },
+                child: const Text('Atualizar'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Atualizar'));
+      await tester.pumpAndSettle();
+      final content = find.byKey(
+        const ValueKey('book-metadata-update-content'),
+      );
+      expect(tester.getSize(content).width, lessThanOrEqualTo(520));
+      expect(tester.widget<Text>(find.text(synopsis)).maxLines, 5);
+      expect(find.text('Ler mais'), findsOneWidget);
+      final apply = find.widgetWithText(FilledButton, 'Aplicar seleção');
+      expect(apply.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Ler mais'));
+      await tester.tap(find.text('Ler mais'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.text(synopsis)).maxLines, isNull);
+      expect(apply.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Recolher'));
+      await tester.tap(find.text('Recolher'));
+      await tester.pumpAndSettle();
+      final cover = find.widgetWithText(CheckboxListTile, 'Usar esta capa');
+      final summary = find.widgetWithText(
+        CheckboxListTile,
+        'Usar esta sinopse',
+      );
+      await tester.ensureVisible(cover);
+      await tester.tap(cover);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(summary);
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(selection, (cover: true, summary: false));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final width in [390.0, 1200.0]) {
+    testWidgets('embedded matching has bounded search and close at $width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<MediaEntry>(
+                  context: context,
+                  builder: (_) => const Dialog(
+                    insetPadding: EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 20,
+                    ),
+                    child: SizedBox(
+                      width: 620,
+                      height: 500,
+                      child: CatalogScreen(
+                        kind: MediaKind.book,
+                        query: '',
+                        matchMode: true,
+                        embedded: true,
+                      ),
+                    ),
+                  ),
+                ),
+                child: const Text('Encontrar'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Encontrar'));
+      await tester.pumpAndSettle();
+      final catalog = find.byType(CatalogScreen);
+      expect(tester.getSize(catalog).width, lessThanOrEqualTo(620));
+      expect(find.text('Encontrar correspondência'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Título da obra').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Pesquisar').hitTestable(), findsOneWidget);
+      expect(
+        find.text(
+          'Escolha a obra correspondente ou volte para continuar manualmente.',
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Fechar'));
+      await tester.pumpAndSettle();
+      expect(catalog, findsNothing);
+      expect(find.text('Encontrar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

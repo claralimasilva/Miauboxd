@@ -124,8 +124,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
     await tester.pumpAndSettle();
-    final previous = find.byTooltip('Livro anterior');
-    final next = find.byTooltip('Próximo livro');
+    final previous = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Livro anterior',
+    );
+    final next = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Próximo livro',
+    );
     final pages = tester.getRect(find.byType(PageView));
     expect(tester.getRect(previous).right, lessThanOrEqualTo(pages.left));
     expect(tester.getRect(next).left, greaterThanOrEqualTo(pages.right));
