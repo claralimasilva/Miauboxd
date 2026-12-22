@@ -82,7 +82,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
         )
         .length;
-    final reviewCount = coverReviewQueue.length;
+    final reviewCount = coverReviewQueue.ambiguous.length;
+    final unrecognizedCount = coverReviewQueue.unrecognized.length;
     final retry = pending == 0;
     final failed = items
         .where(
@@ -101,7 +102,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             : missing == 0
             ? 'Todos os livros elegíveis já têm capa.'
             : retry
-            ? '$missing sem capa. $reviewCount aguardando escolha nas notificações.'
+            ? '$missing sem capa. $unrecognizedCount sem reconhecimento; '
+                  '$reviewCount para revisar nas notificações.'
                   '${failed > 0 ? ' $failed com consulta pendente.' : ''}'
             : '$pending ainda sem busca. Uma busca em lotes de 5 sem trocar capas existentes.',
       ),
@@ -289,10 +291,15 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               );
             }
           }();
-          if (result.failed || result.partial) {
+          if ((result.failed || result.partial) && result.options.isEmpty) {
             // A failed source is not proof that a matching edition is absent.
             retryIds.add(item.id);
-          } else if (result.cover.isEmpty) {
+          }
+          // A provider failure does not invalidate plausible choices from
+          // another available catalog. Only unresolved empty failures retry.
+          if (result.cover.isEmpty &&
+              ((!result.failed && !result.partial) ||
+                  result.options.isNotEmpty)) {
             reviews.add(BookCoverReview(item, result.options));
           }
           if (!result.failed && result.cover.isNotEmpty) {
@@ -357,7 +364,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           await Future<void>.delayed(const Duration(milliseconds: 900));
         }
       } // batch loop
-      // The two aggregated cards in Notifications are the result summary.
+      // The three aggregated cards in Notifications are the result summary.
       // Transient failures remain pending and are retried with a bound.
     } finally {
       client.close();

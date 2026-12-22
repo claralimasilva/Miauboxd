@@ -22,6 +22,14 @@ const candidate = BookEdition(
   coverUrl: 'https://books.google.com/books/content?id=one',
 );
 
+const secondCandidate = BookEdition(
+  id: 'google:two',
+  title: 'Livro A',
+  author: 'Ana Silva',
+  provider: 'Google Books',
+  coverUrl: 'https://books.google.com/books/content?id=two',
+);
+
 void main() {
   test('persists only minimal identity and verified options per owner', () {
     final queue = BookCoverReviewQueue();
@@ -50,8 +58,9 @@ void main() {
 
   testWidgets('one grouped card per type opens a list', (tester) async {
     final queue = BookCoverReviewQueue()
-      ..add(BookCoverReview(book('A'), [candidate]))
+      ..add(BookCoverReview(book('A'), [candidate, secondCandidate]))
       ..add(BookCoverReview(book('C'), []))
+      ..add(BookCoverReview(book('E'), [candidate]))
       ..recordUpdated(book('B', poster: candidate.coverUrl))
       ..recordUpdated(book('D', poster: candidate.coverUrl));
     await tester.pumpWidget(
@@ -66,11 +75,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Capas atualizadas'), findsOneWidget);
     expect(find.text('Capas para revisar'), findsOneWidget);
+    expect(find.text('Capas sem reconhecimento'), findsOneWidget);
+    expect(queue.ambiguous.single.book.id, 'A');
+    expect(queue.unrecognized.map((row) => row.book.id), ['C', 'E']);
     expect(find.text('Livro A'), findsNothing);
     await tester.tap(find.text('Capas para revisar'));
     await tester.pumpAndSettle();
     expect(find.text('Livro A'), findsOneWidget);
+    expect(find.text('Livro C'), findsNothing);
+    expect(find.text('Livro E'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Capas sem reconhecimento'));
+    await tester.pumpAndSettle();
     expect(find.text('Livro C'), findsOneWidget);
+    expect(find.text('Livro E'), findsOneWidget);
+    expect(find.text('Livro A'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Capas atualizadas'));
@@ -80,7 +100,7 @@ void main() {
     await tester.tap(find.text('Limpar resumo'));
     await tester.pumpAndSettle();
     expect(queue.updated, isEmpty);
-    expect(queue.rows.length, 2);
+    expect(queue.rows.length, 3);
     await tester.pumpWidget(const SizedBox());
     queue.dispose();
   });

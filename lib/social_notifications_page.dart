@@ -64,6 +64,10 @@ class BookCoverReviewQueue extends ChangeNotifier {
 
   int get length => _rows.length;
   List<BookCoverReview> get rows => List.unmodifiable(_rows.values);
+  List<BookCoverReview> get ambiguous =>
+      List.unmodifiable(_rows.values.where((row) => row.options.length > 1));
+  List<BookCoverReview> get unrecognized =>
+      List.unmodifiable(_rows.values.where((row) => row.options.length <= 1));
   bool contains(String id) => _rows.containsKey(id);
   bool containsReview(BookCoverReview review) =>
       identical(_rows[review.book.id], review);
@@ -1477,7 +1481,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     ),
   );
 
-  Future<void> _openCoverReviewList({required bool updated}) async {
+  Future<void> _openCoverReviewList({
+    required bool updated,
+    bool unrecognized = false,
+  }) async {
     final queue = widget.coverReviews;
     if (queue == null) return;
     final revision = MiauCloud.localAccountRevision.value;
@@ -1485,7 +1492,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       MaterialPageRoute(
         builder: (routeContext) => Scaffold(
           appBar: AppBar(
-            title: Text(updated ? 'Capas atualizadas' : 'Capas para revisar'),
+            title: Text(
+              updated
+                  ? 'Capas atualizadas'
+                  : unrecognized
+                  ? 'Capas sem reconhecimento'
+                  : 'Capas para revisar',
+            ),
           ),
           body: ListenableBuilder(
             listenable: queue,
@@ -1493,6 +1506,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               if (revision != MiauCloud.localAccountRevision.value) {
                 return const Center(child: Text('A Conta Miau mudou.'));
               }
+              final reviews =
+                  unrecognized ? queue.unrecognized : queue.ambiguous;
               return ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
@@ -1520,19 +1535,28 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                         child: const Text('Limpar resumo'),
                       ),
                   ] else ...[
-                    for (final row in queue.rows)
+                    for (final row in reviews)
                       ListTile(
                         leading: const Icon(Icons.image_search_rounded),
                         title: Text(row.book.title),
                         subtitle: Text(
                           row.options.isEmpty
-                              ? 'Sem correspondência confirmada · buscar manualmente'
+                              ? 'Sem correspondência · buscar manualmente'
+                              : row.options.length == 1
+                              ? 'Uma sugestão não confirmada · conferir'
                               : '${row.options.length} sugestões · escolher capa',
                         ),
-                        onTap: () => _reviewCover(row, routeContext),
+                        onTap: () async {
+                          if (row.options.isEmpty &&
+                              widget.onOpenCoverReview != null) {
+                            await widget.onOpenCoverReview!(row);
+                          } else {
+                            await _reviewCover(row, routeContext);
+                          }
+                        },
                       ),
-                    if (queue.rows.isEmpty)
-                      const Center(child: Text('Nenhuma revisão pendente.')),
+                    if (reviews.isEmpty)
+                      const Center(child: Text('Nenhum livro pendente.')),
                   ],
                 ],
               );
@@ -1600,7 +1624,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Depois'),
               ),
-              if (widget.onOpen != null)
+              if (widget.onOpenCoverReview != null)
                 TextButton(
                   onPressed: () => Navigator.pop(context, (
                     dismiss: false,
@@ -1782,13 +1806,28 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   onTap: () => _openCoverReviewList(updated: true),
                 ),
               ),
-            if (widget.coverReviews!.length > 0)
+            if (widget.coverReviews!.unrecognized.isNotEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.image_not_supported_outlined),
+                  title: const Text('Capas sem reconhecimento'),
+                  subtitle: Text(
+                    '${widget.coverReviews!.unrecognized.length} livros · ver lista',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openCoverReviewList(
+                    updated: false,
+                    unrecognized: true,
+                  ),
+                ),
+              ),
+            if (widget.coverReviews!.ambiguous.isNotEmpty)
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.image_search_rounded),
                   title: const Text('Capas para revisar'),
                   subtitle: Text(
-                    '${widget.coverReviews!.length} livros · ver lista',
+                    '${widget.coverReviews!.ambiguous.length} livros · ver lista',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _openCoverReviewList(updated: false),

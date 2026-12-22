@@ -322,6 +322,181 @@ void main() {
     );
   });
 
+  test('Brazilian language uses Portuguese Google Books results', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['langRestrict'], 'pt');
+          return json({
+            'items': [
+              {
+                'id': 'br-cover',
+                'volumeInfo': {
+                  'title': 'O jardim secreto',
+                  'authors': ['Ana Silva'],
+                  'language': 'pt',
+                  'imageLinks': {
+                    'thumbnail': 'https://books.google.com/books/content?id=br',
+                  },
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.host, 'openlibrary.org');
+        return json({'docs': []});
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'Português (Brasil)',
+      ),
+      'https://books.google.com/books/content?id=br',
+    );
+  });
+
+  test('Portuguese edition never inherits an unrelated work cover', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return json({'items': []});
+        }
+        expect(request.url.host, 'openlibrary.org');
+        expect(request.url.queryParameters['fields'], contains('editions.cover_i'));
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL10W',
+              'title': 'The Secret Garden',
+              'author_name': ['Ana Silva'],
+              'cover_i': 99,
+              'editions': {
+                'docs': [
+                  {
+                    'key': '/books/OL10M',
+                    'title': 'O jardim secreto',
+                    'language': ['por'],
+                    'cover_i': 42,
+                    'publisher': ['Editora Brasileira'],
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        publisher: 'Editora Brasileira',
+      ),
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+    );
+  });
+
+  test('unverified Brazilian storefront editions go to review', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') return json({'items': []});
+        if (request.url.host == 'openlibrary.org') {
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL10W',
+                'title': 'The Secret Garden',
+                'author_name': ['Ana Silva'],
+                'cover_i': 99,
+                'editions': {
+                  'docs': [
+                    {
+                      'key': '/books/OL10M',
+                      'title': 'O jardim secreto',
+                      'language': ['por'],
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.host, 'itunes.apple.com');
+        expect(request.url.queryParameters['country'], 'br');
+        return json({
+          'results': [
+            for (final id in [101, 102])
+              {
+                'kind': 'ebook',
+                'trackId': id,
+                'trackName': 'O jardim secreto',
+                'artistName': 'Ana Silva',
+                'trackViewUrl': 'https://books.apple.com/br/book/a/id$id',
+                'artworkUrl100':
+                    'https://is1-ssl.mzstatic.com/image/thumb/$id.jpg',
+              },
+          ],
+        });
+      }),
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.map((row) => row.id), ['applebooks:101', 'applebooks:102']);
+    expect(choices.every((row) => row.provider == 'Apple Books'), isTrue);
+  });
+
+  test('import without language tries Portuguese only after a miss', () async {
+    final languages = <String?>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'openlibrary.org') return json({'docs': []});
+        expect(request.url.host, 'www.googleapis.com');
+        final language = request.url.queryParameters['langRestrict'];
+        languages.add(language);
+        return json({
+          'items': [
+            if (language == 'pt')
+              {
+                'id': 'local',
+                'volumeInfo': {
+                  'title': 'O jardim secreto',
+                  'authors': ['Ana Silva'],
+                  'language': 'pt',
+                  'imageLinks': {
+                    'thumbnail':
+                        'https://books.google.com/books/content?id=local',
+                  },
+                },
+              },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O jardim secreto',
+        author: 'Ana Silva',
+        isbn: '',
+      ),
+      'https://books.google.com/books/content?id=local',
+    );
+    expect(languages, [null, 'pt']);
+  });
+
   test('finds The Extra with a natural-language author connector', () async {
     final calls = <String>[];
     final catalog = BookCatalog(
