@@ -456,8 +456,9 @@ void main() {
   test('multiple exact English covers stay in review', () async {
     final catalog = BookCatalog(
       MockClient((request) async {
-        if (request.url.host == 'www.googleapis.com')
+        if (request.url.host == 'www.googleapis.com') {
           return json({'items': []});
+        }
         expect(request.url.path, '/search.json');
         return json({
           'docs': [
@@ -509,8 +510,9 @@ void main() {
       final catalog = BookCatalog(
         MockClient((request) async {
           requests.add(request.url);
-          if (request.url.host == 'www.googleapis.com')
+          if (request.url.host == 'www.googleapis.com') {
             return json({'items': []});
+          }
           if (request.url.path.endsWith('/editions.json')) {
             return json({'size': 300, 'entries': []});
           }
