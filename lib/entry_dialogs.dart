@@ -2485,7 +2485,7 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
     painter.dispose();
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      constraints: const BoxConstraints(maxWidth: 580),
+      constraints: const BoxConstraints(maxWidth: 560),
       scrollable: true,
       title: const Text('Escolher o que atualizar'),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
