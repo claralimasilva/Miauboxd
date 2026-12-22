@@ -676,6 +676,74 @@ void main() {
     }
   });
 
+  testWidgets('finishing a planned film records a single watch', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    var entry = MediaEntry(
+      id: 'planned-film',
+      title: 'Filme da lista',
+      kind: MediaKind.film,
+      status: MediaStatus.planned,
+      runtimeMinutes: 98,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final next = await showDialog<MediaEntry>(
+                  context: context,
+                  builder: (_) => EntryDialog(
+                    kind: MediaKind.film,
+                    entry: entry,
+                    isSaved: true,
+                  ),
+                );
+                if (next != null) entry = next;
+              },
+              child: const Text('Abrir ficha'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<void> open() async {
+      await tester.tap(find.text('Abrir ficha'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> save() async {
+      final button = find.widgetWithText(FilledButton, 'Salvar');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    final selector = find.byType(MiauStatusSelector);
+    await tester.ensureVisible(selector);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    final watched = find.widgetWithText(
+      ListTile,
+      statusLabel(MediaKind.film, MediaStatus.completed),
+    );
+    await tester.ensureVisible(watched);
+    await tester.tap(watched);
+    await tester.pumpAndSettle();
+    await save();
+    expect(entry.status, MediaStatus.completed);
+    expect(entry.history.single.label, 'Filme assistido');
+    expect(entry.history.single.minutes, 98);
+    await open();
+    await save();
+    expect(entry.history.single.label, 'Filme assistido');
+  });
+
   testWidgets(
     'unsaved catalog work requires explicit status and shows poster favorite',
     (tester) async {

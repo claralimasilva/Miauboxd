@@ -97,6 +97,24 @@ class LibraryIndex {
     );
   }
 
+  Iterable<MediaEntry> homeCandidates({
+    Set<MediaKind> kinds = const {},
+    GamePlatformFilter platform = GamePlatformFilter.all,
+  }) sync* {
+    if (kinds.isEmpty || kinds.contains(MediaKind.film)) {
+      yield* candidates(
+        status: MediaStatus.planned,
+        kinds: const {MediaKind.film},
+        platform: platform,
+      );
+    }
+    yield* candidates(
+      status: MediaStatus.active,
+      kinds: kinds,
+      platform: platform,
+    );
+  }
+
   int historyCount(Iterable<MediaEntry> source) =>
       source.fold(0, (sum, entry) => sum + entry.history.length);
 

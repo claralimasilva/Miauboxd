@@ -1,5 +1,6 @@
 # Próxima versão
 
+- Filmes em **Quero assistir** aparecem primeiro na seção Filmes do Início. Ao marcar **Assisti** na ficha, o filme entra no histórico do Diário sem precisar passar por **Assistindo**.
 - Em **Comunidade → Com amigos**, convide amigos para acompanhar uma obra e compartilhe seu progresso só quando quiser. Nas fichas, os dados secundários ficam em **Mais detalhes**.
 
 # Melhorias nos livros

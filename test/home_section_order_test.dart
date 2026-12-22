@@ -6,6 +6,27 @@ import 'package:miauboxd/home_section_order.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
+  test('planned films come first without losing the chosen sort', () {
+    MediaEntry film(String title, MediaStatus status) => MediaEntry(
+      id: title,
+      title: title,
+      kind: MediaKind.film,
+      status: status,
+    );
+
+    final watching = film('A', MediaStatus.active);
+    final plannedB = film('B', MediaStatus.planned);
+    final plannedZ = film('Z', MediaStatus.planned);
+    expect(
+      sortHomeCategoryEntries(
+        [watching, plannedZ, plannedB],
+        HomeOrder.title,
+        prioritizePlannedFilms: true,
+      ),
+      [plannedB, plannedZ, watching],
+    );
+  });
+
   test('each Home category can collapse independently of visibility', () async {
     SharedPreferences.setMockInitialValues({
       homeCollapsedCategoriesKey: ['unknown', 'game', 'game'],
