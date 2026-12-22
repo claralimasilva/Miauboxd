@@ -277,6 +277,85 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
         );
 }
 
+/// A work sheet is itself a route, so a root Scaffold snackbar can be hidden.
+Future<void> showAwardNominationNotice(BuildContext context, String message) {
+  return showDialog<void>(
+    context: context,
+    useRootNavigator: true,
+    builder: (context) => AlertDialog(
+      title: const Text('Indicação nas premiações'),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+}
+
+class _OwnAwardSuggestions extends StatefulWidget {
+  const _OwnAwardSuggestions({
+    super.key,
+    required this.service,
+    required this.edition,
+    required this.category,
+  });
+  final MiauAwardService service;
+  final AwardEdition edition;
+  final AwardCategory category;
+
+  @override
+  State<_OwnAwardSuggestions> createState() => _OwnAwardSuggestionsState();
+}
+
+class _OwnAwardSuggestionsState extends State<_OwnAwardSuggestions> {
+  late Future<List<AwardSuggestionStatus>> _rows = _fetch();
+
+  Future<List<AwardSuggestionStatus>> _fetch() =>
+      widget.service.ownSuggestions(widget.edition.year, widget.category);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _rows,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return TextButton(
+          onPressed: () => setState(() => _rows = _fetch()),
+          child: const Text('Tentar consultar minhas indicações novamente'),
+        );
+      }
+      final rows = snapshot.data;
+      if (snapshot.connectionState != ConnectionState.done ||
+          rows == null ||
+          rows.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Minhas indicações',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              for (final row in rows)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(row.title),
+                  subtitle: Text(row.label),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class AwardCategoryPage extends StatefulWidget {
   const AwardCategoryPage({
     super.key,
@@ -416,6 +495,20 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
     final filtered = rows.where(
       (r) => r.title.toLowerCase().contains(query.trim().toLowerCase()),
     );
+    final groups = [
+      (
+        label: 'Indicações oficiais',
+        rows: filtered.where((row) => row.origin != 'community').toList(),
+        empty: 'Nenhum indicado oficial encontrado.',
+      ),
+      (
+        label: 'Indicados pela comunidade Miauboxd',
+        rows: filtered.where((row) => row.origin == 'community').toList(),
+        empty: query.trim().isEmpty
+            ? 'As indicações aparecem aqui após aprovação.'
+            : 'Nenhum indicado da comunidade encontrado.',
+      ),
+    ];
     final canVote =
         edition?.isOpen == true && user != null && !busy && !accountError;
     return Scaffold(
@@ -451,12 +544,7 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
               Text(
                 receipt!.workId == null ? 'Recibo: abstenção registrada.' : 'Recibo: voto registrado. A escolha aparece marcada abaixo.',
               ),
-            if (rows.isEmpty)
-              const Text(
-                'Nenhum indicado publicado nesta categoria.',
-                textAlign: TextAlign.center,
-              )
-            else ...[
+            if (rows.isNotEmpty)
               TextField(
                 onChanged: (value) => setState(() => query = value),
                 decoration: const InputDecoration(
@@ -464,8 +552,11 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
-              if (filtered.isEmpty) const Text('Nenhum indicado encontrado.'),
-              for (final row in filtered)
+            for (final group in groups) ...[
+              const SizedBox(height: 12),
+              Text(group.label, style: Theme.of(context).textTheme.titleMedium),
+              if (group.rows.isEmpty) Text(group.empty),
+              for (final row in group.rows)
                 Card(
                   child: ListTile(
                     leading: SizedBox(
@@ -508,6 +599,16 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
                   ),
                 ),
             ],
+            if (widget.service case final service?)
+              ValueListenableBuilder(
+                valueListenable: MiauCloud.localAccountRevision,
+                builder: (context, revision, child) => _OwnAwardSuggestions(
+                  key: ValueKey(revision),
+                  service: service,
+                  edition: edition,
+                  category: category,
+                ),
+              ),
             if (canVote && receipt?.workId != null)
               OutlinedButton(
                 onPressed: () => choose(null),
