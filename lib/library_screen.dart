@@ -596,27 +596,34 @@ class _LibraryScreenState extends State<LibraryScreen>
   final _socialBadgeCache = SocialInboxBadgeCache();
   final _homeFeedCache = SocialFeedCache();
   bool _openingSocialInbox = false;
+  bool _socialInboxQueued = false;
 
   Future<void> openSocialPushInbox() async {
-    if (!isAndroidNative || !mounted || _openingSocialInbox) return;
+    if (!isAndroidNative || !mounted) return;
+    if (_openingSocialInbox) {
+      _socialInboxQueued = true;
+      return;
+    }
     _openingSocialInbox = true;
     final client = http.Client();
     try {
-      final open = await androidServices.invokeMethod<bool>(
-        'consumeSocialInbox',
-      );
-      if (!mounted || open != true) return;
+      final destination = await androidServices
+          .invokeMapMethod<String, dynamic>('consumeSocialDestination');
+      if (!mounted || destination == null) return;
       final cloud = MiauCloud(client);
       await cloud.readSession();
       if (!mounted || cloud.userId == null) return;
-      final action = await androidServices.invokeMapMethod<String, String>(
-        'consumeSocialFriendAction',
-      );
-      if (!mounted) return;
+      final friendsFeed = destination['friends'] == true;
+      // A notification from a previously signed-in account must not open
+      // another user's activity feed, even after a cold start.
+      if (friendsFeed && destination['owner'] != cloud.userId) return;
+      final action = destination['action'] is Map
+          ? destination['action'] as Map
+          : null;
       final choice = action?['action'];
       final request = action?['request'];
       if (action?['owner'] == cloud.userId &&
-          request != null &&
+          request is String &&
           (choice == 'accept' || choice == 'decline')) {
         try {
           await SocialNotifications(cloud).resolvePushFriendRequest(
@@ -636,29 +643,11 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
         }
       }
-      final feed = await androidServices.invokeMethod<bool>(
-        'consumeSocialFeed',
-      );
-      final friendsFeed = await androidServices.invokeMethod<bool>(
-        'consumeFriendsFeed',
-      );
-      final promotions = await androidServices.invokeMethod<bool>(
-        'consumePricePromotions',
-      );
+      final feed = destination['weekly'] == true;
+      final promotions = destination['promotions'] == true;
       if (!mounted) return;
-      if (feed == true || friendsFeed == true) {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => SocialFeedPage(
-              user: cloud.userId!,
-              onOpen: (entry) => edit(entry),
-              library: items,
-            ),
-          ),
-        );
-        return;
-      }
       _socialBadgeCache.invalidateInbox();
+      if (feed || friendsFeed) _homeFeedCache.invalidateFriends();
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
@@ -668,8 +657,10 @@ class _LibraryScreenState extends State<LibraryScreen>
             onPickCoverGallery: _pickReviewedBookCover,
             autoSync: _friendsWorkAuto,
             user: cloud.userId,
-            initialPromotions: priceAlertsEnabled && promotions == true,
+            initialPromotions: priceAlertsEnabled && promotions,
+            initialActivities: feed || friendsFeed,
             badgeCache: _socialBadgeCache,
+            activitiesCache: _homeFeedCache,
             onOpen: (entry) => edit(entry),
             releaseInbox: calendar.inbox,
             library: items,
@@ -691,6 +682,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     } finally {
       client.close();
       _openingSocialInbox = false;
+      if (mounted && _socialInboxQueued) {
+        _socialInboxQueued = false;
+        unawaited(openSocialPushInbox());
+      }
     }
   }
 
@@ -782,6 +777,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   final _notificationOpening = NotificationOpeningGate();
   void _onNotificationAccountChanged() {
+    _homeFeedCache.clear();
     unawaited(AndroidSocialPush.syncDetailed(force: true));
     unawaited(WebPushDevices.syncCurrent());
   }
@@ -1590,7 +1586,6 @@ class _LibraryScreenState extends State<LibraryScreen>
           iconTheme: const IconThemeData(color: Colors.white, size: 24),
           actionsIconTheme: const IconThemeData(color: Colors.white, size: 24),
           centerTitle: true,
-          leadingWidth: !settingsOpen && tab == 0 ? 96 : null,
           leading: settingsOpen
               ? IconButton(
                   tooltip: 'Voltar',
@@ -1598,23 +1593,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onPressed: () => toggleSettings(false),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Buscar na biblioteca',
-                      color: Colors.white,
-                      onPressed: openLibraryBrowser,
-                      icon: const Icon(Icons.search_rounded),
-                    ),
-                    if (tab == 0)
-                      HomeFriendsActivityButton(
-                        cache: _homeFeedCache,
-                        onOpen: (entry) => edit(entry),
-                        library: items,
-                        onAccount: () => toggleSettings(true),
-                      ),
-                  ],
+              : IconButton(
+                  tooltip: 'Buscar na biblioteca',
+                  color: Colors.white,
+                  onPressed: openLibraryBrowser,
+                  icon: const Icon(Icons.search_rounded),
                 ),
           actions: [
             if (!settingsOpen && tab == 4)
@@ -1635,6 +1618,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
                 autoSync: _friendsWorkAuto,
                 badgeCache: _socialBadgeCache,
+                activitiesCache: _homeFeedCache,
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),
                 releaseInbox: calendar.inbox,

@@ -18,6 +18,7 @@ class BookEdition {
     this.publicationDate = '',
     this.pageCount,
     this.workKey = '',
+    this.recoveryReviewOnly = false,
   });
 
   final String id;
@@ -33,6 +34,8 @@ class BookEdition {
   final String provider;
   final int? pageCount;
   final String workKey;
+  // A truncated edition list may offer choices but cannot prove uniqueness.
+  final bool recoveryReviewOnly;
 }
 
 enum BookDiscovery { popular, trending, recent }
@@ -319,22 +322,25 @@ class BookCatalog {
     final language = _languageCode(
       Zone.current[_coverLanguage] as String? ?? '',
     );
+    final preferredLanguage = RegExp(r'^[a-z]{2}$').hasMatch(language)
+        ? language
+        : '';
     final books = await _cached(
-      'cover:${title.toLowerCase()}:${author.toLowerCase()}:$language',
+      'cover-v2:${title.toLowerCase()}:${author.toLowerCase()}:$language',
       () async {
         final google = await _json(
           Uri.https('www.googleapis.com', '/books/v1/volumes', {
             'q': query,
             'maxResults': '20',
             'printType': 'books',
-            if (language == 'pt') 'langRestrict': 'pt',
+            if (preferredLanguage.isNotEmpty) 'langRestrict': preferredLanguage,
           }),
         );
         final open = await _json(
           Uri.https('openlibrary.org', '/search.json', {
             'q': query,
             'limit': '20',
-            'lang': 'pt',
+            if (preferredLanguage.isNotEmpty) 'lang': preferredLanguage,
             'fields':
                 'key,title,author_name,cover_i,editions,editions.key,'
                 'editions.title,editions.language,editions.cover_i,'
@@ -343,7 +349,12 @@ class BookCatalog {
         );
         final candidates = [
           ..._list(google?['items']).map(_google).whereType<BookEdition>(),
-          ..._list(open?['docs']).expand(_openRecoveryEditions),
+          ...await _openRecoveryCandidates(
+            _list(open?['docs']),
+            title: title,
+            authorKey: authorKey,
+            requestedLanguage: language,
+          ),
         ];
         // Imported books often do not specify a language. Search the
         // Portuguese catalog only when the broad search was inconclusive;
@@ -373,6 +384,7 @@ class BookCatalog {
       },
     );
     final matches = <String, String>{};
+    var requiresReview = false;
     final plausible = <BookEdition>[];
     for (final book in books) {
       final candidateLanguage = _languageCode(book.language);
@@ -392,6 +404,10 @@ class BookCatalog {
         if (language.isNotEmpty && _languageCode(book.language) != language) {
           continue;
         }
+        if (book.recoveryReviewOnly) {
+          requiresReview = true;
+          continue;
+        }
         final edition = _isbn(book.isbn);
         matches.putIfAbsent(
           edition.isEmpty ? book.coverUrl : 'isbn:$edition',
@@ -400,12 +416,15 @@ class BookCatalog {
       }
     }
     // Different covers for a verified same edition are not ambiguous.
-    if (matches.length == 1) return matches.values.single;
-    if (matches.values.toSet().length == 1) return matches.values.first;
+    if (!requiresReview && matches.length == 1) return matches.values.single;
+    if (!requiresReview && matches.values.toSet().length == 1) {
+      return matches.values.first;
+    }
     // The Brazilian storefront supplies translated titles, including recent
     // editions. Its search result does not prove the publisher or language.
     // If either is known, keep matches as explicit choices, never auto-apply.
-    if (matches.isNotEmpty ||
+    if (requiresReview ||
+        matches.isNotEmpty ||
         (language.isNotEmpty && language != 'pt') ||
         Zone.current[_coverAttempt] == null) {
       if (specializedSources &&
@@ -720,45 +739,142 @@ class BookCatalog {
     return _mangaUpdatesCovers(title, author);
   }
 
-  // Works can have a Portuguese title but a cover from another edition.
-  // Only use the localized edition's own cover, not the work-level image.
-  static Iterable<BookEdition> _openRecoveryEditions(dynamic value) sync* {
-    final item = _map(value);
-    final work = _openWork(value);
-    if (work == null || item == null) return;
-    final editions = _list(_map(item['editions'])?['docs']);
-    var hasLocalizedTitle = false;
-    for (final raw in editions) {
-      final edition = _map(raw);
-      if (edition == null ||
-          !_list(edition['language'])
-              .any((language) => _languageCode(_text(language)) == 'pt')) {
+  // Search returns only the best nested edition even when numFound is
+  // larger. Fetch a bounded list for plausible works; incomplete results
+  // can be shown for review, not treated as uniquely identified.
+  Future<List<BookEdition>> _openRecoveryCandidates(
+    List<dynamic> rows, {
+    required String title,
+    required String authorKey,
+    required String requestedLanguage,
+  }) async {
+    final candidates = <BookEdition>[];
+    var remainingLookups = 2;
+    for (final raw in rows) {
+      final item = _map(raw);
+      final work = _openWork(raw);
+      if (item == null ||
+          work == null ||
+          _authorKey(work.author) != authorKey) {
         continue;
       }
-      final title = _text(edition['title']);
-      if (title.isEmpty) continue;
-      hasLocalizedTitle = true;
-      final cover = _pages(edition['cover_i']);
-      final rawKey = _text(edition['key']);
-      final key = rawKey.startsWith('/') ? rawKey : '/books/$rawKey';
-      if (cover == null || !RegExp(r'^/books/OL\d{1,12}M$').hasMatch(key)) {
+      final editionGroup = _map(item['editions']);
+      final editions = _list(editionGroup?['docs']);
+      final nestedCount = _pages(editionGroup?['numFound']);
+      final truncated = nestedCount != null && nestedCount > editions.length;
+      final workId = _workKey(work.id.replaceFirst('openlibrary:', ''));
+      final plausible =
+          _plausibleTitle(title, _text(item['title'])) ||
+          editions.any(
+            (row) => _plausibleTitle(title, _text(_map(row)?['title'])),
+          );
+      if (truncated && plausible && workId.isNotEmpty && remainingLookups > 0) {
+        remainingLookups--;
+        final full = await _json(
+          Uri.https('openlibrary.org', '$workId/editions.json', {
+            'limit': '20',
+          }),
+        );
+        final entries = _list(full?['entries']);
+        final size = int.tryParse(_text(full?['size']));
+        if (entries.isNotEmpty) {
+          final parsed = entries
+              .map(
+                (row) => _openRecoveryEdition(
+                  row,
+                  work,
+                  requestedLanguage,
+                  detailed: true,
+                  reviewOnly: size == null || size > entries.length,
+                ),
+              )
+              .whereType<BookEdition>()
+              .toList();
+          if (parsed.isNotEmpty) {
+            candidates.addAll(parsed);
+            continue;
+          }
+        }
+      }
+      if (editions.isEmpty) {
+        // A work-level cover cannot supply edition language or publisher.
+        // Preserve the existing fallback only when no edition was returned.
+        if (!truncated) candidates.add(work);
         continue;
       }
-      final isbn = _list(edition['isbn'])
-          .map((number) => _isbn(_text(number)))
-          .firstWhere((number) => number.isNotEmpty, orElse: () => '');
-      yield BookEdition(
-        id: 'openlibrary:$key',
-        title: title,
-        author: work.author,
-        publisher: _join(edition['publisher']),
-        language: 'pt',
-        isbn: isbn,
-        coverUrl: 'https://covers.openlibrary.org/b/id/$cover-M.jpg',
-        provider: 'Open Library',
+      candidates.addAll(
+        editions
+            .map(
+              (row) => _openRecoveryEdition(
+                row,
+                work,
+                requestedLanguage,
+                reviewOnly: truncated,
+              ),
+            )
+            .whereType<BookEdition>(),
       );
     }
-    if (!hasLocalizedTitle) yield work;
+    return candidates;
+  }
+
+  // Never copy the aggregate work's cover onto a localized edition.
+  static BookEdition? _openRecoveryEdition(
+    dynamic value,
+    BookEdition work,
+    String requestedLanguage, {
+    bool detailed = false,
+    bool reviewOnly = false,
+  }) {
+    final edition = _map(value);
+    if (edition == null) return null;
+    final title = _text(edition['title']);
+    final rawKey = _text(edition['key']);
+    final key = rawKey.startsWith('/') ? rawKey : '/books/$rawKey';
+    final cover = detailed
+        ? _list(edition['covers']).map(_pages).whereType<int>().firstOrNull
+        : _pages(edition['cover_i']);
+    if (title.isEmpty ||
+        cover == null ||
+        !RegExp(r'^/books/OL\d{1,12}M$').hasMatch(key)) {
+      return null;
+    }
+    final languages =
+        (detailed
+                ? _list(
+                    edition['languages'],
+                  ).map((value) => _text(_map(value)?['key']).split('/').last)
+                : _list(edition['language']).map(_text))
+            .map(_languageCode)
+            .where((code) => code.isNotEmpty)
+            .toSet();
+    if (requestedLanguage.isNotEmpty &&
+        languages.isNotEmpty &&
+        !languages.contains(requestedLanguage)) {
+      return null;
+    }
+    final isbn =
+        (detailed
+                ? [..._list(edition['isbn_13']), ..._list(edition['isbn_10'])]
+                : _list(edition['isbn']))
+            .map((number) => _isbn(_text(number)))
+            .firstWhere((number) => number.isNotEmpty, orElse: () => '');
+    return BookEdition(
+      id: 'openlibrary:$key',
+      title: title,
+      author: work.author,
+      publisher: _join(edition[detailed ? 'publishers' : 'publisher']),
+      language: languages.contains(requestedLanguage)
+          ? requestedLanguage
+          : languages.length == 1
+          ? languages.single
+          : '',
+      isbn: isbn,
+      coverUrl: 'https://covers.openlibrary.org/b/id/$cover-M.jpg',
+      sourceUrl: 'https://openlibrary.org$key',
+      provider: 'Open Library',
+      recoveryReviewOnly: reviewOnly,
+    );
   }
 
   static String _languageCode(String value) {
@@ -769,6 +885,12 @@ class BookCatalog {
         name == 'portuguese' ||
         name == 'ptbr') {
       return 'pt';
+    }
+    if (name == 'english' || name == 'ingles' || name.startsWith('ingles ')) {
+      return 'en';
+    }
+    if (name == 'spanish' || name == 'espanhol' || name == 'espanol') {
+      return 'es';
     }
     return switch (code) {
       'por' => 'pt',

@@ -116,6 +116,7 @@ class MainActivity : FlutterActivity() {
     private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
     private var pendingFriendsFeed = false
+    private var pendingFriendsFeedOwner: String? = null
     private var pendingPricePromotions = false
     private var pendingCsv: Pair<Uri?, Boolean>? = null
 
@@ -232,6 +233,7 @@ class MainActivity : FlutterActivity() {
             pendingSocialInbox = true
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
             pendingFriendsFeed = intent.action == SocialPush.OPEN && intent.getBooleanExtra("friendsFeed", false)
+            pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
             pendingPricePromotions = intent.getBooleanExtra("pricePromotions", false)
             releaseChannel?.invokeMethod("socialInboxOpened", null)
         }
@@ -282,6 +284,7 @@ class MainActivity : FlutterActivity() {
         if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
         pendingFriendsFeed = intent?.action == SocialPush.OPEN && intent?.getBooleanExtra("friendsFeed", false) == true
+        pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
@@ -337,6 +340,28 @@ class MainActivity : FlutterActivity() {
                         "socialPushToken" -> SocialPush.token(this, result)
                         "socialPushBind" -> result.success(SocialPush.bind(this, call.argument<String>("owner") ?: "", call.argument<String>("device") ?: ""))
                         "socialPushClear" -> { SocialPush.clear(this); result.success(null) }
+                        "consumeSocialDestination" -> {
+                            val destination = if (!pendingSocialInbox) null else mapOf(
+                                "weekly" to pendingSocialFeed,
+                                "friends" to pendingFriendsFeed,
+                                "owner" to pendingFriendsFeedOwner,
+                                "promotions" to pendingPricePromotions,
+                                "action" to pendingSocialFriendAction,
+                            )
+                            pendingSocialInbox = false
+                            pendingSocialFeed = false
+                            pendingFriendsFeed = false
+                            pendingFriendsFeedOwner = null
+                            pendingPricePromotions = false
+                            pendingSocialFriendAction = null
+                            if (intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION) intent?.action = null
+                            intent?.removeExtra("socialFeed")
+                            intent?.removeExtra("friendsFeed")
+                            intent?.removeExtra("friendsFeedOwner")
+                            intent?.removeExtra("friendsFeedDevice")
+                            intent?.removeExtra("pricePromotions")
+                            result.success(destination)
+                        }
                         "consumePricePromotions" -> {
                             result.success(pendingPricePromotions)
                             pendingPricePromotions = false

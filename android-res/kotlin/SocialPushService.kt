@@ -183,6 +183,13 @@ object SocialPush {
         return builder.build()
     }
 
+    fun friendsFeedOwner(c: Context, incoming: Intent?): String? {
+        if (incoming?.action != OPEN || !incoming.getBooleanExtra("friendsFeed", false)) return null
+        val owner = incoming.getStringExtra("friendsFeedOwner") ?: return null
+        val device = incoming.getStringExtra("friendsFeedDevice") ?: return null
+        return owner.takeIf { prefs(c).getString("owner", null) == owner && prefs(c).getString("device", null) == device }
+    }
+
     @Synchronized
     fun deliver(c: Context, data: Map<String, String>) {
         if (data["type"] != "miauboxd_social" || !allowed(c)) return
@@ -234,6 +241,8 @@ object SocialPush {
             .setAction(OPEN)
             .putExtra("socialFeed", weekly)
             .putExtra("friendsFeed", friendsFeed)
+            .putExtra("friendsFeedOwner", if (friendsFeed) owner else null)
+            .putExtra("friendsFeedDevice", if (friendsFeed) device else null)
             .putExtra("pricePromotions", promotion)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

@@ -531,6 +531,13 @@ class SocialFeedCache {
     );
   }
 
+  /// Push navigation starts at the latest friends activity. Own activity
+  /// remains cached; new friends rows still require server authorization.
+  void invalidateFriends() {
+    _pages.remove(false);
+    _positions.remove(false);
+  }
+
   void clear() {
     _user = null;
     _pages.clear();
@@ -555,12 +562,14 @@ class SocialFeedPage extends StatefulWidget {
     this.clientFactory,
     this.library = const [],
     this.popup = false,
+    this.embedded = false,
   });
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
   final List<MediaEntry> library;
   final bool popup;
+  final bool embedded;
   final SocialOpenWork? onOpen;
 
   @override
@@ -790,7 +799,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      automaticallyImplyLeading: !widget.popup,
+      automaticallyImplyLeading: !widget.popup && !widget.embedded,
       leading: widget.popup
           ? IconButton(
               tooltip: 'Fechar atividades',
@@ -804,7 +813,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 .clamp(56.0, 180.0)
                 .toDouble()
           : null,
-      title: widget.popup && MediaQuery.textScalerOf(context).scale(18) <= 24
+      title:
+          (widget.popup || widget.embedded) &&
+              MediaQuery.textScalerOf(context).scale(18) <= 24
           ? FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,

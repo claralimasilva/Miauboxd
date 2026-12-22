@@ -954,6 +954,7 @@ class SocialInboxButton extends StatefulWidget {
     required this.user,
     this.onOpen,
     this.badgeCache,
+    this.activitiesCache,
     this.color,
     this.releaseInbox,
     this.refreshLocal,
@@ -967,6 +968,7 @@ class SocialInboxButton extends StatefulWidget {
   });
   final Color? color;
   final SocialInboxBadgeCache? badgeCache;
+  final SocialFeedCache? activitiesCache;
   final String? user;
   final SocialOpenWork? onOpen;
   final ReleaseInbox? releaseInbox;
@@ -1096,6 +1098,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                     user: widget.user,
                     onOpen: widget.onOpen,
                     badgeCache: widget.badgeCache,
+                    activitiesCache: widget.activitiesCache,
                     releaseInbox: widget.releaseInbox,
                     refreshLocal: widget.refreshLocal,
                     onOpenRelease: widget.onOpenRelease,
@@ -1123,6 +1126,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.onOpen,
     required this.onAccount,
     this.badgeCache,
+    this.activitiesCache,
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
@@ -1136,6 +1140,7 @@ class HomeSocialInboxButton extends StatefulWidget {
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
   final SocialInboxBadgeCache? badgeCache;
+  final SocialFeedCache? activitiesCache;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -1187,6 +1192,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
           user: user,
           onOpen: widget.onOpen,
           badgeCache: widget.badgeCache,
+          activitiesCache: widget.activitiesCache,
           color: Colors.white,
           releaseInbox: widget.releaseInbox,
           refreshLocal: widget.refreshLocal,
@@ -1219,11 +1225,13 @@ class SocialNotificationsPage extends StatefulWidget {
     required this.user,
     this.initialPromotions = false,
     this.initialFriends = false,
+    this.initialActivities = false,
     this.friendsFocus,
     this.friendsService,
     this.settingsOnly = false,
     this.onOpen,
     this.badgeCache,
+    this.activitiesCache,
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
@@ -1237,11 +1245,13 @@ class SocialNotificationsPage extends StatefulWidget {
   final String? user;
   final bool initialPromotions;
   final bool initialFriends;
+  final bool initialActivities;
   final FriendsWorkReference? friendsFocus;
   final FriendsWorkAccess? friendsService;
   final bool settingsOnly;
   final SocialOpenWork? onOpen;
   final SocialInboxBadgeCache? badgeCache;
+  final SocialFeedCache? activitiesCache;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -1284,6 +1294,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       ? _InboxTab.releases
       : _InboxTab.community;
   bool get _communityTab => _tab == _InboxTab.community;
+  late bool _activities = widget.initialActivities;
+  bool get _activitiesVisible =>
+      !widget.settingsOnly && _communityTab && _activities;
+  late bool _visitedActivities = _activitiesVisible;
   bool get _togetherTab => _tab == _InboxTab.together;
   late bool _visitedTogether = _togetherTab;
   late FriendsWorkReference? _friendsFocus = widget.friendsFocus;
@@ -1325,7 +1339,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     if (widget.user != null) {
       if (widget.settingsOnly) {
         _load();
-      } else if (!_togetherTab) {
+      } else if (!_togetherTab && !_activitiesVisible) {
         _startCommunity();
       }
       _readPush();
@@ -1344,7 +1358,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       _promotionsTab = false;
       if (tab == _InboxTab.together) _visitedTogether = true;
     });
-    if (_communityTab) _startCommunity();
+    if (_communityTab && !_activities) _startCommunity();
   }
 
   Widget _tabLabel(String label) => FittedBox(
@@ -1380,6 +1394,62 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       ],
     ),
   );
+
+  Widget _communitySections() => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+    child: Row(
+      children: [
+        Expanded(
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: _tabLabel('Avisos')),
+              ButtonSegment(
+                value: true,
+                label: _tabLabel('Atividades dos amigos'),
+              ),
+            ],
+            selected: {_activities},
+            showSelectedIcon: false,
+            onSelectionChanged: (value) {
+              setState(() {
+                _activities = value.single;
+                if (_activities) _visitedActivities = true;
+              });
+              if (!_activities) _startCommunity();
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _activitiesPanel() {
+    final user = widget.user;
+    if (user == null) {
+      return const Center(
+        child: Text(
+          'Entre na Conta Miau para acompanhar as atividades dos seus amigos.',
+        ),
+      );
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: MiauCloud.localAccountRevision,
+      builder: (context, revision, child) {
+        if (revision != _friendsRevision) {
+          return const Center(
+            child: Text('A Conta Miau mudou. Reabra as notificações.'),
+          );
+        }
+        return SocialFeedPage(
+          user: user,
+          onOpen: widget.onOpen,
+          library: widget.library,
+          embedded: true,
+          cache: widget.activitiesCache,
+        );
+      },
+    );
+  }
 
   Widget _together() {
     if (widget.user == null) {
@@ -1946,16 +2016,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       if (!mounted) return;
       setState(() {
         _digest = WeeklyDigestNotice(digest.id, digest.at, true);
+        _tab = _InboxTab.community;
+        _promotionsTab = false;
+        _activities = true;
+        _visitedActivities = true;
       });
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SocialFeedPage(
-            user: _user,
-            onOpen: widget.onOpen,
-            library: widget.library,
-          ),
-        ),
-      );
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -2095,7 +2160,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         widget.settingsOnly ? 'Ajustes de notificações' : 'Notificações',
       ),
       actions: [
-        if (!widget.settingsOnly && !_togetherTab)
+        if (!widget.settingsOnly && !_togetherTab && !_activitiesVisible)
           IconButton(
             tooltip: 'Marcar todas como lidas',
             onPressed: _promotionsTab
@@ -2115,18 +2180,29 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     body: Column(
       children: [
         if (!widget.settingsOnly) _tabs(),
+        if (!widget.settingsOnly && _communityTab) _communitySections(),
         Expanded(
           child: IndexedStack(
-            index: _togetherTab ? 1 : 0,
+            index: _togetherTab
+                ? 1
+                : _activitiesVisible
+                ? 2
+                : 0,
             sizing: StackFit.expand,
             children: [
               ExcludeFocus(
-                excluding: _togetherTab,
+                excluding: _togetherTab || _activitiesVisible,
                 child: _notificationList(context),
               ),
               ExcludeFocus(
                 excluding: !_togetherTab,
                 child: _visitedTogether ? _together() : const SizedBox.shrink(),
+              ),
+              ExcludeFocus(
+                excluding: !_activitiesVisible,
+                child: _visitedActivities
+                    ? _activitiesPanel()
+                    : const SizedBox.shrink(),
               ),
             ],
           ),

@@ -322,6 +322,242 @@ void main() {
     );
   });
 
+  // Public edition identifiers are from Open Library; the cover IDs below
+  // are synthetic fixtures so tests never fetch the actual images.
+  test('English recovery expands a truncated Open Library work', () async {
+    final requests = <Uri>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        requests.add(request.url);
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['langRestrict'], 'en');
+          return json({'items': []});
+        }
+        if (request.url.path == '/search.json') {
+          expect(request.url.queryParameters['lang'], 'en');
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL38405068W',
+                'title': 'The Sunshine Court',
+                'author_name': ['Nora Sakavic'],
+                'cover_i': 999,
+                'editions': {
+                  'numFound': 3,
+                  'docs': [
+                    {
+                      'key': '/books/OL52245867M',
+                      'title': 'The Sunshine Court',
+                      'language': ['eng'],
+                      'publisher': ['Independently published'],
+                      'isbn': ['9798323194506'],
+                      'cover_i': 42,
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        expect(request.url.path, '/works/OL38405068W/editions.json');
+        expect(request.url.queryParameters['limit'], '20');
+        return json({
+          'size': 3,
+          'entries': [
+            {
+              'key': '/books/OL52245867M',
+              'title': 'The Sunshine Court',
+              'languages': [
+                {'key': '/languages/eng'},
+              ],
+              'publishers': ['Independently published'],
+              'isbn_13': ['9798323194506'],
+              'covers': [42],
+            },
+            {
+              'key': '/books/OL2M',
+              'title': 'La cancha del sol',
+              'languages': [
+                {'key': '/languages/spa'},
+              ],
+              'publishers': ['Kakao Books'],
+              'covers': [43],
+            },
+            {
+              'key': '/books/OL3M',
+              'title': 'The Sunshine Court',
+              'languages': [
+                {'key': '/languages/eng'},
+              ],
+              'publishers': ['Another publisher'],
+              'covers': [44],
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'The Sunshine Court',
+        author: 'Nora Sakavic',
+        isbn: '',
+        language: 'Inglês',
+        publisher: 'Independently published',
+      ),
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+    );
+    expect(requests.length, 3);
+  });
+
+  test('English editions are considered without a stored language', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['langRestrict'], isNull);
+          return json({'items': []});
+        }
+        expect(request.url.path, '/search.json');
+        expect(request.url.queryParameters['lang'], isNull);
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL38405068W',
+              'title': 'The Sunshine Court',
+              'author_name': ['Nora Sakavic'],
+              'cover_i': 999,
+              'editions': {
+                'numFound': 1,
+                'docs': [
+                  {
+                    'key': '/books/OL52245867M',
+                    'title': 'The Sunshine Court',
+                    'language': ['eng'],
+                    'publisher': ['Independently published'],
+                    'cover_i': 42,
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'The Sunshine Court',
+        author: 'Nora Sakavic',
+        isbn: '',
+        publisher: 'Independently published',
+      ),
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+    );
+  });
+
+  test('multiple exact English covers stay in review', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com')
+          return json({'items': []});
+        expect(request.url.path, '/search.json');
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL38405068W',
+              'title': 'The Sunshine Court',
+              'author_name': ['Nora Sakavic'],
+              'cover_i': 999,
+              'editions': {
+                'numFound': 2,
+                'docs': [
+                  for (final id in [42, 43])
+                    {
+                      'key': '/books/OL${id}M',
+                      'title': 'The Sunshine Court',
+                      'language': ['eng'],
+                      'publisher': ['Independently published'],
+                      'cover_i': id,
+                    },
+                ],
+              },
+            },
+          ],
+        });
+      }),
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'The Sunshine Court',
+        author: 'Nora Sakavic',
+        isbn: '',
+        language: 'eng',
+        publisher: 'Independently published',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.map((row) => row.coverUrl), [
+      'https://covers.openlibrary.org/b/id/42-M.jpg',
+      'https://covers.openlibrary.org/b/id/43-M.jpg',
+    ]);
+  });
+
+  test(
+    'incomplete Open Library edition list remains a manual choice',
+    () async {
+      final requests = <Uri>[];
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          requests.add(request.url);
+          if (request.url.host == 'www.googleapis.com')
+            return json({'items': []});
+          if (request.url.path.endsWith('/editions.json')) {
+            return json({'size': 300, 'entries': []});
+          }
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL38405068W',
+                'title': 'The Sunshine Court',
+                'author_name': ['Nora Sakavic'],
+                'cover_i': 999,
+                'editions': {
+                  'numFound': 300,
+                  'docs': [
+                    {
+                      'key': '/books/OL52245867M',
+                      'title': 'The Sunshine Court',
+                      'language': ['eng'],
+                      'publisher': ['Independently published'],
+                      'cover_i': 42,
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        }),
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'The Sunshine Court',
+          author: 'Nora Sakavic',
+          isbn: '',
+          language: 'en',
+          publisher: 'Independently published',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(
+        choices.single.coverUrl,
+        'https://covers.openlibrary.org/b/id/42-M.jpg',
+      );
+      expect(requests.length, 3);
+    },
+  );
+
   test('Brazilian language uses Portuguese Google Books results', () async {
     final catalog = BookCatalog(
       MockClient((request) async {

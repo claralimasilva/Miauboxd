@@ -2459,10 +2459,30 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
   bool expanded = false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);
+
+  Widget _buildDialog(BuildContext context, BoxConstraints constraints) {
     final theme = Theme.of(context);
     final text = widget.candidate.synopsis;
     final summaryStyle = theme.textTheme.bodyMedium;
+    // AlertDialog measures its content intrinsically. Measure the synopsis
+    // against the route's available width before entering that subtree;
+    // a LayoutBuilder inside it cannot answer intrinsic size requests.
+    final availableWidth =
+        constraints.maxWidth -
+        MediaQuery.viewInsetsOf(context).horizontal -
+        32 -
+        40;
+    final contentWidth = availableWidth.clamp(1.0, 520.0).toDouble();
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: summaryStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 5,
+      ellipsis: '…',
+    )..layout(maxWidth: contentWidth);
+    final long = painter.didExceedMaxLines;
+    painter.dispose();
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       constraints: const BoxConstraints(maxWidth: 580),
@@ -2471,7 +2491,7 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       content: SizedBox(
         key: const ValueKey('book-metadata-update-content'),
-        width: 520,
+        width: contentWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2511,35 +2531,17 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
                 onChanged: (value) =>
                     setState(() => useSummary = value ?? false),
               ),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final painter = TextPainter(
-                    text: TextSpan(text: text, style: summaryStyle),
-                    textDirection: Directionality.of(context),
-                    textScaler: MediaQuery.textScalerOf(context),
-                    maxLines: 5,
-                    ellipsis: '…',
-                  )..layout(maxWidth: constraints.maxWidth);
-                  final long = painter.didExceedMaxLines;
-                  painter.dispose();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        text,
-                        style: summaryStyle,
-                        maxLines: expanded ? null : 5,
-                        overflow: expanded ? null : TextOverflow.ellipsis,
-                      ),
-                      if (long)
-                        TextButton(
-                          onPressed: () => setState(() => expanded = !expanded),
-                          child: Text(expanded ? 'Recolher' : 'Ler mais'),
-                        ),
-                    ],
-                  );
-                },
+              Text(
+                text,
+                style: summaryStyle,
+                maxLines: expanded ? null : 5,
+                overflow: expanded ? null : TextOverflow.ellipsis,
               ),
+              if (long)
+                TextButton(
+                  onPressed: () => setState(() => expanded = !expanded),
+                  child: Text(expanded ? 'Recolher' : 'Ler mais'),
+                ),
             ],
           ],
         ),
