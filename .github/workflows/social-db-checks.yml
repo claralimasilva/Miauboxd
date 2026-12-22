@@ -118,6 +118,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_61_friend_activity_eligibility.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_61_friend_activity_push.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/friend_activity_eligibility_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/friend_activity_oauth_scope_test.sql
   books-backup-db:
     runs-on: ubuntu-latest
     timeout-minutes: 8
