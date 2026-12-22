@@ -1317,7 +1317,7 @@ void main() {
         'artistName': author,
         'trackViewUrl': 'https://books.apple.com/br/book/sample/id$id',
         'artworkUrl100': artwork,
-        'description': '<p>Sinopse de teste.</p>',
+        'description': '<p>Sinopse&#xa0;de teste.</p>',
       };
       const title = 'Find Me Where It Ends';
       final api = BookCatalog(

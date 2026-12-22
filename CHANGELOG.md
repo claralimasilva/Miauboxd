@@ -1,5 +1,8 @@
 # Próxima versão
 
+- Sinopses de livros vindas dos catálogos exibem caracteres e parágrafos corretamente, sem códigos HTML visíveis.
+- Em Revisar capa, busque capa e sinopse sem sair da lista; sugestões da busca em lote mantêm a sinopse encontrada.
+- Na edição de capas, cole imagens ou arraste arquivos no navegador; selecione imagens JPG, PNG, WebP e AVIF quando o dispositivo conseguir decodificá-las.
 - Buscar capas de livros verifica automaticamente lotes de cinco, sem trocar capas existentes. Em **Notificações**, dois cartões agrupam as capas atualizadas e os livros que precisam de revisão; confira sugestões ou procure manualmente.
 - No computador, os detalhes de obras voltam ao diálogo central, com as informações secundárias visíveis. No celular, o novo visual continua e os ícones da barra de notificações têm contraste com o tema.
 - A Conta Miau sincroniza a biblioteca ao abrir, voltar ao app e logo após salvar alterações. Com a biblioteca vinculada e um backup confirmado, a sincronização começa ativa, respeitando a opção de desligar.

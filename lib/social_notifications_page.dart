@@ -26,6 +26,7 @@ import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
 import 'book_catalog.dart';
+import 'catalog_synopsis.dart';
 import 'local_epub_reader.dart' show EpubLocalCover;
 import 'game_prices.dart';
 import 'price_alerts.dart';
@@ -140,36 +141,51 @@ class BookCoverReviewQueue extends ChangeNotifier {
 
   /// Only public candidate metadata and a minimal local identity are stored.
   /// Never serializes a review, notes, progress or the full library entry.
-  String serialize(String? owner) => jsonEncode({
-    'owner': owner,
-    'updated': _updated.values
-        .where((book) => !_localUpdated.contains(book.id))
-        .map(_identity)
-        .toList(),
-    'updatedLocal': _updated.values
-        .where((book) => _localUpdated.contains(book.id))
-        .map(_identity)
-        .toList(),
-    'reviews': [
-      for (final review in rows)
-        {
-          'book': _identity(review.book),
-          'options': [
-            for (final option in review.options)
-              {
-                'id': option.id,
-                'title': option.title,
-                'author': option.author,
-                'publisher': option.publisher,
-                'language': option.language,
-                'isbn': option.isbn,
-                'cover': option.coverUrl,
-                'provider': option.provider,
-              },
-          ],
-        },
-    ],
-  });
+  String serialize(String? owner) {
+    // Descriptions are optional cached public metadata. Bound the extra
+    // bytes across this local queue, and never store a truncated synopsis.
+    var remainingSynopsis = 512 * 1024;
+    String boundedSynopsis(String text) {
+      final cleaned = cleanCatalogSynopsis(text);
+      if (cleaned.length > 12000 || cleaned.length > remainingSynopsis) {
+        return '';
+      }
+      remainingSynopsis -= cleaned.length;
+      return cleaned;
+    }
+
+    return jsonEncode({
+      'owner': owner,
+      'updated': _updated.values
+          .where((book) => !_localUpdated.contains(book.id))
+          .map(_identity)
+          .toList(),
+      'updatedLocal': _updated.values
+          .where((book) => _localUpdated.contains(book.id))
+          .map(_identity)
+          .toList(),
+      'reviews': [
+        for (final review in rows)
+          {
+            'book': _identity(review.book),
+            'options': [
+              for (final option in review.options)
+                {
+                  'id': option.id,
+                  'title': option.title,
+                  'author': option.author,
+                  'publisher': option.publisher,
+                  'language': option.language,
+                  'isbn': option.isbn,
+                  'cover': option.coverUrl,
+                  'provider': option.provider,
+                  'description': boundedSynopsis(option.description),
+                },
+            ],
+          },
+      ],
+    });
+  }
 
   void restore(String? raw, String? owner, List<MediaEntry> library) {
     if (raw == null || raw.length > 8 * 1024 * 1024) return;
@@ -222,6 +238,7 @@ class BookCoverReviewQueue extends ChangeNotifier {
               isbn: value('isbn'),
               coverUrl: cover,
               provider: value('provider'),
+              description: cleanCatalogSynopsis(value('description')),
             ),
           );
         }
@@ -251,6 +268,10 @@ typedef PickReviewedCover = Future<bool> Function(
   BuildContext,
   BookCoverReview,
 );
+typedef SearchReviewedBook = Future<bool> Function(
+  BuildContext,
+  BookCoverReview,
+);
 
 /// The notification still opens its grouped list; entering a book starts a
 /// bounded sequence of that category. Selection/ignore never removes a book.
@@ -262,6 +283,7 @@ class _BookCoverReviewList extends StatefulWidget {
     required this.revision,
     this.choose,
     this.openManual,
+    this.search,
     this.pickGallery,
   });
   final BookCoverReviewQueue queue;
@@ -269,6 +291,7 @@ class _BookCoverReviewList extends StatefulWidget {
   final int revision;
   final ChooseReviewedCover? choose;
   final Future<bool> Function(BookCoverReview)? openManual;
+  final SearchReviewedBook? search;
   final PickReviewedCover? pickGallery;
 
   @override
@@ -347,6 +370,7 @@ class _BookCoverReviewListState extends State<_BookCoverReviewList> {
           queue: widget.queue,
           choose: widget.choose,
           openManual: widget.openManual,
+          search: widget.search,
           pickGallery: widget.pickGallery,
           revision: widget.revision,
         ),
@@ -509,6 +533,7 @@ class _BookCoverReviewSequence extends StatefulWidget {
     required this.revision,
     this.choose,
     this.openManual,
+    this.search,
     this.pickGallery,
   });
 
@@ -517,6 +542,7 @@ class _BookCoverReviewSequence extends StatefulWidget {
   final BookCoverReviewQueue queue;
   final ChooseReviewedCover? choose;
   final Future<bool> Function(BookCoverReview)? openManual;
+  final SearchReviewedBook? search;
   final PickReviewedCover? pickGallery;
 
   @override
@@ -572,6 +598,7 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
     BookEdition? edition,
     bool manual = false,
     bool gallery = false,
+    bool search = false,
   }) async {
     if (_busy ||
         !_sameAccount ||
@@ -581,6 +608,8 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
     }
     if (gallery
         ? widget.pickGallery == null
+        : search
+        ? widget.search == null
         : manual
         ? widget.openManual == null
         : widget.choose == null) {
@@ -593,13 +622,18 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
     try {
       final saved = gallery
           ? await widget.pickGallery!(context, review)
+          : search
+          ? await widget.search!(context, review)
           : manual
           ? await widget.openManual!(review)
           : await widget.choose!(review, edition);
       if (!mounted || !_sameAccount) return;
       if (!saved) {
         // Closing the manual editor without a new cover is not an error.
-        if (!manual && !gallery) {
+        if (!manual &&
+            !gallery &&
+            !search &&
+            (edition == null || edition.description.isEmpty)) {
           setState(
             () => _error = 'O livro mudou ou não foi possível salvar a capa.',
           );
@@ -611,10 +645,10 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
             review.matches(book) &&
             (book.poster.isNotEmpty || widget.queue.isLocalUpdated(book.id)),
       );
-      final ignored = !manual && !gallery && edition == null;
+      final ignored = !manual && !gallery && !search && edition == null;
       // A replaced review or a no-op must not count as a successful save.
       if (widget.queue.contains(review.book.id) || (!ignored && !coverSaved)) {
-        if (!manual && !gallery) {
+        if (!manual && !gallery && !search) {
           setState(() => _error = 'Não foi possível confirmar a capa salva.');
         }
         return;
@@ -702,13 +736,21 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                   ? () => _apply(review, edition: edition)
                   : null,
             ),
+          if (widget.search != null)
+            OutlinedButton.icon(
+              onPressed: actionsEnabled
+                  ? () => _apply(review, search: true)
+                  : null,
+              icon: const Icon(Icons.manage_search_rounded),
+              label: const Text('Buscar capa e sinopse'),
+            ),
           if (widget.pickGallery != null)
             OutlinedButton.icon(
               onPressed: actionsEnabled
                   ? () => _apply(review, gallery: true)
                   : null,
               icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('Adicionar da galeria'),
+              label: const Text('Adicionar imagem'),
             ),
           if (widget.openManual != null)
             OutlinedButton.icon(
@@ -964,6 +1006,7 @@ class SocialInboxButton extends StatefulWidget {
     this.coverReviews,
     this.onChooseCover,
     this.onOpenCoverReview,
+    this.onSearchReviewedBook,
     this.onPickCoverGallery,
   });
   final Color? color;
@@ -979,6 +1022,7 @@ class SocialInboxButton extends StatefulWidget {
   final BookCoverReviewQueue? coverReviews;
   final ChooseReviewedCover? onChooseCover;
   final Future<bool> Function(BookCoverReview)? onOpenCoverReview;
+  final SearchReviewedBook? onSearchReviewedBook;
   final PickReviewedCover? onPickCoverGallery;
   @override
   State<SocialInboxButton> createState() => _SocialInboxButtonState();
@@ -1107,6 +1151,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                     coverReviews: widget.coverReviews,
                     onChooseCover: widget.onChooseCover,
                     onOpenCoverReview: widget.onOpenCoverReview,
+                    onSearchReviewedBook: widget.onSearchReviewedBook,
                     onPickCoverGallery: widget.onPickCoverGallery,
                   ),
                 ),
@@ -1135,6 +1180,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.coverReviews,
     this.onChooseCover,
     this.onOpenCoverReview,
+    this.onSearchReviewedBook,
     this.onPickCoverGallery,
   });
   final SocialOpenWork? onOpen;
@@ -1149,6 +1195,7 @@ class HomeSocialInboxButton extends StatefulWidget {
   final BookCoverReviewQueue? coverReviews;
   final ChooseReviewedCover? onChooseCover;
   final Future<bool> Function(BookCoverReview)? onOpenCoverReview;
+  final SearchReviewedBook? onSearchReviewedBook;
   final PickReviewedCover? onPickCoverGallery;
 
   @override
@@ -1202,6 +1249,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
           coverReviews: widget.coverReviews,
           onChooseCover: widget.onChooseCover,
           onOpenCoverReview: widget.onOpenCoverReview,
+          onSearchReviewedBook: widget.onSearchReviewedBook,
           onPickCoverGallery: widget.onPickCoverGallery,
         );
       }
@@ -1240,6 +1288,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.coverReviews,
     this.onChooseCover,
     this.onOpenCoverReview,
+    this.onSearchReviewedBook,
     this.onPickCoverGallery,
   });
   final String? user;
@@ -1260,6 +1309,7 @@ class SocialNotificationsPage extends StatefulWidget {
   final BookCoverReviewQueue? coverReviews;
   final ChooseReviewedCover? onChooseCover;
   final Future<bool> Function(BookCoverReview)? onOpenCoverReview;
+  final SearchReviewedBook? onSearchReviewedBook;
   final PickReviewedCover? onPickCoverGallery;
   @override
   State<SocialNotificationsPage> createState() =>
@@ -2227,6 +2277,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           revision: revision,
           choose: widget.onChooseCover,
           openManual: widget.onOpenCoverReview,
+          search: widget.onSearchReviewedBook,
           pickGallery: widget.onPickCoverGallery,
         ),
       ),

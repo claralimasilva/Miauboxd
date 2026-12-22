@@ -1149,7 +1149,7 @@ void main() {
           closeTo(tester.getCenter(cover).dx, 1),
         );
         expect(find.text('Capa da galeria'), findsNothing);
-        expect(find.text('Escolher da galeria'), findsNothing);
+        expect(find.text('Adicionar imagem'), findsNothing);
         final thumbnail = find.byKey(const ValueKey('expand-work-poster'));
         await tester.ensureVisible(thumbnail);
         await tester.tap(thumbnail);
@@ -1157,11 +1157,11 @@ void main() {
         await tester.tap(find.byTooltip('Editar capa'));
         await tester.pumpAndSettle();
         expect(find.text('Buscar outra capa'), findsOneWidget);
-        expect(find.text('Escolher da galeria'), findsOneWidget);
+        expect(find.text('Adicionar imagem'), findsOneWidget);
         expect(find.text('Remover capa da galeria'), findsNothing);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.text('Escolher da galeria'), findsNothing);
+        expect(find.text('Adicionar imagem'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1232,7 +1232,7 @@ void main() {
                         title: 'Livro correspondente',
                         kind: MediaKind.book,
                         poster: 'https://example.com/cover.jpg',
-                        synopsis: synopsis,
+                        synopsis: synopsis.replaceAll(' ', '&#xa0;'),
                       ),
                       coverAvailable: true,
                       summaryAvailable: true,
