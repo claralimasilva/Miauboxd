@@ -61,7 +61,11 @@ if [[ "${VERCEL_ENV:-}" == preview && "${MIAU_SOCIAL_MEDIA_PREVIEW_ENABLED:-fals
     )
   fi
 fi
-flutter build web --release --base-href / "${preview_media_args[@]}" \
+miau_public_media_args=()
+if [[ "${VERCEL_ENV:-}" == production ]]; then
+  source scripts/public-social-media-build.sh
+fi
+flutter build web --release --base-href / "${preview_media_args[@]}" "${miau_public_media_args[@]}" \
   --dart-define="MIAU_OAUTH_WEB_ENABLED=$oauth" \
   --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$client" \
   --dart-define="MIAU_WEB_PUSH_ENABLED=$push" \

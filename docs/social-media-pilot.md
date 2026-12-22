@@ -93,3 +93,25 @@ GIPHY sem configurar nenhum bucket ou credencial AWS. Exige
 `MIAU_SOCIAL_MEDIA_ENABLED=true` e `MIAU_SOCIAL_GIPHY_ENABLED=true`; uploads
 binários e leitura de bytes falham fechados. A limpeza nesse modo só toca
 referências da GIPHY. Arquivos locais ficam para a prévia com S3 versionado.
+
+## Liberação de arquivos da galeria no aplicativo oficial
+
+O PR de liberação é separado do preview. PNG, JPEG, WebP e GIF da galeria
+usam o clipe; **Buscar GIF** da GIPHY fica desligado tanto no APK quanto
+na web e `MIAU_SOCIAL_GIPHY_ENABLED` deve ficar desligado no servidor público.
+Não precisa de chave GIPHY.
+
+**O PR não ativa sozinho.** Primeiro valide que o gateway HTTPS do Miauboxd
+está publicado, que o esquema 64 e a limpeza funcionam, que o S3 está privado
+e versionado e que duas contas fictícias passam no teste real de upload,
+visibilidade, animação e exclusão da versão exata. O servidor público deve
+usar `SOCIAL_GIPHY_ONLY=false` e jamais usar o bucket de ebooks.
+ 
+Depois dos testes, configure `MIAU_LOCAL_ATTACHMENTS_ORIGIN` com a origem
+HTTPS do gateway e `MIAU_LOCAL_ATTACHMENTS_ENABLED=true` em **ambos**:
+variáveis do repositório Actions para o APK e variáveis **Production**
+da Vercel para a web. Sem as duas variáveis válidas o clipe continua oculto.
+Reproduza o piloto com o navegador e o APK oficiais antes de anunciar.
+Para interromper uploads imediatamente, mantenha a flag do servidor
+`MIAU_SOCIAL_MEDIA_ENABLED` desligada; desative também o flag de build
+nas duas plataformas para que novos builds ocultem o clipe.
