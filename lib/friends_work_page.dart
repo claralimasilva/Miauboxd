@@ -7,6 +7,7 @@ import 'friends_contributions.dart';
 import 'social_library.dart' show SharedWork;
 import 'social_remote_library.dart' show resolveSharedCatalog, SocialOpenWork;
 import 'friends_work.dart';
+import 'friends_work_auto_sync.dart';
 import 'library.dart';
 import 'social_connections.dart';
 import 'social_notifications.dart';
@@ -22,6 +23,7 @@ class FriendsWorkPanel extends StatefulWidget {
     this.onOpenWork,
     this.loadContributions,
     this.openContribution,
+    this.autoSync,
   });
 
   final FriendsWorkAccess service;
@@ -37,6 +39,7 @@ class FriendsWorkPanel extends StatefulWidget {
     FriendsContribution,
   )?
   openContribution;
+  final FriendsWorkAutoSync? autoSync;
 
   @override
   State<FriendsWorkPanel> createState() => _FriendsWorkPanelState();
@@ -270,16 +273,60 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       ),
     );
     if (result == null || !_available) return;
-    await _mutate(
-      () => widget.service.progress(widget.user, group.id, result.progress),
-    );
+
+    await _mutate(() async {
+      final sync = widget.autoSync;
+      if (result.progress == null &&
+          sync != null &&
+          !await sync.setEnabled(
+            widget.user,
+            group.id,
+            group.work.key,
+            group.generation ?? '',
+            false,
+          )) {
+        throw StateError(
+          'Não foi possível desativar a atualização automática.',
+        );
+      }
+      if (!_available) return;
+      sync?.invalidate(widget.user, group.id);
+      await widget.service.progress(widget.user, group.id, result.progress);
+    });
+  }
+
+  Future<void> _setAuto(FriendsWorkGroup group, bool value) async {
+    final sync = widget.autoSync;
+    if (sync == null || !_available || _saving) return;
+    setState(() => _saving = true);
+    try {
+      if (!await sync.setEnabled(
+        widget.user,
+        group.id,
+        group.work.key,
+        group.generation ?? '',
+        value,
+      )) {
+        throw StateError('Não foi possível salvar a preferência.');
+      }
+    } catch (_) {
+      if (mounted && !_invalidAccount) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível alterar a atualização automática.'),
+          ),
+        );
+      }
+    } finally {
+      if (_available) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_invalidAccount) {
       return const Center(
-        child: Text('A Conta Miau mudou. Abra a Comunidade novamente.'),
+        child: Text('A Conta Miau mudou. Abra Juntos novamente.'),
       );
     }
     final focus = widget.focus;
@@ -383,6 +430,37 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
                           icon: const Icon(Icons.edit_outlined),
                           label: const Text('Compartilhar meu progresso'),
                         ),
+                        if (widget.autoSync case final sync?
+                            when group.generation != null)
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              'Atualizar meu progresso automaticamente nesta obra',
+                            ),
+                            subtitle: Text(
+                              sync.canEnable(widget.user)
+                                  ? 'Neste aparelho, o próximo progresso que você salvar será compartilhado com este grupo. Desligar não apaga a última posição enviada.'
+                                  : 'Vincule a biblioteca deste aparelho à sua Conta Miau para usar esta opção.',
+                            ),
+                            value: sync.enabled(
+                              widget.user,
+                              group.id,
+                              group.work.key,
+                              group.generation!,
+                            ),
+                            onChanged:
+                                _saving ||
+                                    _busy ||
+                                    (!sync.canEnable(widget.user) &&
+                                        !sync.enabled(
+                                          widget.user,
+                                          group.id,
+                                          group.work.key,
+                                          group.generation!,
+                                        ))
+                                ? null
+                                : (value) => _setAuto(group, value),
+                          ),
                       ] else ...[
                         Text(
                           '${group.ownerName} quer acompanhar esta obra com você.',
@@ -687,6 +765,8 @@ class _EditProgressDialogState extends State<_EditProgressDialog> {
             ),
             if (widget.kind == MediaKind.series ||
                 widget.kind == MediaKind.anime) ...[
+              if (widget.current?.absoluteEpisode case final episode?)
+                Text('Progresso compartilhado: episódio $episode.'),
               _number(_season, 'Temporada', 0, 999),
               _number(_episode, 'Episódio', 1, 99999),
             ] else if (widget.kind == MediaKind.book)

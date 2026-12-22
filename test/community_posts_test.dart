@@ -12,6 +12,8 @@ import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/community_posts.dart';
 import 'package:miauboxd/community_posts_panel.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/social_attachment_picker.dart';
+import 'package:miauboxd/social_media_client.dart';
 
 void main() {
   const owner = '00000000-0000-0000-0000-000000000001';
@@ -38,6 +40,77 @@ void main() {
             .millisecondsSinceEpoch,
       }),
     });
+  });
+
+  testWidgets('paperclip posts media and retries without another publication', (
+    tester,
+  ) async {
+    var publishes = 0;
+    final fixture = _PostingMedia();
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/miauboxd_social_works')) {
+        return http.Response(
+          jsonEncode([
+            {'work_key': workKey},
+          ]),
+          200,
+        );
+      }
+      if (request.method == 'POST' &&
+          request.url.path.endsWith('/miauboxd_community_posts')) {
+        publishes++;
+        final data = jsonDecode(request.body) as Map;
+        return http.Response(
+          jsonEncode([post(data['id'] as String, data['body'] as String)]),
+          201,
+        );
+      }
+      return http.Response('[]', 200);
+    });
+    addTearDown(client.close);
+    final gif = SocialAttachmentDraft(
+      base64Decode(
+        'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==',
+      ),
+      'image/gif',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CommunityPostsPanel(
+              service: CommunityPosts(MiauCloud(client)),
+              user: owner,
+              kind: MediaKind.anime,
+              catalog: 'mal:1',
+              episode: 0,
+              workKey: workKey,
+              showHeading: false,
+              socialMedia: fixture,
+              pickOnlineGif: (_) async => gif,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Texto da publicação');
+    await tester.tap(find.byTooltip('Anexar imagem ou GIF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buscar GIF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Postar'));
+    await tester.pumpAndSettle();
+    expect(publishes, 1);
+    expect(fixture.attempts, hasLength(1));
+    expect(find.textContaining('anexo não foi confirmado'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Concluir'));
+    await tester.tap(find.text('Concluir'));
+    await tester.pumpAndSettle();
+    expect(publishes, 1);
+    expect(fixture.attempts, [fixture.attempts.first, fixture.attempts.first]);
+    expect(find.text('Ver GIF'), findsOneWidget);
   });
 
   test('missing shared work triggers a single recovery, already shared works do not', () async {
@@ -501,4 +574,43 @@ void main() {
     expect(tester.getSize(field).height, closeTo(initial, 1));
     expect(tester.takeException(), isNull);
   });
+}
+
+class _PostingMedia implements SocialMediaAccess {
+  final attempts = <SocialMediaTarget>[];
+
+  @override
+  Future<List<SocialMediaRef?>> presence(
+    String user,
+    List<SocialMediaTarget> targets,
+  ) async => List<SocialMediaRef?>.filled(targets.length, null);
+
+  @override
+  Future<SocialMediaRef> upload(
+    String user,
+    SocialMediaTarget target,
+    SocialAttachmentDraft draft,
+  ) async {
+    attempts.add(target);
+    if (attempts.length == 1) throw const CloudFailure('Test failure');
+    return (
+      id: '30000000-0000-0000-0000-000000000001',
+      type: draft.mimeType,
+      giphyId: null,
+    );
+  }
+
+  @override
+  Future<SocialAttachmentDraft?> read(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  ) async => null;
+
+  @override
+  Future<void> remove(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  ) async {}
 }

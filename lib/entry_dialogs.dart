@@ -1629,6 +1629,11 @@ class _EntryDialogState extends State<EntryDialog> {
                       book &&
                       status == MediaStatus.completed &&
                       currentEntry?.status != MediaStatus.completed;
+                  final finishedFilm =
+                      widget.kind == MediaKind.film &&
+                      status == MediaStatus.completed &&
+                      (!isSaved ||
+                          currentEntry?.status != MediaStatus.completed);
                   final fanficFile = _newFanficAttachment;
                   if (bookFanfic && fanficFile != null) {
                     widget.onNewFanficAttachment?.call(fanficFile);
@@ -1686,7 +1691,8 @@ class _EntryDialogState extends State<EntryDialog> {
                                 ? 'Livro lido'
                                 : 'Progresso de leitura atualizado',
                           ),
-                        if (markCompletion && !episodic && !book)
+                        if (finishedFilm ||
+                            (markCompletion && widget.kind == MediaKind.game))
                           ActivityRecord(
                             DateTime.now(),
                             null,

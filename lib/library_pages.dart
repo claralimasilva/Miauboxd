@@ -40,6 +40,7 @@ extension _LibraryPages on _LibraryScreenState {
               final entry = items.where((item) => item.id == id).firstOrNull;
               if (entry != null) await edit(entry);
             },
+            autoSync: _friendsWorkAuto,
           ),
         ),
       );
@@ -193,17 +194,13 @@ extension _LibraryPages on _LibraryScreenState {
     final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]
+        : tab == 0 && !favorites
+        ? index.homeCandidates(kinds: selectedKinds, platform: platform)
         : index.candidates(
             kinds: selectedKinds,
             favorite: favorites,
             platform: platform,
-            status: favorites
-                ? null
-                : switch (tab) {
-                    0 => MediaStatus.active,
-                    2 => MediaStatus.planned,
-                    _ => null,
-                  },
+            status: !favorites && tab == 2 ? MediaStatus.planned : null,
           );
     final wishlistGenres = tab == 2
         ? items
@@ -241,7 +238,7 @@ extension _LibraryPages on _LibraryScreenState {
       }
       if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
-        0 => item.status == MediaStatus.active,
+        0 => true, // homeCandidates already restricts status and kind.
         2 => item.status == MediaStatus.planned,
         3 =>
           item.status == MediaStatus.completed ||
@@ -1063,7 +1060,14 @@ extension _LibraryPages on _LibraryScreenState {
               .toList();
           if (source.isEmpty) continue;
           final order = readHomeOrder(view.prefs, category);
-          final group = tab == 0 ? sortHomeEntries(source, order) : source;
+          final group = tab == 0
+              ? sortHomeCategoryEntries(
+                  source,
+                  order,
+                  prioritizePlannedFilms:
+                      category == MediaKind.film && !favorites,
+                )
+              : source;
           final key = '$tab:works:${category.name}';
           builders.add(
             () => tab != 0

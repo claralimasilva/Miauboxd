@@ -1,10 +1,12 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/friends_work.dart';
 import 'package:miauboxd/friends_contributions.dart';
 import 'package:miauboxd/social_notifications_page.dart';
+import 'package:miauboxd/friends_work_auto_sync.dart';
 import 'package:miauboxd/friends_work_page.dart';
 import 'package:miauboxd/catalog_screen.dart' show MediaPoster;
 import 'package:miauboxd/library.dart';
@@ -33,6 +35,7 @@ class _FakeFriends implements FriendsWorkAccess {
         ownerId: 'peer',
         ownerName: 'Amiga',
         accepted: accepted,
+        generation: accepted ? 'generation' : null,
         members: [
           if (accepted) ...[
             const FriendsWorkMember(
@@ -83,6 +86,7 @@ Future<void> _open(
   WidgetTester tester,
   _FakeFriends service, {
   FriendsWorkReference? focus,
+  FriendsWorkAutoSync? autoSync,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -106,6 +110,7 @@ Future<void> _open(
                   friendsFocus: focus,
                   initialFriends: true,
                   friendsService: service,
+                  autoSync: autoSync,
                 ),
               ),
             ),
@@ -345,5 +350,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.calls, contains('respond:false'));
     expect(find.text('Aceitar'), findsNothing);
+  });
+  testWidgets('acceptance is separate from the locally persisted auto option', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({cloudLocalOwnerKey: 'me'});
+    final prefs = await SharedPreferences.getInstance();
+    final auto = FriendsWorkAutoSync(prefs);
+    addTearDown(auto.dispose);
+    final service = _FakeFriends();
+    await _open(tester, service, focus: _book, autoSync: auto);
+    final consent = find.widgetWithText(
+      SwitchListTile,
+      'Atualizar meu progresso automaticamente nesta obra',
+    );
+    expect(consent, findsNothing);
+    await tester.ensureVisible(find.text('Aceitar'));
+    await tester.tap(find.text('Aceitar'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(consent).value, isFalse);
+    expect(service.published, isNull);
+    await tester.ensureVisible(consent);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(consent).value, isTrue);
+    final recreated = FriendsWorkAutoSync(prefs);
+    addTearDown(recreated.dispose);
+    expect(recreated.enabled('me', 'group', _book.key, 'generation'), isTrue);
+    expect(service.published, isNull);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    expect(recreated.enabled('me', 'group', _book.key, 'generation'), isFalse);
   });
 }

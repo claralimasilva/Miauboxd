@@ -299,6 +299,21 @@ List<MediaEntry> sortHomeEntries(
   return result;
 }
 
+List<MediaEntry> sortHomeCategoryEntries(
+  Iterable<MediaEntry> entries,
+  HomeOrder order, {
+  required bool prioritizePlannedFilms,
+}) {
+  final sorted = sortHomeEntries(entries, order);
+  if (!prioritizePlannedFilms) return sorted;
+  bool isPlannedFilm(MediaEntry item) =>
+      item.kind == MediaKind.film && item.status == MediaStatus.planned;
+  return [
+    ...sorted.where(isPlannedFilm),
+    ...sorted.where((item) => !isPlannedFilm(item)),
+  ];
+}
+
 class HomeSectionOrderButton extends StatelessWidget {
   const HomeSectionOrderButton({
     super.key,

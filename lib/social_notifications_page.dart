@@ -16,6 +16,7 @@ import 'community_posts.dart';
 import 'community_reply_page.dart';
 import 'release_inbox.dart';
 import 'friends_work.dart';
+import 'friends_work_auto_sync.dart';
 import 'friends_contributions.dart';
 import 'friends_work_page.dart';
 import 'releases.dart';
@@ -155,6 +156,7 @@ class SocialInboxButton extends StatefulWidget {
     this.refreshLocal,
     this.onOpenRelease,
     this.library = const [],
+    this.autoSync,
   });
   final Color? color;
   final SocialInboxBadgeCache? badgeCache;
@@ -164,6 +166,7 @@ class SocialInboxButton extends StatefulWidget {
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
   final List<MediaEntry> library;
+  final FriendsWorkAutoSync? autoSync;
   @override
   State<SocialInboxButton> createState() => _SocialInboxButtonState();
 }
@@ -276,6 +279,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                     releaseInbox: widget.releaseInbox,
                     refreshLocal: widget.refreshLocal,
                     onOpenRelease: widget.onOpenRelease,
+                    autoSync: widget.autoSync,
                     library: widget.library,
                   ),
                 ),
@@ -299,6 +303,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.refreshLocal,
     this.onOpenRelease,
     this.library = const [],
+    this.autoSync,
   });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
@@ -307,6 +312,7 @@ class HomeSocialInboxButton extends StatefulWidget {
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
   final List<MediaEntry> library;
+  final FriendsWorkAutoSync? autoSync;
 
   @override
   State<HomeSocialInboxButton> createState() => _HomeSocialInboxButtonState();
@@ -353,6 +359,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
           releaseInbox: widget.releaseInbox,
           refreshLocal: widget.refreshLocal,
           onOpenRelease: widget.onOpenRelease,
+          autoSync: widget.autoSync,
           library: widget.library,
         );
       }
@@ -385,6 +392,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.refreshLocal,
     this.onOpenRelease,
     this.library = const [],
+    this.autoSync,
   });
   final String? user;
   final bool initialPromotions;
@@ -398,6 +406,7 @@ class SocialNotificationsPage extends StatefulWidget {
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
   final List<MediaEntry> library;
+  final FriendsWorkAutoSync? autoSync;
   @override
   State<SocialNotificationsPage> createState() =>
       _SocialNotificationsPageState();
@@ -542,6 +551,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           key: ValueKey(_friendsFocus?.key),
           service: _friendsService,
           user: _user,
+          autoSync: widget.autoSync,
           library: widget.library,
           focus: _friendsFocus,
           onOpenWork: widget.onOpen,
