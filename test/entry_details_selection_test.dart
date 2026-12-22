@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/local_epub_reader.dart';
 import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/catalog_screen.dart' show discoverCardSpacing;
 import 'package:miauboxd/main.dart';
@@ -13,6 +14,23 @@ import "package:miauboxd/rating_stars.dart";
 Finder posterButton(String tooltip) => find.byWidgetPredicate(
   (widget) => widget is IconButton && widget.tooltip == tooltip,
 );
+
+Finder menuTile(String label) => find.widgetWithText(ListTile, label);
+Finder moreActions() => find.byKey(const ValueKey('entry-more-actions'));
+
+Future<void> openPosterMenu(WidgetTester tester) async {
+  if (posterButton('Recolher opções').evaluate().isNotEmpty) return;
+  await tester.ensureVisible(moreActions());
+  await tester.tap(moreActions());
+  await tester.pumpAndSettle();
+}
+
+Future<void> closePosterMenu(WidgetTester tester) async {
+  if (posterButton('Recolher opções').evaluate().isEmpty) return;
+  await tester.ensureVisible(moreActions());
+  await tester.tap(moreActions());
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUpAll(() async {
@@ -53,7 +71,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final button = posterButton('Adicionar à coleção');
+      await openPosterMenu(tester);
+      final button = menuTile('Adicionar à coleção');
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -93,7 +112,7 @@ void main() {
     },
   );
 
-  testWidgets('holding a poster action shows its label without activating it', (
+  testWidgets('poster menu long press does not activate any action', (
     tester,
   ) async {
     var writes = 0;
@@ -117,18 +136,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final favorite = posterButton('Adicionar aos favoritos');
-    await tester.longPress(favorite);
+    expect(menuTile('Adicionar aos favoritos'), findsNothing);
+    await tester.longPress(moreActions());
     await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('Adicionar aos favoritos'), findsOneWidget);
+    expect(find.text('Mais opções'), findsOneWidget);
     expect(writes, 0);
-    expect(tester.widget<IconButton>(favorite).isSelected, isFalse);
+    expect(menuTile('Adicionar aos favoritos'), findsNothing);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+    await openPosterMenu(tester);
+    final favorite = menuTile('Adicionar aos favoritos');
+    await tester.ensureVisible(favorite);
     await tester.tap(favorite);
     await tester.pumpAndSettle();
     expect(writes, 1);
-    expect(posterButton('Remover dos favoritos'), findsOneWidget);
+    expect(menuTile('Remover dos favoritos'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
 
@@ -421,7 +443,9 @@ void main() {
     expect(find.byType(EntryDialog), findsOneWidget);
     expect(find.text('Obra adicionada à biblioteca'), findsOneWidget);
     expect(find.byTooltip('Remover obra da biblioteca'), findsOneWidget);
-    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+    await openPosterMenu(tester);
+    await tester.ensureVisible(menuTile('Adicionar aos favoritos'));
+    await tester.tap(menuTile('Adicionar aos favoritos'));
     await tester.pumpAndSettle();
     expect(committed?.favorite, isTrue);
     expect(find.text('Adicionado aos favoritos'), findsOneWidget);
@@ -471,14 +495,13 @@ void main() {
       tester.getBottomLeft(status).dy,
       lessThan(tester.getTopLeft(more).dy),
     );
-    final community = posterButton('Avaliações da comunidade');
-    expect(community, findsOneWidget);
+    expect(menuTile('Avaliações da comunidade'), findsNothing);
+    expect(menuTile('Compartilhar obra'), findsNothing);
     final add = posterButton(
       'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
     );
     final first = tester.getRect(add);
-    final share = posterButton('Compartilhar obra');
-    final last = tester.getRect(share);
+    final last = tester.getRect(moreActions());
     final statusRect = tester.getRect(status);
     expect(first.left, greaterThanOrEqualTo(statusRect.left - 1));
     expect(last.right, lessThanOrEqualTo(statusRect.right + 1));
@@ -492,14 +515,15 @@ void main() {
     expect(style.iconSize!.resolve({}), 22);
     final poster = find.byKey(const ValueKey('entry-details-poster'));
     expect(tester.getSize(poster).height, greaterThanOrEqualTo(200));
+    await openPosterMenu(tester);
+    final community = menuTile('Avaliações da comunidade');
+    expect(community, findsOneWidget);
     expect(
-      (tester.widget<IconButton>(community).icon as Icon).icon,
+      (tester.widget<ListTile>(community).leading as Icon).icon,
       Icons.article_outlined,
     );
-    expect(
-      tester.getBottomLeft(community).dy,
-      lessThan(tester.getTopLeft(status).dy),
-    );
+    expect(menuTile('Compartilhar obra'), findsOneWidget);
+    await closePosterMenu(tester);
 
     await tester.ensureVisible(more);
     await tester.tap(more);
@@ -512,58 +536,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Discover visibility is a poster icon and reflects changes', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final entry = MediaEntry(
-      id: 'tmdb:movie:42',
-      title: 'Filme',
-      kind: MediaKind.film,
-      source: 'TMDB',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: EntryDialog(
-            kind: MediaKind.film,
-            entry: entry,
-            prefs: prefs,
-            isSaved: false,
+  testWidgets(
+    'Discover visibility is a named menu action and reflects changes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final entry = MediaEntry(
+        id: 'tmdb:movie:42',
+        title: 'Filme',
+        kind: MediaKind.film,
+        source: 'TMDB',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.film,
+              entry: entry,
+              prefs: prefs,
+              isSaved: false,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final hide = posterButton('Não mostrar no Descobrir');
-    final share = find.byTooltip('Compartilhar obra');
-    expect(hide, findsOneWidget);
-    expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
-    expect(tester.getCenter(hide).dx, lessThan(tester.getCenter(share).dx));
-    final community = posterButton('Avaliações da comunidade');
-    final favorite = posterButton('Adicionar aos favoritos');
-    expect(
-      tester.getCenter(favorite).dx,
-      lessThan(tester.getCenter(community).dx),
-    );
-    expect(tester.getCenter(community).dx, lessThan(tester.getCenter(hide).dx));
-    expect(
-      (tester.widget<IconButton>(hide).icon as Icon).icon,
-      Icons.visibility_off_outlined,
-    );
-    await hideDiscoverWork(prefs, entry);
-    await tester.pumpAndSettle();
-    final show = posterButton('Mostrar no Descobrir');
-    expect(show, findsOneWidget);
-    expect(
-      (tester.widget<IconButton>(show).icon as Icon).icon,
-      Icons.visibility_outlined,
-    );
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(menuTile('Ocultar obra'), findsNothing);
+      await openPosterMenu(tester);
+      final hide = menuTile('Ocultar obra');
+      final share = menuTile('Compartilhar obra');
+      expect(hide, findsOneWidget);
+      expect(share, findsOneWidget);
+      final community = menuTile('Avaliações da comunidade');
+      final favorite = menuTile('Adicionar aos favoritos');
+      expect(
+        tester.getCenter(favorite).dy,
+        lessThan(tester.getCenter(community).dy),
+      );
+      expect(
+        tester.getCenter(community).dy,
+        lessThan(tester.getCenter(hide).dy),
+      );
+      expect(
+        (tester.widget<ListTile>(hide).leading as Icon).icon,
+        Icons.visibility_off_outlined,
+      );
+      await hideDiscoverWork(prefs, entry);
+      await tester.pumpAndSettle();
+      final show = menuTile('Mostrar obra');
+      expect(show, findsOneWidget);
+      expect(
+        (tester.widget<ListTile>(show).leading as Icon).icon,
+        Icons.visibility_outlined,
+      );
+    },
+  );
 
   testWidgets('poster actions use readable colors in both themes', (
     tester,
@@ -593,23 +622,20 @@ void main() {
       await tester.pumpAndSettle();
       for (final tooltip in [
         'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
-        'Adicionar aos favoritos',
-        'Compartilhar obra',
+        'Mais opções',
       ]) {
         final button = tester.widget<IconButton>(posterButton(tooltip));
         expect(button.style!.backgroundColor!.resolve({}), colors.primary);
         expect(button.style!.foregroundColor!.resolve({}), colors.onPrimary);
       }
-      await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+      await openPosterMenu(tester);
+      await tester.ensureVisible(menuTile('Adicionar aos favoritos'));
+      await tester.tap(menuTile('Adicionar aos favoritos'));
       await tester.pumpAndSettle();
-      final favorite = tester.widget<IconButton>(
-        posterButton('Remover dos favoritos'),
+      final favorite = tester.widget<ListTile>(
+        menuTile('Remover dos favoritos'),
       );
-      expect(favorite.isSelected, isTrue);
-      expect(
-        favorite.style!.foregroundColor!.resolve({WidgetState.selected}),
-        colors.onPrimary,
-      );
+      expect((favorite.leading as Icon).icon, Icons.favorite_rounded);
     }
   });
 
@@ -654,20 +680,16 @@ void main() {
         'Adicionar a ${statusLabel(kind, MediaStatus.planned)}',
       );
       expect(add, findsOneWidget);
-      final favorite = find.byTooltip('Adicionar aos favoritos');
-      final share = find.byTooltip('Compartilhar obra');
+      final more = moreActions();
       final poster = find.byKey(const ValueKey('entry-details-poster'));
+      expect(menuTile('Adicionar aos favoritos'), findsNothing);
+      expect(menuTile('Compartilhar obra'), findsNothing);
       expect(
         tester.getTopLeft(add).dy,
         greaterThan(tester.getBottomLeft(poster).dy),
       );
-      expect(tester.getCenter(add).dy, tester.getCenter(favorite).dy);
-      expect(tester.getCenter(favorite).dy, tester.getCenter(share).dy);
-      expect(tester.getCenter(add).dx, lessThan(tester.getCenter(favorite).dx));
-      expect(
-        tester.getCenter(favorite).dx,
-        lessThan(tester.getCenter(share).dx),
-      );
+      expect(tester.getCenter(add).dy, tester.getCenter(more).dy);
+      expect(tester.getCenter(add).dx, lessThan(tester.getCenter(more).dx));
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(result?.status, MediaStatus.planned);
@@ -773,9 +795,11 @@ void main() {
             .onPressed,
         isNull,
       );
-      await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+      await openPosterMenu(tester);
+      await tester.ensureVisible(menuTile('Adicionar aos favoritos'));
+      await tester.tap(menuTile('Adicionar aos favoritos'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Remover dos favoritos'), findsOneWidget);
+      expect(menuTile('Remover dos favoritos'), findsOneWidget);
       await tester.ensureVisible(find.text('Selecionar'));
       await tester.tap(find.text('Selecionar'));
       await tester.pumpAndSettle();
@@ -903,7 +927,10 @@ void main() {
       expect(find.widgetWithText(TextField, 'Autor(a)'), findsNothing);
       expect(find.widgetWithText(TextField, 'Título'), findsNothing);
       expect(find.widgetWithText(TextField, 'Páginas lidas'), findsNothing);
-      final share = posterButton('Compartilhar obra');
+      expect(find.text('Verificar no Internet Archive'), findsNothing);
+      await openPosterMenu(tester);
+      expect(menuTile('Verificar no Internet Archive'), findsOneWidget);
+      final share = menuTile('Compartilhar obra');
       await tester.ensureVisible(share);
       await tester.tap(share);
       await tester.pumpAndSettle();
@@ -911,6 +938,7 @@ void main() {
       expect(find.text('Compartilhar card'), findsOneWidget);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
+      await closePosterMenu(tester);
       await tester.ensureVisible(evaluation);
       await tester.tap(evaluation);
       await tester.pumpAndSettle();
@@ -921,8 +949,15 @@ void main() {
       await tester.ensureVisible(details);
       await tester.tap(details);
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextField, 'Autor(a)'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'Título'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Autor(a)'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Título'), findsNothing);
+      expect(find.byTooltip('Editar autor(a)'), findsOneWidget);
+      expect(find.byTooltip('Editar título'), findsOneWidget);
+      expect(find.byTooltip('Editar editora'), findsOneWidget);
+      expect(
+        find.byTooltip('Editar total de páginas da edição'),
+        findsOneWidget,
+      );
       final pages = find.widgetWithText(ChoiceChip, 'Páginas');
       await tester.ensureVisible(pages);
       await tester.tap(pages);
@@ -932,6 +967,97 @@ void main() {
         find.widgetWithText(TextField, 'Progresso de leitura (%)'),
         findsNothing,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'imported book details show pencils and preserve identity and reading progress',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 1050));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      MediaEntry? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  saved = await showDialog<MediaEntry>(
+                    context: context,
+                    builder: (_) => EntryDialog(
+                      kind: MediaKind.book,
+                      entry: MediaEntry(
+                        id: 'imported-book',
+                        title: 'Livro original',
+                        kind: MediaKind.book,
+                        status: MediaStatus.active,
+                        source: 'Google Books',
+                        bookAuthor: 'Autor original',
+                        bookPublisher: 'Editora original',
+                        bookIsbn: '9780143127741',
+                        bookPercent: 74,
+                        total: 304,
+                        bookImportDetails: const {'binding': 'Capa comum'},
+                      ),
+                      isSaved: true,
+                    ),
+                  );
+                },
+                child: const Text('Abrir livro'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir livro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dados importados do Papel Amassado'), findsNothing);
+      expect(find.byTooltip('Editar título'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Título'), findsNothing);
+      final details = find.text('Mais detalhes');
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(find.text('Dados importados do Papel Amassado'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Título'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Editora'), findsNothing);
+
+      Future<void> change(String label, String next) async {
+        final pencil = find.byTooltip('Editar ${label.toLowerCase()}');
+        await tester.ensureVisible(pencil);
+        await tester.tap(pencil);
+        await tester.pumpAndSettle();
+        final field = find.widgetWithText(TextField, label);
+        expect(field, findsOneWidget);
+        await tester.enterText(field, next);
+        await tester.tap(find.widgetWithText(FilledButton, 'Aplicar'));
+        await tester.pumpAndSettle();
+        expect(field, findsNothing);
+      }
+
+      await change('Título', 'Livro editado');
+      await change('Autor(a)', 'Autora editada');
+      await change('Editora', 'Nova editora');
+      await change('Total de páginas da edição', '330');
+      final epub = tester.widget<EpubDetailsActions>(
+        find.byType(EpubDetailsActions),
+      );
+      expect(epub.title, 'Livro editado');
+      expect(epub.archiveAuthor, 'Autora editada');
+      expect(epub.showArchiveAction, isFalse);
+      await openPosterMenu(tester);
+      expect(menuTile('Verificar no Internet Archive'), findsOneWidget);
+      await closePosterMenu(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+      await tester.pumpAndSettle();
+      expect(saved?.id, 'imported-book');
+      expect(saved?.title, 'Livro editado');
+      expect(saved?.bookAuthor, 'Autora editada');
+      expect(saved?.bookPublisher, 'Nova editora');
+      expect(saved?.bookIsbn, '9780143127741');
+      expect(saved?.total, 330);
+      expect(saved?.bookProgressPercent, 74);
+      expect(saved?.bookImportDetails['binding'], 'Capa comum');
       expect(tester.takeException(), isNull);
     },
   );

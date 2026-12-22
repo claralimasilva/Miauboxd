@@ -149,6 +149,39 @@ class BookCatalog {
     ).join(' ');
   }
 
+  // Imported series labels (e.g. "O Timbre (Scythe #3)" or
+  // "The Murder of Roger Ackroyd (Poirot)") are not necessarily printed in
+  // the edition title. Keep the original identity and use the main title
+  // only to retrieve candidates for explicit review.
+  static final _titleSuffix = RegExp(r'\s+\(([^()]+)\)\s*$');
+  static final _seriesVolume = RegExp(
+    r'(?:#\s*|(?:livro|book|volume|vol\.?)\s*)(\d+)\b',
+    caseSensitive: false,
+  );
+  static final _subtitleSeparator = RegExp(r'\s*:\s*|\s+[–—-]\s+');
+
+  static String _seriesSearchTitle(String value) {
+    final stripped = value.trim().replaceFirst(_titleSuffix, '').trim();
+    return stripped.isEmpty ? value.trim() : stripped;
+  }
+
+  static bool _seriesTitleCandidate(String first, String second) {
+    final core = _seriesSearchTitle(first);
+    if (core == first.trim()) return false;
+    final candidate = _seriesSearchTitle(second);
+    final requestedVolume = _seriesVolume.firstMatch(first)?.group(1);
+    final returnedVolume = _seriesVolume.firstMatch(second)?.group(1);
+    if (requestedVolume != null &&
+        returnedVolume != null &&
+        int.tryParse(requestedVolume) != int.tryParse(returnedVolume)) {
+      return false;
+    }
+    final key = _tokens(core).join(' ');
+    if (key.isEmpty) return false;
+    return _tokens(candidate).join(' ') == key ||
+        _tokens(candidate.split(_subtitleSeparator).first).join(' ') == key;
+  }
+
   static bool _plausibleTitle(String first, String second) {
     const stopwords = {
       'a',
@@ -166,6 +199,7 @@ class BookCatalog {
       'and',
       'e',
     };
+    if (_seriesTitleCandidate(first, second)) return true;
     final a = _tokens(first).where((w) => !stopwords.contains(w)).toList();
     final b = _tokens(second).where((w) => !stopwords.contains(w)).toList();
     if (a.isEmpty || a.length != b.length) return false;
@@ -223,13 +257,13 @@ class BookCatalog {
     final authorKey = _authorKey(author);
     final publisherKey = _tokens(publisher).join(' ');
     if (titleKey.isEmpty || authorKey.isEmpty) return '';
-    final query = '$title $author'.trim();
+    final query = '${_seriesSearchTitle(title)} $author'.trim();
     if (query.length > 160) return '';
     final language = _languageCode(
       Zone.current[_coverLanguage] as String? ?? '',
     );
     final books = await _cached(
-      'cover:${query.toLowerCase()}:$language',
+      'cover:${title.toLowerCase()}:${author.toLowerCase()}:$language',
       () async {
         final google = await _json(
           Uri.https('www.googleapis.com', '/books/v1/volumes', {

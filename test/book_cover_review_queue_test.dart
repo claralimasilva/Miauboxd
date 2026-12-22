@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/book_catalog.dart';
+import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/social_notifications_page.dart';
 
@@ -101,6 +102,249 @@ void main() {
     await tester.pumpAndSettle();
     expect(queue.updated, isEmpty);
     expect(queue.rows.length, 3);
+    await tester.pumpWidget(const SizedBox());
+    queue.dispose();
+  });
+
+  testWidgets(
+    'cover sequence advances after verified save, swipes, and stays on cancellation',
+    (tester) async {
+      final queue = BookCoverReviewQueue()
+        ..add(BookCoverReview(book('A'), [candidate, secondCandidate]))
+        ..add(BookCoverReview(book('B'), [candidate, secondCandidate]))
+        ..add(BookCoverReview(book('C'), [candidate, secondCandidate]));
+      var accept = false;
+      var manual = false;
+      final calls = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SocialNotificationsPage(
+            user: null,
+            coverReviews: queue,
+            onChooseCover: (row, edition) async {
+              calls.add(row.book.id);
+              if (!accept) return false;
+              if (edition == null) {
+                queue.remove(row.book.id);
+              } else {
+                queue.recordUpdated(
+                  book(row.book.id, poster: edition.coverUrl),
+                );
+              }
+              return true;
+            },
+            onOpenCoverReview: (row) async {
+              if (!manual) return false;
+              queue.recordUpdated(
+                book(row.book.id, poster: secondCandidate.coverUrl),
+              );
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Capas para revisar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 1 de 3'), findsOneWidget);
+      final choice = find
+          .widgetWithText(ListTile, candidate.title)
+          .hitTestable();
+      await tester.tap(choice.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 1 de 3'), findsOneWidget);
+      expect(queue.contains('A'), isTrue);
+      expect(calls, ['A']);
+      accept = true;
+      await tester.tap(choice.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 2 de 3'), findsOneWidget);
+      expect(queue.updated.single.id, 'A');
+      expect(calls, ['A', 'A']);
+      await tester.tap(find.byTooltip('Livro anterior'));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 1 de 3'), findsOneWidget);
+      expect(find.text('Capa atualizada.'), findsOneWidget);
+      await tester.drag(find.byType(PageView), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 2 de 3'), findsOneWidget);
+      await tester.tap(find.text('Abrir ficha do livro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 2 de 3'), findsOneWidget);
+      expect(queue.contains('B'), isTrue);
+      manual = true;
+      await tester.tap(find.text('Abrir ficha do livro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 3 de 3'), findsOneWidget);
+      expect(queue.updated.map((entry) => entry.id), ['A', 'B']);
+      await tester.tap(find.byTooltip('Ignorar sugestões'));
+      await tester.pumpAndSettle();
+      expect(queue.rows, isEmpty);
+      expect(find.text('Sugestões ignoradas.'), findsOneWidget);
+      expect(find.text('Depois'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      queue.dispose();
+    },
+  );
+
+  testWidgets(
+    'unrecognized list supports manual picker cancellation and bulk ignores',
+    (tester) async {
+      final queue = BookCoverReviewQueue()
+        ..add(BookCoverReview(book('C'), []))
+        ..add(BookCoverReview(book('E'), [candidate]))
+        ..add(BookCoverReview(book('F'), []))
+        ..add(BookCoverReview(book('R'), [candidate, secondCandidate]));
+      final ignored = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SocialNotificationsPage(
+            user: null,
+            coverReviews: queue,
+            onChooseCover: (row, edition) async {
+              expect(edition, isNull);
+              ignored.add(row.book.id);
+              queue.remove(row.book.id);
+              return true;
+            },
+            onOpenCoverReview: (_) async => false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Capas sem reconhecimento'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Livro C'));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 1 de 3'), findsOneWidget);
+      expect(find.textContaining('Não houve correspondência'), findsNothing);
+      await tester.tap(find.text('Abrir ficha do livro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Livro 1 de 3'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Ignorar sugestões de Livro C'));
+      await tester.pumpAndSettle();
+      expect(ignored, ['C']);
+      final boxes = find.byType(Checkbox);
+      expect(boxes, findsNWidgets(2));
+      await tester.tap(boxes.at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(boxes.at(1));
+      await tester.pumpAndSettle();
+      expect(queue.unrecognized.length, 2); // Selecting is never a deletion.
+      await tester.tap(find.text('Ignorar selecionados (2)'));
+      await tester.pumpAndSettle();
+      expect(ignored, ['C', 'E', 'F']);
+      expect(queue.unrecognized, isEmpty);
+      expect(queue.ambiguous.single.book.id, 'R');
+      expect(queue.updated, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      queue.dispose();
+    },
+  );
+
+  testWidgets('account revision invalidates an open cover sequence', (
+    tester,
+  ) async {
+    final queue = BookCoverReviewQueue()
+      ..add(BookCoverReview(book('A'), [candidate, secondCandidate]));
+    var writes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SocialNotificationsPage(
+          user: null,
+          coverReviews: queue,
+          onChooseCover: (_, _) async {
+            writes++;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Capas para revisar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
+    await tester.pumpAndSettle();
+    MiauCloud.localAccountRevision.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('A Conta Miau mudou.'), findsOneWidget);
+    expect(find.byTooltip('Ignorar sugestões'), findsNothing);
+    expect(writes, 0);
+    await tester.pumpWidget(const SizedBox());
+    queue.dispose();
+  });
+
+  test(
+    'local cover markers restore only private presence, not bytes or paths',
+    () {
+      final queue = BookCoverReviewQueue();
+      final a = book('A');
+      queue.recordUpdated(a, local: true);
+      final json = queue.serialize('owner-a');
+      expect(json, isNot(contains('private review text')));
+      final restored = BookCoverReviewQueue();
+      restored.restore(json, 'owner-b', [a]);
+      expect(restored.hasNotices, isFalse);
+      restored.restore(json, 'owner-a', [a]);
+      expect(restored.isLocalUpdated('A'), isTrue);
+      expect(restored.updated.single.poster, isEmpty);
+      restored.reconcileLocalCovers({'A'}, [a]);
+      expect(restored.isLocalUpdated('A'), isTrue);
+      restored.reconcileLocalCovers({}, [a]);
+      expect(restored.hasNotices, isFalse);
+      restored.add(BookCoverReview(a, []));
+      restored.reconcileLocalCovers({'A'}, [a]);
+      expect(restored.rows, isEmpty);
+      expect(restored.isLocalUpdated('A'), isTrue);
+      queue.dispose();
+      restored.dispose();
+    },
+  );
+
+  testWidgets('gallery cancel stays and verified private cover moves to next', (
+    tester,
+  ) async {
+    final queue = BookCoverReviewQueue()
+      ..add(BookCoverReview(book('A'), []))
+      ..add(BookCoverReview(book('B'), [candidate]));
+    var confirm = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SocialNotificationsPage(
+          user: null,
+          coverReviews: queue,
+          onChooseCover: (_, _) async => false,
+          onPickCoverGallery: (_, row) async {
+            if (!confirm) return false;
+            queue.recordUpdated(row.book, local: true);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Capas sem reconhecimento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adicionar da galeria'));
+    await tester.pumpAndSettle();
+    expect(find.text('Livro 1 de 2'), findsOneWidget);
+    expect(queue.contains('A'), isTrue);
+    confirm = true;
+    await tester.tap(find.text('Adicionar da galeria'));
+    await tester.pumpAndSettle();
+    expect(find.text('Livro 2 de 2'), findsOneWidget);
+    expect(queue.updated.single.poster, isEmpty);
+    expect(queue.isLocalUpdated('A'), isTrue);
+    expect(queue.contains('A'), isFalse);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     queue.dispose();
   });

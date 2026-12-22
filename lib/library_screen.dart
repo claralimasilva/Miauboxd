@@ -99,7 +99,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     retryableBookCovers.clear();
     coverReviewQueue.clear();
     unawaited(view.prefs.remove(BookCoverReviewQueue.prefsKey));
+    unawaited(_refreshGalleryCoverPresence());
   }
+
+  void _galleryCoverChanged() => unawaited(_refreshGalleryCoverPresence());
 
   final attemptedBookCovers = <String>{};
   final retryableBookCovers = <String>{};
@@ -662,6 +665,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             coverReviews: coverReviewQueue,
             onChooseCover: _chooseReviewedBookCover,
             onOpenCoverReview: _openReviewedBook,
+            onPickCoverGallery: _pickReviewedBookCover,
             autoSync: _friendsWorkAuto,
             user: cloud.userId,
             initialPromotions: priceAlertsEnabled && promotions == true,
@@ -1052,6 +1056,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _coverRetryTimer?.cancel();
     _wishlistRefreshTimer?.cancel();
     MiauCloud.localAccountRevision.removeListener(_coverAccountChanged);
+    EpubShelf.revision.removeListener(_galleryCoverChanged);
     coverReviewQueue.removeListener(_persistCoverReviews);
     coverReviewQueue.dispose();
     _friendsWorkAuto.dispose();
@@ -1154,6 +1159,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       items,
     );
     coverReviewQueue.addListener(_persistCoverReviews);
+    EpubShelf.revision.addListener(_galleryCoverChanged);
+    unawaited(_refreshGalleryCoverPresence());
     unawaited(
       SocialLocalVersion.initialize(
         widget.prefs,
@@ -1624,6 +1631,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 coverReviews: coverReviewQueue,
                 onChooseCover: _chooseReviewedBookCover,
                 onOpenCoverReview: _openReviewedBook,
+                onPickCoverGallery: _pickReviewedBookCover,
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
                 autoSync: _friendsWorkAuto,
                 badgeCache: _socialBadgeCache,

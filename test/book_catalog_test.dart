@@ -502,6 +502,116 @@ void main() {
     expect(languages, [null, 'pt']);
   });
 
+  test('series suffix searches the main title and requires cover review', () async {
+    final hosts = <String>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == 'www.googleapis.com') {
+          expect(request.url.queryParameters['q'], 'O Timbre Neal Shusterman');
+          return json({
+            'items': [
+              for (final row in [
+                ('match', 'O Timbre', 'Neal Shusterman'),
+                (
+                  'subtitle',
+                  'O Timbre: O Ceifador, livro 3',
+                  'Neal Shusterman',
+                ),
+                ('wrong-volume', 'O Timbre (O Ceifador #2)', 'Neal Shusterman'),
+                ('wrong-author', 'O Timbre', 'Outra pessoa'),
+                ('wrong-title', 'O Timbre perdido', 'Neal Shusterman'),
+              ])
+                {
+                  'id': row.$1,
+                  'volumeInfo': {
+                    'title': row.$2,
+                    'authors': [row.$3],
+                    'language': 'pt',
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=${row.$1}',
+                    },
+                  },
+                },
+            ],
+          });
+        }
+        if (request.url.host == 'openlibrary.org') {
+          expect(request.url.queryParameters['q'], 'O Timbre Neal Shusterman');
+          return json({'docs': []});
+        }
+        expect(request.url.host, 'itunes.apple.com');
+        expect(request.url.queryParameters['term'], 'O Timbre Neal Shusterman');
+        return json({'results': []});
+      }),
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'O Timbre (Scythe #3)',
+        author: 'Neal Shusterman',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.map((row) => row.title), [
+      'O Timbre',
+      'O Timbre: O Ceifador, livro 3',
+    ]);
+    expect(hosts, [
+      'www.googleapis.com',
+      'openlibrary.org',
+      'itunes.apple.com',
+    ]);
+  });
+
+  test(
+    'a parenthesized series name need not match the edition title',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com') {
+            expect(
+              request.url.queryParameters['q'],
+              'The Murder of Roger Ackroyd Agatha Christie',
+            );
+            return json({
+              'items': [
+                {
+                  'id': 'poirot',
+                  'volumeInfo': {
+                    'title': 'The Murder of Roger Ackroyd',
+                    'authors': ['Agatha Christie'],
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=poirot',
+                    },
+                  },
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'openlibrary.org') return json({'docs': []});
+          return json({'results': []});
+        }),
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'The Murder of Roger Ackroyd (Poirot)',
+          author: 'Agatha Christie',
+          isbn: '',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(choices.single.title, 'The Murder of Roger Ackroyd');
+    },
+  );
+
   test('finds The Extra with a natural-language author connector', () async {
     final calls = <String>[];
     final catalog = BookCatalog(

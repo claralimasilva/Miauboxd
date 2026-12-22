@@ -26,6 +26,7 @@ import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
 import 'book_catalog.dart';
+import 'local_epub_reader.dart' show EpubLocalCover;
 import 'game_prices.dart';
 import 'price_alerts.dart';
 
@@ -48,17 +49,64 @@ class BookCoverReview {
 class BookCoverReviewQueue extends ChangeNotifier {
   final _rows = <String, BookCoverReview>{};
   final _updated = <String, MediaEntry>{};
+  final _localUpdated = <String>{};
   List<MediaEntry> get updated => List.unmodifiable(_updated.values);
   bool get hasNotices => _rows.isNotEmpty || _updated.isNotEmpty;
   bool hasChoices(String id) => _rows[id]?.options.isNotEmpty == true;
-  void recordUpdated(MediaEntry book) {
+  bool isLocalUpdated(String id) => _localUpdated.contains(id);
+
+  void recordUpdated(MediaEntry book, {bool local = false}) {
     _rows.remove(book.id);
     _updated[book.id] = book;
+    if (local) {
+      _localUpdated.add(book.id);
+    } else {
+      _localUpdated.remove(book.id);
+    }
     notifyListeners();
+  }
+
+  /// Revalidate persisted local markers against the private database. Never
+  /// infer local cover presence from a stale queue or publish its image bytes.
+  void reconcileLocalCovers(Set<String> ids, List<MediaEntry> library) {
+    final books = {for (final book in library) book.id: book};
+    var changed = false;
+    for (final id in _localUpdated.toList()) {
+      final previous = _updated[id];
+      final current = books[id];
+      if (previous != null &&
+          current != null &&
+          BookCoverReview(previous, const []).matches(current) &&
+          ids.contains(id)) {
+        continue;
+      }
+      _localUpdated.remove(id);
+      if (current == null ||
+          previous == null ||
+          !BookCoverReview(previous, const []).matches(current) ||
+          current.poster.isEmpty) {
+        _updated.remove(id);
+      } else {
+        _updated[id] = current;
+      }
+      changed = true;
+    }
+    for (final row in rows) {
+      final book = books[row.book.id];
+      if (book == null || !row.matches(book) || !ids.contains(book.id)) {
+        continue;
+      }
+      _rows.remove(book.id);
+      _updated[book.id] = book;
+      _localUpdated.add(book.id);
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   void clearUpdated() {
     _updated.clear();
+    _localUpdated.clear();
     notifyListeners();
   }
 
@@ -94,7 +142,14 @@ class BookCoverReviewQueue extends ChangeNotifier {
   /// Never serializes a review, notes, progress or the full library entry.
   String serialize(String? owner) => jsonEncode({
     'owner': owner,
-    'updated': _updated.values.map(_identity).toList(),
+    'updated': _updated.values
+        .where((book) => !_localUpdated.contains(book.id))
+        .map(_identity)
+        .toList(),
+    'updatedLocal': _updated.values
+        .where((book) => _localUpdated.contains(book.id))
+        .map(_identity)
+        .toList(),
     'reviews': [
       for (final review in rows)
         {
@@ -137,6 +192,13 @@ class BookCoverReviewQueue extends ChangeNotifier {
         final book = current(identity);
         if (book != null && book.poster.isNotEmpty) _updated[book.id] = book;
       }
+      for (final identity in (data['updatedLocal'] as List? ?? []).take(5000)) {
+        final book = current(identity);
+        if (book != null) {
+          _updated[book.id] = book;
+          _localUpdated.add(book.id);
+        }
+      }
       for (final raw
           in (data['reviews'] as List? ?? []).take(5000).whereType<Map>()) {
         final book = current(raw['book']);
@@ -168,6 +230,7 @@ class BookCoverReviewQueue extends ChangeNotifier {
     } catch (_) {
       _rows.clear();
       _updated.clear();
+      _localUpdated.clear();
     }
   }
 
@@ -175,6 +238,7 @@ class BookCoverReviewQueue extends ChangeNotifier {
     if (!hasNotices) return;
     _rows.clear();
     _updated.clear();
+    _localUpdated.clear();
     notifyListeners();
   }
 }
@@ -183,6 +247,565 @@ typedef ChooseReviewedCover = Future<bool> Function(
   BookCoverReview,
   BookEdition?,
 );
+typedef PickReviewedCover = Future<bool> Function(
+  BuildContext,
+  BookCoverReview,
+);
+
+/// The notification still opens its grouped list; entering a book starts a
+/// bounded sequence of that category. Selection/ignore never removes a book.
+class _BookCoverReviewList extends StatefulWidget {
+  const _BookCoverReviewList({
+    required this.queue,
+    required this.updated,
+    required this.unrecognized,
+    required this.revision,
+    this.choose,
+    this.openManual,
+    this.pickGallery,
+  });
+  final BookCoverReviewQueue queue;
+  final bool updated, unrecognized;
+  final int revision;
+  final ChooseReviewedCover? choose;
+  final Future<bool> Function(BookCoverReview)? openManual;
+  final PickReviewedCover? pickGallery;
+
+  @override
+  State<_BookCoverReviewList> createState() => _BookCoverReviewListState();
+}
+
+class _BookCoverReviewListState extends State<_BookCoverReviewList> {
+  final _selected = <BookCoverReview>{};
+  bool _busy = false;
+  String? _error;
+  bool get _sameAccount =>
+      widget.revision == MiauCloud.localAccountRevision.value;
+
+  @override
+  void initState() {
+    super.initState();
+    MiauCloud.localAccountRevision.addListener(_accountChanged);
+  }
+
+  void _accountChanged() {
+    if (mounted) setState(_selected.clear);
+  }
+
+  @override
+  void dispose() {
+    MiauCloud.localAccountRevision.removeListener(_accountChanged);
+    super.dispose();
+  }
+
+  Future<void> _ignore(List<BookCoverReview> rows) async {
+    final choose = widget.choose;
+    if (_busy || !_sameAccount || choose == null || rows.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var failed = false;
+    try {
+      for (final row in rows) {
+        if (!mounted || !_sameAccount) return;
+        if (!widget.queue.containsReview(row)) continue;
+        try {
+          final result = await choose(row, null);
+          if (!mounted || !_sameAccount) return;
+          if (result && !widget.queue.contains(row.book.id)) {
+            _selected.remove(row);
+          } else {
+            failed = true;
+          }
+        } catch (_) {
+          failed = true;
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (failed && _sameAccount) {
+            _error =
+                'Não foi possível ignorar todas as sugestões selecionadas.';
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _open(List<BookCoverReview> reviews, BookCoverReview row) async {
+    if (_busy || !_sameAccount || !widget.queue.containsReview(row)) return;
+    final index = reviews.indexOf(row);
+    if (index < 0) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _BookCoverReviewSequence(
+          reviews: List.unmodifiable(reviews),
+          initialPage: index,
+          queue: widget.queue,
+          choose: widget.choose,
+          openManual: widget.openManual,
+          pickGallery: widget.pickGallery,
+          revision: widget.revision,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.updated
+              ? 'Capas atualizadas'
+              : widget.unrecognized
+              ? 'Capas sem reconhecimento'
+              : 'Capas para revisar',
+        ),
+      ),
+      body: !_sameAccount
+          ? const Center(child: Text('A Conta Miau mudou.'))
+          : ListenableBuilder(
+              listenable: widget.queue,
+              builder: (_, _) {
+                final reviews = widget.unrecognized
+                    ? widget.queue.unrecognized
+                    : widget.queue.ambiguous;
+                final selected = reviews.where(_selected.contains).toList();
+                return Column(
+                  children: [
+                    if (_busy) const LinearProgressIndicator(),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(_error!),
+                      ),
+                    if (!widget.updated && selected.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : () => _ignore(selected),
+                          icon: const Icon(Icons.close_rounded),
+                          label: Text(
+                            'Ignorar selecionados (${selected.length})',
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(12),
+                        children: [
+                          if (widget.updated) ...[
+                            for (final book in widget.queue.updated)
+                              ListTile(
+                                leading: widget.queue.isLocalUpdated(book.id)
+                                    ? SizedBox(
+                                        width: 42,
+                                        height: 56,
+                                        child: EpubLocalCover(
+                                          bookId: book.id,
+                                          child: const Icon(
+                                            Icons.image_outlined,
+                                          ),
+                                        ),
+                                      )
+                                    : BookCatalog.isTrustedRecoveryCover(
+                                        book.poster,
+                                      )
+                                    ? SizedBox(
+                                        width: 42,
+                                        height: 56,
+                                        child: Image.network(
+                                          book.poster,
+                                          fit: BoxFit.contain,
+                                          errorBuilder:
+                                              (context, error, stack) =>
+                                                  const Icon(
+                                                    Icons.check_circle_outline,
+                                                  ),
+                                        ),
+                                      )
+                                    : const Icon(Icons.check_circle_outline),
+                                title: Text(book.title),
+                                subtitle: Text(book.bookAuthor),
+                              ),
+                            if (widget.queue.updated.isNotEmpty)
+                              TextButton(
+                                onPressed: widget.queue.clearUpdated,
+                                child: const Text('Limpar resumo'),
+                              ),
+                          ] else ...[
+                            for (final row in reviews)
+                              ListTile(
+                                leading: widget.choose == null
+                                    ? const Icon(Icons.image_search_rounded)
+                                    : Checkbox(
+                                        semanticLabel:
+                                            'Selecionar ${row.book.title}',
+                                        value: _selected.contains(row),
+                                        onChanged: _busy
+                                            ? null
+                                            : (value) => setState(() {
+                                                if (value == true) {
+                                                  _selected.add(row);
+                                                } else {
+                                                  _selected.remove(row);
+                                                }
+                                              }),
+                                      ),
+                                title: Text(row.book.title),
+                                subtitle: row.options.isEmpty
+                                    ? const Text('Buscar manualmente')
+                                    : Text(
+                                        '${row.options.length} ${row.options.length == 1 ? 'sugestão' : 'sugestões'}',
+                                      ),
+                                trailing: widget.choose == null
+                                    ? null
+                                    : IconButton(
+                                        tooltip:
+                                            'Ignorar sugestões de ${row.book.title}',
+                                        icon: const Icon(Icons.close_rounded),
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _ignore([row]),
+                                      ),
+                                onTap: _busy
+                                    ? null
+                                    : selected.isNotEmpty
+                                    ? () => setState(() {
+                                        if (!_selected.remove(row)) {
+                                          _selected.add(row);
+                                        }
+                                      })
+                                    : () => _open(reviews, row),
+                              ),
+                            if (reviews.isEmpty)
+                              const Center(
+                                child: Text('Nenhum livro pendente.'),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+    ),
+  );
+}
+
+/// Keep the snapshot order while reviews are removed. Swiping back to a
+/// completed or externally changed row is read-only.
+class _BookCoverReviewSequence extends StatefulWidget {
+  const _BookCoverReviewSequence({
+    required this.reviews,
+    required this.initialPage,
+    required this.queue,
+    required this.revision,
+    this.choose,
+    this.openManual,
+    this.pickGallery,
+  });
+
+  final List<BookCoverReview> reviews;
+  final int initialPage, revision;
+  final BookCoverReviewQueue queue;
+  final ChooseReviewedCover? choose;
+  final Future<bool> Function(BookCoverReview)? openManual;
+  final PickReviewedCover? pickGallery;
+
+  @override
+  State<_BookCoverReviewSequence> createState() =>
+      _BookCoverReviewSequenceState();
+}
+
+class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
+  late int _page = widget.initialPage;
+  late final _controller = PageController(initialPage: _page);
+  final _resolved = <BookCoverReview, bool>{};
+  bool _busy = false;
+  String? _error;
+
+  bool get _sameAccount =>
+      MiauCloud.localAccountRevision.value == widget.revision;
+
+  @override
+  void initState() {
+    super.initState();
+    MiauCloud.localAccountRevision.addListener(_accountChanged);
+  }
+
+  void _accountChanged() {
+    if (mounted) setState(() => _error = null);
+  }
+
+  @override
+  void dispose() {
+    MiauCloud.localAccountRevision.removeListener(_accountChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go(int index) async {
+    if (!_sameAccount ||
+        !_controller.hasClients ||
+        index < 0 ||
+        index >= widget.reviews.length) {
+      return;
+    }
+    await _controller.animateToPage(
+      index,
+      duration: Duration(
+        milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 250,
+      ),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _apply(
+    BookCoverReview review, {
+    BookEdition? edition,
+    bool manual = false,
+    bool gallery = false,
+  }) async {
+    if (_busy ||
+        !_sameAccount ||
+        !widget.queue.containsReview(review) ||
+        !identical(widget.reviews[_page], review)) {
+      return;
+    }
+    if (gallery
+        ? widget.pickGallery == null
+        : manual
+        ? widget.openManual == null
+        : widget.choose == null) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final saved = gallery
+          ? await widget.pickGallery!(context, review)
+          : manual
+          ? await widget.openManual!(review)
+          : await widget.choose!(review, edition);
+      if (!mounted || !_sameAccount) return;
+      if (!saved) {
+        // Closing the manual editor without a new cover is not an error.
+        if (!manual && !gallery) {
+          setState(
+            () => _error = 'O livro mudou ou não foi possível salvar a capa.',
+          );
+        }
+        return;
+      }
+      final coverSaved = widget.queue.updated.any(
+        (book) =>
+            review.matches(book) &&
+            (book.poster.isNotEmpty || widget.queue.isLocalUpdated(book.id)),
+      );
+      final ignored = !manual && !gallery && edition == null;
+      // A replaced review or a no-op must not count as a successful save.
+      if (widget.queue.contains(review.book.id) || (!ignored && !coverSaved)) {
+        if (!manual && !gallery) {
+          setState(() => _error = 'Não foi possível confirmar a capa salva.');
+        }
+        return;
+      }
+      final index = widget.reviews.indexOf(review);
+      setState(() => _resolved[review] = !ignored);
+      // Prefer the next pending book. If this was the last, go to an earlier
+      // pending book if one remains, rather than stranding the user.
+      final pending = [
+        for (var next = index + 1; next < widget.reviews.length; next++) next,
+        for (var previous = index - 1; previous >= 0; previous--) previous,
+      ];
+      for (final next in pending) {
+        if (widget.queue.containsReview(widget.reviews[next])) {
+          await _go(next);
+          break;
+        }
+      }
+    } catch (_) {
+      if (mounted && _sameAccount) {
+        setState(() => _error = 'Não foi possível concluir. Tente novamente.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _pageBody(BookCoverReview review) {
+    final resolved = _resolved[review];
+    final pending = widget.queue.containsReview(review);
+    final actionsEnabled = !_busy && pending && _sameAccount;
+    return ListView(
+      key: PageStorageKey(review.book.id),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(review.book.title, style: Theme.of(context).textTheme.titleLarge),
+        if (review.book.bookAuthor.isNotEmpty) Text(review.book.bookAuthor),
+        const SizedBox(height: 12),
+        if (resolved != null || !pending)
+          Text(
+            resolved == true
+                ? 'Capa atualizada.'
+                : resolved == false
+                ? 'Sugestões ignoradas.'
+                : 'Este livro não está mais nesta lista.',
+          )
+        else ...[
+          for (final edition in review.options)
+            ListTile(
+              leading: SizedBox(
+                width: 56,
+                height: 80,
+                child: Image.network(
+                  edition.coverUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stack) =>
+                      const Icon(Icons.broken_image_outlined),
+                ),
+              ),
+              title: Text(edition.title),
+              subtitle: Text(
+                [
+                  edition.author,
+                  edition.publisher,
+                  edition.language,
+                  edition.isbn,
+                  edition.provider,
+                ].where((value) => value.isNotEmpty).join(' · '),
+              ),
+              onTap: actionsEnabled && widget.choose != null
+                  ? () => _apply(review, edition: edition)
+                  : null,
+            ),
+          if (widget.pickGallery != null)
+            OutlinedButton.icon(
+              onPressed: actionsEnabled
+                  ? () => _apply(review, gallery: true)
+                  : null,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Adicionar da galeria'),
+            ),
+          if (widget.openManual != null)
+            OutlinedButton.icon(
+              onPressed: actionsEnabled
+                  ? () => _apply(review, manual: true)
+                  : null,
+              icon: const Icon(Icons.image_search_rounded),
+              label: const Text('Abrir ficha do livro'),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.queue,
+    builder: (_, _) => PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Revisar capa'),
+          actions: [
+            if (_sameAccount && widget.choose != null)
+              IconButton(
+                tooltip: 'Ignorar sugestões',
+                icon: const Icon(Icons.close_rounded),
+                onPressed:
+                    !_busy && widget.queue.containsReview(widget.reviews[_page])
+                    ? () => _apply(widget.reviews[_page])
+                    : null,
+              ),
+          ],
+        ),
+        body: !_sameAccount
+            ? const Center(child: Text('A Conta Miau mudou.'))
+            : Column(
+                children: [
+                  if (_busy) const LinearProgressIndicator(),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: PageView.builder(
+                      controller: _controller,
+                      physics: _busy
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
+                      itemCount: widget.reviews.length,
+                      onPageChanged: (index) => setState(() {
+                        _page = index;
+                        _error = null;
+                      }),
+                      itemBuilder: (_, index) =>
+                          _pageBody(widget.reviews[index]),
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          IconButton(
+                            tooltip: 'Livro anterior',
+                            onPressed: !_busy && _page > 0
+                                ? () => _go(_page - 1)
+                                : null,
+                            icon: const Icon(Icons.chevron_left_rounded),
+                          ),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              'Livro ${_page + 1} de ${widget.reviews.length}',
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Próximo livro',
+                            onPressed:
+                                !_busy && _page + 1 < widget.reviews.length
+                                ? () => _go(_page + 1)
+                                : null,
+                            icon: const Icon(Icons.chevron_right_rounded),
+                          ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => Navigator.pop(context),
+                            child: const Text('Fechar'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    ),
+  );
+}
 
 /// In-memory, account-scoped inbox cache. No notification content is persisted.
 /// A different account or connection revision invalidates every snapshot.
@@ -317,6 +940,7 @@ class SocialInboxButton extends StatefulWidget {
     this.coverReviews,
     this.onChooseCover,
     this.onOpenCoverReview,
+    this.onPickCoverGallery,
   });
   final Color? color;
   final SocialInboxBadgeCache? badgeCache;
@@ -329,7 +953,8 @@ class SocialInboxButton extends StatefulWidget {
   final FriendsWorkAutoSync? autoSync;
   final BookCoverReviewQueue? coverReviews;
   final ChooseReviewedCover? onChooseCover;
-  final Future<void> Function(BookCoverReview)? onOpenCoverReview;
+  final Future<bool> Function(BookCoverReview)? onOpenCoverReview;
+  final PickReviewedCover? onPickCoverGallery;
   @override
   State<SocialInboxButton> createState() => _SocialInboxButtonState();
 }
@@ -456,6 +1081,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                     coverReviews: widget.coverReviews,
                     onChooseCover: widget.onChooseCover,
                     onOpenCoverReview: widget.onOpenCoverReview,
+                    onPickCoverGallery: widget.onPickCoverGallery,
                   ),
                 ),
               );
@@ -482,6 +1108,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.coverReviews,
     this.onChooseCover,
     this.onOpenCoverReview,
+    this.onPickCoverGallery,
   });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
@@ -493,7 +1120,8 @@ class HomeSocialInboxButton extends StatefulWidget {
   final FriendsWorkAutoSync? autoSync;
   final BookCoverReviewQueue? coverReviews;
   final ChooseReviewedCover? onChooseCover;
-  final Future<void> Function(BookCoverReview)? onOpenCoverReview;
+  final Future<bool> Function(BookCoverReview)? onOpenCoverReview;
+  final PickReviewedCover? onPickCoverGallery;
 
   @override
   State<HomeSocialInboxButton> createState() => _HomeSocialInboxButtonState();
@@ -545,6 +1173,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
           coverReviews: widget.coverReviews,
           onChooseCover: widget.onChooseCover,
           onOpenCoverReview: widget.onOpenCoverReview,
+          onPickCoverGallery: widget.onPickCoverGallery,
         );
       }
       return IconButton(
@@ -580,6 +1209,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.coverReviews,
     this.onChooseCover,
     this.onOpenCoverReview,
+    this.onPickCoverGallery,
   });
   final String? user;
   final bool initialPromotions;
@@ -596,7 +1226,8 @@ class SocialNotificationsPage extends StatefulWidget {
   final FriendsWorkAutoSync? autoSync;
   final BookCoverReviewQueue? coverReviews;
   final ChooseReviewedCover? onChooseCover;
-  final Future<void> Function(BookCoverReview)? onOpenCoverReview;
+  final Future<bool> Function(BookCoverReview)? onOpenCoverReview;
+  final PickReviewedCover? onPickCoverGallery;
   @override
   State<SocialNotificationsPage> createState() =>
       _SocialNotificationsPageState();
@@ -1490,176 +2121,15 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final revision = MiauCloud.localAccountRevision.value;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (routeContext) => Scaffold(
-          appBar: AppBar(
-            title: Text(
-              updated
-                  ? 'Capas atualizadas'
-                  : unrecognized
-                  ? 'Capas sem reconhecimento'
-                  : 'Capas para revisar',
-            ),
-          ),
-          body: ListenableBuilder(
-            listenable: queue,
-            builder: (context, _) {
-              if (revision != MiauCloud.localAccountRevision.value) {
-                return const Center(child: Text('A Conta Miau mudou.'));
-              }
-              final reviews = unrecognized
-                  ? queue.unrecognized
-                  : queue.ambiguous;
-              return ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  if (updated) ...[
-                    for (final book in queue.updated)
-                      ListTile(
-                        leading: BookCatalog.isTrustedRecoveryCover(book.poster)
-                            ? SizedBox(
-                                width: 42,
-                                height: 56,
-                                child: Image.network(
-                                  book.poster,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stack) =>
-                                      const Icon(Icons.check_circle_outline),
-                                ),
-                              )
-                            : const Icon(Icons.check_circle_outline),
-                        title: Text(book.title),
-                        subtitle: Text(book.bookAuthor),
-                      ),
-                    if (queue.updated.isNotEmpty)
-                      TextButton(
-                        onPressed: queue.clearUpdated,
-                        child: const Text('Limpar resumo'),
-                      ),
-                  ] else ...[
-                    for (final row in reviews)
-                      ListTile(
-                        leading: const Icon(Icons.image_search_rounded),
-                        title: Text(row.book.title),
-                        subtitle: Text(
-                          row.options.isEmpty
-                              ? 'Sem correspondência · buscar manualmente'
-                              : row.options.length == 1
-                              ? 'Uma sugestão não confirmada · conferir'
-                              : '${row.options.length} sugestões · escolher capa',
-                        ),
-                        onTap: () async {
-                          if (row.options.isEmpty &&
-                              widget.onOpenCoverReview != null) {
-                            await widget.onOpenCoverReview!(row);
-                          } else {
-                            await _reviewCover(row, routeContext);
-                          }
-                        },
-                      ),
-                    if (reviews.isEmpty)
-                      const Center(child: Text('Nenhum livro pendente.')),
-                  ],
-                ],
-              );
-            },
-          ),
+        builder: (_) => _BookCoverReviewList(
+          queue: queue,
+          updated: updated,
+          unrecognized: unrecognized,
+          revision: revision,
+          choose: widget.onChooseCover,
+          openManual: widget.onOpenCoverReview,
+          pickGallery: widget.onPickCoverGallery,
         ),
-      ),
-    );
-  }
-
-  Future<void> _reviewCover(BookCoverReview review, BuildContext origin) async {
-    final queue = widget.coverReviews;
-    final choose = widget.onChooseCover;
-    final scope = MiauCloud.localAccountRevision.value;
-    if (queue == null || choose == null || !queue.containsReview(review)) {
-      return;
-    }
-    final selection =
-        await showDialog<({bool dismiss, bool manual, BookEdition? edition})>(
-          context: origin,
-          builder: (context) => AlertDialog(
-            scrollable: true,
-            title: Text('Escolher capa · ${review.book.title}'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  review.options.isEmpty
-                      ? 'Não houve correspondência segura. Abra a ficha do livro para buscar manualmente.'
-                      : 'Confira a edição antes de escolher. Apenas a capa será alterada.',
-                ),
-
-                for (final edition in review.options)
-                  ListTile(
-                    leading: SizedBox(
-                      width: 56,
-                      height: 80,
-                      child: Image.network(
-                        edition.coverUrl,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stack) =>
-                            const Icon(Icons.broken_image_outlined),
-                      ),
-                    ),
-                    title: Text(edition.title),
-                    subtitle: Text(
-                      [
-                        edition.author,
-                        edition.publisher,
-                        edition.language,
-                        edition.isbn,
-                        edition.provider,
-                      ].where((value) => value.isNotEmpty).join(' · '),
-                    ),
-                    onTap: () => Navigator.pop(context, (
-                      dismiss: false,
-                      manual: false,
-                      edition: edition,
-                    )),
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Depois'),
-              ),
-              if (widget.onOpenCoverReview != null)
-                TextButton(
-                  onPressed: () => Navigator.pop(context, (
-                    dismiss: false,
-                    manual: true,
-                    edition: null,
-                  )),
-                  child: const Text('Abrir ficha do livro'),
-                ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, (
-                  dismiss: true,
-                  manual: false,
-                  edition: null,
-                )),
-                child: const Text('Ignorar sugestões'),
-              ),
-            ],
-          ),
-        );
-    if (!mounted ||
-        selection == null ||
-        !queue.containsReview(review) ||
-        scope != MiauCloud.localAccountRevision.value) {
-      return;
-    }
-    if (selection.manual) {
-      await widget.onOpenCoverReview?.call(review);
-      return;
-    }
-    final result = await choose(review, selection.edition);
-    if (!mounted || result) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('O livro mudou ou não foi possível salvar a capa.'),
       ),
     );
   }

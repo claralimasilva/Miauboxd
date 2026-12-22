@@ -72,7 +72,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   bool _missingBookCover(MediaEntry item) =>
       item.kind == MediaKind.book &&
       !item.isFanfic &&
-      item.poster.trim().isEmpty;
+      item.poster.trim().isEmpty &&
+      !GalleryBookCovers.hasKnown(item.id);
 
   Widget _bookCoverRepairTile(BuildContext context) {
     final missing = items.where(_missingBookCover).length;
@@ -175,6 +176,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     required bool retry,
     bool automatic = false,
   }) async {
+    if (repairingBookCovers ||
+        savingProgress ||
+        !mounted ||
+        !_coverForeground) {
+      return;
+    }
+    await _refreshGalleryCoverPresence();
     if (repairingBookCovers ||
         savingProgress ||
         !mounted ||
@@ -375,24 +383,115 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     }
   }
 
-  Future<void> _openReviewedBook(BookCoverReview review) async {
-    if (!mounted || !coverReviewQueue.containsReview(review)) return;
+  Future<void> _refreshGalleryCoverPresence() async {
+    if (!mounted) return;
+    final scope = MiauCloud.localAccountRevision.value;
+    final present = await GalleryBookCovers.refresh([
+      for (final item in items)
+        if (item.kind == MediaKind.book && !item.isFanfic) item.id,
+    ]);
+    if (!mounted ||
+        scope != MiauCloud.localAccountRevision.value ||
+        present == null) {
+      return;
+    }
+    coverReviewQueue.reconcileLocalCovers(present, items);
+    rebuild(() {});
+  }
+
+  Future<bool> _openReviewedBook(BookCoverReview review) async {
+    if (!mounted ||
+        savingProgress ||
+        !coverReviewQueue.containsReview(review)) {
+      return false;
+    }
     final current = items
         .where((item) => item.id == review.book.id)
         .firstOrNull;
     if (current == null || !review.matches(current)) {
       coverReviewQueue.remove(review.book.id);
-      return;
+      return false;
     }
     final scope = MiauCloud.localAccountRevision.value;
+    final previousPoster = current.poster;
+    final previousLocal = await GalleryBookCovers.hasStored(current.id);
+    if (!mounted ||
+        scope != MiauCloud.localAccountRevision.value ||
+        !coverReviewQueue.containsReview(review)) {
+      return false;
+    }
+    if (previousPoster.isNotEmpty || previousLocal) {
+      coverReviewQueue.recordUpdated(current, local: previousLocal);
+      return false;
+    }
     await edit(current);
-    if (!mounted || scope != MiauCloud.localAccountRevision.value) return;
+    if (!mounted || scope != MiauCloud.localAccountRevision.value) return false;
     final now = items.where((item) => item.id == current.id).firstOrNull;
     if (now == null || !review.matches(now)) {
-      coverReviewQueue.remove(review.book.id);
-    } else if (now.poster.isNotEmpty) {
-      coverReviewQueue.recordUpdated(now);
+      if (coverReviewQueue.containsReview(review)) {
+        coverReviewQueue.remove(review.book.id);
+      }
+      return false;
     }
+    final hasLocal = await GalleryBookCovers.hasStored(now.id);
+    if (!mounted || scope != MiauCloud.localAccountRevision.value) return false;
+    if (hasLocal && !previousLocal) {
+      if (coverReviewQueue.containsReview(review)) {
+        coverReviewQueue.recordUpdated(now, local: true);
+      }
+      return coverReviewQueue.isLocalUpdated(now.id);
+    }
+    if (!coverReviewQueue.containsReview(review) ||
+        now.poster.isEmpty ||
+        now.poster == previousPoster) {
+      return false;
+    }
+    coverReviewQueue.recordUpdated(now);
+    return true;
+  }
+
+  Future<bool> _pickReviewedBookCover(
+    BuildContext origin,
+    BookCoverReview review,
+  ) async {
+    final scope = MiauCloud.localAccountRevision.value;
+    MediaEntry? live() =>
+        items.where((item) => item.id == review.book.id).firstOrNull;
+    bool active() {
+      final item = live();
+      return mounted &&
+          origin.mounted &&
+          scope == MiauCloud.localAccountRevision.value &&
+          !savingProgress &&
+          coverReviewQueue.containsReview(review) &&
+          item != null &&
+          review.matches(item) &&
+          item.poster.isEmpty &&
+          item.kind == MediaKind.book &&
+          !item.isFanfic;
+    }
+
+    if (!active()) return false;
+    final existing = await GalleryBookCovers.hasStored(review.book.id);
+    if (!origin.mounted || !active()) return false;
+    if (existing) {
+      coverReviewQueue.recordUpdated(live()!, local: true);
+      return false;
+    }
+    final saved = await GalleryBookCovers.edit(
+      origin,
+      review.book.id,
+      stillCurrent: active,
+    );
+    if (!saved || !mounted || scope != MiauCloud.localAccountRevision.value) {
+      return false;
+    }
+    final now = live();
+    if (now == null || !review.matches(now)) return false;
+    if (coverReviewQueue.containsReview(review)) {
+      coverReviewQueue.recordUpdated(now, local: true);
+    }
+    return coverReviewQueue.isLocalUpdated(now.id);
   }
 
   Future<bool> _chooseReviewedBookCover(
@@ -415,9 +514,25 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     final current = items
         .where((item) => item.id == review.book.id)
         .firstOrNull;
-    if (current == null ||
-        !_missingBookCover(current) ||
-        !review.matches(current)) {
+    if (current == null || !review.matches(current)) {
+      coverReviewQueue.remove(review.book.id);
+      return false;
+    }
+    final ownerRevision = MiauCloud.localAccountRevision.value;
+    final local = await GalleryBookCovers.hasStored(current.id);
+    if (!mounted ||
+        ownerRevision != MiauCloud.localAccountRevision.value ||
+        !coverReviewQueue.containsReview(review) ||
+        savingProgress) {
+      return false;
+    }
+    final live = items.where((item) => item.id == current.id).firstOrNull;
+    if (live == null || !review.matches(live)) return false;
+    if (local) {
+      coverReviewQueue.recordUpdated(live, local: true);
+      return false;
+    }
+    if (!_missingBookCover(live)) {
       coverReviewQueue.remove(review.book.id);
       return false;
     }
