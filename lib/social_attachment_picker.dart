@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
-const socialAttachmentMaxBytes = 5 * 1024 * 1024;
+const socialAttachmentMaxBytes = 7 * 512 * 1024;
 
 class SocialAttachmentDraft {
   const SocialAttachmentDraft(this.bytes, this.mimeType)
@@ -47,7 +47,7 @@ Future<SocialAttachmentDraft> readSocialAttachment(
   int size,
 ) async {
   if (size <= 0 || size > socialAttachmentMaxBytes) {
-    throw const FormatException('Escolha uma imagem ou GIF de até 5 MB.');
+    throw const FormatException('Escolha uma imagem ou GIF de até 3,5 MiB.');
   }
   final buffer = BytesBuilder(copy: true);
   await for (final chunk in stream) {

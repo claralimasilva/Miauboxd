@@ -1,6 +1,6 @@
 /** Account-only social media backend slice. Storage must be private and versioned.
  * Do not grant a direct client write or read of keys. */
-export const MAX_BYTES = 5 * 1024 * 1024
+export const MAX_BYTES = 7 * 512 * 1024
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
 export type MediaType = typeof TYPES[number]
 export type Target = { kind: 'publication'; id: string } |

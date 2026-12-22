@@ -9,7 +9,7 @@ rascunho.
 
 O clipe fica junto de Postar/Salvar resenha. É possível revisar e remover o
 anexo antes do envio. O primeiro piloto aceita um PNG, JPG, WebP ou GIF de até
-5 MiB. Os bytes de arquivo enviados pelo usuário pertencem a um objeto privado
+3,5 MiB. Os bytes de arquivo enviados pelo usuário pertencem a um objeto privado
 versionado com prefixo exclusivo `social-media/`. O celular e a web nunca
 recebem URL do S3; o endpoint autorizado serve a versão exata, sem cache.
 As consultas de existência são agrupadas por página, e o arquivo só carrega
@@ -52,7 +52,7 @@ A matriz de CI também executa as migrações de Juntos em bancos separados.
 No preview isolado, o esquema 64 requer as tabelas de posts e resenhas.
 Use um gateway HTTPS que encaminhe somente `/functions/v1/miauboxd-social-media`
 e a subrota `/presence` para o processo local `node server.mjs` na porta 8787.
-Limite o corpo a 5 MiB e aplique limite por origem de rede antes do proxy.
+Limite o corpo a 3,5 MiB e aplique limite por origem de rede antes do proxy.
 O serviço verifica a identidade no Supabase Auth, limita operações por conta
 e usa o papel authenticated para consultar a visibilidade de cada anexo.
 
@@ -133,3 +133,65 @@ em `social-media/*`. Não dê aos anexos acesso aos objetos dos ebooks,
 aos backups do Miauyomi ou permissão para alterar bucket ou política pública.
 As chaves são sempre derivadas do UUID no próprio serviço, com esse prefixo
 fixo. Sem a confirmação das permissões reais, não habilite no app público.
+
+## Candidato serverless econômico (não implantar automaticamente)
+
+O Vercel Hobby limita corpos a 4,5 MB; o limite abaixo de 3,5 MiB vale para
+seleção, API, imagem reencodada e leitura. Mantém Sharp no gateway e não
+expõe URLs de escrita/leitura S3 nem resultados não sanitizados. O upload
+direto de um arquivo à área de produção, mesmo usando URL assinada, não
+substitui essa validação. Uma arquitetura com quarentena seria outra frente.
+
+Gere dois pacotes separados (fora do checkout), em Node 24:
+`node services/social-media/make-vercel-bundles.mjs /tmp/media-bundles`
+O compilador strip do Node converte exclusivamente os módulos TS compartilhados
+para MJS sem mudar comportamento. O pacote gateway só contém rotas públicas
+de mídia e presença, protegidas pelo token da Conta Miau. O pacote cleanup
+declara função privada Vercel Schedules a cada 15 minutos, sem URL pública.
+Se Schedules não estiver disponível no plano, não habilite o serviço público
+até validar alternativa de agendamento seguro.
+
+**Não foram criados projetos, roles ou credenciais de produção por este
+candidato.** O plano de ativação, após teste integrado e confirmação explícita:
+
+1. Confirmar disponibilidade do Vercel Schedules e limites/cotas do plano.
+   Criar projetos isolados `miauboxd-media-gateway`, `miauboxd-media-cleanup`
+   dentro do time <VERCEL_TEAM_SLUG>. Nenhum deles hospeda o app ou a Estante.
+2. Criar roles AWS nomeadas
+   `miau-social-media-gateway-production` e
+   `miau-social-media-cleanup-production` na conta própria <AWS_ACCOUNT_ID>;
+   trust OIDC Vercel com issuer do time, audience `https://vercel.com/<VERCEL_TEAM_SLUG>`
+   e subject igual ao projeto correspondente e `environment:production`.
+   Anexar respectivamente as policies geradas de upload e limpeza, nunca
+   ambas a uma role. Roles de preview independentes terminam em `-preview`
+   e usam somente recursos de fixture. Não conceder acesso Estante.
+3. Validar schema 64 e `supabase/sql/social_attachments_runtime_roles_candidate.sql`
+   no banco de teste, depois revisar migração real. Habilitar login em
+   `miauboxd_media_gateway` e `miauboxd_media_cleanup` só depois de configurar
+   passwords únicos diretamente no serviço; sem abrir credenciais no Git.
+   Use PostgreSQL/Supabase connection string TLS `sslmode=verify-full` e
+   sem conta administrativa. Em preview use banco separado.
+4. Variáveis (server-only): `SOCIAL_RUNTIME_KIND=gateway|cleanup`,
+   `SOCIAL_DATABASE_ENV=production|preview`, `SOCIAL_DATABASE_URL`
+   individual, `SOCIAL_VERCEL_TEAM=<VERCEL_TEAM_SLUG>`, `SOCIAL_PREVIEW_ISOLATED=true` somente preview isolado,
+   `AWS_REGION=us-east-2`, `SOCIAL_AWS_ROLE_ARN` correspondente,
+   `SOCIAL_BUCKET` e `ESTANTE_BUCKET` iguais ao bucket Miauboxd existente,
+   `SOCIAL_REUSE_MIAUBOXD_BUCKET=true`, `SOCIAL_EXPECTED_BUCKET_OWNER=<AWS_ACCOUNT_ID>`.
+   Gateway também `SOCIAL_WEB_ORIGIN=https://miauboxd.vercel.app`,
+   `SUPABASE_URL`, `SUPABASE_ANON_KEY`; flags
+   `MIAU_SOCIAL_GIPHY_ENABLED=false`, `SOCIAL_GIPHY_ONLY=false`.
+   Deixe `MIAU_SOCIAL_MEDIA_ENABLED=false` e
+   `MIAU_SOCIAL_CLEANUP_ENABLED=false` até testes. Depois, habilite cleanup
+   antes de aceitar qualquer upload; confirme agenda, exclusão e auth.
+5. Só então ligar o gateway e os dois flags de build da galeria definidos
+   acima (Android+Web). Ao interromper upload, mantenha cleanup funcionando.
+   Limitar por origem/IP no firewall, vigiar S3 transfer/storage e limites
+   de funções e DB. Sem criar ALB/serviço container permanente.
+
+As funções usam cobrança por invocação/tempo/tráfego dentro das cotas do
+plano; S3 cobra armazenamento, requests e saída de dados. Não é promessa
+de custo zero: antes de ativar, conferir os planos e consumo atuais.
+Referências oficiais:
+[Functions Limits](https://vercel.com/docs/functions/limitations),
+[Schedules Limits](https://vercel.com/docs/schedules/limits),
+[Function targets](https://vercel.com/docs/schedules/handle-runs).

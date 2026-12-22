@@ -213,7 +213,7 @@ class SocialMediaClient implements SocialMediaAccess {
         draft.bytes.length > socialAttachmentMaxBytes ||
         !_types.contains(draft.mimeType) ||
         detectSocialAttachmentMime(draft.bytes) != draft.mimeType) {
-      throw const FormatException('Formato ou tamanho de anexo inválido.');
+      throw const FormatException('Use JPG, PNG, WebP ou GIF de até 3,5 MiB.');
     }
     final (response, revision) = await _send(
       user,
@@ -228,6 +228,14 @@ class SocialMediaClient implements SocialMediaAccess {
     );
     if (response.statusCode != 201) {
       await _discard(response);
+      if (response.statusCode == 413) {
+        throw const CloudFailure('Escolha uma imagem ou GIF de até 3,5 MiB.');
+      }
+      if (response.statusCode == 422) {
+        throw const CloudFailure(
+          'A imagem não pôde ser processada dentro dos limites. Escolha outro arquivo.',
+        );
+      }
       if (response.statusCode == 409) {
         throw const CloudFailure(
           'Já existe um anexo nesta obra. Remova-o antes de trocar.',
