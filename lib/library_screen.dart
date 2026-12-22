@@ -38,6 +38,32 @@ class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
   late final _friendsWorkAuto = FriendsWorkAutoSync(widget.prefs);
   bool repairingBookCovers = false;
+  bool cancelCoverRepair = false;
+  int coverRepairDone = 0, coverRepairTotal = 0;
+  final coverReviewQueue = BookCoverReviewQueue();
+  void _persistCoverReviews() {
+    if (!mounted) return;
+    final prefs = view.prefs;
+    if (coverReviewQueue.hasNotices) {
+      unawaited(
+        prefs.setString(
+          BookCoverReviewQueue.prefsKey,
+          coverReviewQueue.serialize(prefs.getString(cloudLocalOwnerKey)),
+        ),
+      );
+    } else {
+      unawaited(prefs.remove(BookCoverReviewQueue.prefsKey));
+    }
+  }
+
+  void _coverAccountChanged() {
+    cancelCoverRepair = true;
+    attemptedBookCovers.clear();
+    retryableBookCovers.clear();
+    coverReviewQueue.clear();
+    unawaited(view.prefs.remove(BookCoverReviewQueue.prefsKey));
+  }
+
   final attemptedBookCovers = <String>{};
   final retryableBookCovers = <String>{};
 
@@ -595,6 +621,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
+            coverReviews: coverReviewQueue,
+            onChooseCover: _chooseReviewedBookCover,
+            onOpenCoverReview: _openReviewedBook,
             autoSync: _friendsWorkAuto,
             user: cloud.userId,
             initialPromotions: priceAlertsEnabled && promotions == true,
@@ -1033,6 +1062,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     cloudTimer?.cancel();
     cloudPollTimer?.cancel();
     socialTimer?.cancel();
+    MiauCloud.localAccountRevision.removeListener(_coverAccountChanged);
+    coverReviewQueue.removeListener(_persistCoverReviews);
+    coverReviewQueue.dispose();
     _friendsWorkAuto.dispose();
     calendar.dispose();
     revealedCard.dispose();
@@ -1116,6 +1148,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
+    MiauCloud.localAccountRevision.addListener(_coverAccountChanged);
     _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => unawaited(_showGuestQuota()),
@@ -1124,6 +1157,12 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
+    coverReviewQueue.restore(
+      widget.prefs.getString(BookCoverReviewQueue.prefsKey),
+      widget.prefs.getString(cloudLocalOwnerKey),
+      items,
+    );
+    coverReviewQueue.addListener(_persistCoverReviews);
     unawaited(
       SocialLocalVersion.initialize(
         widget.prefs,
@@ -1588,6 +1627,9 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
+                coverReviews: coverReviewQueue,
+                onChooseCover: _chooseReviewedBookCover,
+                onOpenCoverReview: _openReviewedBook,
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
                 autoSync: _friendsWorkAuto,
                 badgeCache: _socialBadgeCache,

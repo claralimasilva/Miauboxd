@@ -1,5 +1,6 @@
 # Próxima versão
 
+- Buscar capas de livros verifica automaticamente lotes de cinco, sem trocar capas existentes. Em **Notificações**, dois cartões agrupam as capas atualizadas e os livros que precisam de revisão; confira sugestões ou procure manualmente.
 - No computador, os detalhes de obras voltam ao diálogo central, com as informações secundárias visíveis. No celular, o novo visual continua e os ícones da barra de notificações têm contraste com o tema.
 - A Conta Miau sincroniza a biblioteca ao abrir, voltar ao app e logo após salvar alterações. Com a biblioteca vinculada e um backup confirmado, a sincronização começa ativa, respeitando a opção de desligar.
 - Enquanto o app está aberto, verifica apenas a revisão da biblioteca a cada 30 segundos e busca o conteúdo se houver alterações. Você também pode usar **Sincronizar agora** em Ajustes → Conta Miau. Alterações independentes são mescladas com uma base comum; conflitos de fato continuam exigindo escolha, sem sobrescrever os dados locais.
