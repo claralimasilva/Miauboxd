@@ -25,7 +25,7 @@ async function visible(pool,actor,list) {
   } finally {db.release()}
 }
 
-export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,bucket,giphy=false,giphyOnly=false,request=fetch}) {
+export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,bucket,giphy=false,giphyOnly=false,expectedOwner,request=fetch}) {
   if(!enabled) return async()=>new Response(null,{status:404})
   if(!origin || origin!==new URL(origin).origin || !authUrl.startsWith('https://') ||
     !apiKey || !pool || (giphyOnly ? !giphy : (!bucket || !s3))) throw Error('missing preview configuration')
@@ -44,7 +44,7 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
         async sanitize(){throw Error('binary disabled')},
         async putPrivate(){throw Error('binary disabled')},
         async getPrivate(){throw Error('binary disabled')},
-      } : storage(s3,bucket)),
+      } : storage(s3,bucket,expectedOwner)),
       async authenticate(token) {
         const res=await request(new URL('/auth/v1/user',authUrl),{redirect:'error',
           headers:{apikey:apiKey,Authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)})

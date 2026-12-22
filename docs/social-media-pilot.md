@@ -60,7 +60,7 @@ e usa o papel authenticated para consultar a visibilidade de cada anexo.
   SOCIAL_DATABASE_URL somente no servidor. O papel do serviço precisa poder
   assumir authenticated, executar os RPCs do 64 e acessar os limites no
   esquema privado. Não use a conta administrativa do banco.
-- Configure SOCIAL_BUCKET privado e versionado, diferente de ESTANTE_BUCKET.
+- Configure SOCIAL_BUCKET privado e versionado. O bucket existente do Miauboxd é permitido apenas com a configuração de pasta isolada abaixo.
   O serviço precisa verificar o versionamento, criar objetos e ler versões
   apenas em social-media/. Use outra identidade para `node server.mjs cleanup`
   com permissão de listar versões nesse prefixo, apagar versões exatas e
@@ -105,7 +105,7 @@ Não precisa de chave GIPHY.
 está publicado, que o esquema 64 e a limpeza funcionam, que o S3 está privado
 e versionado e que duas contas fictícias passam no teste real de upload,
 visibilidade, animação e exclusão da versão exata. O servidor público deve
-usar `SOCIAL_GIPHY_ONLY=false` e jamais usar o bucket de ebooks.
+usar `SOCIAL_GIPHY_ONLY=false` e uma identidade AWS exclusiva dos anexos.
  
 Depois dos testes, configure `MIAU_LOCAL_ATTACHMENTS_ORIGIN` com a origem
 HTTPS do gateway e `MIAU_LOCAL_ATTACHMENTS_ENABLED=true` em **ambos**:
@@ -115,3 +115,21 @@ Reproduza o piloto com o navegador e o APK oficiais antes de anunciar.
 Para interromper uploads imediatamente, mantenha a flag do servidor
 `MIAU_SOCIAL_MEDIA_ENABLED` desligada; desative também o flag de build
 nas duas plataformas para que novos builds ocultem o clipe.
+
+### Usar o bucket existente do Miauboxd
+
+Não crie outro bucket. Defina `SOCIAL_BUCKET` e `ESTANTE_BUCKET` como o nome
+do bucket já criado do Miauboxd, `SOCIAL_REUSE_MIAUBOXD_BUCKET=true` e
+`SOCIAL_EXPECTED_BUCKET_OWNER` como o número da mesma conta AWS. Em modo
+compartilhado, o serviço não inicia com conta ausente, destino incompatível,
+ou versionamento desligado. Todos os comandos S3 incluem o dono esperado.
+
+Use identidades separadas, sem reaproveitar a role da Estante. O runtime
+precisa apenas de `s3:GetBucketVersioning` nesse bucket e
+`s3:PutObject`/`s3:GetObjectVersion` em `social-media/*`. A identidade de
+limpeza precisa de `s3:GetBucketVersioning`, `s3:ListBucketVersions`
+limitado por `s3:prefix=social-media/*` e `s3:DeleteObjectVersion` somente
+em `social-media/*`. Não dê aos anexos acesso aos objetos dos ebooks,
+aos backups do Miauyomi ou permissão para alterar bucket ou política pública.
+As chaves são sempre derivadas do UUID no próprio serviço, com esse prefixo
+fixo. Sem a confirmação das permissões reais, não habilite no app público.
