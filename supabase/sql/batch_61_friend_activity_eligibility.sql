@@ -6,10 +6,13 @@ grant select(user_id,share_library,share_activity,share_progress,share_reviews,n
 grant select(user_id,work_key,kind,catalog_id) on public.miauboxd_social_works to service_role;
 grant select(user_id,work_key) on public.miauboxd_social_hidden_works to service_role;
 grant select(id,user_id,work_key,happened_at,episode,moderated) on public.miauboxd_social_activity to service_role;
-grant select(id,author_id,work_key,kind,catalog_id,created_at,moderated,is_private)
+grant select(id,author_id,work_key,kind,catalog_id,episode,created_at,moderated,is_private)
   on public.miauboxd_community_posts to service_role;
-grant select(id,user_id,work_key,kind,catalog_id,published_at,moderated,review,rating,emotion)
+grant select(id,user_id,work_key,kind,catalog_id,published_at,moderated,review)
   on public.miauboxd_social_reviews to service_role;
+
+grant select(recipient,actor,kind,review_id,post_id,post_reply)
+  on public.miauboxd_social_notifications to service_role;
 
 -- No historic replay. For the first staged pass, private profiles remain
 -- ineligible until the new friendship and legacy follow RLS are aligned.
@@ -32,14 +35,14 @@ language sql stable security invoker set search_path='' as $$
       from public.miauboxd_social_activity a
       where event_source='activity' and a.id=event_id and not a.moderated
     union all
-    select p.author_id,p.work_key,p.created_at,false,p.kind,p.catalog_id
+    select p.author_id,p.work_key,p.created_at,p.episode>0,p.kind,p.catalog_id
       from public.miauboxd_community_posts p
       where event_source='post' and p.id=event_id and not p.moderated and not p.is_private
     union all
     select r.user_id,r.work_key,r.published_at,false,r.kind,r.catalog_id
       from public.miauboxd_social_reviews r
       where event_source='review' and r.id=event_id and not r.moderated
-        and (btrim(r.review)<>'' or r.rating is not null or r.emotion is not null)
+        and btrim(r.review)<>''
   )
   select e.at from event e
   join public.miauboxd_friendships f
@@ -58,6 +61,13 @@ language sql stable security invoker set search_path='' as $$
     and (not e.needs_progress or actor.share_progress)
     and (event_source='activity' or actor.share_reviews)
     and not recipient.moderated and recipient.notify_social
+    -- A direct mention already uses the canonical notification queue.
+    and not exists (
+      select 1 from public.miauboxd_social_notifications n
+      where n.recipient=destination and n.actor=e.actor and n.kind=5
+        and ((event_source='review' and n.review_id=event_id)
+          or (event_source='post' and n.post_id=event_id and n.post_reply is null))
+    )
     and not exists (
       select 1 from public.miauboxd_social_hidden_works h
       where h.user_id=e.actor and h.work_key=e.work_key

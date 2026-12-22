@@ -4,7 +4,7 @@ select set_config('request.headers','{"x-client-info":"miauboxd-books-v1"}',true
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable)
 values('act_push_a','Act A',false,true);
-update public.miauboxd_social_profiles set share_library=true,share_reviews=true,share_activity=true
+update public.miauboxd_social_profiles set share_library=true,share_reviews=true,share_activity=true,share_progress=true
 where user_id=auth.uid();
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable,notify_social)
@@ -29,6 +29,19 @@ select public.miauboxd_social_sync_v5(
  (select jsonb_agg(jsonb_build_object('work_key',repeat(to_hex(k+8),64),'kind',k,
     'catalog_id','test:friend:'||k,'episode',0,'rating',8,'review','Resenha fictícia '||k))
       from generate_series(0,4) k));
+-- These fixtures are projected as an ordinary status change and episode comment.
+insert into public.miauboxd_community_posts(id,work_key,kind,catalog_id,episode,is_episode_comment,body)
+values ('40000000-0000-0000-0000-000000000001',repeat('8',64),0,'test:friend:0',7,true,'Comentário fictício'),
+       ('40000000-0000-0000-0000-000000000002',repeat('8',64),0,'test:friend:0',7,true,'Outra coisa @act_push_b');
+reset role;
+-- Stock post defaults to the transaction timestamp; real posts happen in a later transaction.
+update public.miauboxd_community_posts set created_at=clock_timestamp()
+ where id in ('40000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000002');
+insert into public.miauboxd_social_activity(id,user_id,work_key,happened_at)
+values ('40000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001',repeat('8',64),clock_timestamp());
+insert into public.miauboxd_community_posts(id,author_id,work_key,kind,catalog_id,episode,is_episode_comment,body,is_private)
+values ('40000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001',repeat('8',64),0,'test:friend:0',7,true,'Comentário privado',true);
+set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 do $$ begin
   if (select count(distinct work->>'kind')
@@ -66,14 +79,23 @@ begin
   values (recipient,'20000000-0000-0000-0000-000000000001','synthetic-existing-device-token',now()-interval '1 minute'),
          (recipient,'20000000-0000-0000-0000-000000000002','synthetic-late-registration-token',now()+interval '1 hour'),
          (stranger,'20000000-0000-0000-0000-000000000003','synthetic-outside-friend-token',now()-interval '1 minute');
-  if public.miauboxd_android_friend_activity_collect()<>5 then
-    raise exception 'Expected one delivery in each media category';
+  if public.miauboxd_android_friend_activity_collect()<>7 then
+    raise exception 'Expected five reviews, an episode comment and an activity';
   end if;
   if not exists(select 1 from public.miauboxd_android_push_jobs
      where kind=9 and notice_id=event and event_key like 'friend-activity:review:%' and user_id=recipient)
      or exists(select 1 from public.miauboxd_android_push_jobs where kind=9 and
        (user_id<>recipient or device_id<>'20000000-0000-0000-0000-000000000001')) then
     raise exception 'New review must reach only the existing device of the accepted friend';
+  end if;
+  if (select count(*) from public.miauboxd_android_push_jobs where kind=9 and notice_id in
+      ('40000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000003'))<>2
+    or exists(select 1 from public.miauboxd_android_push_jobs where kind=9 and notice_id in
+      ('40000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000004'))
+    or not exists(select 1 from public.miauboxd_social_notifications
+      where miauboxd_social_notifications.recipient='00000000-0000-0000-0000-000000000002' and kind=5
+        and post_id='40000000-0000-0000-0000-000000000002') then
+    raise exception 'Activity/comment missing, duplicate mention, or private comment queued';
   end if;
   if public.miauboxd_android_friend_activity_collect()<>0 then
     raise exception 'Repeated collection queued another copy';
