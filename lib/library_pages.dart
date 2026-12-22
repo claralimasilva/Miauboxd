@@ -66,7 +66,10 @@ extension _LibraryPages on _LibraryScreenState {
         batchOwner: () => view.prefs.getString(cloudLocalOwnerKey),
         onBatchWorks: (expected, selection) =>
             applyBulkWorkChanges(expected, selection.ids, selection.action),
-        onSocialChanged: scheduleSocialSync,
+        onSocialChanged: () {
+          scheduleSocialSync();
+          unawaited(AndroidSocialPush.sync());
+        },
         onAccountConnected: () {
           unawaited(initializeSocialSync());
           if (_pendingProfileHandle != null) unawaited(openSharedProfile());

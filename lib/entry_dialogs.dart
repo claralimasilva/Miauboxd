@@ -481,6 +481,35 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 
   Future<void> _openOwnRating() async {
+    final entry = currentEntry;
+    if (isSaved &&
+        !bookFanfic &&
+        entry != null &&
+        socialCatalogId(entry).isNotEmpty &&
+        widget.onSavePosterAction != null) {
+      // Saved catalog entries can commit ratings/reviews and attach to the
+      // confirmed public projection from one evaluation dialog.
+      final snapshot = MediaEntry.fromJson(entry.toJson())
+        ..review = review.text
+        ..rating = rating
+        ..privateReview = privateReview;
+      await openCommunityReviewComposer(
+        context,
+        snapshot,
+        initialRating: rating,
+        onSyncReview: widget.onMissingCommunityWork,
+        onSaveReview: _saveOwnReview,
+        onSaveEvaluation: (dialogContext, text, isPrivate, nextRating) async {
+          if (!mounted) return false;
+          final previousRating = rating;
+          setState(() => rating = nextRating);
+          final saved = await _saveOwnReview(dialogContext, text, isPrivate);
+          if (!saved && mounted) setState(() => rating = previousRating);
+          return saved;
+        },
+      );
+      return;
+    }
     final selection =
         await showDialog<({double rating, String review, bool privateReview})>(
           context: context,
@@ -557,21 +586,6 @@ class _EntryDialogState extends State<EntryDialog> {
       review.text = text;
       privateReview = isPrivate;
     });
-    return true;
-  }
-
-  Future<bool> _editCommunityReview(String previous, String text) async {
-    final entry = currentEntry;
-    if (!isSaved ||
-        entry == null ||
-        entry.privateReview ||
-        String.fromCharCodes(entry.review.trim().runes.take(2000)) !=
-            previous) {
-      return false;
-    }
-    final next = MediaEntry.fromJson(entry.toJson())..review = text;
-    if (!await _savePosterChange(next) || !mounted) return false;
-    review.text = text;
     return true;
   }
 
@@ -1018,14 +1032,7 @@ class _EntryDialogState extends State<EntryDialog> {
                             iconOnly: true,
                             iconStyle: posterActionStyle,
                             beforePublish: _confirmPublicationStatus,
-                            onEditReview:
-                                isSaved && widget.onSavePosterAction != null
-                                ? _editCommunityReview
-                                : null,
                             readEntry: () => currentEntry,
-                            onSaveReview: widget.onSavePosterAction == null
-                                ? null
-                                : _saveOwnReview,
                             onMissingWork: widget.onMissingCommunityWork,
                           ),
                         if (widget.prefs != null)

@@ -9,6 +9,8 @@ import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'miau_awards_page.dart';
 import 'library.dart';
+import 'notification_defaults.dart';
+import 'platform_support.dart';
 
 class AwardNotice {
   const AwardNotice(this.year, this.phase);
@@ -101,7 +103,13 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
     if (!mounted) return;
     setState(() {
       prefs = p;
-      enabled = p.getBool(key) ?? false;
+      enabled = NotificationDefaults.awardEnabled(
+        explicitChoice: p.getBool(key),
+        masterEnabled: p.getBool(NotificationDefaults.masterKey) ?? true,
+        androidPermissionGranted:
+            isAndroidNative &&
+            p.getBool(NotificationDefaults.androidPermissionKey) == true,
+      );
       seen = p.getString('$key:seen');
     });
     if (enabled && !widget.preferenceOnly) await load();

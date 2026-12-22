@@ -24,6 +24,12 @@ import 'social_review_widgets.dart';
 import 'social_review_projection.dart' show socialCatalogId;
 import 'social_review_interactions.dart' show newSocialReplyId;
 
+/// Repair only the known multiply-sign mojibake from older episode caches.
+String cleanEpisodeTitle(Object? value) =>
+    cleanText(value)
+        .replaceAll('\u00c3\u0097', '×')
+        .replaceAll(' \u00c3\u2014 ', ' × ');
+
 class EpisodeInfo {
   const EpisodeInfo(
     this.label,
@@ -45,7 +51,7 @@ class EpisodeInfo {
 // Keep the first available synopsis; later results enrich missing fields.
 EpisodeInfo mergeEpisode(EpisodeInfo first, EpisodeInfo next) => EpisodeInfo(
   first.label,
-  preferredTitle(first.title, next.title),
+  preferredTitle(cleanEpisodeTitle(first.title), cleanEpisodeTitle(next.title)),
   preferredTitle(first.synopsis, next.synopsis),
   minutes: first.minutes ?? next.minutes,
   image: preferredTitle(first.image, next.image),
@@ -83,7 +89,7 @@ class EpisodeCache {
       if (!stale && (age.isNegative || age >= ttl)) return null;
       return EpisodeInfo(
         row['label'] as String,
-        row['title'] as String,
+        cleanEpisodeTitle(row['title']),
         synopsis,
         minutes: row['minutes'] as int?,
         image: row['image'] as String,
@@ -106,7 +112,10 @@ class EpisodeCache {
     final old = read(entry, number, stale: true);
     final merged = EpisodeInfo(
       info.label,
-      preferredTitle(info.title, old?.title),
+      preferredTitle(
+        cleanEpisodeTitle(info.title),
+        cleanEpisodeTitle(old?.title),
+      ),
       preferredTitle(info.synopsis, old?.synopsis),
       minutes: info.minutes ?? old?.minutes,
       image: preferredTitle(info.image, old?.image),
@@ -277,7 +286,7 @@ Future<EpisodeInfo?> fetchEpisode(
     final row = (season == null ? (data as List)[number - 1] : data) as JsonMap;
     return EpisodeInfo(
       'T${row['season']} · E${row['number']}',
-      cleanText(row['name']),
+      cleanEpisodeTitle(row['name']),
       cleanText(row['summary']),
       minutes: row['runtime'] as int?,
       image: cleanText(
@@ -316,7 +325,7 @@ Future<EpisodeInfo?> fetchEpisode(
         }),
       ) as JsonMap;
       final row = await localized('pt-BR');
-      var title = cleanText(row['name']);
+      var title = cleanEpisodeTitle(row['name']);
       var synopsis = cleanText(row['overview']);
       var minutes = row['runtime'] as int?;
       var still = cleanText(row['still_path']);
@@ -324,7 +333,7 @@ Future<EpisodeInfo?> fetchEpisode(
       if (synopsis.isEmpty) {
         try {
           final english = await localized('en-US');
-          if (title.isEmpty) title = cleanText(english['name']);
+          if (title.isEmpty) title = cleanEpisodeTitle(english['name']);
           synopsis = cleanText(english['overview']);
           minutes ??= english['runtime'] as int?;
           if (image.isEmpty) {
@@ -435,7 +444,7 @@ Future<EpisodeInfo?> fetchEpisode(
               )
               .timeout(const Duration(seconds: 8));
           if (response.statusCode == 200) {
-            final payload = jsonDecode(response.body) as JsonMap;
+            final payload = jsonDecode(catalogJsonBody(response)) as JsonMap;
             malId =
                 ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal']
                     as int?;
@@ -462,7 +471,7 @@ Future<EpisodeInfo?> fetchEpisode(
               final row = data['data'] as JsonMap;
               return EpisodeInfo(
                 'Episódio $number',
-                cleanText(row['title']),
+                cleanEpisodeTitle(row['title']),
                 cleanText(row['synopsis']),
                 synopsisSource: cleanText(row['synopsis']).isEmpty
                     ? ''
@@ -523,7 +532,7 @@ Future<EpisodeInfo?> fetchEpisode(
       final attrs = rows.single['attributes'] as JsonMap;
       return EpisodeInfo(
         'Episódio $number',
-        cleanText(attrs['canonicalTitle']),
+        cleanEpisodeTitle(attrs['canonicalTitle']),
         preferredTitle(attrs['synopsis'], attrs['description']),
         synopsisSource:
             preferredTitle(attrs['synopsis'], attrs['description']).isEmpty
@@ -766,6 +775,7 @@ Future<void> openEpisodeDetails(
   MediaEntry? Function()? readCurrent,
   Future<bool> Function(MediaEntry)? restoreSnapshot,
   Future<bool> Function(String)? onMissingCommunityWork,
+  bool reviewAttachmentsEnabled = false,
   Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
@@ -821,6 +831,7 @@ Future<void> openEpisodeDetails(
                 ? onFavorite(number, value)
                 : undo.record(() => onFavorite(number, value)),
       undo: undo,
+      reviewAttachmentsEnabled: reviewAttachmentsEnabled,
       onMissingCommunityWork: onMissingCommunityWork,
     ),
   );
@@ -840,6 +851,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     this.onReaction,
     this.onFavorite,
     this.undo,
+    this.reviewAttachmentsEnabled = false,
     this.onMissingCommunityWork,
   });
   final MediaEntry entry;
@@ -849,6 +861,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
   final EpisodeUndoSession? undo;
+  final bool reviewAttachmentsEnabled;
   final Future<bool> Function(String)? onMissingCommunityWork;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
@@ -1081,29 +1094,63 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     }
   }
 
-  Future<bool> _editCommunityReview(String previous, String text) async {
-    if (busy ||
-        !watched ||
-        privateReview ||
-        widget.onReaction == null ||
-        String.fromCharCodes(review.text.trim().runes.take(2000)) != previous) {
-      return false;
-    }
-    final oldText = review.text;
-    final oldDirty = dirty;
-    setState(() {
-      review.text = text;
-      dirty = true;
-    });
-    final saved = await saveReaction();
-    if (!saved && mounted) {
-      setState(() {
-        review.text = oldText;
-        dirty = oldDirty;
-      });
-    }
-    return saved;
+  void _updateReactionDirty() {
+    final key = 'episode:$number';
+    dirty =
+        rating != (entry.subRatings[key] ?? 0) ||
+        emotion != (entry.subEmotions[key] ?? '') ||
+        review.text.trim() != (entry.subReviews[key] ?? '').trim() ||
+        privateReview != entry.privateEpisodeReviews.contains(number);
   }
+
+  Future<void> _openReviewComposer() async {
+    if (busy || !watched || widget.onReaction == null) return;
+    if (!await saveReaction() || !mounted) return;
+    final target = number;
+    await openCommunityReviewComposer(
+      context,
+      entry,
+      episode: target,
+      onSyncReview: widget.reviewAttachmentsEnabled
+          ? widget.onMissingCommunityWork
+          : null,
+      allowReviewAttachments: widget.reviewAttachmentsEnabled,
+      onSaveReview: (_, text, isPrivate) async {
+        if (!mounted || busy || !watched || number != target) return false;
+        final previousText = review.text;
+        final previousPrivacy = privateReview;
+        setState(() {
+          review.text = text;
+          privateReview = isPrivate;
+          _updateReactionDirty();
+        });
+        final saved = await saveReaction();
+        if (!saved && mounted && number == target) {
+          setState(() {
+            review.text = previousText;
+            privateReview = previousPrivacy;
+            _updateReactionDirty();
+          });
+        }
+        return saved;
+      },
+    );
+  }
+
+  Future<void> _showPreviousLocalReview() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Resenha anterior'),
+      scrollable: true,
+      content: SelectableText(review.text),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fechar'),
+        ),
+      ],
+    ),
+  );
 
   Future<bool> saveReaction() async {
     if (!dirty || !watched || widget.onReaction == null) return true;
@@ -1164,6 +1211,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     return PopScope(
       canPop: !busy && !dirty,
       child: AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         title: Text(widget.entry.title),
         content: SizedBox(
           width: 420,
@@ -1355,6 +1405,21 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   size: 32,
                                 ),
                               ),
+                            CommunityReviewButton(
+                              entry: entry,
+                              iconOnly: true,
+                              iconStyle: IconButton.styleFrom(
+                                minimumSize: const Size.square(48),
+                              ),
+                              episode: number,
+                              onMissingWork: widget.onMissingCommunityWork,
+                              readEntry: () => entry,
+                              key: ValueKey('community-$number'),
+                              beforeOpen: () async {
+                                if (busy) return false;
+                                return saveReaction();
+                              },
+                            ),
                           ],
                         ),
                         if (!hidden &&
@@ -1403,7 +1468,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               if (!busy) {
                                 setState(() {
                                   emotion = value;
-                                  dirty = true;
+                                  _updateReactionDirty();
                                 });
                               }
                             },
@@ -1416,7 +1481,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 if (!busy) {
                                   setState(() {
                                     rating = value;
-                                    dirty = true;
+                                    _updateReactionDirty();
                                   });
                                 }
                               },
@@ -1454,28 +1519,32 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               ),
                             ),
                           TextButton(
-                            onPressed: busy
+                            onPressed: busy || rating == 0
                                 ? null
                                 : () => setState(() {
                                     rating = 0;
-                                    dirty = true;
+                                    _updateReactionDirty();
                                   }),
                             child: const Text('Remover nota'),
                           ),
-                          if (review.text.trim().isNotEmpty)
-                            ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              title: const Text('Resenha anterior'),
-                              subtitle: Text(
-                                privateReview
-                                    ? 'Privado'
-                                    : 'Registro preservado',
-                              ),
-                              children: [SelectableText(review.text)],
+                          if (socialCatalogId(entry).isNotEmpty)
+                            OutlinedButton.icon(
+                              onPressed: busy ? null : _openReviewComposer,
+                              icon: const Icon(Icons.edit_note_rounded),
+                              label: const Text('Resenha'),
+                            )
+                          else if (review.text.trim().isNotEmpty)
+                            TextButton.icon(
+                              onPressed: busy ? null : _showPreviousLocalReview,
+                              icon: const Icon(Icons.history_rounded),
+                              label: const Text('Resenha anterior'),
                             ),
                           const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
+                            runSpacing: 4,
                             children: [
                               ReviewVisibilityButton(
                                 isPrivate: privateReview,
@@ -1491,7 +1560,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                             mounted) {
                                           setState(() {
                                             privateReview = value;
-                                            dirty = true;
+                                            _updateReactionDirty();
                                           });
                                         }
                                       },
@@ -1502,40 +1571,15 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                     : () async {
                                         await saveReaction();
                                       },
-                                child: const Text('Salvar avaliação'),
+                                child: Text(
+                                  !dirty && reacted
+                                      ? 'Avaliação salva'
+                                      : 'Salvar avaliação',
+                                ),
                               ),
                             ],
                           ),
                         ],
-                        const SizedBox(height: 8),
-                        CommunityReviewButton(
-                          entry: entry,
-                          episode: number,
-                          onMissingWork: widget.onMissingCommunityWork,
-                          onEditReview: watched && widget.onReaction != null
-                              ? _editCommunityReview
-                              : null,
-                          readEntry: () => entry,
-                          focusReview: false,
-                          onSaveReview: !watched || widget.onReaction == null
-                              ? null
-                              : (_, text, isPrivate) async {
-                                  if (!mounted || busy || !watched) {
-                                    return false;
-                                  }
-                                  setState(() {
-                                    review.text = text;
-                                    privateReview = isPrivate;
-                                    dirty = true;
-                                  });
-                                  return saveReaction();
-                                },
-                          key: ValueKey('community-$number'),
-                          beforeOpen: () async {
-                            if (busy) return false;
-                            return saveReaction();
-                          },
-                        ),
                         if (busy) const LinearProgressIndicator(),
                         if (error.isNotEmpty)
                           Text(error, style: TextStyle(color: colors.error)),
@@ -1548,35 +1592,47 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           ),
         ),
         actions: [
-          if (widget.undo?.available == true)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: MiauFeedbackIcon(
-                icon: Icons.undo_rounded,
-                tooltip: 'Desfazer',
-                onPressed: busy || dirty ? null : undoChange,
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              if (widget.undo?.available == true)
+                MiauFeedbackIcon(
+                  icon: Icons.undo_rounded,
+                  tooltip: 'Desfazer',
+                  onPressed: busy || dirty ? null : undoChange,
+                ),
+              if (widget.canOpenDetails)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          if (await saveReaction() && context.mounted) {
+                            Navigator.pop(context, 'details');
+                          }
+                        },
+                  child: const Text('Detalhes da obra'),
+                ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: busy
+                    ? null
+                    : () async {
+                        if (await saveReaction() && context.mounted) {
+                          Navigator.pop(context);
+                        }
+                      },
+                child: const Text('Fechar'),
               ),
-            ),
-          if (widget.canOpenDetails)
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (await saveReaction() && context.mounted) {
-                        Navigator.pop(context, 'details');
-                      }
-                    },
-              child: const Text('Detalhes da obra'),
-            ),
-          TextButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    if (await saveReaction() && context.mounted) {
-                      Navigator.pop(context);
-                    }
-                  },
-            child: const Text('Fechar'),
+            ],
           ),
         ],
       ),

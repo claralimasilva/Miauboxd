@@ -87,7 +87,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         );
         socialConsentCheckedUser = user;
       }
-      if (mounted) scheduleSocialSync();
+      if (mounted) {
+        scheduleSocialSync();
+        unawaited(AndroidSocialPush.syncDetailed(expectedUser: user));
+      }
     } catch (_) {
       // Offline: keep previously authorized local state and retry on resume.
       if (mounted) scheduleSocialSync();
@@ -102,13 +105,38 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   // sharing or force a stale snapshot over another device.
   Future<bool> syncCommunityWork(String user) async {
     final prefs = view.prefs;
-    if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
-      return false;
+    bool owned() {
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      return prefs.getBool(cloudResetPendingKey) != true &&
+          (owner == user ||
+              (owner == null &&
+                  prefs.getString(SocialLibrary.autoOwnerKey) == user));
     }
-    if (savingProgress || socialSyncBusy || cloudOperationBusy) {
-      throw const CloudFailure(
-        'A biblioteca está sendo atualizada. Tente postar novamente.',
-      );
+
+    // A post can race the 2s automatic sync. Wait locally for that same
+    // operation instead of starting a second request or requiring another tap.
+    // Poll for at most 5 seconds; the account and opt-out gates are checked
+    // after every await, and there is no network request inside this loop.
+    for (var checks = 0; ; checks++) {
+      if (!mounted || !owned()) return false;
+      final autoOwner = prefs.getString(SocialLibrary.autoOwnerKey);
+      if (autoOwner != user && socialConsentCheckedUser == user) return false;
+      if (!savingProgress && !socialSyncBusy && !cloudOperationBusy) {
+        // The pending update may have completed while the missing-work query
+        // was in flight. Permit that caller one verified lookup, not another
+        // sync. Other callers simply continue with their existing reads.
+        if (autoOwner == user &&
+            !SocialLibrary.needsAutomaticSync(prefs, user)) {
+          return true;
+        }
+        break;
+      }
+      if (checks == 50) {
+        throw const CloudFailure(
+          'A atualização ainda está em andamento. Sua publicação não foi enviada.',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     socialSyncBusy = true;
     socialTimer?.cancel();
@@ -116,7 +144,24 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     try {
       final cloud = MiauCloud(client);
       await cloud.requireAccount(expectedUser: user);
-      if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
+      if (!mounted || !owned()) return false;
+      if (prefs.getString(SocialLibrary.autoOwnerKey) != user) {
+        if (socialConsentCheckedUser == user) return false;
+        // Restore server-authorized consent only for the bound local account.
+        final profile = await SocialProfiles(cloud).read(expectedUser: user);
+        await cloud.requireAccount(expectedUser: user);
+        if (!mounted || !owned()) return false;
+        await SocialLibrary.applyAutoConsent(
+          prefs,
+          user,
+          profile,
+          invalidate: false,
+        );
+        socialConsentCheckedUser = user;
+      }
+      if (!mounted ||
+          !owned() ||
+          !SocialLibrary.needsAutomaticSync(prefs, user)) {
         return false;
       }
       return await SocialLibrary(cloud)
@@ -173,16 +218,17 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               600,
             ][socialFailures.clamp(0, 4).toInt()],
           )
-        : const Duration(seconds: 45);
+        : const Duration(seconds: 2);
     socialTimer = Timer(delay, () async {
       if (!mounted || !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
         return;
       }
-      if (savingProgress || socialSyncBusy) {
-        scheduleSocialSync(retry: true);
+      if (savingProgress || socialSyncBusy || cloudOperationBusy) {
+        scheduleSocialSync();
         return;
       }
       socialSyncBusy = true;
+      var failed = false;
       final client = http.Client();
       try {
         final cloud = MiauCloud(client);
@@ -194,16 +240,22 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           }
           return;
         }
-        if (!mounted) return;
+        if (!mounted || !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
+          return;
+        }
+        if (savingProgress || cloudOperationBusy) {
+          return;
+        }
         await SocialLibrary(cloud)
             .sync(List.of(items), expectedUser: owner, prefs: view.prefs);
         socialFailures = 0;
       } catch (_) {
+        failed = true;
         socialFailures = (socialFailures + 1).clamp(0, 4).toInt();
-        if (mounted) scheduleSocialSync(retry: true);
       } finally {
         client.close();
         socialSyncBusy = false;
+        if (mounted) scheduleSocialSync(retry: failed);
       }
     });
   }

@@ -10,6 +10,51 @@ import 'package:http/testing.dart';
 import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/social_review_widgets.dart';
+import 'package:miauboxd/rating_stars.dart';
+import 'package:miauboxd/social_attachment_picker.dart';
+import 'package:miauboxd/social_media_client.dart';
+import 'package:miauboxd/social_media_widgets.dart';
+
+class _ReviewMediaFixture implements SocialMediaAccess {
+  int uploads = 0;
+  @override
+  Future<List<SocialMediaRef?>> presence(
+    String user,
+    List<SocialMediaTarget> targets,
+  ) async => List.filled(targets.length, null);
+
+  @override
+  Future<SocialMediaRef> upload(
+    String user,
+    SocialMediaTarget target,
+    SocialAttachmentDraft draft,
+  ) async {
+    uploads++;
+    expect(user, 'owner');
+    expect(target.owner, 'owner');
+    expect(target.episode, 0);
+    expect(draft.mimeType, 'image/png');
+    return (
+      id: '12345678-1234-1234-1234-123456789abc',
+      type: 'image/png',
+      giphyId: null,
+    );
+  }
+
+  @override
+  Future<SocialAttachmentDraft?> read(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  ) async => null;
+
+  @override
+  Future<void> remove(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  ) async {}
+}
 
 void main() {
   testWidgets(
@@ -287,7 +332,7 @@ void main() {
     expect(reads, 2);
   });
 
-  testWidgets('only the author can write and edit a community review', (
+  testWidgets('community lists show own reviews without the editor', (
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({
@@ -300,7 +345,6 @@ void main() {
             .millisecondsSinceEpoch,
       }),
     });
-    String? saved;
     var reads = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -312,11 +356,6 @@ void main() {
               kind: MediaKind.anime,
             ),
             alreadyWatched: true,
-            onEditReview: (previous, text) async {
-              expect(previous, '');
-              saved = text;
-              return true;
-            },
             clientFactory: () => MockClient((request) async {
               if (request.url.path.endsWith(
                 '/miauboxd_social_review_summary',
@@ -357,24 +396,194 @@ void main() {
     );
     await tester.tap(find.text('Avaliações da comunidade'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Editar resenha'), findsOneWidget);
-    await tester.tap(find.byTooltip('Editar resenha'));
-    await tester.pumpAndSettle();
-    expect(find.text('Editar resenha'), findsOneWidget);
-    await tester.enterText(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
-      'Minha resenha',
-    );
-    await tester.pumpAndSettle();
-    final saveButton = find.widgetWithText(FilledButton, 'Salvar');
-    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
-    await tester.tap(saveButton);
-    await tester.pumpAndSettle();
-    expect(saved, 'Minha resenha');
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byTooltip('Editar resenha'), findsNothing);
+    expect(find.text('Minha resenha'), findsNothing);
+    expect(find.text('owner'), findsOneWidget);
+    expect(find.text('other'), findsOneWidget);
     expect(reads, 1);
   });
+
+  testWidgets(
+    'evaluation composer is a single modal with previous review icon',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      final entry = MediaEntry(
+        id: 'mal:1',
+        title: 'Anime',
+        kind: MediaKind.anime,
+        review: 'Texto anterior',
+        privateReview: true,
+      );
+      final saved = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openCommunityReviewComposer(
+                  context,
+                  entry,
+                  onSaveReview: (_, text, private) async {
+                    expect(private, isTrue);
+                    saved.add(text);
+                    return true;
+                  },
+                  allowReviewAttachments: false,
+                  clientFactory: () => MockClient(
+                    (_) async => throw StateError(
+                      'A private local edit must not fetch a public review',
+                    ),
+                  ),
+                ),
+                child: const Text('Editar avaliação'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Editar avaliação'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byTooltip('Ver resenha anterior'), findsOneWidget);
+      expect(find.text('Minha resenha'), findsNothing);
+      final save = find.widgetWithText(FilledButton, 'Salvar resenha');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), 'Texto atualizado');
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saved, ['Texto atualizado']);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'one evaluation modal saves stars and review before uploading clip',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      final media = _ReviewMediaFixture();
+      final entry = MediaEntry(
+        id: 'mal:1',
+        title: 'Anime',
+        kind: MediaKind.anime,
+      );
+      var saves = 0, flushes = 0, reads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openCommunityReviewComposer(
+                  context,
+                  entry,
+                  initialRating: 2,
+                  mediaAccess: media,
+                  onSaveReview: (_, _, _) async =>
+                      throw StateError('Use one evaluation save'),
+                  onSaveEvaluation: (_, text, private, rating) async {
+                    expect(text, 'Texto novo');
+                    expect(private, isFalse);
+                    expect(rating, 4.5);
+                    expect(reads, 0);
+                    expect(media.uploads, 0);
+                    saves++;
+                    return true;
+                  },
+                  onSyncReview: (user) async {
+                    expect(user, 'owner');
+                    expect(saves, 1);
+                    flushes++;
+                    return true;
+                  },
+                  clientFactory: () => MockClient((request) async {
+                    if (request.url.path.endsWith(
+                      '/miauboxd_social_review_summary',
+                    )) {
+                      return http.Response(
+                        '[{"average_rating":4.5,"rating_count":1}]',
+                        200,
+                      );
+                    }
+                    if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+                      reads++;
+                      expect(flushes, 1);
+                      return http.Response(
+                        jsonEncode([
+                          {
+                            'id': 'review',
+                            'user_id': 'owner',
+                            'rating': 9,
+                            'review': 'Texto novo',
+                            'work': {
+                              'author': {
+                                'username': 'owner',
+                                'display_name': 'Owner',
+                                'avatar': 1,
+                              },
+                            },
+                          },
+                        ]),
+                        200,
+                      );
+                    }
+                    return http.Response('[]', 200);
+                  }),
+                ),
+                child: const Text('Editar avaliação'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Editar avaliação'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byTooltip('Anexar imagem ou GIF'), findsOneWidget);
+      expect(media.uploads, 0);
+      tester.widget<RatingStars>(find.byType(RatingStars)).onChanged!(4.5);
+      await tester.enterText(find.byType(TextField), 'Texto novo');
+      final clip = tester.widget<SocialMediaClip>(find.byType(SocialMediaClip));
+      clip.onChanged(
+        SocialAttachmentDraft(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
+          ),
+          'image/png',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SocialMediaImage), findsOneWidget);
+      final save = find.widgetWithText(FilledButton, 'Salvar avaliação');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saves, 1);
+      expect(flushes, 1);
+      expect(reads, 1);
+      expect(media.uploads, 1);
+      expect(find.text('Resenha publicada com anexo.'), findsOneWidget);
+    },
+  );
 }

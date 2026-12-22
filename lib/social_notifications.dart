@@ -354,6 +354,20 @@ class SocialNotifications {
     );
   }
 
+  /// Null is a safe default-only request on the new server. It creates a
+  /// missing preference without rewriting any existing true or false row.
+  Future<void> defaultWeekly(String user) async {
+    await _request(
+      'rpc/miauboxd_weekly_digest_preference',
+      user,
+      method: 'POST',
+      body: {
+        'p_enabled': null,
+        'p_offset': DateTime.now().timeZoneOffset.inMinutes,
+      },
+    );
+  }
+
   Future<void> markDigest(String user, {String? id}) async {
     await _request(
       'rpc/miauboxd_weekly_digest_read',

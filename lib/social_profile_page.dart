@@ -140,15 +140,11 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       await _cloud.requireAccount(expectedUser: user);
       final published = await sync(user);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            published
-                ? 'Biblioteca social sincronizada.'
-                : 'A biblioteca mais recente já está publicada.',
-          ),
-        ),
-      );
+      if (!published) {
+        setState(
+          () => _error = 'Há uma versão social mais recente. Suas alterações locais foram preservadas.',
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {

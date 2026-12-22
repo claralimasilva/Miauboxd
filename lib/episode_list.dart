@@ -70,7 +70,7 @@ Future<List<EpisodeRow>> loadEpisodes(
           )
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as JsonMap;
+        final data = jsonDecode(catalogJsonBody(response)) as JsonMap;
         final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
         final total = media?['episodes'] as int?;
         final next =
@@ -104,7 +104,7 @@ Future<List<EpisodeRow>> loadEpisodes(
           rows.length + 1,
           season,
           number,
-          title: cleanText(row['name']),
+          title: cleanEpisodeTitle(row['name']),
           synopsis: cleanText(row['summary']),
           date: cleanText(row['airdate']),
           minutes: row['runtime'] as int?,
@@ -167,7 +167,10 @@ Future<List<EpisodeRow>> loadEpisodes(
             rows.length + 1,
             number,
             episode,
-            title: preferredTitle(row['name'], english[episode]?['name']),
+            title: preferredTitle(
+              cleanEpisodeTitle(row['name']),
+              cleanEpisodeTitle(english[episode]?['name']),
+            ),
             synopsis: preferredTitle(
               row['overview'],
               english[episode]?['overview'],
@@ -217,7 +220,7 @@ Future<List<EpisodeRow>> loadEpisodes(
               number,
               1,
               number,
-              title: cleanText(value['title']),
+              title: cleanEpisodeTitle(value['title']),
               date: cleanText(value['aired']).split('T').first,
             ),
           );
@@ -375,7 +378,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       row.absolute,
       row.season,
       row.number,
-      title: preferredTitle(info.title, row.title),
+      title: preferredTitle(
+        cleanEpisodeTitle(info.title),
+        cleanEpisodeTitle(row.title),
+      ),
       synopsis: preferredTitle(info.synopsis, row.synopsis),
       date: row.date,
       minutes: info.minutes ?? row.minutes,
@@ -429,7 +435,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               (entry.kind == MediaKind.anime
                   ? 'Episódio $number'
                   : 'T${row.season} · E${row.number}'),
-          preferredTitle(info?.title, row.title),
+          preferredTitle(
+            cleanEpisodeTitle(info?.title),
+            cleanEpisodeTitle(row.title),
+          ),
           preferredTitle(info?.synopsis, row.synopsis),
           minutes: info?.minutes ?? row.minutes,
           image: preferredTitle(info?.image, row.image),
@@ -611,7 +620,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     );
     if (!mounted || action == null) return;
     if (action == 'rate') {
-      await rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
+      if (entry.watchedEpisodes.contains(row.absolute)) {
+        await details(row);
+      } else {
+        await rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
+      }
     } else {
       mark(rows.where((item) => item.absolute <= row.absolute).toList());
     }

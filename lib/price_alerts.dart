@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -6,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_backup.dart';
+import 'android_social_push.dart';
 import 'game_prices.dart';
 import 'library.dart';
 
@@ -96,6 +98,17 @@ class PriceAlerts {
     return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
+  Future<bool> hasEnabledWatch(String user) async {
+    if (!priceAlertsEnabled) return false;
+    final rows = await _request(
+      watches,
+      user,
+      method: 'GET',
+      query: {'select': 'app_id', 'enabled': 'eq.true', 'limit': '1'},
+    );
+    return rows is List && rows.isNotEmpty;
+  }
+
   Future<PriceWatch> read(String user, int appId) async {
     final rows = await _request(
       watches,
@@ -144,6 +157,8 @@ class PriceAlerts {
         },
       );
     }
+    // A watch can be the only desired push category on this device.
+    unawaited(AndroidSocialPush.syncDetailed(force: true, expectedUser: user));
   }
 
   /// Removing a watch also removes its state and old notices via FK cascade.

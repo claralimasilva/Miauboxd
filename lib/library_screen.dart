@@ -730,11 +730,14 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   final _notificationOpening = NotificationOpeningGate();
-  bool _startupNoticePromptBusy = false;
+  void _onNotificationAccountChanged() {
+    unawaited(AndroidSocialPush.syncDetailed(force: true));
+  }
 
   Future<void> _requestOpeningNotificationPermission() async {
     if (!mounted ||
         !isAndroidNative ||
+        widget.prefs.getBool(NotificationDefaults.masterKey) == false ||
         ModalRoute.of(context)?.isCurrent != true ||
         !_notificationOpening.beginPrompt()) {
       return;
@@ -744,8 +747,11 @@ class _LibraryScreenState extends State<LibraryScreen>
         'notificationPermissionPromptState',
       );
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      if (status == 'request') {
-        await androidServices.invokeMethod<bool>('requestNotifications');
+      if (status == 'allowed') {
+        await AndroidSocialPush.notePermissionGranted();
+        unawaited(AndroidSocialPush.sync());
+      } else if (status == 'request') {
+        await AndroidSocialPush.requestPermissionAndReconcile();
       } else if (status == 'settings') {
         final open = await showDialog<bool>(
           context: context,
@@ -778,77 +784,6 @@ class _LibraryScreenState extends State<LibraryScreen>
       // An unavailable Android bridge must not interrupt opening the app.
     } finally {
       _notificationOpening.endPrompt();
-    }
-  }
-
-  Future<void> _requestStartupNotifications() async {
-    if (!mounted || !isAndroidNative || _startupNoticePromptBusy) return;
-    _startupNoticePromptBusy = true;
-    final client = http.Client();
-    try {
-      final local = await AndroidSocialPush.state();
-      if (!mounted || local.isEmpty) return;
-      final prefs = widget.prefs;
-      await _requestOpeningNotificationPermission();
-      if (!mounted) return;
-      final cloud = MiauCloud(client);
-      await cloud.readSession();
-      final user = cloud.userId;
-      if (!mounted ||
-          user == null ||
-          local['configured'] != true ||
-          prefs.getString(AndroidSocialPush.preference) == user ||
-          prefs.getBool(AndroidSocialPush.promptDecisionKey(user)) == true) {
-        return;
-      }
-      final state = await AndroidSocialPush.state();
-      if (!mounted ||
-          state['allowed'] != true ||
-          state['channelAllowed'] == false) {
-        return;
-      }
-      final status = await SocialNotifications(cloud).inboxStatus(user);
-      if (!mounted || !status.socialEnabled) return;
-      final accept = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Avisos da comunidade'),
-          content: const Text(
-            'Quer receber avisos de seguidores, curtidas, respostas e menções na gaveta, mesmo com o Miauboxd fechado? Você pode alterar isso em Notificações.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Agora não'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Ativar avisos'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      if (accept == true) {
-        final result = await AndroidSocialPush.syncDetailed(
-          enable: true,
-          expectedUser: user,
-        );
-        if (result.success) {
-          await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
-        }
-        if (mounted && !result.success) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(result.message)));
-        }
-      } else {
-        await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
-      }
-    } catch (_) {
-      // Optional feature: never block entry into the library.
-    } finally {
-      client.close();
-      _startupNoticePromptBusy = false;
     }
   }
 
@@ -1058,7 +993,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   void dispose() {
     unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
-    if (isAndroidNative) androidServices.setMethodCallHandler(null);
+    if (isAndroidNative) {
+      androidServices.setMethodCallHandler(null);
+      MiauCloud.localAccountRevision.removeListener(
+        _onNotificationAccountChanged,
+      );
+    }
     cloudTimer?.cancel();
     cloudPollTimer?.cancel();
     socialTimer?.cancel();
@@ -1172,6 +1112,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     unawaited(_refreshAwardEdition());
     WidgetsBinding.instance.addObserver(this);
+    if (isAndroidNative) {
+      MiauCloud.localAccountRevision.addListener(_onNotificationAccountChanged);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (isAndroidNative) {
@@ -1203,7 +1146,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(AndroidSocialPush.sync());
       unawaited(
         _openDestinationsAndCampaign().then(
-          (_) => _requestStartupNotifications(),
+          (_) => _requestOpeningNotificationPermission(),
         ),
       );
     });

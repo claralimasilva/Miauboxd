@@ -3,7 +3,6 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
@@ -1222,16 +1221,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         );
         if (!result.success) {
           failure = result;
-        } else {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool(AndroidSocialPush.promptDecisionKey(_user), true);
         }
       } else {
         final cloud = MiauCloud(_client);
-        await cloud.requireAccount(expectedUser: widget.user);
-        await AndroidSocialPush.revoke(cloud);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool(AndroidSocialPush.promptDecisionKey(_user), true);
+        await AndroidSocialPush.disable(cloud, _user);
       }
     } catch (_) {
       failure = AndroidPushResult.binding;
@@ -1692,27 +1685,37 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   ? null
                   : (value) => _change(() async {
                       await _service.setEnabled(_user, value);
-                      if (!value && isAndroidNative) {
-                        final cloud = MiauCloud(_client);
-                        await cloud.readSession();
-                        if (cloud.userId == widget.user) {
-                          await AndroidSocialPush.revoke(cloud);
-                          await _readPush();
+                      if (isAndroidNative) {
+                        // On disable clear the binding immediately, because
+                        // a token already in the FCM queue must be ignored.
+                        if (!value) {
+                          final cloud = MiauCloud(_client);
+                          await cloud.readSession();
+                          if (cloud.userId == widget.user) {
+                            await AndroidSocialPush.revoke(cloud);
+                          }
                         }
+                        // A deliberately enabled price watch may still
+                        // request a device token when community is off.
+                        await AndroidSocialPush.syncDetailed(
+                          force: true,
+                          expectedUser: widget.user,
+                        );
+                        await _readPush();
                       }
                     }),
             ),
-          if (isAndroidNative && _enabled == true) ...[
+          if (isAndroidNative && _enabled != null) ...[
             SwitchListTile(
               dense: true,
-              title: const Text('Avisos sociais na gaveta'),
+              title: const Text('Avisos da Conta Miau na gaveta'),
               subtitle: Text(
                 _pushBusy
                     ? 'Confirmando o registro deste aparelho…'
                     : _pushProblem?.message ??
                           (_pushActive
                               ? 'Aparelho registrado para receber avisos sociais.'
-                              : 'Receber avisos neste aparelho com o aplicativo fechado.'),
+                              : 'Receber avisos sociais e alertas de preço neste aparelho com o aplicativo fechado.'),
               ),
               value: _pushActive,
               onChanged: _pushBusy || _busy || !_pushChecked || !_pushConfigured

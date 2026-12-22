@@ -767,13 +767,13 @@ Future<FirstCloudBackup> preserveFirstCloudBackup(
   await cloud.requireAccount(expectedUser: user);
   final owner = prefs.getString(cloudLocalOwnerKey);
   if (owner != null && owner != user) return FirstCloudBackup.otherOwner;
+  // Explicit login must bind this local library even if a previous first
+  // backup was recorded. Never silently move an already-owned library.
+  if (owner != user && !await prefs.setString(cloudLocalOwnerKey, user)) {
+    throw const CloudFailure('Não foi possível proteger a vinculação local.');
+  }
   if (prefs.getBool(cloudFirstBackupKey(user)) == true) {
     return FirstCloudBackup.alreadySaved;
-  }
-  // Bind this local library before any upload; a later login to another
-  // account must not silently copy it. Failed writes remain retryable.
-  if (!await prefs.setString(cloudLocalOwnerKey, user)) {
-    throw const CloudFailure('Não foi possível proteger a vinculação local.');
   }
   final payload = cloudPayload(entries, prefs);
   final remote = await cloud.fetch(expectedUser: user);

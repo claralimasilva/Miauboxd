@@ -425,11 +425,11 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como ativo os avisos sociais ou resumo semanal?",
-        "Na engrenagem do Início, abra Notificações da comunidade e premiações e ajuste Avisos das premiações, Notificações sociais, Avisos sociais na gaveta e Resumo semanal de atividades. Os avisos das premiações aparecem na aba Comunidade do sino.",
+        "Ao permitir notificações no Android, o Miauboxd ativa os avisos da sua Conta Miau automaticamente, respeitando suas preferências anteriores. Na engrenagem do Início, abra Notificações da comunidade e premiações para ajustar os avisos da conta na gaveta, sociais, resumo semanal e premiações. Não é necessário ativar avisos de preço de todos os jogos: configure os que deseja acompanhar.",
       ),
       ProfileFaqQuestion(
         "Como desativo apenas uma categoria no Android?",
-        "Em Ajustes do Início > Notificações da comunidade e premiações, abra Categorias no Android. Escolha os canais que deseja receber, como curtidas, respostas, seguidores, menções ou lembretes.",
+        "Em Ajustes do Início > Notificações da comunidade e premiações, abra Categorias no Android. Escolha os canais que deseja receber, como lançamentos, lembretes, atividades de amigos, curtidas, respostas, menções e promoções. Os canais que você desativou continuam desativados.",
       ),
       ProfileFaqQuestion(
         "Onde aparecem promoções?",

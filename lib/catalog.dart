@@ -175,7 +175,7 @@ class Catalog {
           AppFailure.message(AppFailure.fromStatus(response.statusCode)),
         );
       }
-      return jsonDecode(response.body);
+      return jsonDecode(catalogJsonBody(response));
     } on TimeoutException {
       throw CatalogException(AppFailure.message(FailureKind.timeout));
     } on http.ClientException {
@@ -822,7 +822,7 @@ class Catalog {
     if (response.statusCode != 200) {
       throw const CatalogException('Catálogo de animes indisponível.');
     }
-    final data = jsonDecode(response.body) as JsonMap;
+    final data = jsonDecode(catalogJsonBody(response)) as JsonMap;
     if (data['data'] == null) {
       throw const CatalogException('Catálogo de animes indisponível.');
     }
@@ -1212,7 +1212,7 @@ class Catalog {
               )
               .timeout(const Duration(seconds: 15));
           if (response.statusCode == 200) {
-            final data = jsonDecode(response.body) as JsonMap;
+            final data = jsonDecode(catalogJsonBody(response)) as JsonMap;
             final row = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
             if (row != null) {
               fillPoster((row['coverImage'] as JsonMap?)?['large']);
