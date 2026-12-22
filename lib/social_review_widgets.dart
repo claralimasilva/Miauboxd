@@ -21,6 +21,10 @@ import 'social_review_projection.dart';
 import 'social_profile_view.dart';
 import 'social_mention_text.dart';
 import 'social_report_button.dart';
+import 'social_attachment_picker.dart';
+import 'social_media_client.dart';
+import 'social_media_widgets.dart';
+import 'social_giphy.dart';
 import 'external_reviews.dart';
 import 'external_reviews_panel.dart';
 
@@ -321,6 +325,21 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   late final _cloud = MiauCloud(_client);
   late final _service = SocialReviews(_cloud);
   late final _posts = CommunityPosts(_cloud);
+  late final SocialMediaAccess? _media = socialMediaEnabled
+      ? SocialMediaClient(_cloud)
+      : null;
+  final _attachments = <String, SocialMediaRef>{};
+  SocialAttachmentDraft? _draftMedia;
+  int? _draftAccountRevision;
+  int? _draftPermissionRevision;
+
+  SocialMediaTarget _reviewTarget(String owner) => reviewAttachmentTarget(
+    owner,
+    widget.kind,
+    widget.catalog,
+    widget.episode,
+  );
+
   final _rows = <SocialReview>[];
   final _interactions = <String, CommunityInteraction>{};
   late final _reviewActions = SocialReviewInteractions(_cloud);
@@ -377,13 +396,30 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   bool? _lastSavedPrivacy;
   bool get _reviewChanged =>
       _lastSavedBody != _ownReview.text.trim() ||
-      _lastSavedPrivacy != _privateReview;
+      _lastSavedPrivacy != _privateReview ||
+      _draftMedia != null;
 
   Future<void> _saveOwnReview() async {
     final save = widget.onSaveReview;
     if (save == null || _savingReview || _ownReview.text.trim().isEmpty) return;
     final body = _ownReview.text.trim();
     if (body.runes.length > 2000) return;
+    final draft = _draftMedia;
+    final originalUser = _user;
+    final media = _media;
+    if (draft != null &&
+        (_privateReview ||
+            originalUser == null ||
+            media == null ||
+            _busy ||
+            _draftAccountRevision != MiauCloud.localAccountRevision.value ||
+            _draftPermissionRevision != SocialConnections.revision)) {
+      setState(
+        () => _reviewFeedback =
+            'Remova o anexo ou aguarde a confirmação da conta para salvar.',
+      );
+      return;
+    }
     setState(() {
       _savingReview = true;
       _reviewFeedback = null;
@@ -411,6 +447,47 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         _flushAfterLoad = true;
       } else {
         await _load(flush: true);
+      }
+      if (!mounted) return;
+      if (draft != null && media != null && originalUser != null) {
+        final publicParent = _rows
+            .where((row) => row.author == originalUser && row.review == body)
+            .firstOrNull;
+        if (publicParent == null ||
+            _user != originalUser ||
+            _draftAccountRevision != MiauCloud.localAccountRevision.value ||
+            _draftPermissionRevision != SocialConnections.revision) {
+          setState(
+            () => _reviewFeedback = 'Texto salvo. O anexo aguarda a resenha aparecer na comunidade.',
+          );
+          return;
+        }
+        try {
+          final ref = await media.upload(
+            originalUser,
+            _reviewTarget(originalUser),
+            draft,
+          );
+          if (!mounted ||
+              _user != originalUser ||
+              _draftAccountRevision != MiauCloud.localAccountRevision.value ||
+              _draftPermissionRevision != SocialConnections.revision) {
+            return;
+          }
+          setState(() {
+            _attachments[publicParent.id] = ref;
+            _draftMedia = null;
+            _draftAccountRevision = null;
+            _draftPermissionRevision = null;
+            _reviewFeedback = 'Resenha publicada com anexo.';
+          });
+        } catch (_) {
+          if (mounted) {
+            setState(
+              () => _reviewFeedback = 'Texto salvo. Não foi possível confirmar o anexo. Tente novamente.',
+            );
+          }
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -442,6 +519,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 8),
+          if (_draftMedia case final draft?)
+            SocialMediaImage(draft: draft, preview: true),
+          if (_privateReview && _draftMedia != null)
+            const Text(
+              'Retire o anexo para salvar esta resenha só no aparelho.',
+            ),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -451,11 +534,32 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                     ? null
                     : (value) => setState(() => _privateReview = value),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              if (_media != null &&
+                  _user != null &&
+                  (!_privateReview || _draftMedia != null))
+                SocialMediaClip(
+                  value: _draftMedia,
+                  enabled: !_savingReview,
+                  pickOnlineGif: SocialGiphy.platformKey.isEmpty
+                      ? null
+                      : pickSocialGiphy,
+                  onChanged: (value) {
+                    if (!mounted || _savingReview) return;
+                    setState(() {
+                      _draftMedia = value;
+                      _draftAccountRevision =
+                          MiauCloud.localAccountRevision.value;
+                      _draftPermissionRevision = SocialConnections.revision;
+                      _reviewFeedback = null;
+                    });
+                  },
+                ),
               FilledButton(
                 onPressed:
                     _savingReview ||
                         !_reviewChanged ||
+                        (_draftMedia != null && (_privateReview || _busy)) ||
                         _ownReview.text.trim().isEmpty
                     ? null
                     : _saveOwnReview,
@@ -658,6 +762,23 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
       if (revision != SocialConnections.revision) {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
+      final mediaRefs = <String, SocialMediaRef>{};
+      final media = _media;
+      if (media != null && data.reviews.isNotEmpty) {
+        try {
+          final refs = await media.presence(user, [
+            for (final review in data.reviews) _reviewTarget(review.author),
+          ]);
+          for (var i = 0; i < data.reviews.length; i++) {
+            if (refs[i] case final value?) {
+              mediaRefs[data.reviews[i].id] = value;
+            }
+          }
+        } catch (_) {
+          // A review can be read when the media service is unavailable.
+        }
+      }
+      if (!mounted || revision != SocialConnections.revision) return;
       if (!append) {
         widget.cache.store(
           user,
@@ -674,6 +795,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         _permissionRevision = revision;
         _apply(data, append: append);
         _interactions.addAll(counts);
+        if (!append) _attachments.clear();
+        _attachments.addAll(mediaRefs);
         if (_reviewFeedback != null && !_privateReview) {
           final published = _rows.any(
             (row) => row.author == user && row.review == _ownReview.text.trim(),
@@ -929,6 +1052,18 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                                         service: _posts,
                                         actions: _reviewActions,
                                         interaction: _interactions[review.id],
+                                        media: _media,
+                                        attachment: _attachments[review.id],
+                                        target: _reviewTarget(review.author),
+                                        onAttachmentRemoved: () {
+                                          if (mounted) {
+                                            setState(
+                                              () => _attachments.remove(
+                                                review.id,
+                                              ),
+                                            );
+                                          }
+                                        },
                                         onEdit:
                                             widget.onEditReview == null ||
                                                 review.author != _user
@@ -968,6 +1103,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                                       showHeading: false,
                                       beforePublish: widget.beforePublish,
                                       onMissingWork: widget.onMissingWork,
+                                      socialMedia: _media,
                                     )
                                   : const SizedBox.shrink(),
                             ),
@@ -1130,10 +1266,18 @@ class _ReviewTile extends StatelessWidget {
     required this.service,
     required this.actions,
     required this.interaction,
+    required this.target,
+    this.media,
+    this.attachment,
+    this.onAttachmentRemoved,
     this.onEdit,
   });
   final bool verified;
   final SocialReview review;
+  final SocialMediaTarget target;
+  final SocialMediaAccess? media;
+  final SocialMediaRef? attachment;
+  final VoidCallback? onAttachmentRemoved;
   final String user;
   final CommunityPosts service;
   final SocialReviewInteractions actions;
@@ -1227,6 +1371,18 @@ class _ReviewTile extends StatelessWidget {
                             source: review.id,
                             scope: 0,
                           ),
+                          if (media case final service?)
+                            if (attachment case final ref?)
+                              SocialMediaInline(
+                                key: ValueKey(ref.id),
+                                service: service,
+                                user: user,
+                                target: target,
+                                reference: ref,
+                                onRemoved: review.author == user
+                                    ? onAttachmentRemoved
+                                    : null,
+                              ),
                           const SizedBox(height: 12),
                           _inlineActions(context),
                         ],
