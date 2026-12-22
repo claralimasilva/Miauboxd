@@ -157,7 +157,7 @@ class GalleryBookCovers {
         revision == MiauCloud.localAccountRevision.value;
     try {
       final key = await EpubShelf.key(bookId, fresh: true);
-      if (!active()) return false;
+      if (!context.mounted || !active()) return false;
       Uint8List? image;
       if (remove) {
         if (await EpubShelf.store.readBookCover(key) == null || !active()) {
@@ -325,7 +325,7 @@ class _CoverImageSourceDialogState extends State<_CoverImageSourceDialog> {
         throw const FormatException('Escolha uma imagem de até 8 MiB.');
       }
       final preview = await GalleryBookCovers._preview(input);
-      if (!_active) return;
+      if (!mounted || !_active) return;
       if (preview == null) {
         throw const FormatException(
           'Não foi possível abrir a imagem. Tente JPG, PNG ou WebP se o AVIF não for compatível.',
