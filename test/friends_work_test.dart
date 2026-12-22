@@ -370,7 +370,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(consent).value, isFalse);
     expect(service.published, isNull);
-    await tester.ensureVisible(consent);
+    await Scrollable.ensureVisible(tester.element(consent), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(consent.hitTestable(), findsOneWidget);
     await tester.tap(consent);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(consent).value, isTrue);
