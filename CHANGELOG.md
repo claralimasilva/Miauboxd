@@ -1,3 +1,7 @@
+# Próxima versão
+
+- Em **Comunidade → Com amigos**, convide amigos para acompanhar uma obra e compartilhe seu progresso só quando quiser. Nas fichas, os dados secundários ficam em **Mais detalhes**.
+
 # Melhorias nos livros
 
 - No EPUB e HTML, toque nas laterais para mudar de trecho e no meio para mostrar os controles com uma transição curta. Para selecionar e copiar, segure o dedo sobre o texto. Ao mudar de trecho, o leitor recalcula o limite da página sem reaproveitar o corte anterior.

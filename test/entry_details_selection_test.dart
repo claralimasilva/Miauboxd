@@ -326,10 +326,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('source is a compact link without a visible raw URL', (
+  testWidgets('source is a working compact link in Mais detalhes', (
     tester,
   ) async {
     const url = 'https://www.themoviedb.org/movie/42';
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final launches = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'launch') return false;
+      launches.add(call.arguments['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -349,6 +358,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     final source = find.widgetWithText(TextButton, 'TMDB');
+    final more = find.text('Mais detalhes');
+    expect(more, findsOneWidget);
+    expect(source, findsNothing);
+    expect(find.text(url), findsNothing);
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
     expect(source, findsOneWidget);
     expect(
       find.descendant(
@@ -358,6 +374,10 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<TextButton>(source).onPressed, isNotNull);
+    await tester.ensureVisible(source);
+    await tester.tap(source);
+    await tester.pumpAndSettle();
+    expect(launches, [url]);
     expect(find.text(url), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -442,9 +462,13 @@ void main() {
     expect(find.text('Filme (2026)'), findsOneWidget);
     final status = find.byType(MiauStatusSelector);
     expect(status.hitTestable(), findsOneWidget);
+    final more = find.text('Mais detalhes');
+    final imdb = find.text('IMDb 7.4/10');
+    expect(more, findsOneWidget);
+    expect(imdb, findsNothing);
     expect(
       tester.getBottomLeft(status).dy,
-      lessThan(tester.getTopLeft(find.text('IMDb 7.4/10')).dy),
+      lessThan(tester.getTopLeft(more).dy),
     );
     final community = posterButton('Avaliações da comunidade');
     expect(community, findsOneWidget);
@@ -474,6 +498,15 @@ void main() {
     expect(
       tester.getBottomLeft(community).dy,
       lessThan(tester.getTopLeft(status).dy),
+    );
+
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(imdb, findsOneWidget);
+    expect(
+      tester.getBottomLeft(status).dy,
+      lessThan(tester.getTopLeft(imdb).dy),
     );
     expect(tester.takeException(), isNull);
   });

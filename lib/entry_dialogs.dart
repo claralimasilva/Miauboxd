@@ -147,6 +147,7 @@ class EntryDialog extends StatefulWidget {
     this.onAddArtistCollection,
     this.onReadCollectionWork,
     this.onMissingCommunityWork,
+    this.onOpenFriendsWork,
     this.onQuickAdd,
     this.onSavePosterAction,
     this.onNewFanficAttachment,
@@ -168,6 +169,8 @@ class EntryDialog extends StatefulWidget {
   final ArtistCollectionSave? onAddArtistCollection;
   final MediaEntry? Function(MediaEntry)? onReadCollectionWork;
   final Future<bool> Function(String user)? onMissingCommunityWork;
+  final Future<void> Function(BuildContext, FriendsWorkReference)?
+  onOpenFriendsWork;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
   final ValueChanged<LocalReadingAttachment>? onNewFanficAttachment;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
@@ -1042,7 +1045,11 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       ],
     ];
-    final metadata = <Widget>[
+    final friendsWork =
+        currentEntry == null || bookFanfic || status == MediaStatus.notGame
+        ? null
+        : FriendsWorkReference.fromEntry(currentEntry!);
+    final secondaryMetadata = <Widget>[
       if (currentEntry != null) ...[
         if (currentEntry!.externalRating.isNotEmpty ||
             (currentEntry!.runtimeMinutes ?? 0) > 0)
@@ -1076,13 +1083,30 @@ class _EntryDialogState extends State<EntryDialog> {
             onFailure: () =>
                 _showFeedback('Não foi possível abrir a fonte.', error: true),
           ),
-        if (isSaved && currentEntry!.status != MediaStatus.planned)
-          OutlinedButton.icon(
-            onPressed: () => openShareCard(context, currentEntry!),
-            icon: const Icon(Icons.share_outlined),
-            label: const Text('Compartilhar card'),
-          ),
       ],
+    ];
+    final metadata = <Widget>[
+      if (currentEntry != null &&
+          isSaved &&
+          currentEntry!.status != MediaStatus.planned)
+        OutlinedButton.icon(
+          onPressed: () => openShareCard(context, currentEntry!),
+          icon: const Icon(Icons.share_outlined),
+          label: const Text('Compartilhar card'),
+        ),
+      if (friendsWork != null && widget.onOpenFriendsWork != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => widget.onOpenFriendsWork!(context, friendsWork),
+            icon: const Icon(Icons.group_outlined),
+            label: Text(switch (friendsWork.kind) {
+              MediaKind.book => 'Ler com amigos',
+              MediaKind.game => 'Jogar com amigos',
+              _ => 'Assistir com amigos',
+            }),
+          ),
+        ),
     ];
     final csvDetails =
         currentEntry?.bookImportDetails ?? const <String, String>{};
@@ -1095,7 +1119,8 @@ class _EntryDialogState extends State<EntryDialog> {
           : MaterialLocalizations.of(context).formatCompactDate(date);
     }
 
-    final description = <Widget>[
+    final secondaryDetails = <Widget>[
+      ...secondaryMetadata,
       if (book && csvDetails.isNotEmpty)
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
@@ -1126,7 +1151,11 @@ class _EntryDialogState extends State<EntryDialog> {
               ),
           ],
         ),
-      if (book && imported) ...[
+      if (book &&
+          imported &&
+          (currentEntry!.bookPublisher.isNotEmpty ||
+              currentEntry!.releaseYear.isNotEmpty ||
+              currentEntry!.bookIsbn.isNotEmpty)) ...[
         Text(
           [
             if (currentEntry!.bookPublisher.isNotEmpty)
@@ -1137,16 +1166,18 @@ class _EntryDialogState extends State<EntryDialog> {
           ].join(' · '),
         ),
       ],
-      if (book && !imported) ...[
-        TextField(
-          controller: bookAuthor,
-          decoration: const InputDecoration(labelText: 'Autor(a)'),
-        ),
+      if (book && !imported)
         TextField(
           controller: bookPublisher,
           decoration: const InputDecoration(labelText: 'Editora'),
         ),
-      ],
+    ];
+    final description = <Widget>[
+      if (book && !imported)
+        TextField(
+          controller: bookAuthor,
+          decoration: const InputDecoration(labelText: 'Autor(a)'),
+        ),
       if (imported) ...[
         const SizedBox(height: 8),
         Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
@@ -1265,6 +1296,12 @@ class _EntryDialogState extends State<EntryDialog> {
                     ],
                     ...description,
                   ],
+                  if (secondaryDetails.isNotEmpty)
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text('Mais detalhes'),
+                      children: secondaryDetails,
+                    ),
                   if (currentEntry != null &&
                       status != MediaStatus.notGame &&
                       sharedCatalogEnabled &&
