@@ -36,7 +36,32 @@ fi
 if [[ "$push" == true ]]; then
   [[ "$oauth" == true && "$public_key" =~ ^[A-Za-z0-9_-]{87}$ ]]
 fi
-flutter build web --release --base-href / \
+# Social attachments and the GIPHY client key are Preview-only.
+# Do not enable login or override production settings for this pilot.
+preview_media_args=()
+if [[ "${VERCEL_ENV:-}" == preview && "${MIAU_SOCIAL_MEDIA_PREVIEW_ENABLED:-false}" == true ]]; then
+  media_origin="${MIAU_SOCIAL_MEDIA_ORIGIN:-}"
+  if [[ ! "$media_origin" =~ ^https://([a-z0-9-]+\.)+[a-z][a-z0-9-]*/?$ ]]; then
+    echo 'Set the HTTPS media gateway origin before building this Preview.' >&2
+    exit 1
+  fi
+  preview_media_args+=(
+    --dart-define=MIAU_SOCIAL_MEDIA_ENABLED=true
+    "--dart-define=MIAU_SOCIAL_MEDIA_ORIGIN=$media_origin"
+  )
+  giphy_key="${MIAU_GIPHY_WEB_CLIENT_KEY:-}"
+  if [[ -n "$giphy_key" ]]; then
+    if [[ ! "$giphy_key" =~ ^[A-Za-z0-9_-]{12,128}$ ]]; then
+      echo 'The GIPHY Preview client key has an invalid format.' >&2
+      exit 1
+    fi
+    preview_media_args+=(
+      --dart-define=MIAU_SOCIAL_GIPHY_ENABLED=true
+      "--dart-define=MIAU_GIPHY_WEB_CLIENT_KEY=$giphy_key"
+    )
+  fi
+fi
+flutter build web --release --base-href / "${preview_media_args[@]}" \
   --dart-define="MIAU_OAUTH_WEB_ENABLED=$oauth" \
   --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$client" \
   --dart-define="MIAU_WEB_PUSH_ENABLED=$push" \

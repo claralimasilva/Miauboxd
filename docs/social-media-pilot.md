@@ -76,3 +76,11 @@ e usa o papel authenticated para consultar a visibilidade de cada anexo.
   O app não tenta a URL do Supabase Auth como fallback nem segue redirects.
   Só use um gateway controlado pelo projeto: ele recebe o token da Conta Miau.
   Os builds oficiais continuam sem esses defines até o piloto ser validado.
+
+### Vercel Preview
+
+O script lê `MIAU_GIPHY_WEB_CLIENT_KEY` apenas em `Preview`, com
+`MIAU_SOCIAL_MEDIA_PREVIEW_ENABLED=true` e a origem HTTPS dedicada definida em
+`MIAU_SOCIAL_MEDIA_ORIGIN`. Sem chave, o piloto permite apenas arquivos
+locais; sem gateway, não habilite o piloto. A configuração não modifica
+login, proteção da prévia nem o build de produção.
