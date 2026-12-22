@@ -1,6 +1,6 @@
 # Miauboxd: anexos de publicações e resenhas
 
-Este piloto acompanha a correção de filmes no #169. Não é o envio de EPUB:
+O piloto foi consolidado no #172. Não é o envio de EPUB:
 não compartilha rotas, objetos, pastas ou permissões do Miau Estante. Não
 habilitar o piloto nem aplicar a migração em um ambiente real a partir deste
 rascunho.
@@ -36,9 +36,9 @@ resolve o identificador diretamente no fornecedor. Referência:
 A busca fica API-off por padrão (`MIAU_SOCIAL_GIPHY_ENABLED` falso, além de
 `MIAU_SOCIAL_MEDIA_ENABLED` falso). Antes de liberar: confirmar o uso de IDs em
 postagens e termos com a GIPHY, registrar chaves **públicas de cliente** próprias
-por plataforma, integrar a marca oficial e validar os eventos recomendados
-quando autorizados. O texto de atribuição neste rascunho não substitui a marca
-oficial. Não incluir valores de chaves em Git nem reutilizar as do casamento.
+por plataforma e validar o fluxo com elas. O app inclui as artes oficiais de
+atribuição da GIPHY para fundos claros e escuros, e mostra o autor ou a fonte
+fornecida pela API. Eventos de analytics não são enviados neste piloto. Não incluir valores de chaves em Git nem reutilizar as do casamento.
 
 ## Servidor de preview
 
@@ -70,3 +70,26 @@ e usa o papel authenticated para consultar a visibilidade de cada anexo.
   Mantenha ambas desligadas até validar o gateway, as permissões reais do
   bucket, a alteração de privacidade e a exclusão com duas contas de teste.
   O catálogo GIPHY tem controle independente no app e no servidor.
+- No build isolado do app, defina `MIAU_SOCIAL_MEDIA_ORIGIN` para a origem
+  HTTPS do gateway de mídia (sem caminho, porta personalizada ou parâmetros).
+  Sem a configuração, o clipe fica desligado mesmo que o flag esteja ligado.
+  O app não tenta a URL do Supabase Auth como fallback nem segue redirects.
+  Só use um gateway controlado pelo projeto: ele recebe o token da Conta Miau.
+  Os builds oficiais continuam sem esses defines até o piloto ser validado.
+
+### Vercel Preview
+
+O script lê `MIAU_GIPHY_WEB_CLIENT_KEY` apenas em `Preview`, com
+`MIAU_SOCIAL_MEDIA_PREVIEW_ENABLED=true` e a origem HTTPS dedicada definida em
+`MIAU_SOCIAL_MEDIA_ORIGIN`. Sem chave, o piloto permite apenas arquivos
+locais; sem gateway, não habilite o piloto. A configuração não modifica
+login, proteção da prévia nem o build de produção.
+
+#### Prévia só de GIFs da GIPHY
+
+Num serviço de preview conectado a um banco de teste com o esquema 64,
+`SOCIAL_GIPHY_ONLY=true` permite salvar, listar e remover referências da
+GIPHY sem configurar nenhum bucket ou credencial AWS. Exige
+`MIAU_SOCIAL_MEDIA_ENABLED=true` e `MIAU_SOCIAL_GIPHY_ENABLED=true`; uploads
+binários e leitura de bytes falham fechados. A limpeza nesse modo só toca
+referências da GIPHY. Arquivos locais ficam para a prévia com S3 versionado.

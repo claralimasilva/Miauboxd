@@ -40,12 +40,12 @@ export function storage(s3,Bucket) {
 
 // Run separately with a cleanup identity. Unknown PUT outcomes are reconciled
 // repeatedly, including a late write that arrives after the first sweep.
-export async function sweep(db,s3,Bucket) {
-  await db.query(`update public.miauboxd_social_attachments set state='cleanup'
+export async function sweep(db,s3,Bucket,{giphyOnly=false}={}) {
+  if(!giphyOnly) await db.query(`update public.miauboxd_social_attachments set state='cleanup'
     where state='reserved' and created_at < now()-interval '10 minutes'`)
   const {rows}=await db.query(`select id,version,giphy_id from public.miauboxd_social_attachments
-    where state='cleanup' and (checked_at is null or checked_at < now()-interval '15 minutes')
-    order by checked_at nulls first,created_at limit 100`)
+    where state='cleanup' and (not $1::boolean or giphy_id is not null) and (checked_at is null or checked_at < now()-interval '15 minutes')
+    order by checked_at nulls first,created_at limit 100`,[giphyOnly])
   let failed=0
   for(const row of rows) {
     const Key=keyOf(row.id)

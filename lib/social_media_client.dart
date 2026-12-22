@@ -8,8 +8,13 @@ import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_attachment_picker.dart';
 import 'social_giphy.dart' show validGiphyId;
+import 'social_media_endpoint.dart';
 
-const socialMediaEnabled = bool.fromEnvironment('MIAU_SOCIAL_MEDIA_ENABLED');
+const _socialMediaFlag = bool.fromEnvironment('MIAU_SOCIAL_MEDIA_ENABLED');
+final _socialMediaEndpoint = socialMediaEndpointFromOrigin(
+  const String.fromEnvironment('MIAU_SOCIAL_MEDIA_ORIGIN'),
+);
+final socialMediaEnabled = _socialMediaFlag && _socialMediaEndpoint != null;
 
 typedef SocialMediaTarget = ({
   String kind,
@@ -96,20 +101,24 @@ class SocialMediaClient implements SocialMediaAccess {
     String? contentType,
     List<int>? body,
   }) async {
+    final endpoint = _socialMediaEndpoint;
+    if (!_socialMediaFlag || endpoint == null) {
+      throw const CloudFailure('Anexos ainda não estão disponíveis.');
+    }
     final revision = MiauCloud.localAccountRevision.value;
     final headers = await cloud.headers(expectedUser: user);
     if (revision != MiauCloud.localAccountRevision.value) {
       throw const CloudFailure('A Conta Miau mudou. Reabra esta tela.');
     }
-    final uri = Uri.parse('$cloudUrl/functions/v1/miauboxd-social-media$path')
-        .replace(
-          queryParameters: {
-            if (target != null)
-              for (final pair in _targetFields(target).entries)
-                pair.key: pair.value.toString(),
-            'attachmentId': ?attachmentId,
-          },
-        );
+    final uri = endpoint.replace(
+      path: '${endpoint.path}$path',
+      queryParameters: {
+        if (target != null)
+          for (final pair in _targetFields(target).entries)
+            pair.key: pair.value.toString(),
+        'attachmentId': ?attachmentId,
+      },
+    );
     final request = http.Request(method, uri)
       ..followRedirects = false
       ..headers.addAll(headers);
