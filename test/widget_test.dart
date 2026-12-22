@@ -88,8 +88,19 @@ void main() {
     expect(find.widgetWithText(TextField, 'Título'), findsNothing);
     expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
     expect(find.byType(MiauStatusSelector), findsOneWidget);
-    expect(find.byType(RatingStars), findsOneWidget);
+    expect(find.byType(RatingStars), findsNothing);
     expect(find.widgetWithText(TextField, 'Resenha (opcional)'), findsNothing);
+    final evaluation = find.text('Minha avaliação');
+    await tester.ensureVisible(evaluation);
+    await tester.tap(evaluation);
+    await tester.pumpAndSettle();
+    expect(find.byType(RatingStars), findsOneWidget);
+    expect(
+      find.widgetWithText(TextField, 'Resenha (opcional)'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('legacy episode review remains private and is not a composer', (
@@ -183,11 +194,18 @@ void main() {
     await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
     expect(tester.getSize(dialog).width, greaterThanOrEqualTo(320));
-    final stars = find.byType(RatingStars);
-    await tester.ensureVisible(stars);
+    final evaluation = find.text('Minha avaliação');
+    await tester.ensureVisible(evaluation);
+    await tester.tap(evaluation);
     await tester.pumpAndSettle();
-    expect(tester.getCenter(stars).dx, closeTo(tester.getCenter(dialog).dx, 1));
+    final stars = find.byType(RatingStars);
+    expect(
+      tester.getCenter(stars).dx,
+      closeTo(tester.getCenter(dialog.last).dx, 1),
+    );
     expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
   });
   testWidgets('opens library and changes tabs', (tester) async {
     SharedPreferences.setMockInitialValues({

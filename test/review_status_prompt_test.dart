@@ -57,9 +57,14 @@ void main() {
       );
       await tester.tap(find.text('Abrir'));
       await tester.pumpAndSettle();
+      final evaluation = find.text('Minha avaliação');
+      await tester.ensureVisible(evaluation);
+      await tester.tap(evaluation);
+      await tester.pumpAndSettle();
       final stars = find.byType(RatingStars);
-      await tester.ensureVisible(stars);
       tester.widget<RatingStars>(stars).onChanged!(4.5);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aplicar avaliação'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
       await tester.pumpAndSettle();

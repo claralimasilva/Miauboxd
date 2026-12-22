@@ -58,7 +58,67 @@ class GutenbergCatalogDownload {
 }
 
 class GutenbergLocalCatalog {
-  GutenbergLocalCatalog._(this._editions);
+  GutenbergLocalCatalog._(this._editions)
+    : _byId = {for (final row in _editions) row.entry.id},
+      _byTitle = _indexTitles(_editions);
+
+  final Set<String> _byId;
+  final Map<String, List<MediaEntry>> _byTitle;
+
+  static Map<String, List<MediaEntry>> _indexTitles(
+    List<({MediaEntry entry, String title, String all})> editions,
+  ) {
+    final result = <String, List<MediaEntry>>{};
+    for (final row in editions) {
+      result.putIfAbsent(row.title, () => []).add(row.entry);
+    }
+    return result;
+  }
+
+  /// Check the installed CSV only. An exact catalog ID is authoritative.
+  /// Other records require an exact normalized title and author; an explicit
+  /// language mismatch, fanfic or title-only match must never qualify.
+  bool containsWork(MediaEntry book) {
+    if (book.kind != MediaKind.book || book.isFanfic) return false;
+    final explicitIds = [
+      book.id,
+      ...book.externalIds,
+    ].where((id) => gutenbergEditionPage(id) != null).toList();
+    if (explicitIds.isNotEmpty) {
+      return explicitIds.any(_byId.contains);
+    }
+    final title = _normalized(book.title);
+    final author = _authorKey(book.bookAuthor);
+    if (title.isEmpty || author.isEmpty) return false;
+    final languages = _languageKeys(book.bookLanguage);
+    return (_byTitle[title] ?? const <MediaEntry>[]).any((edition) {
+      final editionLanguages = _languageKeys(edition.bookLanguage);
+      return _authorKey(edition.bookAuthor) == author &&
+          (languages.isEmpty ||
+              (editionLanguages.isNotEmpty &&
+                  languages.intersection(editionLanguages).isNotEmpty));
+    });
+  }
+
+  static String _authorKey(String author) {
+    // Gutenberg commonly lists names as "Surname, Given, 1800-1880".
+    // Preserve multi-author names as written rather than doing fuzzy matching.
+    final value = author.trim().replaceFirst(
+      RegExp(r',\s*\d{3,4}\s*-\s*(?:\d{3,4})?\s*$'),
+      '',
+    );
+    final parts = value.split(',');
+    return _normalized(
+      parts.length == 2 ? '${parts.last.trim()} ${parts.first.trim()}' : value,
+    );
+  }
+
+  static Set<String> _languageKeys(String value) => value
+      .toLowerCase()
+      .split(RegExp(r'[,;\s]+'))
+      .where((key) => key.isNotEmpty)
+      .map((key) => key.split('-').first)
+      .toSet();
 
   static const maxBytes = GutenbergCatalogStore.maxBytes;
   @visibleForTesting

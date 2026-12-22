@@ -48,10 +48,31 @@ Uri? personalBookCatalogUri(String address, String title) {
   }
 }
 
+/// The account backup may contain the catalog address, never URL credentials.
+bool personalBookCatalogCanSync(String value) {
+  // Deliberate clearing, distinct from legacy absence.
+  if (value.isEmpty) return true;
+  if (value.length > 2048) return false;
+  final uri = personalBookCatalogUri(value, 'Livro');
+  if (uri == null) return false;
+  final sensitive = RegExp(
+    r'token|secret|password|passwd|credential|signature|authorization|session|apikey|accesskey|bearer|^auth$|^key$|^pass$',
+    caseSensitive: false,
+  );
+  return !uri.queryParametersAll.keys.any(
+    (key) => sensitive.hasMatch(key.replaceAll(RegExp(r'[-_]'), '')),
+  );
+}
+
 class PersonalBookCatalogSettings extends StatefulWidget {
-  const PersonalBookCatalogSettings({super.key, required this.prefs});
+  const PersonalBookCatalogSettings({
+    super.key,
+    required this.prefs,
+    this.onChanged,
+  });
 
   final SharedPreferences prefs;
+  final VoidCallback? onChanged;
 
   @override
   State<PersonalBookCatalogSettings> createState() =>
@@ -68,9 +89,8 @@ class _PersonalBookCatalogSettingsState
       builder: (context) => _PersonalBookCatalogForm(initialAddress: current),
     );
     if (address == null || !mounted) return;
-    final saved = address.isEmpty
-        ? await prefs.remove(personalBookCatalogKey)
-        : await prefs.setString(personalBookCatalogKey, address);
+    // Keep the explicit empty value so clearing the link can sync too.
+    final saved = await prefs.setString(personalBookCatalogKey, address);
     if (!mounted) return;
     if (!saved) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -79,6 +99,7 @@ class _PersonalBookCatalogSettingsState
       return;
     }
     setState(() {});
+    widget.onChanged?.call();
   }
 
   @override
@@ -86,7 +107,13 @@ class _PersonalBookCatalogSettingsState
     leading: const Icon(Icons.travel_explore_outlined),
     title: const Text('Meu catálogo de livros'),
     subtitle: Text(
-      prefsAddressIsSet ? 'Configurado neste aparelho' : 'Adicionar endereço',
+      !prefsAddressIsSet
+          ? 'Adicionar endereço'
+          : personalBookCatalogCanSync(
+              widget.prefs.getString(personalBookCatalogKey) ?? '',
+            )
+          ? 'Configurado • sincronizável pela Conta Miau'
+          : 'Configurado apenas neste aparelho (endereço sensível)',
     ),
     trailing: const Icon(Icons.chevron_right_rounded),
     onTap: _edit,
@@ -128,7 +155,7 @@ class _PersonalBookCatalogFormState extends State<_PersonalBookCatalogForm> {
           children: [
             const Text(
               'Use um endereço acessível deste aparelho, pela sua rede '
-              'ou VPN privada. Não coloque senha nem token no link.',
+              'ou VPN privada. Não coloque senha nem token no link; endereços sem credenciais podem acompanhar a Conta Miau.',
             ),
             const SizedBox(height: 12),
             TextFormField(

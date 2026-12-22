@@ -27,11 +27,13 @@ class CloudBackupPanel extends StatefulWidget {
     this.resetLocal,
     this.onSignedOut,
     this.onConnected,
+    this.onSyncNow,
   });
   final bool accountOnly;
   final Future<bool> Function()? resetLocal;
   final VoidCallback? onSignedOut;
   final VoidCallback? onConnected;
+  final Future<void> Function()? onSyncNow;
   final List<MediaEntry> entries;
   final Future<bool> Function(List<MediaEntry>) restore;
   @override
@@ -97,13 +99,16 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       final prefs = await SharedPreferences.getInstance();
       if (mounted) {
         setState(() {
-          automatic = prefs.getBool(cloudAutoKey) ?? false;
+          automatic = cloudAutomaticEnabled(prefs);
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
           sessionReady = true;
         });
         if (recoveredOAuth) {
           await firstBackup();
-          if (mounted) widget.onConnected?.call();
+          if (mounted) {
+            setState(() => automatic = cloudAutomaticEnabled(prefs));
+            widget.onConnected?.call();
+          }
         } else if (cloud.userId != null) {
           widget.onConnected?.call();
         }
@@ -151,6 +156,37 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
   }
 
+  Future<void> syncNow() async {
+    if (busy || widget.onSyncNow == null) return;
+    if (cloudOperationBusy) {
+      setState(
+        () => message =
+            'Sincronização em andamento. Tente novamente em instantes.',
+      );
+      return;
+    }
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      await widget.onSyncNow!();
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          autoStatus = prefs.getString(cloudStatusKey) ?? '';
+          message = autoStatus;
+        });
+      }
+    } on CloudFailure catch (error) {
+      if (mounted) setState(() => message = error.message);
+    } catch (error) {
+      if (mounted) setState(() => message = AppFailure.describe(error));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<bool> confirm(String title, String body) async =>
       await showDialog<bool>(
         context: context,
@@ -187,7 +223,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (ok != true || !mounted) return;
     setState(() => message = 'Conta Miau conectada. Protegendo dados locais…');
     await firstBackup();
-    if (mounted) widget.onConnected?.call();
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() => automatic = cloudAutomaticEnabled(prefs));
+      widget.onConnected?.call();
+    }
   }
 
   Future<void> firstBackup() async {
@@ -663,21 +703,37 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 ),
               ] else if (!widget.accountOnly) ...[
                 SwitchListTile(
-                  title: const Text('Backup automático'),
+                  title: const Text('Sincronização automática'),
                   subtitle: Text(
                     autoStatus.isEmpty
-                        ? 'Ao abrir o app ou salvar alterações; requer um backup confirmado.'
+                        ? 'Sincroniza ao abrir o app ou salvar alterações, sem sobrescrever conflitos.'
                         : autoStatus,
                   ),
                   value: automatic,
                   onChanged: busy
                       ? null
-                      : (value) => run(() async {
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool(cloudAutoKey, value);
-                          if (mounted) setState(() => automatic = value);
-                        }),
+                      : (value) async {
+                          await run(() async {
+                            final prefs = await SharedPreferences.getInstance();
+                            if (!await prefs.setBool(cloudAutoKey, value)) {
+                              throw const CloudFailure(
+                                'Não foi possível salvar a preferência.',
+                              );
+                            }
+                            if (mounted) setState(() => automatic = value);
+                          });
+                          if (mounted && value && automatic) await syncNow();
+                        },
                 ),
+                if (widget.onSyncNow != null)
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded),
+                    title: const Text('Sincronizar agora'),
+                    subtitle: const Text(
+                      'Envia ou recebe alterações seguras da Conta Miau.',
+                    ),
+                    onTap: busy ? null : syncNow,
+                  ),
                 ListTile(
                   leading: const Icon(Icons.cloud_upload_outlined),
                   title: const Text('Enviar backup'),

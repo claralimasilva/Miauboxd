@@ -90,6 +90,60 @@ void main() {
     },
   );
 
+  test('installed subscription matches exact books only', () {
+    final shelf = GutenbergLocalCatalog.parse(bytes(csv));
+    MediaEntry book(String title, String author, {String language = 'pt'}) =>
+        MediaEntry(
+          id: 'local-book',
+          title: title,
+          kind: MediaKind.book,
+          bookAuthor: author,
+          bookLanguage: language,
+        );
+    expect(shelf.containsWork(shelf.search('mare volume i').first), isTrue);
+    expect(shelf.containsWork(book('Maré, volume I', 'Ana Silva')), isTrue);
+    expect(shelf.containsWork(book('Maré, volume I', 'Silva, Ana')), isTrue);
+    expect(
+      shelf.containsWork(book('Maré, volume I', 'Ana Silva', language: 'en')),
+      isFalse,
+    );
+    expect(shelf.containsWork(book('Maré, volume II', 'Ana Silva')), isFalse);
+    expect(shelf.containsWork(book('Maré, volume I', '')), isFalse);
+    expect(shelf.containsWork(book('Maré, volume I', 'Outro autor')), isFalse);
+    expect(
+      shelf.containsWork(
+        MediaEntry(
+          id: 'gutenberg:99',
+          title: 'Maré, volume I',
+          kind: MediaKind.book,
+          bookAuthor: 'Ana Silva',
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      shelf.containsWork(
+        MediaEntry(
+          id: 'gutenberg:21',
+          title: 'Maré, volume I',
+          kind: MediaKind.book,
+          bookFanfic: true,
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      shelf.containsWork(
+        MediaEntry(
+          id: 'gutenberg:21',
+          title: 'Maré, volume I',
+          kind: MediaKind.film,
+        ),
+      ),
+      isFalse,
+    );
+  });
+
   test(
     'normal book search includes local Gutenberg without a Gutenberg request',
     () async {
@@ -144,4 +198,76 @@ void main() {
     expect(changed, 1);
     expect(find.text('2 edições disponíveis neste aparelho.'), findsOneWidget);
   });
+
+  testWidgets(
+    'Discover CTA disappears after install and settings retain management',
+    (tester) async {
+      var changed = 0;
+      await tester.runAsync(GutenbergLocalCatalog.restore);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                GutenbergCatalogControl(
+                  hideWhenInstalled: true,
+                  onChanged: () => changed++,
+                  pick: () async => bytes(csv),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Catálogo Project Gutenberg'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Carregar CSV do catálogo'));
+        for (var i = 0; i < 100 && changed == 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(changed, 1);
+      expect(find.text('Catálogo Project Gutenberg'), findsNothing);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GutenbergCatalogControl(onChanged: () => changed++),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('2 edições disponíveis neste aparelho.'),
+        findsOneWidget,
+      );
+      if (find.text('Atualizar catálogo').evaluate().isEmpty) {
+        await tester.tap(find.text('Catálogo Project Gutenberg'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Atualizar catálogo'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Limpar catálogo local'));
+        for (var i = 0; i < 100 && changed == 1; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(changed, 2);
+      expect(GutenbergLocalCatalog.installed, isNull);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GutenbergCatalogControl(
+              hideWhenInstalled: true,
+              onChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Catálogo Project Gutenberg'), findsOneWidget);
+    },
+  );
 }

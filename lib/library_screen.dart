@@ -106,6 +106,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       _settingsRouteOpen = false;
       _settingsRouteContext = null;
       if (mounted) {
+        if (cloudTimer?.isActive == true) {
+          scheduleCloudBackup(delay: Duration.zero);
+        }
         DevEvents.setTab(tab);
         rebuild(() {
           if (target == 1 || target == 2 || target == 4) {
@@ -663,7 +666,10 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final checkOpening = _notificationOpening.onLifecycle(state);
-    if (state != AppLifecycleState.resumed) socialTimer?.cancel();
+    if (state != AppLifecycleState.resumed) {
+      socialTimer?.cancel();
+      cloudPollTimer?.cancel();
+    }
     if (state == AppLifecycleState.resumed) {
       _friendsWorkAuto.retryAfterResume();
       _updatePatinhasSeason();
@@ -677,7 +683,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (mounted) refreshCalendar();
         }),
       );
-      scheduleCloudBackup();
+      scheduleCloudBackup(delay: Duration.zero);
+      startCloudRevisionPolling();
       unawaited(initializeSocialSync());
       if (priceAlertsEnabled) {
         unawaited(PriceWatchCancellation.flush(widget.prefs));
@@ -873,6 +880,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     DevEvents.setTab(1);
     if (pages.hasClients) pages.jumpToPage(1);
+    scheduleCloudBackup(delay: Duration.zero);
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
   }
@@ -908,6 +916,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     rebuild(() => savingProgress = true);
     cloudTimer?.cancel();
+    cloudPollTimer?.cancel();
     socialTimer?.cancel();
     try {
       // Stop device-scoped synchronization before removing the library.
@@ -1022,6 +1031,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     WidgetsBinding.instance.removeObserver(this);
     if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
+    cloudPollTimer?.cancel();
     socialTimer?.cancel();
     _friendsWorkAuto.dispose();
     calendar.dispose();
@@ -1138,6 +1148,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (items.length != original.length) {
         writeLibrary(items);
       }
+      scheduleCloudBackup(delay: Duration.zero);
+      startCloudRevisionPolling();
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
@@ -1168,6 +1180,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   DateTime? psnAttempt;
 
   Timer? cloudTimer;
+  Timer? cloudPollTimer;
+  bool cloudConflictNotified = false;
   Timer? socialTimer;
   bool socialSyncBusy = false;
   bool socialConsentChecking = false;
@@ -1228,7 +1242,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   ) async {
     final initial = entry;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final animateCover = heroTag != null && initial != null && !reduceMotion;
+    final animateCover = animateWorkDetailsCover(
+      width: MediaQuery.sizeOf(context).width,
+      hasCover: heroTag != null && initial != null,
+      reduceMotion: reduceMotion,
+    );
     final selectedKind =
         initial?.kind ?? customKind ?? (singleCategory(tab) ?? kind);
     MediaEntry? savedEntry;
@@ -1400,9 +1418,15 @@ class _LibraryScreenState extends State<LibraryScreen>
     final result = animateCover
         ? await Navigator.of(context).push<MediaEntry>(
             PageRouteBuilder<MediaEntry>(
-              pageBuilder: (_, _, _) => Scaffold(
-                body: SafeArea(child: Center(child: dialog)),
-              ),
+              pageBuilder: (routeContext, _, _) =>
+                  AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: workDetailsSystemUiStyle(
+                      Theme.of(routeContext).scaffoldBackgroundColor,
+                    ),
+                    child: Scaffold(
+                      body: SafeArea(child: Center(child: dialog)),
+                    ),
+                  ),
               transitionDuration: const Duration(milliseconds: 320),
               reverseTransitionDuration: const Duration(milliseconds: 240),
               transitionsBuilder: (_, animation, _, child) =>

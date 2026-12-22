@@ -8,7 +8,8 @@ import 'package:flutter/material.dart';
 
 import 'miau_action_feedback.dart';
 
-import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter/services.dart'
+    show MissingPluginException, SystemUiOverlayStyle;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'cloud_backup.dart';
@@ -16,6 +17,7 @@ import 'miau_oauth_browser.dart';
 import 'web_share_navigation.dart';
 import 'platform_support.dart';
 import 'adaptive_library_sidebar.dart';
+import 'work_details_presentation.dart';
 import 'database_bootstrap.dart';
 import 'web_startup_status.dart';
 import 'integration_credential_backup.dart';
@@ -32,6 +34,7 @@ import 'kosync_settings_tile.dart';
 import 'local_epub.dart' show LocalBookFileMetadata;
 import 'local_epub_reader.dart';
 import 'gutenberg_catalog_widgets.dart';
+import 'gutenberg_catalog.dart';
 import 'personal_book_catalog.dart';
 import 'miau_rewards.dart';
 import 'miau_rewards_page.dart';

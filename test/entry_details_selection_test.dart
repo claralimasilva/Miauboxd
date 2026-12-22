@@ -8,6 +8,7 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/catalog_screen.dart' show discoverCardSpacing;
 import 'package:miauboxd/main.dart';
+import "package:miauboxd/rating_stars.dart";
 
 Finder posterButton(String tooltip) => find.byWidgetPredicate(
   (widget) => widget is IconButton && widget.tooltip == tooltip,
@@ -476,7 +477,7 @@ void main() {
       'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
     );
     final first = tester.getRect(add);
-    final share = posterButton('Compartilhar link da obra');
+    final share = posterButton('Compartilhar obra');
     final last = tester.getRect(share);
     final statusRect = tester.getRect(status);
     expect(first.left, greaterThanOrEqualTo(statusRect.left - 1));
@@ -539,7 +540,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final hide = posterButton('Não mostrar no Descobrir');
-    final share = find.byTooltip('Compartilhar link da obra');
+    final share = find.byTooltip('Compartilhar obra');
     expect(hide, findsOneWidget);
     expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
     expect(tester.getCenter(hide).dx, lessThan(tester.getCenter(share).dx));
@@ -593,7 +594,7 @@ void main() {
       for (final tooltip in [
         'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
         'Adicionar aos favoritos',
-        'Compartilhar link da obra',
+        'Compartilhar obra',
       ]) {
         final button = tester.widget<IconButton>(posterButton(tooltip));
         expect(button.style!.backgroundColor!.resolve({}), colors.primary);
@@ -654,7 +655,7 @@ void main() {
       );
       expect(add, findsOneWidget);
       final favorite = find.byTooltip('Adicionar aos favoritos');
-      final share = find.byTooltip('Compartilhar link da obra');
+      final share = find.byTooltip('Compartilhar obra');
       final poster = find.byKey(const ValueKey('entry-details-poster'));
       expect(
         tester.getTopLeft(add).dy,
@@ -846,6 +847,91 @@ void main() {
       await tester.tap(find.byTooltip('Desfazer'));
       await tester.pumpAndSettle();
       expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'book details group actions and hide editable metadata and inactive progress',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.book,
+              entry: MediaEntry(
+                id: 'isbn:9780143127741',
+                title: 'Livro de teste',
+                bookAuthor: 'Autora fictícia',
+                synopsis: 'Sinopse completa, somente leitura',
+                kind: MediaKind.book,
+                status: MediaStatus.active,
+                total: 304,
+                bookPercent: 72,
+              ),
+              isSaved: true,
+              onOpenFriendsWork: (_, _) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Finder action(String label) => find
+          .ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is OutlinedButton,
+            ),
+          )
+          .first;
+      final together = action('Ler com amigos');
+      final evaluation = action('Minha avaliação');
+      await tester.ensureVisible(together);
+      await tester.pumpAndSettle();
+      expect(together, findsOneWidget);
+      expect(evaluation, findsOneWidget);
+      expect(tester.getSize(together).width, tester.getSize(evaluation).width);
+      expect(
+        tester.getTopLeft(evaluation).dy - tester.getBottomLeft(together).dy,
+        greaterThanOrEqualTo(8),
+      );
+      expect(find.byType(RatingStars), findsNothing);
+      expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
+      expect(find.text('Sinopse completa, somente leitura'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Autor(a)'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Título'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Páginas lidas'), findsNothing);
+      final share = posterButton('Compartilhar obra');
+      await tester.ensureVisible(share);
+      await tester.tap(share);
+      await tester.pumpAndSettle();
+      expect(find.text('Compartilhar link'), findsOneWidget);
+      expect(find.text('Compartilhar card'), findsOneWidget);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(evaluation);
+      await tester.tap(evaluation);
+      await tester.pumpAndSettle();
+      expect(find.byType(RatingStars), findsOneWidget);
+      await tester.tap(find.text('Cancelar').last);
+      await tester.pumpAndSettle();
+      final details = find.text('Mais detalhes');
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Autor(a)'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Título'), findsOneWidget);
+      final pages = find.widgetWithText(ChoiceChip, 'Páginas');
+      await tester.ensureVisible(pages);
+      await tester.tap(pages);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Páginas lidas'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Progresso de leitura (%)'),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );

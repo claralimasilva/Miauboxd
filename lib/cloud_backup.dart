@@ -17,6 +17,8 @@ import 'discover_hidden.dart';
 import 'collections.dart';
 import 'artist_favorites.dart';
 import 'miau_rewards.dart';
+import 'personal_book_catalog.dart'
+    show personalBookCatalogKey, personalBookCatalogCanSync;
 import 'miau_oauth_client.dart';
 import 'android_social_push.dart';
 
@@ -37,6 +39,7 @@ const cloudStringKeys = [
   artistFavoritesKey,
 ];
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
+const cloudScalarKeys = [personalBookCatalogKey];
 
 class CloudFailure implements Exception {
   const CloudFailure(this.message, {this.code});
@@ -52,6 +55,24 @@ class CloudSnapshot {
   final Map<String, dynamic> payload;
 }
 
+String? _cloudScalarValue(SharedPreferences prefs, String key) {
+  final local = prefs.getString(key);
+  if (local == null || personalBookCatalogCanSync(local)) return local;
+  // A previously saved sensitive device-only link must not replace the safe
+  // account value or be transmitted on its own.
+  final owner = prefs.getString(cloudLocalOwnerKey);
+  if (owner == null) return null;
+  final raw = prefs.getString(cloudBaseKey(owner));
+  if (raw == null) return null;
+  try {
+    final previous = (jsonDecode(raw) as Map)['preferences'] as Map;
+    final value = previous[key];
+    return value is String && personalBookCatalogCanSync(value) ? value : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 Map<String, dynamic> cloudPayload(
   List<MediaEntry> entries,
   SharedPreferences prefs,
@@ -62,6 +83,7 @@ Map<String, dynamic> cloudPayload(
       if (prefs.getString(key) != null) key: prefs.getString(key),
     for (final key in cloudListKeys)
       if (prefs.getStringList(key) != null) key: prefs.getStringList(key),
+    for (final key in cloudScalarKeys) key: ?_cloudScalarValue(prefs, key),
   },
 };
 List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
@@ -101,6 +123,13 @@ List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
       throw const FormatException('Preferências inválidas.');
     }
   }
+  for (final key in cloudScalarKeys) {
+    if (!extras.containsKey(key)) continue;
+    final value = extras[key];
+    if (value is! String || !personalBookCatalogCanSync(value)) {
+      throw const FormatException('Endereço do catálogo inválido no backup.');
+    }
+  }
   return entries;
 }
 
@@ -129,6 +158,18 @@ Future<void> restoreCloudExtras(
     if (!ok) {
       throw const CloudFailure(
         'Não foi possível restaurar todas as preferências.',
+      );
+    }
+  }
+  for (final key in cloudScalarKeys) {
+    // An older client might not know this preference: absence must not clear
+    // the current address. An explicit empty value means the user removed it.
+    if (!extras.containsKey(key)) continue;
+    final local = prefs.getString(key);
+    if (local != null && !personalBookCatalogCanSync(local)) continue;
+    if (!await prefs.setString(key, extras[key] as String)) {
+      throw const CloudFailure(
+        'Não foi possível restaurar o catálogo de livros.',
       );
     }
   }
@@ -543,6 +584,34 @@ class MiauCloud {
           if (revision != null) 'revision': 'eq.$revision',
         },
       );
+
+  /// The books sidecar and the base row share the same CAS revision.
+  /// Idle devices read just this number, not the whole library.
+  Future<int?> fetchRevision({required String expectedUser}) async {
+    final h = await headers(expectedUser: expectedUser);
+    final uri = _uri(expectedUser);
+    final response = await IntegrationHttp(client, const Duration(seconds: 20))
+        .get(
+          uri.replace(
+            queryParameters: {...uri.queryParameters, 'select': 'revision'},
+          ),
+          headers: h,
+        );
+    await requireAccount(expectedUser: expectedUser);
+    if (response.statusCode != 200) {
+      throw const CloudFailure(
+        'Não foi possível consultar a revisão da biblioteca.',
+      );
+    }
+    final rows = jsonDecode(response.body) as List;
+    if (rows.isEmpty) return null;
+    final revision = (rows.single as Map)['revision'];
+    if (revision is! int || revision < 0) {
+      throw const CloudFailure('Revisão da biblioteca inválida.');
+    }
+    return revision;
+  }
+
   Future<CloudSnapshot?> fetch({String? expectedUser}) async {
     final h = await headers(expectedUser: expectedUser);
     final response = await IntegrationHttp(client, const Duration(seconds: 25))
@@ -639,6 +708,18 @@ class MiauCloud {
 }
 
 const cloudAutoKey = 'miauboxd_cloud_auto_v1';
+
+/// A confirmed backup binds the library to a signed-in account. Sync those
+/// devices by default, while preserving an explicit opt-out.
+bool cloudAutomaticEnabled(SharedPreferences prefs) {
+  final explicit = prefs.getBool(cloudAutoKey);
+  if (explicit != null) return explicit;
+  final owner = prefs.getString(cloudLocalOwnerKey);
+  return owner != null &&
+      prefs.getInt(cloudRevisionKey(owner)) != null &&
+      prefs.getString(cloudDigestKey(owner)) != null;
+}
+
 const cloudStatusKey = 'miauboxd_cloud_status_v1';
 String cloudDigest(Map<String, dynamic> payload) {
   final library = Map<String, dynamic>.from(payload['library'] as Map)
@@ -782,7 +863,13 @@ bool emptyAccountLibrary(List<MediaEntry> entries, SharedPreferences prefs) {
       return false;
     }
   }
-  return cloudListKeys.every((key) => (prefs.getStringList(key) ?? []).isEmpty);
+  return cloudListKeys.every(
+        (key) => (prefs.getStringList(key) ?? []).isEmpty,
+      ) &&
+      cloudScalarKeys.every((key) {
+        final value = prefs.getString(key) ?? '';
+        return value.isEmpty || !personalBookCatalogCanSync(value);
+      });
 }
 
 /// Restore only into a genuinely empty device. Existing offline data must
@@ -827,6 +914,9 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
         (key) =>
             cloudStringKeys.contains(key) ||
             cloudListKeys.contains(key) ||
+            // URLs unsuitable for backup remain device-local as before.
+            (cloudScalarKeys.contains(key) &&
+                personalBookCatalogCanSync(prefs.getString(key) ?? '')) ||
             const {
               'library_v1',
               'release_calendar',
@@ -870,30 +960,59 @@ Future<void> automaticCloudBackup(
   List<MediaEntry> entries,
   SharedPreferences prefs, {
   Future<bool> Function(Map<String, dynamic>, String)? applyRemote,
+  bool force = false,
+  bool revisionCheckFirst = false,
+  http.Client? client,
 }) async {
   if (cloudOperationBusy ||
       prefs.getBool(cloudResetPendingKey) == true ||
-      !(prefs.getBool(cloudAutoKey) ?? false)) {
+      (!force && !cloudAutomaticEnabled(prefs))) {
     return;
   }
   cloudOperationBusy = true;
-  final client = http.Client();
+  final transport = client ?? http.Client();
   try {
-    final cloud = MiauCloud(client);
+    final cloud = MiauCloud(transport);
     await cloud.readSession();
     final user = cloud.userId;
-    if (user == null) return;
+    if (user == null) {
+      await prefs.setString(
+        cloudStatusKey,
+        'Entre na Conta Miau para sincronizar.',
+      );
+      return;
+    }
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (owner != null && owner != user) {
       await prefs.setBool(cloudAutoKey, false);
+      await prefs.setString(
+        cloudStatusKey,
+        'A biblioteca está vinculada a outra Conta Miau.',
+      );
       return;
     }
     final payload = cloudPayload(entries, prefs);
     final localDigest = cloudDigest(payload);
     final knownRevision = prefs.getInt(cloudRevisionKey(user));
     final knownDigest = prefs.getString(cloudDigestKey(user));
+    if (revisionCheckFirst &&
+        knownRevision != null &&
+        localDigest == knownDigest) {
+      final current = await cloud.fetchRevision(expectedUser: user);
+      if (current == knownRevision) return;
+    }
     final remote = await cloud.fetch(expectedUser: user);
     await cloud.requireAccount(expectedUser: user);
+    if (remote != null) {
+      validateCloudPayload(remote.payload);
+      if (cloudDigest(remote.payload) == localDigest) {
+        await recordCloudSync(prefs, user, remote.revision, remote.payload);
+        await prefs.setString(cloudLocalOwnerKey, user);
+        await IntegrationCredentialBackup(cloud).sync(user, prefs);
+        await prefs.setString(cloudStatusKey, 'Biblioteca sincronizada.');
+        return;
+      }
+    }
     if (remote != null &&
         knownRevision != null &&
         remote.revision != knownRevision &&
@@ -907,12 +1026,60 @@ Future<void> automaticCloudBackup(
         await prefs.setString(cloudStatusKey, 'Alterações da nuvem recebidas.');
         return;
       }
+      await prefs.setString(
+        cloudStatusKey,
+        'Sincronização pendente: a biblioteca local mudou. Tente novamente.',
+      );
+      return;
+    }
+    // If two devices edited different records from the same confirmed base,
+    // combine them automatically. CAS still prevents overwriting a newer cloud
+    // revision; applying the merged result also checks the live local digest.
+    if (remote != null &&
+        knownRevision != null &&
+        remote.revision != knownRevision &&
+        knownDigest != null &&
+        localDigest != knownDigest &&
+        applyRemote != null) {
+      final rawBase = prefs.getString(cloudBaseKey(user));
+      if (rawBase != null) {
+        final base = jsonDecode(rawBase) as Map<String, dynamic>;
+        if (cloudDigest(base) == knownDigest) {
+          final plan = CloudMergePlan(payload, remote.payload, base: base);
+          if (plan.conflicts.isEmpty) {
+            final merged = plan.resolve(const {}, remotePreferences: false);
+            final revision = cloudDigest(merged) == cloudDigest(remote.payload)
+                ? remote.revision
+                : await cloud.upload(
+                    merged,
+                    expectedRevision: remote.revision,
+                    expectedUser: user,
+                  );
+            await cloud.requireAccount(expectedUser: user);
+            if (await applyRemote(merged, localDigest)) {
+              await recordCloudSync(prefs, user, revision, merged);
+              await prefs.setString(cloudLocalOwnerKey, user);
+              await IntegrationCredentialBackup(cloud).sync(user, prefs);
+              await prefs.setString(
+                cloudStatusKey,
+                'Alterações dos dispositivos sincronizadas.',
+              );
+              return;
+            }
+            await prefs.setString(
+              cloudStatusKey,
+              'Sincronização pendente: a biblioteca local mudou. Tente novamente.',
+            );
+            return;
+          }
+        }
+      }
     }
     if (remote?.revision != knownRevision ||
         (remote != null && knownRevision == null)) {
       await prefs.setString(
         cloudStatusKey,
-        'Há alterações na nuvem. Abra Conta e backup para resolver.',
+        'Há alterações diferentes nos dispositivos. Use Mesclar dispositivos.',
       );
       return;
     }
@@ -924,8 +1091,10 @@ Future<void> automaticCloudBackup(
       return;
     }
     if (localDigest == knownDigest) {
-      await prefs.setString(cloudLocalOwnerKey, user);
-      await IntegrationCredentialBackup(cloud).sync(user, prefs);
+      await prefs.setString(
+        cloudStatusKey,
+        'Há alterações diferentes nos dispositivos. Use Mesclar dispositivos.',
+      );
       return;
     }
     final revision = await cloud.upload(
@@ -944,7 +1113,7 @@ Future<void> automaticCloudBackup(
       'Backup pendente. Tentaremos novamente quando abrir o app.',
     );
   } finally {
-    client.close();
+    if (client == null) transport.close();
     cloudOperationBusy = false;
   }
 }
@@ -973,6 +1142,14 @@ class CloudMergePlan {
       return {for (final e in validateCloudPayload(payload)) e.id: e.toJson()};
     }
     final prefs = payload['preferences'] as Map;
+    if (cloudScalarKeys.contains(group)) {
+      final basePreferences = base?['preferences'] as Map?;
+      final value = prefs.containsKey(group)
+          ? prefs[group]
+          : basePreferences?[group];
+      // A missing key in an older backup represents "not supported", not deletion.
+      return value is String ? {'value': value} : {};
+    }
     if (group == 'miau_rewards_unlocked_v1') {
       return Map<String, dynamic>.from(
         jsonDecode(prefs[group] as String? ?? '{}') as Map,
@@ -989,7 +1166,12 @@ class CloudMergePlan {
     };
   }
 
-  static const groups = ['works', ...cloudStringKeys, ...cloudListKeys];
+  static const groups = [
+    'works',
+    ...cloudStringKeys,
+    ...cloudListKeys,
+    ...cloudScalarKeys,
+  ];
   String key(String group, String id) => '$group/$id';
   bool equal(Object? a, Object? b) => cloudValue(a) == cloudValue(b);
   List<String> get conflicts {
@@ -1025,6 +1207,9 @@ class CloudMergePlan {
           : conflict.substring(prefix.length);
       final l = rows(local, group), r = rows(remote, group);
       if (!l.containsKey(id) && !r.containsKey(id)) continue;
+      if (cloudScalarKeys.contains(group)) {
+        return 'Endereço do catálogo de livros';
+      }
       final row = l[id] ?? r[id];
       final title = row is Map
           ? (row['title'] ?? row['name'] ?? id).toString()
@@ -1091,6 +1276,8 @@ class CloudMergePlan {
             (e) => MediaEntry.fromJson(Map<String, dynamic>.from(e as Map)),
           ),
         );
+      } else if (cloudScalarKeys.contains(group)) {
+        if (merged['value'] case final String value) preferences[group] = value;
       } else if (cloudListKeys.contains(group)) {
         preferences[group] = merged.keys.toList();
       } else if (group == 'miau_rewards_unlocked_v1') {

@@ -235,6 +235,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             ..clear()
             ..addAll(next);
         });
+        scheduleCloudBackup();
       }
       return saved;
     } finally {
@@ -363,7 +364,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               tile.key != const ValueKey('settings-review-metadata'),
         ),
         const _SettingsHeading('Livros'),
-        PersonalBookCatalogSettings(prefs: prefs),
+        GutenbergCatalogControl(onChanged: () => rebuild(() {})),
+        PersonalBookCatalogSettings(
+          prefs: prefs,
+          onChanged: scheduleCloudBackup,
+        ),
         const _SettingsHeading('Busca e recomendações'),
         SwitchListTile(
           title: const Text('Ocultar OVAs e especiais'),
@@ -516,7 +521,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             entries: items,
             resetLocal: resetAccountLibrary,
             onSignedOut: view.onAccountReset,
-            onConnected: () => unawaited(initializeSocialSync()),
+            onConnected: () {
+              unawaited(initializeSocialSync());
+              if (cloudAutomaticEnabled(view.prefs)) {
+                scheduleCloudBackup(delay: Duration.zero);
+                startCloudRevisionPolling();
+              }
+            },
+            onSyncNow: syncCloudNow,
             restore: restoreAccountLibrary,
           ),
         ],
@@ -716,7 +728,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         children: [
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
-          PersonalBookCatalogSettings(prefs: view.prefs),
+          PersonalBookCatalogSettings(
+            prefs: view.prefs,
+            onChanged: scheduleCloudBackup,
+          ),
           if (items.any(_missingBookCover))
             KeyedSubtree(
               key: const ValueKey('profile-book-cover-repair'),
