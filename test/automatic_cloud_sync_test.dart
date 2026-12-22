@@ -288,8 +288,9 @@ void main() {
       ], prefs);
       var requests = 0;
       final client = MockClient((request) async {
-        if (request.url.path.endsWith('miauboxd_credential_backups'))
+        if (request.url.path.endsWith('miauboxd_credential_backups')) {
           return http.Response('[]', 200);
+        }
         expect(request.method, 'GET');
         expect(request.url.path, '/rest/v1/rpc/miauboxd_books_backup_fetch');
         requests++;
