@@ -407,8 +407,9 @@ void main() {
   test('unverified Brazilian storefront editions go to review', () async {
     final catalog = BookCatalog(
       MockClient((request) async {
-        if (request.url.host == 'www.googleapis.com')
+        if (request.url.host == 'www.googleapis.com') {
           return json({'items': []});
+        }
         if (request.url.host == 'openlibrary.org') {
           return json({
             'docs': [
