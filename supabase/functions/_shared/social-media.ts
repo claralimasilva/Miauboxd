@@ -10,7 +10,7 @@ type Ready = Reservation & { type: MediaType; version: string }
 export interface MediaDependencies {
   // Atomically check ownership, target, and owner/post quotas; reserve an immutable random
   // social-media/ key. Failed/expired reservations are reclaimed by a separate worker.
-  reserve(actor: string, target: Target): Promise<Reservation | null>
+  reserve(actor: string, target: Target, type: MediaType): Promise<Reservation | null>
   // Atomically recheck ownership/status; attach only when still permitted.
   finalize(actor: string, target: Target, item: Ready): Promise<boolean>
   // Mark terminal and queue exact-version cleanup (never delete a finalized item).
@@ -49,7 +49,7 @@ export function socialMedia(deps: MediaDependencies, enabled = false) {
       if (!bytes.length || bytes.length > MAX_BYTES) return response(413)
       const type = mediaType(bytes)
       if (!type || type !== claimedType) return response(415)
-      const item = await deps.reserve(actor, target)
+      const item = await deps.reserve(actor, target, type)
       if (!item) return response(404)
       let version: string | undefined
       let finalized = false
