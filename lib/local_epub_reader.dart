@@ -412,7 +412,16 @@ class EpubReadOutcome {
 
 /// An opted-in EPUB cover; the catalog cover remains the device-independent one.
 class EpubLocalCover extends StatefulWidget {
-  const EpubLocalCover({super.key, required this.bookId, required this.child});
+  const EpubLocalCover({
+    super.key,
+    required this.bookId,
+    required this.child,
+    this.imageBuilder,
+  });
+
+  /// The details viewer may use exactly the local provider as its thumbnail.
+  /// Regular cards retain the existing overlay path.
+  final Widget Function(ImageProvider<Object>? provider)? imageBuilder;
 
   final String? bookId;
   final Widget child;
@@ -460,6 +469,10 @@ class _EpubLocalCoverState extends State<EpubLocalCover> {
       final image = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
+      final builder = widget.imageBuilder;
+      if (builder != null) {
+        return builder(image == null ? null : MemoryImage(image));
+      }
       if (image == null) return widget.child;
       return Stack(
         children: [
@@ -772,6 +785,7 @@ class EpubDetailsActions extends StatefulWidget {
     this.archiveSource = '',
     this.archiveAuthor = '',
     this.showArchiveAction = true,
+    this.centered = false,
     this.onRead,
     this.onMetadata,
     this.fanfic = false,
@@ -786,6 +800,7 @@ class EpubDetailsActions extends StatefulWidget {
   final String archiveSource;
   final String archiveAuthor;
   final bool showArchiveAction;
+  final bool centered;
   final Future<bool> Function()? ensureSaved;
   final Future<void> Function(int percent)? onRead;
   final void Function(LocalBookFileMetadata)? onMetadata;
@@ -1356,9 +1371,15 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
           snapshot.data?.hasFile == true;
       final pages = hasFile ? snapshot.data?.pages : null;
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: widget.centered
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
         children: [
           Wrap(
+            alignment: widget.centered
+                ? WrapAlignment.center
+                : WrapAlignment.start,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [

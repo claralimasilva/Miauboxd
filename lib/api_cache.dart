@@ -458,7 +458,9 @@ class ApiCacheClient extends http.BaseClient {
         request is! http.Request ||
         (request.method != 'GET' &&
             !(request.method == 'POST' &&
-                request.url.host == 'graphql.anilist.co'))) {
+                (request.url.host == 'graphql.anilist.co' ||
+                    (request.url.host == 'api.mangaupdates.com' &&
+                        request.url.path == '/v1/series/search'))))) {
       if (cacheOnly) throw http.ClientException('Consulta fora do cache');
       return inner.send(request);
     }

@@ -148,7 +148,7 @@ void main() {
       expect(repair, findsOneWidget);
       await tester.tap(repair);
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(requests, 4);
       expect(find.textContaining('Consultas pendentes: 1'), findsOneWidget);
@@ -160,6 +160,7 @@ void main() {
       allowRetry = true;
       // The retry is automatic; no second user tap.
       await tester.pump(const Duration(seconds: 61));
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(requests, 6);
       final entries = decodeLibrary(prefs.getString('library_v1')!);

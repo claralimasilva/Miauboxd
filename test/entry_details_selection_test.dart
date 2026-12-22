@@ -1110,4 +1110,99 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final width in [390.0, 1200.0]) {
+    testWidgets(
+      'book cover placeholder edits through pencil and ebook is centered at $width',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        FlutterSecureStorage.setMockInitialValues({});
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: EntryDialog(
+                kind: MediaKind.book,
+                entry: MediaEntry(
+                  id: 'cover-edit-book',
+                  title: 'Livro sem capa',
+                  kind: MediaKind.book,
+                  status: MediaStatus.planned,
+                ),
+                isSaved: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final epub = find.ancestor(
+          of: find.text('Anexar ebook'),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is OutlinedButton,
+          ),
+        );
+        final cover = find.byKey(const ValueKey('entry-details-poster'));
+        expect(epub, findsOneWidget);
+        expect(
+          tester.getCenter(epub).dx,
+          closeTo(tester.getCenter(cover).dx, 1),
+        );
+        expect(find.text('Capa da galeria'), findsNothing);
+        expect(find.text('Escolher da galeria'), findsNothing);
+        final thumbnail = find.byKey(const ValueKey('expand-work-poster'));
+        await tester.ensureVisible(thumbnail);
+        await tester.tap(thumbnail);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Editar capa'));
+        await tester.pumpAndSettle();
+        expect(find.text('Buscar outra capa'), findsOneWidget);
+        expect(find.text('Escolher da galeria'), findsOneWidget);
+        expect(find.text('Remover capa da galeria'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Escolher da galeria'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final source in {
+    'public.kafka.com.br': 'BAU',
+    'uploads.mangadex.org': 'MangaDex',
+    'cdn.mangaupdates.com': 'MangaUpdates',
+  }.entries) {
+    testWidgets(
+      'cover source ${source.value} is disclosed only inside details',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        FlutterSecureStorage.setMockInitialValues({});
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: EntryDialog(
+                kind: MediaKind.book,
+                entry: MediaEntry(
+                  id: 'attribution-book',
+                  title: 'Livro',
+                  kind: MediaKind.book,
+                  poster: 'https://${source.key}/example.png',
+                ),
+                isSaved: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final attribution = find.text('Capa: ${source.value}');
+        expect(attribution, findsNothing);
+        final details = find.text('Mais detalhes');
+        await tester.ensureVisible(details);
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+        expect(attribution, findsOneWidget);
+        expect(find.text('https://${source.key}/example.png'), findsNothing);
+      },
+    );
+  }
 }

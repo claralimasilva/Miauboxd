@@ -243,6 +243,8 @@ class _EntryDialogState extends State<EntryDialog> {
   LocalReadingAttachment? _newFanficAttachment;
   bool _choosingFanficFile = false;
   bool _posterActionsExpanded = false;
+  bool _editingCover = false;
+  final _coverAccountRevision = MiauCloud.localAccountRevision.value;
   final _epubActionsKey = GlobalKey<EpubDetailsActionsState>();
 
   String? _validateTitle(String? value) =>
@@ -422,6 +424,7 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<void> _matchMetadata({
     bool replaceBrokenPoster = false,
     bool editBookMetadata = false,
+    bool coverOnly = false,
   }) async {
     if (title.text.trim().length < 2) {
       _showFeedback(
@@ -461,6 +464,30 @@ class _EntryDialogState extends State<EntryDialog> {
         'A obra possui um identificador incompatível.',
         error: true,
       );
+      return;
+    }
+    if (coverOnly && original != null) {
+      if (_coverAccountRevision != MiauCloud.localAccountRevision.value ||
+          currentEntry?.id != original.id) {
+        return;
+      }
+      final uri = Uri.tryParse(candidate.poster);
+      if (uri == null ||
+          uri.scheme != 'https' ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty ||
+          candidate.poster == original.poster) {
+        _showFeedback('A fonte não forneceu uma capa diferente.', error: true);
+        return;
+      }
+      // A cover-picker choice is only a poster edit, never a metadata merge.
+      // Keep the existing details draft and existing confirmation flow.
+      final next = MediaEntry.fromJson({
+        ...original.toJson(),
+        'poster': candidate.poster,
+      });
+      setState(() => currentEntry = next);
+      _showFeedback('Capa selecionada. Salve para confirmar.');
       return;
     }
     final base = MediaEntry.fromJson({
@@ -591,6 +618,96 @@ class _EntryDialogState extends State<EntryDialog> {
       }
     });
     _showFeedback('Correspondência selecionada. Salve para confirmar.');
+  }
+
+  Future<void> _openCoverOptions() async {
+    final entry = currentEntry;
+    if (entry == null ||
+        _adding ||
+        _editingCover ||
+        status == MediaStatus.notGame ||
+        _coverAccountRevision != MiauCloud.localAccountRevision.value ||
+        (bookFanfic && !isSaved)) {
+      return;
+    }
+    bool active() =>
+        mounted &&
+        currentEntry?.id == entry.id &&
+        _coverAccountRevision == MiauCloud.localAccountRevision.value;
+    setState(() => _editingCover = true);
+    try {
+      if (bookFanfic) {
+        // Fanfic covers already have a separate account-local store.
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('Editar capa'),
+            content: FanficLocalCoverActions(bookId: entry.id),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Fechar'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      final canGallery = book && isSaved;
+      final hasGallery =
+          canGallery && await GalleryBookCovers.hasStored(entry.id);
+      if (!mounted || !active()) return;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Editar capa'),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, 'catalog'),
+              child: ListTile(
+                leading: const Icon(Icons.image_search_outlined),
+                title: const Text('Buscar outra capa'),
+                subtitle: hasGallery
+                    ? const Text(
+                        'A capa da galeria continua neste dispositivo até ser removida.',
+                      )
+                    : null,
+              ),
+            ),
+            if (canGallery)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, 'gallery'),
+                child: const ListTile(
+                  leading: Icon(Icons.photo_library_outlined),
+                  title: Text('Escolher da galeria'),
+                ),
+              ),
+            if (hasGallery)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, 'remove'),
+                child: const ListTile(
+                  leading: Icon(Icons.delete_outline_rounded),
+                  title: Text('Remover capa da galeria'),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || !active() || choice == null) return;
+      if (choice == 'catalog') {
+        await _matchMetadata(replaceBrokenPoster: true, coverOnly: true);
+      } else if (canGallery && (choice == 'gallery' || choice == 'remove')) {
+        await GalleryBookCovers.edit(
+          context,
+          entry.id,
+          stillCurrent: () => active() && isSaved && !bookFanfic,
+          remove: choice == 'remove',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _editingCover = false);
+    }
   }
 
   Future<bool> _savePosterChange(MediaEntry next) async {
@@ -1223,28 +1340,29 @@ class _EntryDialogState extends State<EntryDialog> {
           key: const ValueKey('entry-details-poster'),
           child: EpubLocalCover(
             bookId: book ? currentEntry!.id : null,
-            child: widget.heroTag == null
-                ? ExpandableWorkPoster(
-                    url: currentEntry!.poster,
-                    height: wide ? 220 : 200,
-                    kind: widget.kind,
-                    title: currentEntry!.title,
-                    onRepair: bookFanfic || status == MediaStatus.notGame
-                        ? null
-                        : () => _matchMetadata(replaceBrokenPoster: true),
-                  )
-                : Hero(
-                    tag: widget.heroTag!,
-                    child: ExpandableWorkPoster(
-                      url: currentEntry!.poster,
-                      height: wide ? 220 : 200,
-                      kind: widget.kind,
-                      title: currentEntry!.title,
-                      onRepair: bookFanfic || status == MediaStatus.notGame
-                          ? null
-                          : () => _matchMetadata(replaceBrokenPoster: true),
-                    ),
-                  ),
+            child: const SizedBox.shrink(),
+            imageBuilder: (provider) {
+              final poster = ExpandableWorkPoster(
+                url: currentEntry!.poster,
+                height: wide ? 220 : 200,
+                kind: widget.kind,
+                title: currentEntry!.title,
+                imageProvider: provider,
+                scopeRevision: MiauCloud.localAccountRevision,
+                onEdit:
+                    _adding ||
+                        _editingCover ||
+                        status == MediaStatus.notGame ||
+                        (bookFanfic && !isSaved) ||
+                        _coverAccountRevision !=
+                            MiauCloud.localAccountRevision.value
+                    ? null
+                    : _openCoverOptions,
+              );
+              return widget.heroTag == null
+                  ? poster
+                  : Hero(tag: widget.heroTag!, child: poster);
+            },
           ),
         ),
         const SizedBox(height: 8),
@@ -1260,15 +1378,12 @@ class _EntryDialogState extends State<EntryDialog> {
             archiveSource: currentEntry!.sourceUrl,
             archiveAuthor: bookAuthor.text.trim(),
             showArchiveAction: false,
+            centered: true,
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
             onMetadata: bookFanfic ? _useFanficMetadata : null,
             fanfic: bookFanfic,
           ),
-        if (bookFanfic && isSaved)
-          FanficLocalCoverActions(bookId: currentEntry!.id),
-        if (book && !bookFanfic && isSaved)
-          GalleryBookCoverActions(bookId: currentEntry!.id),
         if (book && !bookFanfic)
           PersonalBookCatalogActions(
             prefs: widget.prefs,
@@ -1359,8 +1474,24 @@ class _EntryDialogState extends State<EntryDialog> {
           : MaterialLocalizations.of(context).formatCompactDate(date);
     }
 
+    final coverSource = switch (Uri.tryParse(currentEntry?.poster ?? '')?.host
+        .toLowerCase()) {
+      'public.kafka.com.br' => 'BAU',
+      'uploads.mangadex.org' => 'MangaDex',
+      'cdn.mangaupdates.com' => 'MangaUpdates',
+      _ => null,
+    };
     final secondaryDetails = <Widget>[
       if (!desktop) ...secondaryMetadata,
+      if (book && coverSource != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            'Capa: $coverSource',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ),
       if (book || !imported) ...[
         const SizedBox(height: 8),
         _detailField(

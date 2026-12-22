@@ -93,4 +93,74 @@ void main() {
     expect(find.byKey(const ValueKey('expand-work-poster')), findsNothing);
     expect(find.byType(MediaPoster), findsOneWidget);
   });
+
+  testWidgets('editable placeholder opens enlarged cover and pencil beside X', (
+    tester,
+  ) async {
+    var edits = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: ExpandableWorkPoster(
+              url: '',
+              kind: MediaKind.book,
+              title: 'Livro sem capa',
+              onEdit: () => edits++,
+            ),
+          ),
+        ),
+      ),
+    );
+    final preview = find.byKey(const ValueKey('expand-work-poster'));
+    expect(preview, findsOneWidget);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    final edit = find.byTooltip('Editar capa');
+    final close = find.byTooltip('Fechar capa ampliada');
+    expect(edit, findsOneWidget);
+    expect(close, findsOneWidget);
+    expect(tester.getCenter(edit).dy, tester.getCenter(close).dy);
+    expect(tester.getCenter(edit).dx, lessThan(tester.getCenter(close).dx));
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(edits, 1);
+    expect(find.byKey(const ValueKey('expanded-work-poster')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('account change hides a private local cover already enlarged', (
+    tester,
+  ) async {
+    final scope = ValueNotifier(0);
+    final provider = MemoryImage(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExpandableWorkPoster(
+            url: '',
+            kind: MediaKind.book,
+            title: 'Capa privada',
+            imageProvider: provider,
+            scopeRevision: scope,
+            onEdit: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('expand-work-poster')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('expanded-work-poster')), findsOneWidget);
+    scope.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('A Conta Miau mudou.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('expanded-work-poster')), findsNothing);
+    expect(find.byTooltip('Editar capa'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    scope.dispose();
+  });
 }

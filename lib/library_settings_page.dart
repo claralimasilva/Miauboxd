@@ -238,7 +238,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         !cancelCoverRepair &&
         accountRevision == MiauCloud.localAccountRevision.value;
     try {
-      final catalog = view.bookCoverCatalog ?? BookCatalog(client);
+      final catalog =
+          view.bookCoverCatalog ??
+          BookCatalog(client, specializedSources: true);
       var checkedTotal = 0;
       final memo =
           <
@@ -386,10 +388,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   Future<void> _refreshGalleryCoverPresence() async {
     if (!mounted) return;
     final scope = MiauCloud.localAccountRevision.value;
+    // A temporarily unavailable local gallery must not stall public catalog
+    // lookup. Local bytes remain separate and take priority even if this probe
+    // completes later; the next reconciliation can refresh the queue.
     final present = await GalleryBookCovers.refresh([
       for (final item in items)
         if (item.kind == MediaKind.book && !item.isFanfic) item.id,
-    ]);
+    ]).timeout(const Duration(seconds: 2), onTimeout: () => null);
     if (!mounted ||
         scope != MiauCloud.localAccountRevision.value ||
         present == null) {

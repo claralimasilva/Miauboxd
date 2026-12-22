@@ -5,7 +5,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueListenable;
 
 import 'loading_skeleton.dart';
 
@@ -218,8 +218,11 @@ class ExpandableWorkPoster extends StatelessWidget {
     this.height = 200,
     this.imageProvider,
     this.onRepair,
+    this.onEdit,
+    this.scopeRevision,
   });
-  final VoidCallback? onRepair;
+  final VoidCallback? onRepair, onEdit;
+  final ValueListenable<int>? scopeRevision;
   final String url, title;
   final MediaKind kind;
   final double height;
@@ -229,8 +232,9 @@ class ExpandableWorkPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(url);
     final fallback = MediaPoster(url: '', kind: kind, height: height);
-    if (imageProvider == null &&
-        (uri == null || uri.scheme != 'https' || uri.host.isEmpty)) {
+    final hasRemote =
+        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+    if (imageProvider == null && !hasRemote && onEdit == null) {
       return fallback;
     }
     final width =
@@ -239,99 +243,159 @@ class ExpandableWorkPoster extends StatelessWidget {
             .round()
             .clamp(1, 1080)
             .toInt();
-    final provider =
+    final ImageProvider<Object>? provider =
         imageProvider ??
-        ResizeImage.resizeIfNeeded(
-          width,
-          null,
-          CachedNetworkImageProvider(url),
-        );
+        (hasRemote
+            ? ResizeImage.resizeIfNeeded(
+                width,
+                null,
+                CachedNetworkImageProvider(url),
+              )
+            : null);
     return Semantics(
       button: true,
       label: 'Ampliar capa de $title',
       child: GestureDetector(
         key: const ValueKey('expand-work-poster'),
-        onTap: () => showDialog<void>(
-          context: context,
-          barrierDismissible: true,
-          barrierColor: Colors.black87,
-          builder: (dialogContext) => Dialog(
-            backgroundColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            insetPadding: const EdgeInsets.all(12),
-            child: SafeArea(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  GestureDetector(
-                    key: const ValueKey('expanded-work-poster'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Navigator.pop(dialogContext),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: 1000,
-                        maxHeight:
-                            MediaQuery.sizeOf(dialogContext).height * .85,
-                      ),
-                      child: Image(
-                        image: provider,
-                        width: 1000,
-                        height: MediaQuery.sizeOf(dialogContext).height * .85,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'Capa ampliada de $title',
-                        errorBuilder: (_, _, _) => const Padding(
-                          padding: EdgeInsets.all(32),
-                          child: Text(
-                            'Capa indisponível',
-                            style: TextStyle(color: Colors.white),
+        onTap: () {
+          final revision = scopeRevision?.value;
+          showDialog<void>(
+            context: context,
+            barrierDismissible: true,
+            barrierColor: Colors.black87,
+            builder: (dialogContext) {
+              Widget viewer() => Dialog(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                insetPadding: const EdgeInsets.all(12),
+                child: SafeArea(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      GestureDetector(
+                        key: const ValueKey('expanded-work-poster'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.pop(dialogContext),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: 1000,
+                            maxHeight:
+                                MediaQuery.sizeOf(dialogContext).height * .85,
                           ),
+                          child: provider == null
+                              ? SizedBox(
+                                  width: 1000,
+                                  height:
+                                      MediaQuery.sizeOf(dialogContext).height *
+                                      .85,
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.image_outlined,
+                                      color: Colors.white70,
+                                      size: 96,
+                                      semanticLabel: 'Capa indisponível',
+                                    ),
+                                  ),
+                                )
+                              : Image(
+                                  image: provider,
+                                  width: 1000,
+                                  height:
+                                      MediaQuery.sizeOf(dialogContext).height *
+                                      .85,
+                                  fit: BoxFit.contain,
+                                  semanticLabel: 'Capa ampliada de $title',
+                                  errorBuilder: (_, _, _) => const Padding(
+                                    padding: EdgeInsets.all(32),
+                                    child: Text(
+                                      'Capa indisponível',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: IconButton.filled(
-                      tooltip: 'Fechar capa ampliada',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => Navigator.pop(dialogContext),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image(
-            image: provider,
-            height: height,
-            width: height * .7,
-            fit: BoxFit.cover,
-            semanticLabel: 'Capa de $title',
-            frameBuilder: (_, child, frame, synchronous) =>
-                synchronous || frame != null ? child : fallback,
-            errorBuilder: (_, _, _) => onRepair == null
-                ? fallback
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      fallback,
-                      TextButton.icon(
-                        onPressed: onRepair,
-                        icon: const Icon(Icons.image_search_outlined),
-                        label: const Text('Recuperar capa'),
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (onEdit != null)
+                              IconButton.filled(
+                                tooltip: 'Editar capa',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black54,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(dialogContext);
+                                  if (context.mounted) onEdit!();
+                                },
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                            IconButton.filled(
+                              tooltip: 'Fechar capa ampliada',
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(dialogContext),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-          ),
-        ),
+                ),
+              );
+              final scope = scopeRevision;
+              if (scope == null) return viewer();
+              return ValueListenableBuilder<int>(
+                valueListenable: scope,
+                builder: (_, value, _) => value == revision
+                    ? viewer()
+                    : AlertDialog(
+                        content: const Text('A Conta Miau mudou.'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: const Text('Fechar'),
+                          ),
+                        ],
+                      ),
+              );
+            },
+          );
+        },
+        child: provider == null
+            ? fallback
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image(
+                  image: provider,
+                  height: height,
+                  width: height * .7,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Capa de $title',
+                  frameBuilder: (_, child, frame, synchronous) =>
+                      synchronous || frame != null ? child : fallback,
+                  errorBuilder: (_, _, _) => onRepair == null
+                      ? fallback
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            fallback,
+                            TextButton.icon(
+                              onPressed: onRepair,
+                              icon: const Icon(Icons.image_search_outlined),
+                              label: const Text('Recuperar capa'),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
       ),
     );
   }

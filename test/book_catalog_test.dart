@@ -502,6 +502,295 @@ void main() {
     expect(languages, [null, 'pt']);
   });
 
+  test(
+    'direct search falls back to BAU when title with volume is absent',
+    () async {
+      final hosts = <String>[];
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          hosts.add(request.url.host);
+          switch (request.url.host) {
+            case 'www.googleapis.com':
+              return json({'items': []});
+            case 'openlibrary.org':
+              return json({'docs': []});
+            case 'itunes.apple.com':
+              return json({'results': []});
+            case 'meta.kafka.com.br':
+              expect(
+                request.url.queryParameters['q'],
+                'Coração de Aço Brandon Sanderson',
+              );
+              return json({
+                'results': [
+                  {
+                    'work': {
+                      'credits': [
+                        {'role': 'A01', 'name': 'Brandon Sanderson'},
+                      ],
+                    },
+                    'editions': [
+                      {
+                        'title': 'Coração de Aço',
+                        'isbn': '9788576573463',
+                        'language': 'por',
+                        'images': [
+                          {
+                            'url': 'https://public.kafka.com.br/covers/9788576573463.jpg',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              });
+            default:
+              throw StateError('unexpected provider');
+          }
+        }),
+        specializedSources: true,
+      );
+      final rows = await catalog.search(
+        'Coração de Aço livro 1 do Brandon Sanderson',
+      );
+      expect(rows.single.isbn, '9788576573463');
+      expect(hosts.last, 'meta.kafka.com.br');
+      await catalog.search('Coração de Aço livro 1 do Brandon Sanderson');
+      expect(hosts.where((host) => host == 'meta.kafka.com.br').length, 1);
+    },
+  );
+
+  test('BAU finds Brazilian edition from a volume-suffixed title', () async {
+    final hosts = <String>[];
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == 'www.googleapis.com') {
+          expect(
+            request.url.queryParameters['q'],
+            'Coração de Aço Brandon Sanderson',
+          );
+          return json({'items': []});
+        }
+        if (request.url.host == 'openlibrary.org') return json({'docs': []});
+        if (request.url.host == 'itunes.apple.com')
+          return json({'results': []});
+        expect(request.url.host, 'meta.kafka.com.br');
+        expect(
+          request.url.queryParameters['q'],
+          'Coração de Aço Brandon Sanderson',
+        );
+        return json({
+          'results': [
+            {
+              'work': {
+                'credits': [
+                  {'role': 'A01', 'name': 'Brandon Sanderson'},
+                ],
+              },
+              'editions': [
+                {
+                  'title': 'Coração de Aço',
+                  'isbn': '9788576573500',
+                  'language': 'por',
+                  'images': [
+                    {
+                      'url': 'https://public.kafka.com.br/covers/9788576573463.jpg',
+                    },
+                  ],
+                },
+                {
+                  'title': 'Coração de Aço',
+                  'isbn': '9788576573463',
+                  'language': 'por',
+                  'publisher': {'name': 'Editora Aleph'},
+                  'images': [
+                    {
+                      'url': 'https://public.kafka.com.br/covers/9788576573463.jpg',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }),
+      specializedSources: true,
+    );
+    var choices = <BookEdition>[];
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'Coração de Aço livro 1',
+        author: 'Brandon Sanderson',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => choices = rows,
+      ),
+      isEmpty,
+    );
+    expect(choices.single.isbn, '9788576573463');
+    expect(choices.single.provider, 'BAU');
+    expect(hosts, [
+      'www.googleapis.com',
+      'openlibrary.org',
+      'itunes.apple.com',
+      'meta.kafka.com.br',
+    ]);
+  });
+
+  test(
+    'MangaDex matches exact title alias and author, picks correct PT volume',
+    () async {
+      const id = '32d76d19-8a05-4db0-9fc2-e0b0648fe9d0';
+      const wrong = 'e90bdc47-c8b9-4df7-b2c0-17641b645ee1.jpg';
+      const right = '1272e8b9-74b7-425c-aaf2-b481800113a0.jpg';
+      final hosts = <String>[];
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          hosts.add(request.url.host);
+          if (request.url.host == 'www.googleapis.com')
+            return json({'items': []});
+          if (request.url.host == 'openlibrary.org') return json({'docs': []});
+          if (request.url.host == 'itunes.apple.com' ||
+              request.url.host == 'meta.kafka.com.br') {
+            return json({'results': []});
+          }
+          expect(request.url.host, 'api.mangadex.org');
+          if (request.url.path == '/manga') {
+            expect(request.url.queryParameters['title'], 'Solo Leveling');
+            return json({
+              'data': [
+                {
+                  'id': id,
+                  'type': 'manga',
+                  'attributes': {
+                    'title': {'ko-ro': 'Na Honjaman Level-Up'},
+                    'altTitles': [
+                      {'en': 'Solo Leveling'},
+                    ],
+                  },
+                  'relationships': [
+                    {
+                      'type': 'author',
+                      'attributes': {'name': 'Chugong (추공)'},
+                    },
+                    {
+                      'type': 'cover_art',
+                      'attributes': {
+                        'fileName': wrong,
+                        'locale': 'ko',
+                        'volume': '4',
+                      },
+                    },
+                  ],
+                },
+              ],
+            });
+          }
+          expect(request.url.path, '/cover');
+          expect(request.url.queryParameters['volume'], '1');
+          return json({
+            'data': [
+              {
+                'attributes': {
+                  'fileName': wrong,
+                  'locale': 'ko',
+                  'volume': '4',
+                },
+              },
+              {
+                'attributes': {
+                  'fileName': right,
+                  'locale': 'pt-br',
+                  'volume': '1',
+                },
+              },
+            ],
+          });
+        }),
+        specializedSources: true,
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'Solo Leveling vol. 1',
+          author: 'Chugong',
+          isbn: '',
+          language: 'pt',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(
+        choices.single.coverUrl,
+        'https://uploads.mangadex.org/covers/$id/$right.256.jpg',
+      );
+      expect(choices.single.language, 'pt-br');
+      expect(hosts.where((host) => host == 'api.mangadex.org').length, 2);
+      expect(hosts, isNot(contains('api.mangaupdates.com')));
+    },
+  );
+
+  test(
+    'MangaUpdates verifies title and creator before offering series art',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com')
+            return json({'items': []});
+          if (request.url.host == 'openlibrary.org') return json({'docs': []});
+          if (request.url.host == 'itunes.apple.com' ||
+              request.url.host == 'meta.kafka.com.br') {
+            return json({'results': []});
+          }
+          if (request.url.host == 'api.mangadex.org') return json({'data': []});
+          expect(request.url.host, 'api.mangaupdates.com');
+          if (request.url.path == '/v1/series/search') {
+            expect(request.method, 'POST');
+            expect(jsonDecode(request.body)['search'], 'Solo Leveling');
+            return json({
+              'results': [
+                {
+                  'record': {
+                    'series_id': 15180124327,
+                    'title': 'Solo Leveling',
+                  },
+                },
+              ],
+            });
+          }
+          expect(request.url.path, '/v1/series/15180124327');
+          return json({
+            'series_id': 15180124327,
+            'title': 'Solo Leveling',
+            'authors': [
+              {'name': 'Chugong', 'type': 'Author'},
+            ],
+            'image': {
+              'url': {
+                'thumb': 'https://cdn.mangaupdates.com/image/thumb/i515366.jpg',
+              },
+            },
+          });
+        }),
+        specializedSources: true,
+      );
+      var choices = <BookEdition>[];
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'Solo Leveling',
+          author: 'Chugong',
+          isbn: '',
+          language: 'pt',
+          onCandidates: (rows) => choices = rows,
+        ),
+        isEmpty,
+      );
+      expect(choices.single.provider, 'MangaUpdates');
+      expect(choices.single.coverUrl, endsWith('/i515366.jpg'));
+    },
+  );
+
   test('series suffix searches the main title and requires cover review', () async {
     final hosts = <String>[];
     final catalog = BookCatalog(
