@@ -1540,8 +1540,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               label: const Text('Resenha anterior'),
                             ),
                           const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 4,
+                            runSpacing: 4,
                             children: [
                               ReviewVisibilityButton(
                                 isPrivate: privateReview,
