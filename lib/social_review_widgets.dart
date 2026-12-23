@@ -1121,7 +1121,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             vertical: 24,
           ),
           scrollable: true,
-          title: Text(_rating == null ? 'Resenha' : 'Minha avaliação'),
+          title: Text(
+            widget.episode > 0
+                ? 'Resenha do episódio ${widget.episode}'
+                : _rating == null
+                ? 'Resenha'
+                : 'Minha avaliação',
+          ),
           content: SizedBox(width: 420, child: _reviewComposer()),
           actions: [
             TextButton(

@@ -9,14 +9,18 @@ Future<double?> showFilmExperienceDialog(
   BuildContext context,
   double initial, {
   VoidCallback? onReviewRequested,
+  int? episode,
+  String? workTitle,
 }) {
   var rating = initial.clamp(0.0, 5.0).toDouble();
   return showDialog<double>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
-        title: const Text(
-          'Como foi sua experiência?',
+        title: Text(
+          episode == null
+              ? 'Como foi sua experiência?'
+              : 'Como foi o episódio $episode?',
           textAlign: TextAlign.center,
         ),
         content: SizedBox(
@@ -24,6 +28,15 @@ Future<double?> showFilmExperienceDialog(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (workTitle != null) ...[
+                Text(
+                  workTitle,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 12),
+              ],
               RatingStars(
                 rating: rating,
                 size: 30,

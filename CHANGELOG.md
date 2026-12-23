@@ -12,6 +12,7 @@
 - Tocar na sua resenha abre o texto para leitura, sem teclado. Use o lápis para editar ou o **X** para excluir; as estrelas continuam. O editor só abre direto quando você ainda não escreveu uma resenha.
 - Em **Descobrir**, o novo ícone **Comunidade** mostra resenhas, publicações e notas de perfis públicos, com filtro por tipo de obra. Perfis privados não aparecem, e o texto só abre depois do aviso de spoiler.
 - A busca de capas e edições brasileiras espera o catálogo BAU terminar de procurar, em vez de desistir na primeira resposta. Livros que apareciam sem capa podem encontrar uma agora.
+- Ao avaliar um episódio, a janela de nota e a de resenha dizem qual é o episódio. No feed dos amigos e na Comunidade, a avaliação de um episódio não parece mais ser da obra inteira.
 - Botões com espaçamento uniforme em coleções, comunidade, conversas, busca e catálogo pessoal. A ordenação da busca cabe em telas estreitas com texto ampliado.
 - Sinopses de livros vindas dos catálogos exibem caracteres e parágrafos corretamente, sem códigos HTML visíveis.
 - Em Revisar capa, busque capa e sinopse sem sair da lista; sugestões da busca em lote mantêm a sinopse encontrada.

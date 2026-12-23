@@ -507,10 +507,13 @@ class _CommunityCard extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final action = switch (event.eventType) {
-      'post' => 'Fez uma publicação',
+      'post' => event.episode == null ? 'Fez uma publicação' : 'Comentou',
       'review' => 'Escreveu uma resenha',
       _ => event.rating == null ? 'Registrou uma emoção' : 'Avaliou',
     };
+    final subject = event.episode == null
+        ? action
+        : '$action · episódio ${event.episode}';
     final date = MaterialLocalizations.of(context)
         .formatCompactDate(event.at.toLocal());
     return Card(
@@ -541,7 +544,7 @@ class _CommunityCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
                         ),
-                        Text('$action · $date', style: muted),
+                        Text('$subject · $date', style: muted),
                       ],
                     ),
                   ),
@@ -571,8 +574,6 @@ class _CommunityCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
                         ),
-                        if (event.episode != null)
-                          Text('Episódio ${event.episode}', style: muted),
                         if (event.rating case final rating?)
                           FittedBox(
                             fit: BoxFit.scaleDown,
