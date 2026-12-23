@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'collections.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'share_image_file.dart';
 
 class CollectionsPage extends StatefulWidget {
@@ -148,6 +149,8 @@ class _CollectionsPageState extends State<CollectionsPage> {
                               },
                       ),
                     Wrap(
+                      spacing: MiauSpacing.buttonGap,
+                      runSpacing: MiauSpacing.buttonGap,
                       children: [
                         TextButton(
                           onPressed: busy ? null : () => edit(collection),
@@ -341,6 +344,8 @@ class _CollectionEditorState extends State<_CollectionEditor> {
           children: [
             _CollectionCover(cover: cover, size: 100),
             Wrap(
+              spacing: MiauSpacing.buttonGap,
+              runSpacing: MiauSpacing.buttonGap,
               children: [
                 TextButton(
                   onPressed: picking ? null : pickCover,
