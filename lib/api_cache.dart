@@ -349,7 +349,7 @@ class ApiCacheClient extends http.BaseClient {
         .split(',')
         .map((value) => value.trim());
     if (policy.contains('no-store')) return false;
-    // O Google marca como `private` até a consulta anônima de volumes, que só
+    // O Google pode marcar como `private` a consulta anônima de volumes, que só
     // traz metadados públicos. Aqui não há conta, cookie nem autorização.
     final publicVolumes =
         url.host == 'www.googleapis.com' &&
