@@ -19,6 +19,7 @@ class BookEdition {
     this.sourceUrl = '',
     this.description = '',
     this.publicationDate = '',
+    this.workYear = '',
     this.pageCount,
     this.workKey = '',
     this.recoveryReviewOnly = false,
@@ -34,11 +35,24 @@ class BookEdition {
   final String sourceUrl;
   final String description;
   final String publicationDate;
+  final String workYear;
   final String provider;
   final int? pageCount;
   final String workKey;
   // A truncated edition list may offer choices but cannot prove uniqueness.
   final bool recoveryReviewOnly;
+
+  static String extractYear(String value) =>
+      RegExp(r'\b(1[0-9]{3}|20[0-9]{2})\b').firstMatch(value)?.group(1) ?? '';
+
+  String get editionYear => extractYear(publicationDate);
+  String get normalizedWorkYear => extractYear(workYear);
+  String get displayWorkYear =>
+      normalizedWorkYear.isNotEmpty ? normalizedWorkYear : editionYear;
+  bool get hasDistinctEditionYear =>
+      normalizedWorkYear.isNotEmpty &&
+      editionYear.isNotEmpty &&
+      normalizedWorkYear != editionYear;
 }
 
 enum BookDiscovery { popular, trending, recent }
@@ -93,7 +107,7 @@ class BookCatalog {
             },
             'limit': '20',
             'page': '$page',
-            'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
+            'fields': 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.language',
           }),
         );
         if (data == null || data['docs'] is! List) {
@@ -126,25 +140,76 @@ class BookCatalog {
     final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (value.isEmpty || value.length > 160) return Future.value(const []);
     final isbn = _isbn(value);
-    final key = isbn.isEmpty ? 'search:${value.toLowerCase()}' : 'isbn:$isbn';
+    final qualified = _authorQualifiedTitle(value);
+    final cleanTitle = _seriesSearchTitle(qualified?.title ?? value);
+    final cleanQuery = qualified == null
+        ? cleanTitle
+        : '$cleanTitle ${qualified.author}';
+    final key = isbn.isEmpty
+        ? 'search:${cleanQuery.toLowerCase()}'
+        : 'isbn:$isbn';
     return _cached(key, () async {
-      final results = await _search(value, isbn);
+      final results = await _search(cleanQuery, isbn);
+      final hasExactMatchWithCover = results.any(
+        (book) =>
+            book.coverUrl.isNotEmpty &&
+            (isbn.isNotEmpty
+                ? book.isbn == isbn
+                : _exactTitleWithOptionalAuthor(
+                        book,
+                        cleanTitle,
+                        qualified?.author ?? '',
+                      ) &&
+                      (book.language.toLowerCase().startsWith('pt') ||
+                          !_looksPortuguese(cleanQuery))),
+      );
       if (!specializedSources ||
           Zone.current[_coverAttempt] != null ||
-          results.any(
-            (book) =>
-                book.coverUrl.isNotEmpty &&
-                (isbn.isNotEmpty ? book.isbn == isbn : _matches(book, value)),
-          )) {
-        return results;
+          hasExactMatchWithCover) {
+        return _rankSearch(results, cleanQuery);
       }
-      final qualified = _authorQualifiedTitle(value);
-      final clean = qualified == null
-          ? _seriesSearchTitle(value)
-          : '${_seriesSearchTitle(qualified.title)} ${qualified.author}';
-      final brazil = await _bauBooks(clean, isbn);
-      return _rankSearch([...brazil, ...results], value);
+      final brazil = await _bauBooks(cleanQuery, isbn);
+      return _rankSearch([...brazil, ...results], cleanQuery);
     });
+  }
+
+  static bool _exactTitleWithOptionalAuthor(
+    BookEdition book,
+    String title,
+    String author,
+  ) {
+    final target = _tokens(title).join(' ');
+    if (target.isEmpty || _tokens(book.title).join(' ') != target) {
+      return false;
+    }
+    if (author.isEmpty) return true;
+    final authorTerms = _tokens(author);
+    final candidateAuthor = _tokens(book.author).toSet();
+    return authorTerms.isNotEmpty &&
+        authorTerms.every(candidateAuthor.contains);
+  }
+
+  static bool _looksPortuguese(String text) {
+    if (RegExp(r'[áàãâéêíóôõúç]', caseSensitive: false).hasMatch(text)) {
+      return true;
+    }
+    const words = {
+      'de',
+      'da',
+      'do',
+      'das',
+      'dos',
+      'em',
+      'no',
+      'na',
+      'nos',
+      'nas',
+      'para',
+      'com',
+      'uma',
+      'livro',
+    };
+    return _tokens(text).any(words.contains);
   }
 
   static final _coverAttempt = Object();
@@ -551,6 +616,9 @@ class BookCatalog {
             isbn: editionIsbn,
             coverUrl: cover,
             publicationDate: _text(edition?['year']),
+            workYear: BookEdition.extractYear(
+              _text(work?['year'] ?? work?['first_publish_year']),
+            ),
             sourceUrl: 'https://meta.kafka.com.br/v1/editions/$editionIsbn',
             provider: 'BAU',
           ),
@@ -1064,7 +1132,10 @@ class BookCatalog {
       publisher: first.publisher,
       language: first.language,
       sourceUrl: first.sourceUrl,
-      publicationDate: first.publicationDate,
+      publicationDate: first.publicationDate.isEmpty
+          ? second.publicationDate
+          : first.publicationDate,
+      workYear: first.workYear.isEmpty ? second.workYear : first.workYear,
       workKey: first.workKey.isEmpty ? second.workKey : first.workKey,
       coverUrl: first.coverUrl.isEmpty ? second.coverUrl : first.coverUrl,
       description: first.description.isEmpty
@@ -1306,7 +1377,7 @@ class BookCatalog {
     String query,
   ) {
     final keywords = _tokens(query).join(' ');
-    final ranked = _rank(_collapseAppleEditions(books));
+    final ranked = _dedupeEditions(_rank(_collapseAppleEditions(books)));
     final matches = ranked.where((book) => _matches(book, query)).toList();
     return [
       ...matches.where(
@@ -1321,6 +1392,36 @@ class BookCatalog {
       ...matches.where((book) => _tokens(book.title).join(' ') != keywords),
       ...ranked.where((book) => !_matches(book, query)),
     ].take(20).toList();
+  }
+
+  /// Deduplicates identical editions across providers without merging distinct
+  /// authors, publishers or editions.
+  static List<BookEdition> _dedupeEditions(Iterable<BookEdition> books) {
+    final seen = <(String, String, String, String), int>{};
+    final out = <BookEdition>[];
+    int richness(BookEdition book) =>
+        (book.language.toLowerCase().startsWith('pt') ? 4 : 0) +
+        (book.coverUrl.isNotEmpty ? 2 : 0) +
+        (book.description.isNotEmpty ? 1 : 0) +
+        (book.isbn.isNotEmpty ? 1 : 0);
+    for (final book in books) {
+      final author = _tokens(book.author).join(' ');
+      final publisher = _tokens(book.publisher).join(' ');
+      final year = book.editionYear;
+      if (author.isEmpty || publisher.isEmpty || year.isEmpty) {
+        out.add(book);
+        continue;
+      }
+      final key = (_tokens(book.title).join(' '), author, publisher, year);
+      final existing = seen[key];
+      if (existing == null) {
+        seen[key] = out.length;
+        out.add(book);
+      } else if (richness(book) > richness(out[existing])) {
+        out[existing] = book;
+      }
+    }
+    return out;
   }
 
   static List<BookEdition> _collapseAppleEditions(Iterable<BookEdition> books) {
@@ -1523,6 +1624,7 @@ class BookCatalog {
       id: 'openlibrary:$id',
       title: title,
       author: _join(item?['author_name']),
+      workYear: BookEdition.extractYear(_text(item?['first_publish_year'])),
       coverUrl: cover == null
           ? ''
           : 'https://covers.openlibrary.org/b/id/$cover-M.jpg',

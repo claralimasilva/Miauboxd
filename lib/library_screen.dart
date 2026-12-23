@@ -76,6 +76,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   int _coverRetryAttempts = 0;
   int coverRepairDone = 0, coverRepairTotal = 0;
   final coverReviewQueue = BookCoverReviewQueue();
+  final _coverProgressNotification = CoverRepairNotification();
+  bool _openingCoverResults = false;
   void _persistCoverReviews() {
     if (!mounted) return;
     final prefs = view.prefs;
@@ -95,6 +97,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _coverResumeRequested = false;
     _coverRetryTimer?.cancel();
     cancelCoverRepair = true;
+    unawaited(_coverProgressNotification.cancel());
     attemptedBookCovers.clear();
     retryableBookCovers.clear();
     coverReviewQueue.clear();
@@ -425,6 +428,51 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  Future<void> openCoverResultsNotification() async {
+    if (!isAndroidNative || !mounted || _openingCoverResults) return;
+    _openingCoverResults = true;
+    try {
+      final shouldOpen = await CoverRepairNotification.consumeOpenResults();
+      if (!mounted || !shouldOpen) return;
+      if (coverReviewQueue.ambiguous.isNotEmpty) {
+        await _openCoverReviewListFromSettings(context, updated: false);
+      } else if (coverReviewQueue.unrecognized.isNotEmpty) {
+        await _openCoverReviewListFromSettings(
+          context,
+          updated: false,
+          unrecognized: true,
+        );
+      } else if (coverReviewQueue.updated.isNotEmpty) {
+        await _openCoverReviewListFromSettings(context, updated: true);
+      } else {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SocialNotificationsPage(
+              coverReviews: coverReviewQueue,
+              onChooseCover: _chooseReviewedBookCover,
+              onOpenCoverReview: _openReviewedBook,
+              onSearchReviewedBook: _searchReviewedBookMetadata,
+              onPickCoverGallery: _pickReviewedBookCover,
+              onRetryUnrecognizedCovers: (ids) =>
+                  _retryUnrecognizedCovers(context, ids),
+              autoSync: _friendsWorkAuto,
+              user: null,
+              badgeCache: _socialBadgeCache,
+              activitiesCache: _homeFeedCache,
+              onOpen: (entry) => edit(entry),
+              onOpenEpisode: openActivityEpisode,
+              releaseInbox: calendar.inbox,
+              library: items,
+              refreshLocal: () => calendar.syncInbox(items),
+            ),
+          ),
+        );
+      }
+    } finally {
+      _openingCoverResults = false;
+    }
+  }
+
   // Wait for the existing startup/deep-link handlers, not a fixed delay.
   // A normal home entry shows the campaign; a pushed destination wins.
   Future<void> _openDestinationsAndCampaign() async {
@@ -432,6 +480,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     await Future.wait<void>([
       openReleaseNotification(),
       openReadingWidget(),
+      openCoverResultsNotification(),
       openSocialPushInbox(),
       openSharedProfile(),
       openSharedWorkLink(),
@@ -1185,6 +1234,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
           if (call.method == 'readingWidgetOpened') await openReadingWidget();
+          if (call.method == 'coverResultsOpened') {
+            await openCoverResultsNotification();
+          }
           if (call.method == 'socialInboxOpened') await openSocialPushInbox();
           if (call.method == 'profileOpened') await openSharedProfile();
           if (call.method == 'workOpened') await openSharedWorkLink();

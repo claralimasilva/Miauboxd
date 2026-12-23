@@ -173,6 +173,77 @@ String? catalogMatchMismatchReason(
   return null;
 }
 
+/// Optional status note comparing a candidate book's work/edition years against
+/// a user-supplied 4-digit [requestedYear]. Never invents a year.
+String? bookYearMatchNote(MediaEntry entry, String requestedYear) {
+  final target = _fourDigitYear(requestedYear);
+  if (target.isEmpty) return null;
+  final workYear = _fourDigitYear(entry.releaseYear);
+  final editionYear = _fourDigitYear(entry.bookEditionYear);
+  if (workYear.isEmpty && editionYear.isEmpty) return 'Ano desconhecido';
+  if (workYear == target || editionYear == target) return null;
+  return 'Ano diferente';
+}
+
+/// Ranks book search candidates for manual cover/synopsis matching when the
+/// user supplies optional [author] and/or [year] filters.
+///
+/// Exact year matches come first; candidates with an unknown or divergent year
+/// are never silently discarded.
+List<MediaEntry> rankBookMatchCandidates(
+  List<MediaEntry> items, {
+  required String title,
+  String author = '',
+  String year = '',
+}) {
+  final targetYear = _fourDigitYear(year);
+  final targetAuthors = _authorTokens(author);
+  final targetTitle = _authorTokens(title).join(' ');
+  if (targetYear.isEmpty && targetAuthors.isEmpty) return items;
+
+  int score(MediaEntry entry) {
+    var value = 0;
+    if (targetYear.isNotEmpty) {
+      final workYear = _fourDigitYear(entry.releaseYear);
+      final editionYear = _fourDigitYear(entry.bookEditionYear);
+      if (workYear == targetYear) {
+        value += 400;
+      } else if (editionYear == targetYear) {
+        value += 360;
+      } else if (workYear.isEmpty && editionYear.isEmpty) {
+        value += 100;
+      }
+    }
+    if (targetAuthors.isNotEmpty) {
+      final entryAuthors = _authorTokens(entry.bookAuthor);
+      if (entryAuthors.isNotEmpty) {
+        final overlap = targetAuthors.intersection(entryAuthors).length;
+        if (overlap == targetAuthors.length) {
+          value += 200;
+        } else if (overlap > 0) {
+          value += 120;
+        }
+      } else {
+        value += 40;
+      }
+    }
+    if (targetTitle.isNotEmpty &&
+        _authorTokens(entry.title).join(' ') == targetTitle) {
+      value += 50;
+    }
+    if (entry.bookLanguage.toLowerCase().startsWith('pt')) value += 20;
+    if (entry.poster.isNotEmpty) value += 10;
+    return value;
+  }
+
+  final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])];
+  indexed.sort((a, b) {
+    final cmp = score(b.$2).compareTo(score(a.$2));
+    return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
+  });
+  return [for (final pair in indexed) pair.$2];
+}
+
 /// Accept only remote HTTPS image URLs. No credentials or local file paths.
 bool validCatalogPoster(String value) {
   final uri = Uri.tryParse(value.trim());

@@ -218,7 +218,8 @@ class Catalog {
               : book.id.startsWith('openlibrary:/works/')
               ? 'https://openlibrary.org${book.id.substring('openlibrary:'.length)}'
               : '',
-          releaseYear: book.publicationDate.split('-').first,
+          releaseYear: book.displayWorkYear,
+          bookEditionYear: book.hasDistinctEditionYear ? book.editionYear : '',
         ),
       )
       .toList();

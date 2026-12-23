@@ -912,6 +912,9 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                       );
                       final subtitle = [
                         edition.author,
+                        edition.displayWorkYear,
+                        if (edition.hasDistinctEditionYear)
+                          'Edição ${edition.editionYear}',
                         edition.publisher,
                         edition.language,
                         edition.isbn,
