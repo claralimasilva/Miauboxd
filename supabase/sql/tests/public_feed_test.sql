@@ -138,7 +138,7 @@ select pg_temp.expect_after($$insert into public.miauboxd_social_blocks(blocker_
  values('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001')$$,0);
 set local session_replication_role=origin;
 
-do $t$ declare p regprocedure:='public.miauboxd_public_feed_v1(smallint,timestamptz,uuid,integer,uuid,text)'; begin
+do $t$ declare p regprocedure:=(select oid from pg_proc where proname='miauboxd_public_feed_v1'); begin
   if has_function_privilege('anon',p,'execute') then raise exception 'Anonymous feed allowed'; end if;
   if (select prosecdef from pg_proc where oid=p) then raise exception 'Feed bypasses RLS'; end if;
 end $t$;

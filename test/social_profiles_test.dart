@@ -61,10 +61,12 @@ void main() {
         'share_reviews',
         'share_progress',
         'share_library',
+        'share_milestones',
         'notify_social',
         'auto_sync_social',
       });
       expect(body['is_private'], isFalse);
+      expect(body['share_milestones'], isFalse);
       for (final key in [
         'discoverable',
         'share_activity',

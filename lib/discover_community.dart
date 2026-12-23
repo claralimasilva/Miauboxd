@@ -510,6 +510,12 @@ class _CommunityCard extends StatelessWidget {
     final action = switch (event.eventType) {
       'post' => event.episode == null ? 'Fez uma publicação' : 'Comentou',
       'review' => 'Escreveu uma resenha',
+      'started' => 'Começou',
+      'completed' => switch (event.work.kind) {
+        MediaKind.film => 'Assistiu',
+        MediaKind.book => 'Leu',
+        _ => 'Concluiu',
+      },
       _ => event.rating == null ? 'Registrou uma emoção' : 'Avaliou',
     };
     final subject = event.episode == null

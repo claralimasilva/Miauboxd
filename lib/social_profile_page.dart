@@ -25,7 +25,9 @@ class SocialProfilePage extends StatefulWidget {
     this.privacyOnly = false,
     this.onSocialChanged,
     this.onSyncLibrary,
+    this.clientFactory,
   });
+  final http.Client Function()? clientFactory;
   final Future<bool> Function(String expectedUser)? onSyncLibrary;
   final bool privacyOnly;
   final VoidCallback? onSocialChanged;
@@ -36,7 +38,7 @@ class SocialProfilePage extends StatefulWidget {
 }
 
 class _SocialProfilePageState extends State<SocialProfilePage> {
-  final _client = http.Client();
+  late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _profiles = SocialProfiles(_cloud);
   final _username = TextEditingController();
@@ -54,6 +56,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   bool _private = false;
   bool _discoverable = true;
   bool _shareActivity = true;
+  bool _shareMilestones = false;
   bool _shareReviews = true;
   bool _shareProgress = true;
   bool _shareLibrary = true;
@@ -86,6 +89,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     _private = profile?.isPrivate ?? false;
     _discoverable = profile?.discoverable ?? true;
     _shareActivity = profile?.shareActivity ?? true;
+    _shareMilestones = profile?.shareMilestones ?? false;
     _shareReviews = profile?.shareReviews ?? true;
     _shareProgress = profile?.shareProgress ?? true;
     _shareLibrary = profile?.shareLibrary ?? true;
@@ -225,6 +229,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           shareReviews: _shareReviews,
           shareProgress: _shareProgress,
           shareLibrary: _shareLibrary,
+          // Never kept in reserve: going public again asks for it once more.
+          shareMilestones:
+              _shareMilestones && !_private && _shareLibrary && _shareActivity,
           autoSync: _autoSync,
         );
         saved = await _profiles.save(
@@ -464,6 +471,25 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 onChanged: _busy || !_shareLibrary
                     ? null
                     : (value) => setState(() => _shareActivity = value),
+              ),
+              SwitchListTile(
+                title: const Text('Mostrar na Comunidade'),
+                subtitle: Text(
+                  _private
+                      ? 'Disponível só para perfil público'
+                      : 'Qualquer Conta Miau vê quando você começa ou conclui '
+                            'séries, animes e jogos, assiste a filmes e lê '
+                            'livros. Episódios não aparecem.',
+                ),
+                value:
+                    _shareMilestones &&
+                    !_private &&
+                    _shareLibrary &&
+                    _shareActivity,
+                onChanged:
+                    _busy || _private || !_shareLibrary || !_shareActivity
+                    ? null
+                    : (value) => setState(() => _shareMilestones = value),
               ),
               SwitchListTile(
                 title: const Text('Sincronização social automática'),
