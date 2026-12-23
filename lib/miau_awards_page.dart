@@ -10,6 +10,7 @@ import 'miau_award_results.dart';
 import 'miau_award_suggestion_page.dart';
 
 import 'miau_awards.dart';
+import 'miau_spacing.dart';
 
 class MiauAwardsPage extends StatefulWidget {
   const MiauAwardsPage({
@@ -239,6 +240,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                       icon: const Icon(Icons.description_outlined),
                       label: const Text('Regulamento e calendário'),
                     ),
+                    const SizedBox(height: MiauSpacing.buttonGap),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
@@ -441,6 +443,7 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
               : 'Seu voto em ${widget.category.label}: ${nominee.title}. '
                     'Você pode alterar a escolha enquanto a votação estiver aberta.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

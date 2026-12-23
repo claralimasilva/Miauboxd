@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'miau_spacing.dart';
 import 'social_profiles.dart';
 import 'social_profile_link.dart';
 import 'social_avatar.dart';
@@ -297,6 +298,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
         content: const Text(
           'Sua Conta Miau, biblioteca local e backups serão preservados.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -368,6 +370,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                   _choosingPhoto ? 'Preparando foto…' : 'Escolher foto',
                 ),
               ),
+              if (_photoPng != null)
+                const SizedBox(height: MiauSpacing.buttonGap),
               if (_photoPng != null)
                 TextButton(
                   onPressed: _busy || _choosingPhoto
@@ -586,6 +590,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 onPressed: _busy ? null : _confirmRemoval,
                 child: const Text('Excluir perfil online'),
               ),
+            const SizedBox(height: MiauSpacing.buttonGap),
             OutlinedButton(
               onPressed: _busy || _choosingPhoto ? null : _load,
               child: const Text('Atualizar perfil'),

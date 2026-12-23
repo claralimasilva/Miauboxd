@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'cloud_backup.dart';
+import 'miau_spacing.dart';
 import 'social_attachment_picker.dart';
 import 'social_media_cache.dart';
 import 'social_media_client.dart';
@@ -499,6 +500,7 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
       builder: (context) => AlertDialog(
         title: const Text('Remover o anexo?'),
         content: const Text('O texto da publicação ou resenha fica como está.'),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'miau_spacing.dart';
 import 'social_profile_photo.dart';
 
 class ProfilePhotoCropDialog extends StatefulWidget {
@@ -109,6 +110,7 @@ class _ProfilePhotoCropDialogState extends State<ProfilePhotoCropDialog> {
           ],
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),

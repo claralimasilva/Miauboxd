@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'miau_accept_decline.dart';
+import 'miau_spacing.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_connections_page.dart';
@@ -23,7 +25,6 @@ import 'friends_work_page.dart';
 import 'releases.dart';
 import 'miau_award_notices.dart';
 import 'miau_notification_row.dart';
-import 'miau_spacing.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
@@ -2036,6 +2037,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       builder: (context) => AlertDialog(
         title: const Text('Solicitação aceita'),
         content: Text('Deseja seguir @${row.username} de volta?'),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -2053,44 +2055,38 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   Widget _followActions(SocialNotice row) {
     final status = _following[row.actor];
+    if (row.kind == 0) {
+      return MiauAcceptDecline(
+        onAccept: _busy ? null : () => _accept(row),
+        onDecline: _busy
+            ? null
+            : () => _change(
+                () => _connections.remove(
+                  row.actor,
+                  expectedUser: _user,
+                  incoming: true,
+                ),
+              ),
+      );
+    }
     return Wrap(
-      spacing: 8,
-      runSpacing: 4,
       children: [
-        if (row.kind == 0) ...[
-          FilledButton(
-            onPressed: _busy ? null : () => _accept(row),
-            child: const Text('Aceitar'),
+        FilledButton.tonal(
+          onPressed: _busy || status != null
+              ? null
+              : () => _change(() async {
+                  await _followBack(row);
+                  await _service.mark(_user, row.id);
+                  _invalidateInbox();
+                }),
+          child: Text(
+            status == true
+                ? 'Seguindo'
+                : status == false
+                ? 'Solicitado'
+                : 'Seguir de volta',
           ),
-          OutlinedButton(
-            onPressed: _busy
-                ? null
-                : () => _change(
-                    () => _connections.remove(
-                      row.actor,
-                      expectedUser: _user,
-                      incoming: true,
-                    ),
-                  ),
-            child: const Text('Recusar'),
-          ),
-        ] else
-          FilledButton.tonal(
-            onPressed: _busy || status != null
-                ? null
-                : () => _change(() async {
-                    await _followBack(row);
-                    await _service.mark(_user, row.id);
-                    _invalidateInbox();
-                  }),
-            child: Text(
-              status == true
-                  ? 'Seguindo'
-                  : status == false
-                  ? 'Solicitado'
-                  : 'Seguir de volta',
-            ),
-          ),
+        ),
       ],
     );
   }
@@ -2144,6 +2140,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           builder: (context) => AlertDialog(
             title: const Text('Revelar conversa?'),
             content: const Text('A conversa pode conter spoilers.'),
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -2929,23 +2926,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(_date(request.at)),
-                    Wrap(
-                      spacing: MiauSpacing.buttonGap,
-                      runSpacing: MiauSpacing.buttonGap,
-                      children: [
-                        FilledButton(
-                          onPressed: _friendBusy || _resolvingFriends.isNotEmpty
-                              ? null
-                              : () => _resolveFriend(request, true),
-                          child: const Text('Aceitar'),
-                        ),
-                        OutlinedButton(
-                          onPressed: _friendBusy || _resolvingFriends.isNotEmpty
-                              ? null
-                              : () => _resolveFriend(request, false),
-                          child: const Text('Recusar'),
-                        ),
-                      ],
+                    MiauAcceptDecline(
+                      onAccept: _friendBusy || _resolvingFriends.isNotEmpty
+                          ? null
+                          : () => _resolveFriend(request, true),
+                      onDecline: _friendBusy || _resolvingFriends.isNotEmpty
+                          ? null
+                          : () => _resolveFriend(request, false),
                     ),
                   ],
                 ),

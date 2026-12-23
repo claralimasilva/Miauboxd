@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 
 enum BulkWorkAction {
   favorite,
@@ -54,6 +55,7 @@ Future<bool> confirmBulkWorkAction(
           'Aplicar a ação a $count obra(s) selecionada(s)? '
           'O histórico, as notas e as resenhas serão preservados.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -105,6 +107,7 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
         content: const Text(
           'As obras serão removidas da biblioteca inteira, incluindo seus registros no Diário, progresso, notas e resenhas. Isso não exclui os jogos ou contas nas plataformas externas.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

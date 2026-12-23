@@ -156,10 +156,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final (n, episode) in [(1, 14), (2, 3)]) {
-      expect(
-        find.text('Avaliou o episódio $episode · Obra $n'),
-        findsOneWidget,
-      );
+      expect(find.text('Avaliou o episódio $episode'), findsOneWidget);
       await tester.tap(find.text('Obra $n'));
       await tester.pumpAndSettle();
     }

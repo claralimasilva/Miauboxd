@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'miau_estante_delivery.dart';
+import 'miau_spacing.dart';
 
 class MiauEstanteActions extends StatefulWidget {
   const MiauEstanteActions({
@@ -126,6 +127,7 @@ class _MiauEstanteActionsState extends State<MiauEstanteActions> {
       builder: (dialog) => AlertDialog(
         title: const Text('Remover do Miau Estante?'),
         content: const Text('A cópia local deste aparelho fica intacta.'),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
@@ -172,6 +174,7 @@ class _MiauEstanteActionsState extends State<MiauEstanteActions> {
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,
+          spacing: MiauSpacing.buttonGap,
           children: [
             if (_checking || _busy)
               const SizedBox.square(
@@ -246,6 +249,7 @@ class _MiauEstantePairDialogState extends State<_MiauEstantePairDialog> {
       decoration: const InputDecoration(labelText: 'Código mostrado no leitor'),
       onChanged: (text) => setState(() => _code = text.trim()),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),

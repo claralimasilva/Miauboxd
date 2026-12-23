@@ -377,6 +377,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
+          spacing: MiauSpacing.buttonGap,
           children: [
             TextButton.icon(
               onPressed: enabled ? _like : null,

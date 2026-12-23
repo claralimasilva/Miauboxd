@@ -818,6 +818,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             content: const Text(
               'Se quiser receber avisos do Miauboxd, você pode ativar as notificações nos Ajustes do Android.',
             ),
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
@@ -1005,6 +1006,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             ],
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'game_details_cache.dart';
+import 'miau_spacing.dart';
 import 'playstation.dart';
 import 'psn_auth.dart';
 import 'psn_session.dart';
@@ -234,6 +235,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
             ),
             child: const Text('Documentação da psn-api'),
           ),
+          const SizedBox(height: MiauSpacing.buttonGap),
           TextButton.icon(
             onPressed: () => launchUrl(
               Uri.https('ca.account.sony.com', '/api/v1/ssocookie'),
@@ -262,6 +264,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
             icon: const Icon(Icons.sync_rounded),
             label: const Text('Sincronizar PlayStation'),
           ),
+          const SizedBox(height: MiauSpacing.buttonGap),
           TextButton(
             onPressed: ready && !busy
                 ? () async {

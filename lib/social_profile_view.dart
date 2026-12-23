@@ -11,6 +11,8 @@ import 'bulk_delete_page.dart';
 import 'cloud_backup.dart';
 import 'cloud_backup_panel.dart';
 import 'library.dart';
+import 'miau_accept_decline.dart';
+import 'miau_spacing.dart';
 import 'personal_profile.dart';
 import 'profile_summary.dart';
 import 'profile_library_status.dart';
@@ -116,6 +118,7 @@ class SocialProfileView extends StatelessWidget {
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 12,
+                  runSpacing: MiauSpacing.buttonGap,
                   children: [
                     TextButton(
                       onPressed: onFollowers,
@@ -1170,8 +1173,21 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       FriendshipState.received => ('Aceitar', FriendshipAction.accept),
       FriendshipState.friends => ('Desfazer amizade', FriendshipAction.remove),
     };
+    if (relation.$1 == FriendshipState.received) {
+      return MiauAcceptDecline(
+        alignment: WrapAlignment.center,
+        onAccept: enabled
+            ? () => _changeFriendship(person, relation, action)
+            : null,
+        onDecline: enabled
+            ? () =>
+                  _changeFriendship(person, relation, FriendshipAction.decline)
+            : null,
+      );
+    }
     return Wrap(
-      spacing: 8,
+      spacing: MiauSpacing.buttonGap,
+      runSpacing: MiauSpacing.buttonGap,
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -1183,17 +1199,6 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
               : null,
           child: Text(label),
         ),
-        if (relation.$1 == FriendshipState.received)
-          OutlinedButton(
-            onPressed: enabled
-                ? () => _changeFriendship(
-                    person,
-                    relation,
-                    FriendshipAction.decline,
-                  )
-                : null,
-            child: const Text('Recusar'),
-          ),
       ],
     );
   }

@@ -292,6 +292,7 @@ class _EntryDialogState extends State<EntryDialog> {
             onChanged: (value) => draft = value,
           ),
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -1002,7 +1003,7 @@ class _EntryDialogState extends State<EntryDialog> {
           child: Row(
             key: const ValueKey('entry-actions-row'),
             mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 6,
+            spacing: MiauSpacing.buttonGap,
             children: [
               IconButton.filled(
                 style: isSaved ? savedActionStyle : actionStyle,
@@ -1268,6 +1269,7 @@ class _EntryDialogState extends State<EntryDialog> {
         content: const Text(
           'A obra será removida da biblioteca, incluindo seu histórico, progresso e avaliações.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1941,6 +1943,7 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: _groupEntryDialogActions([
         if (isSaved && widget.onDelete != null)
           IconButton(
@@ -2289,6 +2292,7 @@ class _WorkRatingDialogState extends State<_WorkRatingDialog> {
         ],
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
@@ -2443,6 +2447,7 @@ class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
         },
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
@@ -2580,6 +2585,7 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
           ],
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'kosync_connection.dart';
+import 'miau_spacing.dart';
 
 class KoSyncSettingsTile extends StatelessWidget {
   const KoSyncSettingsTile({super.key, required this.scope});
@@ -194,6 +195,7 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
         ],
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: _busy ? null : () => Navigator.pop(context),

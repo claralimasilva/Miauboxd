@@ -86,6 +86,7 @@ class _CollectionsPageState extends State<CollectionsPage> {
       builder: (context) => AlertDialog(
         title: const Text('Excluir coleção?'),
         content: const Text('As obras continuarão na sua biblioteca.'),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -457,6 +458,7 @@ class _WorkPickerState extends State<_WorkPicker> {
           ],
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),

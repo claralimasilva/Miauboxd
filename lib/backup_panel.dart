@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'library.dart';
 import 'catalog_screen.dart';
 import 'library_backup.dart';
+import 'miau_spacing.dart';
 import 'portable_library.dart';
 import 'letterboxd_zip.dart';
 
@@ -74,6 +75,7 @@ class _BackupPanelState extends State<BackupPanel> {
           content: const Text(
             'O JSON ficará sem criptografia e poderá conter chaves e tokens que dão acesso às suas contas. Guarde o arquivo em local privado e não compartilhe.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -132,6 +134,7 @@ class _BackupPanelState extends State<BackupPanel> {
         content: Text(
           '${summary.works} obras · ${summary.activities} atividades\n${summary.ratings} avaliações · ${summary.reviews} comentários\n${summary.reactions} reações\n\nMesclar mantém os registros atuais em caso de conflito. Substituir apaga a biblioteca atual e restaura o backup.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -157,6 +160,7 @@ class _BackupPanelState extends State<BackupPanel> {
           content: const Text(
             'As obras atuais serão substituídas. Exporte um backup antes, caso queira recuperá-las.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -186,6 +190,7 @@ class _BackupPanelState extends State<BackupPanel> {
           content: const Text(
             'O backup contém chaves e autorizações. Restaurá-las substituirá somente os campos presentes no arquivo. Tokens expirados poderão precisar de nova autorização.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -486,6 +491,7 @@ Future<void> showPortableImportPreview(
             ),
           ),
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

@@ -329,6 +329,8 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                           },
                                   ),
                                 if (row.author == widget.user)
+                                  const SizedBox(width: MiauSpacing.buttonGap),
+                                if (row.author == widget.user)
                                   PopupMenuButton<String>(
                                     enabled: !_busy,
                                     onSelected: (action) async {
@@ -338,6 +340,8 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                           title: const Text(
                                             'Excluir resposta?',
                                           ),
+                                          actionsOverflowButtonSpacing:
+                                              MiauSpacing.buttonGap,
                                           actions: [
                                             TextButton(
                                               onPressed: () =>
@@ -437,6 +441,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
+                  spacing: MiauSpacing.buttonGap,
                   children: [
                     if (_editing != null || _recipient != widget.author)
                       TextButton(

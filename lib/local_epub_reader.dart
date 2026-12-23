@@ -620,6 +620,7 @@ class _FanficLocalCoverActionsState extends State<FanficLocalCoverActions> {
                     ),
                   ],
                 ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -894,6 +895,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
           scrollable: true,
           title: Text(title),
           content: Text(message),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -1214,6 +1216,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
               const Text('A capa fica só neste dispositivo.'),
             ],
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -2338,6 +2341,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'Você está no trecho ${_page + 1} de ${_pages.length}.\n'
           'KOSync em $percent% · trecho ${target.$1 + 1}.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
