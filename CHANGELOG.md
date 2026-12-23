@@ -1,5 +1,7 @@
 # Próxima versão
 
+- A renovação de sessão da Conta Miau agora evita conflitos entre abas abertas e se recupera de falhas temporárias após trocar o token, preservando o acesso ao backup e ao Juntos sem misturar contas diferentes.
+- Ao voltar para o app ou deixá-lo aberto sem mudanças locais, a sincronização automática consulta primeiro apenas a revisão da nuvem em ritmo mais leve, economizando bateria e chamadas de rede; no modo de alto contraste, os cartões ganharam contorno nítido em todas as paletas.
 - O Diário agora acompanha todos os status da biblioteca (Histórico, Em progresso, Concluído, Quero começar, Pausado, Abandonado, Favoritos e Não é um jogo), com rótulos adaptados à categoria filtrada e listando também obras sem registros de histórico. O seletor de menu ficou alinhado à largura do botão, com cantos recortados, destaque no padrão Miau e animação suave.
 - Ao publicar uma resenha, o app exibe um aviso de confirmação e volta automaticamente para o card da obra; se ocorrer erro, a janela permanece aberta com o rascunho preservado e sem envio duplicado.
 - No catálogo pessoal de livros, o formulário oferece o atalho para montar o link parametrizado `/search?q={titulo}` com prévia de acentos e espaços codificados, deixando claro que o link apenas abre a pesquisa sem confirmar disponibilidade.
