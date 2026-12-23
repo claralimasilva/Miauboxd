@@ -126,6 +126,15 @@ void main() {
         enabled: true,
         muted: {},
       );
+      expect(inbox.notices, hasLength(1));
+      entry.status = MediaStatus.dropped;
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: later,
+        enabled: true,
+        muted: {},
+      );
       expect(inbox.notices, isEmpty);
       inbox.dispose();
     },
