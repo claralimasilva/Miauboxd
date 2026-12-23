@@ -60,7 +60,11 @@ async function deliver(job: Claim, creds: Credentials, access: string) {
     env("MIAU_FRIEND_ACTIVITY_PUSH_ENABLED")==="true"
     ? await rpc("miauboxd_android_friend_activity_target",params) as Target[]
     : [];
-  const targets=[...legacyTargets,...inviteTargets,...activityTargets];
+  const juntosTargets=legacyTargets.length===0&&inviteTargets.length===0&&activityTargets.length===0&&
+    env("MIAU_JUNTOS_INVITE_PUSH_ENABLED")==="true"
+    ? await rpc("miauboxd_android_juntos_invite_target",params) as Target[]
+    : [];
+  const targets=[...legacyTargets,...inviteTargets,...activityTargets,...juntosTargets];
   const isInvite=inviteTargets.length!==0, isFriendActivity=activityTargets.length!==0;
   if(targets.length!==1){await finish(job,"failed");return "cancelled";}
   const target=targets[0];
@@ -70,6 +74,10 @@ async function deliver(job: Claim, creds: Credentials, access: string) {
   if(target.kind===7 && env("MIAU_PRICE_ALERTS_ENABLED")!=="true"){await finish(job,"failed");return "cancelled";}
   if(isFriendActivity&&(target.kind!==9||
     !/^friend-activity:(activity|post|review):[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}:[0-9]{1,18}$/.test(target.event_key))){
+    await finish(job,"failed");return "cancelled";
+  }
+  if(juntosTargets.length!==0&&(target.kind!==10||
+    !/^juntos:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}:[0-9]{1,18}$/.test(target.event_key))){
     await finish(job,"failed");return "cancelled";
   }
   // Firebase gets an opaque dedup key, never the underlying event or work identifier.
@@ -128,6 +136,10 @@ Deno.serve(async request=>{
     if(env("MIAU_FRIEND_ACTIVITY_PUSH_ENABLED")==="true"){
       // A disabled or not-yet-installed activity migration must not stop other notifications.
       try { await rpc("miauboxd_android_friend_activity_collect",{}); } catch { /* retry next scheduled dispatch */ }
+    }
+    if(env("MIAU_JUNTOS_INVITE_PUSH_ENABLED")==="true"){
+      // The invitation stays in the app inbox even when it cannot be queued here.
+      try { await rpc("miauboxd_android_juntos_invite_collect",{}); } catch { /* retry next scheduled dispatch */ }
     }
     const jobs=await rpc("miauboxd_android_push_claim",{p_limit:10}) as Claim[];
     const counts:Record<string,number>={};

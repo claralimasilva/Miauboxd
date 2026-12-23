@@ -617,6 +617,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       // A notification from a previously signed-in account must not open
       // another user's activity feed, even after a cold start.
       if (friendsFeed && destination['owner'] != cloud.userId) return;
+      final juntos = destination['juntos'] is Map
+          ? destination['juntos'] as Map
+          : null;
+      if (juntos != null && juntos['owner'] != cloud.userId) return;
       final action = destination['action'] is Map
           ? destination['action'] as Map
           : null;
@@ -660,6 +664,8 @@ class _LibraryScreenState extends State<LibraryScreen>
             user: cloud.userId,
             initialPromotions: priceAlertsEnabled && promotions,
             initialActivities: feed || friendsFeed,
+            initialFriends: juntos != null,
+            friendsGroup: juntos?['group'] as String?,
             badgeCache: _socialBadgeCache,
             activitiesCache: _homeFeedCache,
             onOpen: (entry) => edit(entry),

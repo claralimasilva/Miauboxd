@@ -118,6 +118,7 @@ class MainActivity : FlutterActivity() {
     private var pendingFriendsFeed = false
     private var pendingFriendsFeedOwner: String? = null
     private var pendingPricePromotions = false
+    private var pendingJuntos: Map<String, String>? = null
     private var pendingCsv: Pair<Uri?, Boolean>? = null
 
     private fun captureProfileLink(incoming: Intent?) {
@@ -280,6 +281,7 @@ class MainActivity : FlutterActivity() {
             pendingFriendsFeed = intent.action == SocialPush.OPEN && intent.getBooleanExtra("friendsFeed", false)
             pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
             pendingPricePromotions = intent.getBooleanExtra("pricePromotions", false)
+            pendingJuntos = SocialPush.juntosTarget(this, intent)
             releaseChannel?.invokeMethod("socialInboxOpened", null)
         }
         if (pendingProfileHandle != null) releaseChannel?.invokeMethod("profileOpened", null)
@@ -336,6 +338,7 @@ class MainActivity : FlutterActivity() {
         pendingFriendsFeed = intent?.action == SocialPush.OPEN && intent?.getBooleanExtra("friendsFeed", false) == true
         pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
+        pendingJuntos = SocialPush.juntosTarget(this, intent)
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
@@ -397,6 +400,7 @@ class MainActivity : FlutterActivity() {
                                 "owner" to pendingFriendsFeedOwner,
                                 "promotions" to pendingPricePromotions,
                                 "action" to pendingSocialFriendAction,
+                                "juntos" to pendingJuntos,
                             )
                             pendingSocialInbox = false
                             pendingSocialFeed = false
@@ -404,11 +408,13 @@ class MainActivity : FlutterActivity() {
                             pendingFriendsFeedOwner = null
                             pendingPricePromotions = false
                             pendingSocialFriendAction = null
+                            pendingJuntos = null
                             if (intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION) intent?.action = null
                             intent?.removeExtra("socialFeed")
                             intent?.removeExtra("friendsFeed")
                             intent?.removeExtra("friendsFeedOwner")
                             intent?.removeExtra("friendsFeedDevice")
+                            for (extra in listOf("juntosGroup", "juntosOwner", "juntosDevice")) intent?.removeExtra(extra)
                             intent?.removeExtra("pricePromotions")
                             result.success(destination)
                         }
