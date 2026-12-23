@@ -106,9 +106,13 @@ typedef _Json = Map<String, Object?>;
 /// [remote] must be the received JSON: decoding it into works first would turn
 /// a field its writer does not know into an explicit default value.
 class CloudMergePlan {
-  CloudMergePlan(this.local, this.remote, {this.base});
+  CloudMergePlan(this.local, this.remote, {this.base, this.lastSent});
   final Map<String, dynamic> local, remote;
   final Map<String, dynamic>? base;
+
+  /// This device's payload at its last unconfirmed upload. What the cloud has
+  /// equal to it came from here and is not a change by another device.
+  final Map<String, dynamic>? lastSent;
 
   late final _localWorks = _entries(local);
   late final _remoteWorks = _entries(remote);
@@ -198,8 +202,10 @@ class CloudMergePlan {
     final mine = _documentOf(local, _localWorks);
     final theirs = _documentOf(remote, _filledRemoteWorks);
     final open = <String, List<MergeConflict>>{};
+    final sent = lastSent;
     final document = mergeRecord(
       base: _baseDocument(theirs),
+      lastSent: sent == null ? null : _documentOf(sent, _entries(sent)),
       local: mine,
       remote: theirs,
       rule: _document,

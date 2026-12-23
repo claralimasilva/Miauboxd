@@ -381,12 +381,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       );
     }
     final payload = cloudPayload(widget.entries, prefs);
-    final revision = await cloud.upload(
+    final revision = await sendCloudBackup(
+      cloud,
+      prefs,
+      user,
       payload,
-      expectedRevision: snapshot?.revision,
-      expectedUser: user,
+      local: payload,
+      remote: snapshot,
     );
-    await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
@@ -468,6 +470,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       local,
       remote.payload,
       base: await readCloudBase(prefs, user),
+      lastSent: await readCloudLastSent(prefs, user),
     );
     final conflicts = plan.conflicts;
     final remoteIds = <String>{};
@@ -529,12 +532,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       );
     }
     final merged = plan.resolve(remoteIds, remotePreferences: false);
-    final revision = await cloud.upload(
+    final revision = await sendCloudBackup(
+      cloud,
+      prefs,
+      user,
       merged,
-      expectedRevision: remote.revision,
-      expectedUser: user,
+      local: local,
+      remote: remote,
     );
-    await cloud.requireAccount(expectedUser: user);
     if (cloudDigest(cloudPayload(widget.entries, prefs)) !=
         cloudDigest(local)) {
       throw const CloudFailure(
