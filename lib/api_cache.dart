@@ -170,7 +170,7 @@ class ApiCacheClient extends http.BaseClient {
     final store = await CacheStore.ready();
     if (store != null) {
       try {
-        return _decode(await store.read(key));
+        return _decode(await store.read(key, now: clock()));
       } catch (_) {
         // A temporary database failure should not hide legacy offline data.
         return _read(key);
@@ -197,7 +197,6 @@ class ApiCacheClient extends http.BaseClient {
   ) async {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
-    final limit = prefix == episodePrefix ? 5000 : 120;
     final payload = jsonEncode({
       'time': clock().millisecondsSinceEpoch,
       'body': catalogJsonBody(response),
@@ -206,12 +205,14 @@ class ApiCacheClient extends http.BaseClient {
     if (prefix == episodePrefix && generation != episodeGeneration) return;
     if (store != null) {
       try {
-        await store.write(key, payload, limit: limit);
+        await store.write(key, payload);
       } catch (_) {
         /* Cache failures are non-fatal. */
       }
       return;
     }
+    // Sem SQLite, as preferências são carregadas inteiras: poucos registros.
+    final limit = prefix == episodePrefix ? 5000 : 120;
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(key) && keys.length >= limit) {
       final timestamps = {
@@ -223,7 +224,11 @@ class ApiCacheClient extends http.BaseClient {
       }
     }
     if (prefix == episodePrefix && generation != episodeGeneration) return;
-    await prefs.setString(key, payload);
+    try {
+      await prefs.setString(key, payload);
+    } catch (_) {
+      // O navegador pode recusar por falta de espaço; a resposta segue válida.
+    }
   }
 
   int _budget(String host) {

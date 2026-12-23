@@ -1,12 +1,26 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'cache_rules.dart';
+
 /// Separate from personal library. Only these disposable namespaces migrate.
 class CacheStore {
-  CacheStore._(this.db);
+  CacheStore._(this.db, this.maxHttpBytes);
   final Database db;
+
+  /// Teto das respostas HTTP guardadas (fichas, buscas e episódios).
+  ///
+  /// 12 MB comportam cerca de 600 fichas de 20 KB. No Web o SQLite mantém o
+  /// arquivo inteiro na memória da aba; no Android o arquivo conta para os
+  /// 25 MB do backup automático do sistema, que também leva a biblioteca.
+  static const defaultMaxHttpBytes = 12 * 1024 * 1024;
+  final int maxHttpBytes;
+
+  /// A leitura só regrava o último uso depois deste intervalo.
+  static const touchInterval = Duration(hours: 1);
   static CacheStore? active;
   static Future<CacheStore?>? _opening;
 
@@ -80,23 +94,28 @@ class CacheStore {
     SharedPreferences prefs, {
     DatabaseFactory? factory,
     String? path,
+    int maxHttpBytes = defaultMaxHttpBytes,
   }) async {
     final backend = factory ?? databaseFactory;
     final db = await backend.openDatabase(
       path ?? '${await backend.getDatabasesPath()}/miauboxd-cache.db',
       options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, _) async {
-          await db.execute(
-            'CREATE TABLE cache (key TEXT PRIMARY KEY, namespace TEXT NOT NULL, stamp INTEGER NOT NULL, payload TEXT NOT NULL)',
-          );
-          await db.execute(
-            'CREATE INDEX cache_namespace_stamp ON cache(namespace, stamp)',
-          );
+        version: 2,
+        onCreate: (db, _) => _createSchema(db),
+        onUpgrade: (db, _, _) async {
+          try {
+            await _addUsage(db);
+          } catch (_) {
+            // Dados descartáveis: recomeçar é melhor que ficar sem cache.
+            await db.execute('DROP TABLE IF EXISTS cache_use');
+            await db.execute('DROP TABLE IF EXISTS cache');
+            await _createSchema(db);
+          }
         },
+        onDowngrade: onDatabaseDowngradeDelete,
       ),
     );
-    final store = CacheStore._(db);
+    final store = CacheStore._(db, maxHttpBytes);
     try {
       final migrated = <String>[];
       await db.transaction((txn) async {
@@ -140,21 +159,103 @@ class CacheStore {
     }
   }
 
-  Future<String?> read(String key) async {
-    final rows = await db.query(
-      'cache',
-      columns: ['payload'],
-      where: 'key = ?',
-      whereArgs: [key],
-      limit: 1,
+  static Future<void> _createSchema(Database db) async {
+    await db.execute(
+      'CREATE TABLE cache (key TEXT PRIMARY KEY, namespace TEXT NOT NULL, stamp INTEGER NOT NULL, payload TEXT NOT NULL)',
     );
-    return rows.isEmpty ? null : rows.first['payload'] as String;
+    await db.execute(
+      'CREATE INDEX cache_namespace_stamp ON cache(namespace, stamp)',
+    );
+    await _addUsage(db);
   }
 
-  Future<void> write(String key, String payload, {required int limit}) async {
+  // Tamanho e último uso ficam fora de `cache` para que registrar uma leitura
+  // não regrave a resposta inteira. Os gatilhos mantêm as duas em dia, mesmo
+  // se uma versão antiga do app (que devolve a versão do banco para 1) gravar.
+  // Por isso cada passo precisa poder ser repetido.
+  static Future<void> _addUsage(Database db) async {
+    const size = 'length(CAST(payload AS BLOB)) + length(CAST(key AS BLOB))';
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS cache_use (key TEXT PRIMARY KEY, namespace TEXT NOT NULL, size INTEGER NOT NULL, used INTEGER NOT NULL)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS cache_use_size ON cache_use(namespace, size)',
+    );
+    await db.execute(
+      'CREATE TRIGGER IF NOT EXISTS cache_use_insert AFTER INSERT ON cache BEGIN '
+      'INSERT OR REPLACE INTO cache_use (key, namespace, size, used) '
+      'SELECT key, namespace, $size, stamp FROM cache WHERE key = NEW.key; END',
+    );
+    await db.execute(
+      'CREATE TRIGGER IF NOT EXISTS cache_use_delete AFTER DELETE ON cache BEGIN '
+      'DELETE FROM cache_use WHERE key = OLD.key; END',
+    );
+    await db.execute(
+      'INSERT OR IGNORE INTO cache_use (key, namespace, size, used) '
+      'SELECT key, namespace, $size, stamp FROM cache',
+    );
+  }
+
+  Future<String?> read(String key, {DateTime? now}) async {
+    final rows = await db.rawQuery(
+      'SELECT payload, (SELECT used FROM cache_use WHERE key = cache.key) AS used '
+      'FROM cache WHERE key = ? LIMIT 1',
+      [key],
+    );
+    if (rows.isEmpty) return null;
+    final used = rows.first['used'] as int?;
+    final time = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    if (used != null &&
+        !key.startsWith('episode_cache_v1:') &&
+        time - used >= touchInterval.inMilliseconds) {
+      // Só ordena o descarte: não atrasa nem invalida a leitura.
+      unawaited(
+        db
+            .update(
+              'cache_use',
+              {'used': time},
+              where: 'key = ?',
+              whereArgs: [key],
+            )
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+    }
+    return rows.first['payload'] as String;
+  }
+
+  Future<void> _fit(Transaction txn, {Set<String> protect = const {}}) async {
+    const scope = 'namespace IN (?, ?)';
+    const http = ['api_cache_v1:', 'api_episode_v1:'];
+    final total = await txn.rawQuery(
+      'SELECT SUM(size) AS total FROM cache_use WHERE $scope',
+      http,
+    );
+    if ((total.first['total'] as int? ?? 0) <= maxHttpBytes) return;
+    final rows = await txn.query('cache_use', where: scope, whereArgs: http);
+    final batch = txn.batch();
+    for (final key in selectCacheEvictions(
+      rows.map(
+        (row) => (
+          key: row['key'] as String,
+          bytes: row['size'] as int,
+          lastUsed: row['used'] as int,
+        ),
+      ),
+      maxBytes: maxHttpBytes,
+      targetBytes: maxHttpBytes * 9 ~/ 10,
+      protect: protect,
+    )) {
+      batch.delete('cache', where: 'key = ?', whereArgs: [key]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// [limit] conta registros do mesmo tipo. Respostas HTTP também respeitam
+  /// [maxHttpBytes], com descarte das usadas há mais tempo.
+  Future<void> write(String key, String payload, {int? limit}) async {
     final ns = namespace(key);
     if (ns == null) return;
-    if (limit < 0) throw ArgumentError.value(limit, 'limit');
+    if (limit != null && limit < 0) throw ArgumentError.value(limit, 'limit');
     final revision = _episodeRevision;
     await db.transaction((txn) async {
       if (ns != 'api_cache_v1:' && revision != _episodeRevision) return;
@@ -164,6 +265,13 @@ class CacheStore {
         'stamp': stamp(payload),
         'payload': payload,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (ns != 'episode_cache_v1:') await _fit(txn, protect: {key});
+      if (limit == null) {
+        if (ns == 'episode_cache_v1:' && revision == _episodeRevision) {
+          _remember(key, payload);
+        }
+        return;
+      }
       const overflow =
           'SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?';
       final evicted = ns == 'episode_cache_v1:'
@@ -201,6 +309,7 @@ class CacheStore {
       for (final row in expired) {
         _episodes.remove(row['key'] as String);
       }
+      await _fit(txn);
     });
   }
 

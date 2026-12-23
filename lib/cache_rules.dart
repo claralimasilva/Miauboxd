@@ -35,3 +35,33 @@ class CallSharing<T> {
     }
   }
 }
+
+/// Um item guardado: tamanho e último uso, em milissegundos desde 1970.
+typedef CacheUse = ({String key, int bytes, int lastUsed});
+
+/// Chaves a descartar, da usada há mais tempo para a mais recente.
+///
+/// Nada sai enquanto o total couber em [maxBytes]; depois, o descarte vai até
+/// [targetBytes] para não se repetir a cada gravação.
+List<String> selectCacheEvictions(
+  Iterable<CacheUse> items, {
+  required int maxBytes,
+  required int targetBytes,
+  Set<String> protect = const {},
+}) {
+  final rows = items.toList();
+  var total = rows.fold(0, (sum, row) => sum + row.bytes);
+  if (total <= maxBytes) return const [];
+  rows.sort((a, b) {
+    final order = a.lastUsed.compareTo(b.lastUsed);
+    return order != 0 ? order : a.key.compareTo(b.key);
+  });
+  final evicted = <String>[];
+  for (final row in rows) {
+    if (total <= targetBytes) break;
+    if (protect.contains(row.key)) continue;
+    total -= row.bytes;
+    evicted.add(row.key);
+  }
+  return evicted;
+}
