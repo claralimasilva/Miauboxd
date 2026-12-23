@@ -84,7 +84,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, 1);
       expect(find.byType(Dialog), findsOneWidget);
-      expect(find.textContaining('Avaliou Film'), findsOneWidget);
+      expect(find.text('Avaliou'), findsOneWidget);
       expect(find.byType(RatingStars), findsWidgets);
       expect(find.byType(SocialAvatar), findsWidgets);
       expect(find.text('Revelar'), findsNothing);
@@ -100,7 +100,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, 2);
       expect(find.text('Atividade dos amigos'), findsOneWidget);
-      expect(find.textContaining('Avaliou Film'), findsNothing);
+      expect(find.text('Avaliou'), findsNothing);
 
       // Pull-to-refresh deliberately makes a new request.
       final refresh = tester.widget<RefreshIndicator>(

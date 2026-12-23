@@ -959,6 +959,11 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
           final event = _events[index];
           if (event.isReview) {
+            final note = [
+              if (!_own && feedReviewNeedsSpoiler(event, widget.library))
+                'Resenha · possível spoiler',
+              if (!event.dateKnown) 'Data não registrada',
+            ].join(' · ');
             return Card(
               key: ValueKey(event.feedKey),
               child: ListTile(
@@ -971,14 +976,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      [
-                        if (!_own &&
-                            feedReviewNeedsSpoiler(event, widget.library))
-                          'Resenha · possível spoiler',
-                        if (!event.dateKnown) 'Data não registrada',
-                      ].join(' · '),
-                    ),
+                    if (note.isNotEmpty) Text(note),
                     if (event.rating != null)
                       RatingStars(rating: event.rating!, size: 18),
                   ],
@@ -1036,6 +1034,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                   }
                                 },
                         )
+                      // In the header it costs no height of its own.
+                      : !_own && event.id.isNotEmpty
+                      ? SocialReportButton(
+                          key: ValueKey('report-$key'),
+                          user: widget.user,
+                          target: event.id,
+                          scope: event.isRating ? 0 : 3,
+                        )
                       : null,
                 ),
                 if (event.rating != null)
@@ -1049,11 +1055,6 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                       alignment: Alignment.centerLeft,
                       child: RatingStars(rating: event.rating!, size: 20),
                     ),
-                  ),
-                if (event.emotion != null && event.rating == null)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text('Registrou uma emoção'),
                   ),
                 ListTile(
                   dense: true,
@@ -1119,15 +1120,6 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                           }
                         },
                 ),
-                if (!event.isRating && !_own && event.id.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SocialReportButton(
-                      user: widget.user,
-                      target: event.id,
-                      scope: 3,
-                    ),
-                  ),
                 if (!event.isRating && event.id.isNotEmpty)
                   TextButton.icon(
                     icon: const Icon(Icons.favorite_border_rounded, size: 18),
@@ -1165,24 +1157,31 @@ extension on SocialActivity {
       'publicou uma resenha do episódio $number de ${work.title}',
   };
 
+  /// The work is named right below, so only the action is said here.
   String get activityLabel {
     if (isRating) {
-      return episode == null
-          ? 'Avaliou ${work.title}'
-          : 'Avaliou o episódio $episode · ${work.title}';
+      return switch ((rating == null, episode)) {
+        (true, null) => 'Registrou uma emoção',
+        (true, final number?) => 'Registrou uma emoção no episódio $number',
+        (false, null) => 'Avaliou',
+        (false, final number?) => 'Avaliou o episódio $number',
+      };
     }
-    if (work.kind == MediaKind.book) {
-      if (bookProgressUpdate) {
-        return 'Marcou uma atualização de leitura · ${work.title}';
-      }
-      if (work.status == MediaStatus.completed) {
-        return 'Leu um livro · ${work.title}';
-      }
-      if (work.status == MediaStatus.active) {
-        return 'Está lendo um livro · ${work.title}';
-      }
-    }
-    if (episode != null) return 'Assistiu ao episódio $episode · ${work.title}';
-    return '${sharedStatus(work.status)} · ${work.title}';
+    if (bookProgressUpdate) return 'Atualizou a leitura';
+    if (episode != null) return 'Assistiu ao episódio $episode';
+    return switch ((work.status, work.kind)) {
+      (MediaStatus.planned, MediaKind.game) => 'Quer jogar',
+      (MediaStatus.planned, MediaKind.book) => 'Quer ler',
+      (MediaStatus.planned, _) => 'Quer assistir',
+      (MediaStatus.active, MediaKind.game) => 'Está jogando',
+      (MediaStatus.active, MediaKind.book) => 'Está lendo',
+      (MediaStatus.active, _) => 'Está assistindo',
+      (MediaStatus.completed, MediaKind.film) => 'Assistiu',
+      (MediaStatus.completed, MediaKind.book) => 'Leu',
+      (MediaStatus.completed, _) => 'Concluiu',
+      (MediaStatus.paused, _) => 'Pausou',
+      (MediaStatus.dropped, _) => 'Abandonou',
+      (MediaStatus.notGame, _) => sharedStatus(work.status),
+    };
   }
 }
