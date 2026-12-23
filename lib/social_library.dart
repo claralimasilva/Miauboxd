@@ -217,6 +217,13 @@ class SharedWorkCount {
   final int total;
 }
 
+/// Date and id of the last row, exactly as the server sent them.
+typedef PublicFeedCursor = (String, String);
+typedef PublicFeedPage = ({
+  List<SocialActivity> events,
+  PublicFeedCursor? next,
+});
+
 class SocialActivity {
   const SocialActivity(
     this.owner,
@@ -648,6 +655,34 @@ class SocialLibrary {
     return rows.map((row) => SocialActivity.fromJson(row as Map)).toList();
   }
 
+  /// One page of what public profiles published for anyone to see. The cursor
+  /// keeps the server text: the Web would lose the microseconds of a DateTime.
+  Future<PublicFeedPage> publicFeed({
+    required String expectedUser,
+    MediaKind? kind,
+    PublicFeedCursor? after,
+  }) async {
+    final rows = await _request(
+      'rpc/miauboxd_public_feed_v1',
+      expectedUser,
+      body: {
+        'page_limit': pageSize,
+        if (kind != null) 'work_kind': kind.index,
+        if (after != null) ...{'before_at': after.$1, 'before_id': after.$2},
+      },
+    );
+    if (rows is! List || rows.length > pageSize) {
+      throw const FormatException('Feed da comunidade inválido.');
+    }
+    final last = rows.lastOrNull as Map?;
+    return (
+      events: rows.map((row) => SocialActivity.fromJson(row as Map)).toList(),
+      next: rows.length < pageSize || last == null
+          ? null
+          : (last['happened_at'] as String, last['id'] as String),
+    );
+  }
+
   Future<bool> friendEventVisible(
     SocialActivity event, {
     required String expectedUser,
@@ -675,15 +710,18 @@ class SocialLibrary {
     required String expectedUser,
     required bool own,
     bool friendsOnly = false,
+    bool community = false,
   }) async {
     if (!event.isReview) return null;
     final rows = await _request(
-      friendsOnly && !own
+      community
+          ? 'rpc/miauboxd_public_feed_v1'
+          : friendsOnly && !own
           ? 'rpc/miauboxd_friend_feed_v1'
           : 'rpc/miauboxd_social_feed_v2',
       expectedUser,
       body: {
-        'own': own,
+        if (!community) 'own': own,
         'page_limit': 1,
         'target_id': event.id,
         'target_type': event.eventType,

@@ -130,6 +130,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_65_juntos_convites_enviados.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_69_juntos_invite_push.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/juntos_invite_push_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_70_public_feed.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/public_feed_test.sql
   books-backup-db:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -162,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [friends_work_progress_test, juntos_invited_test, social_attachments_fixture]
+        fixture: [friends_work_progress_test, juntos_invited_test, social_attachments_fixture, public_feed_oauth_scope_test]
     services:
       postgres:
         image: postgres:17
@@ -193,7 +195,7 @@ jobs:
         working-directory: supabase/sql
         run: |
           set -euo pipefail
-          if [[ "$FIXTURE" != social_attachments_fixture ]]; then
+          if [[ "$FIXTURE" == friends_work_progress_test || "$FIXTURE" == juntos_invited_test ]]; then
             for f in tests/friends_work_progress_fixture batch_62_friends_work_progress batch_63_friends_work_auto batch_65_juntos_convites_enviados; do
               psql -X -v ON_ERROR_STOP=1 -f "$f.sql"
             done

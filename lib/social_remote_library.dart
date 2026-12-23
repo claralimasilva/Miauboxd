@@ -555,6 +555,131 @@ IconData mediaKindIconForFeed(MediaKind kind) => switch (kind) {
   MediaKind.book => Icons.menu_book_outlined,
 };
 
+/// Warns about spoilers, revalidates the text on the server and shows it.
+/// Returns false only when the server no longer makes it available.
+Future<bool> showFeedReview(
+  BuildContext context, {
+  required SocialLibrary library,
+  required SocialMediaAccess? media,
+  required SocialActivity event,
+  required String user,
+  required Iterable<MediaEntry> works,
+  bool own = false,
+  bool community = false,
+  void Function(SocialActivity review)? onConversation,
+}) async {
+  Future<bool> reveal(String message) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Atenção: spoilers'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Revelar'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  final warned = !own && feedReviewNeedsSpoiler(event, works);
+  if (warned &&
+      !await reveal(
+        event.spoilerReported ? 'Esta resenha foi relatada como spoiler.' : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
+      )) {
+    return true;
+  }
+  try {
+    final review = await library.openFeedReview(
+      event,
+      expectedUser: user,
+      own: own,
+      friendsOnly: true,
+      community: community,
+    );
+    if (!context.mounted) return true;
+    if (review == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Resenha não está mais disponível.')),
+      );
+      return false;
+    }
+    if (!own &&
+        !warned &&
+        review.spoilerReported &&
+        !await reveal('Esta resenha foi relatada como spoiler.')) {
+      return true;
+    }
+    final isPost = review.eventType == 'post';
+    final target = isPost
+        ? publicationAttachmentTarget(review.id)
+        : reviewAttachmentTarget(
+            review.owner,
+            review.work.kind,
+            review.work.catalogId,
+            review.episode ?? 0,
+          );
+    SocialMediaRef? attachment;
+    if (media != null && (isPost || review.work.catalogId.isNotEmpty)) {
+      try {
+        attachment = (await media.presence(user, [target])).single;
+      } catch (_) {
+        // The text stays available when the media service is not.
+      }
+    }
+    if (!context.mounted) return true;
+    final conversation = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(review.work.title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '@${review.username}${review.episode == null ? '' : ' · Episódio ${review.episode}'}',
+              ),
+              const SizedBox(height: 12),
+              SelectableText(review.body!),
+              if (attachment case final reference?)
+                SocialMediaInline(
+                  service: media!,
+                  user: user,
+                  target: target,
+                  reference: reference,
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          if (onConversation != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Curtidas e respostas'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+    if (conversation == true && context.mounted) onConversation?.call(review);
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+    }
+  }
+  return true;
+}
+
 class SocialFeedPage extends StatefulWidget {
   const SocialFeedPage({
     super.key,
@@ -708,121 +833,20 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
 
   Future<void> _openReview(SocialActivity event) async {
     if (_busy) return;
-    final warned = !_own && feedReviewNeedsSpoiler(event, widget.library);
-    if (warned) {
-      final allowed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Atenção: spoilers'),
-          content: Text(
-            event.spoilerReported ? 'Esta resenha foi relatada como spoiler.' : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Voltar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Revelar'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || allowed != true) return;
-    }
     setState(() => _busy = true);
     try {
-      final review = await _library.openFeedReview(
-        event,
-        expectedUser: widget.user,
+      final available = await showFeedReview(
+        context,
+        library: _library,
+        media: _media,
+        event: event,
+        user: widget.user,
+        works: widget.library,
         own: _own,
-        friendsOnly: true,
       );
-      if (!mounted) return;
-      if (review == null) {
+      if (!available && mounted) {
         _cache.clear();
         setState(() => _events.remove(event));
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Resenha não está mais disponível.')),
-        );
-        return;
-      }
-      if (!_own && !warned && review.spoilerReported) {
-        final reveal = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Atenção: spoilers'),
-            content: const Text('Esta resenha foi relatada como spoiler.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Voltar'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Revelar'),
-              ),
-            ],
-          ),
-        );
-        if (!mounted || reveal != true) return;
-      }
-      final isPost = review.eventType == 'post';
-      final target = isPost
-          ? publicationAttachmentTarget(review.id)
-          : reviewAttachmentTarget(
-              review.owner,
-              review.work.kind,
-              review.work.catalogId,
-              review.episode ?? 0,
-            );
-      final media = _media;
-      SocialMediaRef? attachment;
-      if (media != null && (isPost || review.work.catalogId.isNotEmpty)) {
-        try {
-          attachment = (await media.presence(widget.user, [target])).single;
-        } catch (_) {
-          // The text stays available when the media service is not.
-        }
-        if (!mounted) return;
-      }
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(review.work.title),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '@${review.username}${review.episode == null ? '' : ' · Episódio ${review.episode}'}',
-                ),
-                const SizedBox(height: 12),
-                SelectableText(review.body!),
-                if (attachment case final reference?)
-                  SocialMediaInline(
-                    service: media!,
-                    user: widget.user,
-                    target: target,
-                    reference: reference,
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Fechar'),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

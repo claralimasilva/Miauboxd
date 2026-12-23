@@ -28,6 +28,7 @@ import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
 import 'igdb.dart';
+import 'discover_community.dart';
 import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
@@ -1463,7 +1464,9 @@ class DiscoverPage extends StatefulWidget {
     this.deferDetails = false,
     this.consumeReload,
     this.settingsRevision = 0,
+    this.communityClientFactory,
   });
+  final http.Client Function()? communityClientFactory;
   final int settingsRevision;
   final bool deferDetails;
   final bool Function()? consumeReload;
@@ -1506,6 +1509,11 @@ class _DiscoverPageState extends State<DiscoverPage>
   int generation = 0;
   bool usersOnly = false;
   bool artistsOnly = false;
+
+  /// The community view exists only after it is opened once; then both views
+  /// stay mounted, so text, filters and scroll survive the switch.
+  bool _community = false;
+  bool _communityOpened = false;
   final discoverModelMemo = DiscoverModelMemo();
   Set<String> favoriteArtistIds = {};
   int _mlPreferencesGeneration = 0;
@@ -2289,7 +2297,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     key: const ValueKey('discover-people-search'),
     query: submitted,
     cache: peopleCache,
-    active: widget.active,
+    active: widget.active && !_community,
     onOpen: widget.onSelect,
     onAccount: widget.onAccount,
     preview: preview,
@@ -2300,7 +2308,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   Widget artistResults({bool preview = false}) => ArtistSearchResults(
     key: const ValueKey('discover-artist-search'),
     query: submitted,
-    active: widget.active,
+    active: widget.active && !_community,
     preview: preview,
     onShowAll: () => selectSearchCategory(artistsSearchCategory),
     onFavoriteChanged: widget.onHiddenChanged,
@@ -2313,14 +2321,24 @@ class _DiscoverPageState extends State<DiscoverPage>
   Widget build(BuildContext context) {
     super.build(context);
     final rankedCategories = intentOrder;
-    return RefreshIndicator(
+    final header = DiscoverHeader(
+      community: _community,
+      onChanged: (value) {
+        FocusScope.of(context).unfocus();
+        setState(() {
+          _community = value;
+          _communityOpened = _communityOpened || value;
+        });
+      },
+    );
+    final searchView = RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: ListView(
         key: const PageStorageKey('discover'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
+          header,
           const SizedBox(height: 12),
           if (submitted.isEmpty &&
               category == null &&
@@ -2526,6 +2544,22 @@ class _DiscoverPageState extends State<DiscoverPage>
           ],
         ],
       ),
+    );
+    return IndexedStack(
+      index: _community ? 1 : 0,
+      sizing: StackFit.expand,
+      children: [
+        searchView,
+        if (_communityOpened)
+          DiscoverCommunity(
+            active: widget.active && _community,
+            header: header,
+            onOpen: widget.onSelect,
+            onAccount: widget.onAccount,
+            library: widget.library,
+            clientFactory: widget.communityClientFactory,
+          ),
+      ],
     );
   }
 }
