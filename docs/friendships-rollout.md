@@ -33,5 +33,11 @@ remoção e bloqueio. Testar leitura ao fechar o leitor após mudar a porcentage
 
 As flags `MIAU_FRIEND_INVITE_PUSH_ENABLED` e
 `MIAU_FRIEND_ACTIVITY_PUSH_ENABLED` ficam **desligadas por padrão**.
+O push de convites do Juntos segue o mesmo caminho com
+`MIAU_JUNTOS_INVITE_PUSH_ENABLED`, também desligada por padrão. Ordem para
+ativar: aplicar `batch_69_juntos_invite_push.sql`, publicar a função
+`miau-android-social-push`, publicar o APK que entende o tipo 10 e só então
+ligar a flag e anunciar no `CHANGELOG.md`. Um APK antigo ignora o aviso; o convite continua na caixa do app.
+Só entram convites dos últimos 15 minutos; na versão Web não há push de convites.
 Validar o plano de migração e manter a API legada durante a transição.
 Este PR não aplica migrações, publica APK nem envia notificações reais.

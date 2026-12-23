@@ -186,4 +186,46 @@ void main() {
     expect(find.text('Aceitar'), findsNothing);
     expect(api.calls.last, 'respond:false');
   });
+
+  testWidgets('a tapped invitation opens its work once, or just the tab', (
+    tester,
+  ) async {
+    final api = _Fixture()..invited = true;
+    Future<void> open(String group) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SocialNotificationsPage(
+            user: 'b',
+            onOpen: (_) async {},
+            initialFriends: true,
+            friendsGroup: group,
+            friendsService: api,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await open('group');
+    expect(
+      find.text('Ana Teste quer acompanhar esta obra com você.'),
+      findsOneWidget,
+    );
+    expect(find.text('Aceitar'), findsOneWidget);
+    await tester.tap(find.text('Todas as obras'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aceitar'), findsNothing);
+    expect(find.byTooltip('Ver convite'), findsOneWidget);
+
+    await open('answered-or-removed');
+    expect(find.text('Aceitar'), findsNothing);
+    expect(find.byTooltip('Ver convite'), findsOneWidget);
+
+    api.invited = false;
+    await open('group');
+    expect(find.textContaining('Participe de um convite'), findsOneWidget);
+    expect(api.calls, isEmpty, reason: 'opening never answers');
+  });
 }

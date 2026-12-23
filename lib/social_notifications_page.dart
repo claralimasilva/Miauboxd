@@ -1283,6 +1283,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.initialFriends = false,
     this.initialActivities = false,
     this.friendsFocus,
+    this.friendsGroup,
     this.friendsService,
     this.settingsOnly = false,
     this.onOpen,
@@ -1304,6 +1305,9 @@ class SocialNotificationsPage extends StatefulWidget {
   final bool initialFriends;
   final bool initialActivities;
   final FriendsWorkReference? friendsFocus;
+
+  /// Juntos group to open once loaded, from a tapped invitation.
+  final String? friendsGroup;
   final FriendsWorkAccess? friendsService;
   final bool settingsOnly;
   final SocialOpenWork? onOpen;
@@ -1359,6 +1363,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   bool get _togetherTab => _tab == _InboxTab.together;
   late bool _visitedTogether = _togetherTab;
   late FriendsWorkReference? _friendsFocus = widget.friendsFocus;
+  late String? _friendsGroup = widget.friendsGroup;
   late final _friendsService =
       widget.friendsService ?? FriendsWorkService(MiauCloud(_client));
   late final _contributions = FriendsContributions(MiauCloud(_client));
@@ -1528,13 +1533,17 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           autoSync: widget.autoSync,
           library: widget.library,
           focus: _friendsFocus,
+          openGroup: _friendsGroup,
           onOpenWork: widget.onOpen,
           loadContributions: widget.friendsService == null
               ? _contributions.list
               : null,
           openContribution: (context, work, target) =>
               _contributions.open(context, _user, work, target),
-          onFocus: (next) => setState(() => _friendsFocus = next),
+          onFocus: (next) => setState(() {
+            _friendsFocus = next;
+            _friendsGroup = null; // Going back must not open it again.
+          }),
         );
       },
     );

@@ -20,6 +20,7 @@ class FriendsWorkPanel extends StatefulWidget {
     required this.library,
     required this.onFocus,
     this.focus,
+    this.openGroup,
     this.onOpenWork,
     this.loadContributions,
     this.openContribution,
@@ -30,6 +31,10 @@ class FriendsWorkPanel extends StatefulWidget {
   final String user;
   final List<MediaEntry> library;
   final FriendsWorkReference? focus;
+
+  /// Focuses this group's work when it is still available; otherwise the list
+  /// stays as it is, because the invitation may have been answered or removed.
+  final String? openGroup;
   final ValueChanged<FriendsWorkReference?> onFocus;
   final SocialOpenWork? onOpenWork;
   final LoadFriendsContributions? loadContributions;
@@ -97,6 +102,14 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
         _permissionRevision = revision;
       });
       final focus = widget.focus;
+      final wanted = widget.openGroup;
+      if (focus == null && wanted != null) {
+        final group = groups.where((group) => group.id == wanted).firstOrNull;
+        if (group != null) {
+          widget.onFocus(group.work);
+          return;
+        }
+      }
       final load = widget.loadContributions;
       if (focus != null && load != null) {
         final people = {

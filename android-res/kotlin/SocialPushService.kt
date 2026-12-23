@@ -24,6 +24,7 @@ object SocialPush {
     const val FRIEND_ACTION = "com.clara.miauboxd.SOCIAL_FRIEND_ACTION"
     private const val TICKET_PREFIX = "friend_action:"
     private val uuid = Regex("^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
+    private val juntosEvent = Regex("^juntos:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}):[0-9]{1,18}$")
     const val CHANNEL = "miauboxd_social_v1"
     private fun prefs(c: Context) = c.getSharedPreferences("miau_social_push", Context.MODE_PRIVATE)
     private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -39,6 +40,7 @@ object SocialPush {
         "followers" to "Seguidores e solicitações",
         "friends" to "Pedidos de amizade",
         "friend_activity" to "Atividades de amigos",
+        "juntos" to "Convites do Juntos",
         "likes" to "Curtidas",
         "replies" to "Respostas",
         "mentions" to "Menções",
@@ -55,6 +57,7 @@ object SocialPush {
         "7" -> "promotions"
         "8" -> "friends"
         "9" -> "friend_activity"
+        "10" -> "juntos"
         else -> null
     }
     private fun ensureChannel(c: Context) {
@@ -201,6 +204,16 @@ object SocialPush {
         return owner.takeIf { prefs(c).getString("owner", null) == owner && prefs(c).getString("device", null) == device }
     }
 
+    /** The invitation to open, only for the account and device it was sent to. */
+    fun juntosTarget(c: Context, incoming: Intent?): Map<String, String>? {
+        if (incoming?.action != OPEN) return null
+        val group = incoming.getStringExtra("juntosGroup")?.takeIf { uuid.matches(it) } ?: return null
+        val owner = incoming.getStringExtra("juntosOwner") ?: return null
+        val device = incoming.getStringExtra("juntosDevice") ?: return null
+        if (prefs(c).getString("owner", null) != owner || prefs(c).getString("device", null) != device) return null
+        return mapOf("owner" to owner, "group" to group)
+    }
+
     @Synchronized
     fun deliver(c: Context, data: Map<String, String>) {
         if (data["type"] != "miauboxd_social" || !allowed(c)) return
@@ -238,6 +251,7 @@ object SocialPush {
             "7" -> "Há uma novidade de preço na sua lista Quero jogar. Confira no Miauboxd."
             "8" -> "Você recebeu um pedido de amizade."
             "9" -> "Tem atividade nova dos seus amigos. Confira no Miauboxd."
+            "10" -> "Você recebeu um convite no Juntos."
             else -> return
         }
         if (data["kind"] == "8") {
@@ -246,14 +260,18 @@ object SocialPush {
             friendAction(c, owner, device, request, "accept", expiration, "Aceitar")?.let { builder.addAction(it) }
             friendAction(c, owner, device, request, "decline", expiration, "Recusar")?.let { builder.addAction(it) }
         }
+        val juntos = if (data["kind"] == "10") juntosEvent.matchEntire(event)?.groupValues?.get(1) ?: return else null
         val weekly = data["kind"] == "6"
         val promotion = data["kind"] == "7"
-        val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (friendsFeed) 7309 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
+        val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (juntos != null) 7310 else if (friendsFeed) 7309 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
             .putExtra("socialFeed", weekly)
             .putExtra("friendsFeed", friendsFeed)
             .putExtra("friendsFeedOwner", if (friendsFeed) owner else null)
             .putExtra("friendsFeedDevice", if (friendsFeed) device else null)
+            .putExtra("juntosGroup", juntos)
+            .putExtra("juntosOwner", if (juntos != null) owner else null)
+            .putExtra("juntosDevice", if (juntos != null) device else null)
             .putExtra("pricePromotions", promotion)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
