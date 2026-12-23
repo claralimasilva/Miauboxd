@@ -144,6 +144,7 @@ end $$;
 
 -- Verify retry security guards: tampered expires_at, late registration, and opt-out still block attempt 2.
 reset role;
+delete from public.miauboxd_social_activity;
 insert into public.miauboxd_social_activity(id,user_id,work_key,happened_at)
 values ('41000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001',repeat('a',64),now()-interval '10 seconds');
 
