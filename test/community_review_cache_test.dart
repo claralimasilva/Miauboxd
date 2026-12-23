@@ -17,11 +17,13 @@ import 'package:miauboxd/social_media_widgets.dart';
 
 class _ReviewMediaFixture implements SocialMediaAccess {
   int uploads = 0;
+  SocialMediaRef? present;
+  void Function()? onRemove;
   @override
   Future<List<SocialMediaRef?>> presence(
     String user,
     List<SocialMediaTarget> targets,
-  ) async => List.filled(targets.length, null);
+  ) async => List.filled(targets.length, present);
 
   @override
   Future<SocialMediaRef> upload(
@@ -53,7 +55,7 @@ class _ReviewMediaFixture implements SocialMediaAccess {
     String user,
     SocialMediaTarget target,
     SocialMediaRef ref,
-  ) async {}
+  ) async => onRemove?.call();
 }
 
 void main() {
@@ -453,6 +455,13 @@ void main() {
       await tester.tap(find.text('Editar avaliação'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
+      // An existing review is read first: no field, no keyboard.
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(find.text('Texto anterior'), findsOneWidget);
+      await tester.tap(find.byTooltip('Editar resenha'));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(find.byTooltip('Ver resenha anterior'), findsOneWidget);
       expect(find.text('Minha resenha'), findsNothing);
       final save = find.widgetWithText(FilledButton, 'Salvar resenha');
@@ -463,10 +472,99 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved, ['Texto atualizado']);
       expect(find.byType(AlertDialog), findsOneWidget);
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      // Saving goes back to reading.
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Texto atualizado'), findsOneWidget);
+      expect(save, findsNothing);
       await tester.tap(find.text('Fechar'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'deleting a review asks first, keeps stars and its attachment goes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.reset);
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      final media = _ReviewMediaFixture()
+        ..present = (id: 'attachment', type: 'image/png', giphyId: null);
+      final entry = MediaEntry(
+        id: 'mal:1',
+        title: 'Anime',
+        kind: MediaKind.anime,
+        review: 'Texto publicado',
+        rating: 4,
+      );
+      final calls = <String>[];
+      media.onRemove = () => calls.add('remove');
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openCommunityReviewComposer(
+                  context,
+                  entry,
+                  initialRating: 4,
+                  mediaAccess: media,
+                  onSaveReview: (_, _, _) async =>
+                      throw StateError('Use one evaluation save'),
+                  onSaveEvaluation: (_, text, private, rating) async {
+                    calls.add('save:$text:$private:$rating');
+                    return true;
+                  },
+                  onSyncReview: (_) async {
+                    calls.add('sync');
+                    return true;
+                  },
+                  clientFactory: () =>
+                      MockClient((_) async => http.Response('[]', 200)),
+                ),
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Texto publicado'), findsOneWidget);
+      final remove = find.byTooltip('Excluir resenha');
+      expect(tester.getSize(remove).shortestSide, greaterThanOrEqualTo(48));
+
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(find.text('Texto publicado'), findsOneWidget);
+
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+      expect(calls, ['remove', 'save::false:4.0', 'sync']);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Resenha excluída.'), findsOneWidget);
     },
   );
 
