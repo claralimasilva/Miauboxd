@@ -1,5 +1,6 @@
 # Próxima versão
 
+- No Android, quando o sistema troca o código de notificações com o app fechado, o Miauboxd tenta registrar o novo sozinho, para os avisos continuarem chegando. Se não der, ele registra na próxima abertura.
 - Editar a mesma obra em dois aparelhos com a Conta Miau agora junta as mudanças sozinho, como a nota dada no Android e o favorito marcado na Web. O app só pergunta quando os dois lados mudam a mesma informação.
 - Se você usa a Conta Miau também em um aparelho com o app desatualizado, seus artistas favoritos e obras ocultas não são mais apagados deste. Atualize todos os aparelhos para que cada um fique protegido.
 - Buscas de livros e obras de autores já consultadas abrem do próprio aparelho, sem baixar tudo de novo a cada vez. O app também guarda mais fichas de obras visitadas e descarta primeiro as que você não abre há mais tempo.
