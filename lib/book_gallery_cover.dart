@@ -11,6 +11,7 @@ import 'cover_clipboard.dart';
 import 'cloud_backup.dart';
 import 'local_epub_reader.dart';
 import 'local_epub_store.dart';
+import 'miau_spacing.dart';
 
 /// Local-only ordinary-book gallery covers. Entries keep their catalog poster;
 /// neither raw photos nor local filesystem paths reach library/social backups.
@@ -188,6 +189,7 @@ class GalleryBookCovers {
                     ),
                   ],
                 ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -377,7 +379,8 @@ class _CoverImageSourceDialogState extends State<_CoverImageSourceDialog> {
           icon: const Icon(Icons.photo_library_outlined),
           label: const Text('Escolher da galeria'),
         ),
-        if (kIsWeb || defaultTargetPlatform == TargetPlatform.android)
+        if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) ...[
+          const SizedBox(height: MiauSpacing.buttonGap),
           OutlinedButton.icon(
             onPressed: _busy
                 ? null
@@ -387,6 +390,7 @@ class _CoverImageSourceDialogState extends State<_CoverImageSourceDialog> {
             icon: const Icon(Icons.content_paste),
             label: const Text('Colar imagem'),
           ),
+        ],
         if (_busy) const LinearProgressIndicator(),
         if (_error != null)
           Text(
@@ -477,8 +481,8 @@ class _GalleryBookCoverActionsState extends State<GalleryBookCoverActions> {
   Widget build(BuildContext context) => FutureBuilder<bool>(
     future: _presence,
     builder: (_, snapshot) => Wrap(
-      spacing: 8,
-      runSpacing: 4,
+      spacing: MiauSpacing.buttonGap,
+      runSpacing: MiauSpacing.buttonGap,
       children: [
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _edit(),

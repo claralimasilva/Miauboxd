@@ -12,6 +12,7 @@ import 'miau_rewards.dart';
 import 'miau_rewards_page.dart' show MiauMedal;
 
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'miau_year.dart';
 import 'share_image_file.dart';
 import 'statistics.dart';
@@ -417,18 +418,21 @@ class _MiauYearPageState extends State<MiauYearPage> {
               ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              spacing: MiauSpacing.buttonGap,
               children: [
                 IconButton(
                   tooltip: 'Anterior',
                   onPressed: busy || index == 0 ? null : () => move(index - 1),
                   icon: const Icon(Icons.chevron_left),
                 ),
-                FilledButton.icon(
-                  onPressed: busy || (sensitiveCard && !includeTitles)
-                      ? null
-                      : share,
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Compartilhar card'),
+                Flexible(
+                  child: FilledButton.icon(
+                    onPressed: busy || (sensitiveCard && !includeTitles)
+                        ? null
+                        : share,
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Compartilhar card'),
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Próximo',

@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_cache.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
+import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
@@ -1397,7 +1398,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                     : () => navigate(1),
                                 icon: const Icon(Icons.chevron_right_rounded),
                               ),
-                            if (widget.onWatched != null)
+                            if (widget.loadEpisode != null)
+                              const SizedBox(width: MiauSpacing.buttonGap),
+                            if (widget.onWatched != null) ...[
                               IconButton(
                                 tooltip: watched
                                     ? 'Desmarcar assistido'
@@ -1414,6 +1417,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   size: 32,
                                 ),
                               ),
+                              const SizedBox(width: MiauSpacing.buttonGap),
+                            ],
                             CommunityReviewButton(
                               entry: entry,
                               iconOnly: true,
@@ -1536,6 +1541,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   }),
                             child: const Text('Remover nota'),
                           ),
+                          const SizedBox(height: MiauSpacing.buttonGap),
                           if (socialCatalogId(entry).isNotEmpty)
                             OutlinedButton.icon(
                               onPressed: busy ? null : _openReviewComposer,
@@ -1552,8 +1558,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           Wrap(
                             alignment: WrapAlignment.end,
                             crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 4,
-                            runSpacing: 4,
+                            spacing: MiauSpacing.buttonGap,
+                            runSpacing: MiauSpacing.buttonGap,
                             children: [
                               ReviewVisibilityButton(
                                 isPrivate: privateReview,
@@ -1604,7 +1610,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           Wrap(
             alignment: WrapAlignment.end,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
+            spacing: MiauSpacing.buttonGap,
+            runSpacing: MiauSpacing.buttonGap,
             children: [
               if (widget.undo?.available == true)
                 MiauFeedbackIcon(

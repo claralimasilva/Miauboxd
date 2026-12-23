@@ -8,6 +8,7 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
 import 'community_inline_actions.dart';
+import 'miau_spacing.dart';
 import 'social_review_interactions.dart';
 import 'community_posts_panel.dart';
 import 'library.dart';
@@ -185,6 +186,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
                     ? 'Você ainda não marcou este episódio como assistido. Os comentários podem conter spoilers até este episódio.'
                     : 'Você ainda não concluiu esta obra. As avaliações podem conter spoilers.',
               ),
+              actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context, false),
@@ -560,6 +562,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         content: const Text(
           'O texto e o anexo serão apagados, também na comunidade. As estrelas continuam.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1093,6 +1096,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Descartar alterações não salvas?'),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -1664,6 +1668,7 @@ Future<bool> confirmLegacyReviewVisibility(
           content: const Text(
             'A resenha ou comentário anterior também ficará visível conforme as permissões do seu perfil.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

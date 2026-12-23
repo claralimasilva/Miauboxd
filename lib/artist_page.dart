@@ -18,6 +18,7 @@ import 'artist_filmography.dart';
 import 'catalog_screen.dart' show storage;
 import 'library.dart';
 import 'loading_skeleton.dart';
+import 'miau_spacing.dart';
 
 String artistRoleLabel(ArtistRole role) => switch (role) {
   ArtistRole.actor => 'Ator / atriz',
@@ -262,7 +263,8 @@ class _ArtistPageState extends State<ArtistPage> {
             Text('Filmografia', style: theme.textTheme.titleLarge),
             if (widget.onAddToCollection != null)
               Wrap(
-                spacing: 8,
+                spacing: MiauSpacing.buttonGap,
+                runSpacing: MiauSpacing.buttonGap,
                 children: [
                   TextButton.icon(
                     onPressed: savingSelection

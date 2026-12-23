@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'miau_spacing.dart';
+
 enum MiauAuthMode { signIn, signUp, recovery }
 
 /// A single themed, responsive form, shared by welcome and settings.
@@ -417,10 +419,12 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         label: const Text('Entrar com a Conta Miau'),
                       ),
                       if (_waitingOAuth) ...[
+                        const SizedBox(height: MiauSpacing.buttonGap),
                         OutlinedButton(
                           onPressed: _busy ? null : _checkOAuthCallback,
                           child: const Text('Concluir acesso'),
                         ),
+                        const SizedBox(height: MiauSpacing.buttonGap),
                         TextButton(
                           onPressed: _busy ? null : _cancelCentral,
                           child: const Text('Cancelar acesso pelo navegador'),
@@ -606,6 +610,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                                     : 'Entrar',
                               ),
                       ),
+                      if (recovery && _codeSent)
+                        const SizedBox(height: MiauSpacing.buttonGap),
                       if (recovery && _codeSent)
                         TextButton(
                           onPressed: _busy

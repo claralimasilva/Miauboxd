@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'artist_collection_plan.dart';
 import 'collections.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 
 Future<bool> chooseArtistCollection(
   BuildContext context,
@@ -115,6 +116,7 @@ class _ArtistCollectionPickerState extends State<_ArtistCollectionPicker> {
         ),
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),

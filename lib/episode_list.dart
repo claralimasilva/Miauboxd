@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'catalog.dart';
+import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
@@ -687,6 +688,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         content: const Text(
           'O progresso atual será reiniciado, mas o histórico e as datas serão preservados.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -741,6 +743,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           content: Text(
             'Você tem ${missing.length} episódio(s) anterior(es) não marcado(s). Quer marcar todos até o episódio ${row.absolute} como assistidos?',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -808,6 +811,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         content: Text(
           '${numbers.length} episódio(s) serão desmarcados. O histórico, as avaliações e as outras temporadas serão preservados.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1166,6 +1170,7 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
         ),
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),

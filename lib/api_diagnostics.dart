@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'miau_spacing.dart';
+
 class ApiMetrics {
   int network = 0;
   int cacheHits = 0;
@@ -66,6 +68,7 @@ Future<void> showApiDiagnostics(BuildContext context) => showDialog<void>(
           ),
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => refresh(ApiDiagnostics.reset),

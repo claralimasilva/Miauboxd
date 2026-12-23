@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'cloud_backup.dart';
 import 'catalog_screen.dart' show MediaPoster;
 import 'friends_contributions.dart';
+import 'miau_accept_decline.dart';
+import 'miau_spacing.dart';
 import 'social_library.dart' show SharedWork;
 import 'social_remote_library.dart' show resolveSharedCatalog, SocialOpenWork;
 import 'friends_work.dart';
@@ -257,6 +259,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
           '${candidate.name} verá o título “${work.title}”. Seu progresso '
           'só será enviado se você o compartilhar depois.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -502,34 +505,25 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
                         const Text(
                           'Aceitar não envia seu progresso automaticamente.',
                         ),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            FilledButton(
-                              onPressed: _saving || _busy
-                                  ? null
-                                  : () => _mutate(
-                                      () => widget.service.respond(
-                                        widget.user,
-                                        group.id,
-                                        true,
-                                      ),
-                                    ),
-                              child: const Text('Aceitar'),
-                            ),
-                            TextButton(
-                              onPressed: _saving || _busy
-                                  ? null
-                                  : () => _mutate(
-                                      () => widget.service.respond(
-                                        widget.user,
-                                        group.id,
-                                        false,
-                                      ),
-                                    ),
-                              child: const Text('Recusar'),
-                            ),
-                          ],
+                        MiauAcceptDecline(
+                          onAccept: _saving || _busy
+                              ? null
+                              : () => _mutate(
+                                  () => widget.service.respond(
+                                    widget.user,
+                                    group.id,
+                                    true,
+                                  ),
+                                ),
+                          onDecline: _saving || _busy
+                              ? null
+                              : () => _mutate(
+                                  () => widget.service.respond(
+                                    widget.user,
+                                    group.id,
+                                    false,
+                                  ),
+                                ),
                         ),
                       ],
                     ],
@@ -826,6 +820,7 @@ class _EditProgressDialogState extends State<_EditProgressDialog> {
         ),
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       if (widget.current != null)
         TextButton(

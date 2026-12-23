@@ -184,6 +184,7 @@ class _PersonalBookCatalogFormState extends State<_PersonalBookCatalogForm> {
         ),
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       if (widget.initialAddress.isNotEmpty)
         TextButton(

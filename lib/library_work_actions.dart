@@ -210,6 +210,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
       builder: (context) => AlertDialog(
         title: const Text('Excluir obra?'),
         content: Text(item.title),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

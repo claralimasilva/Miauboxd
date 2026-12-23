@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'igdb.dart';
+import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'library.dart';
 
@@ -71,6 +72,7 @@ class _IgdbSettingsState extends State<IgdbSettings> {
                 ),
                 child: const Text('Abrir Twitch Developer Console'),
               ),
+              const SizedBox(height: MiauSpacing.buttonGap),
               TextButton(
                 onPressed: () => launchUrl(
                   Uri.https('api-docs.igdb.com', '/'),
@@ -95,6 +97,7 @@ class _IgdbSettingsState extends State<IgdbSettings> {
             ],
           ),
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

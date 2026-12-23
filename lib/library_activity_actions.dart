@@ -85,6 +85,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
           content: const Text(
             'A atividade será removida das estatísticas, mas o progresso da obra será mantido.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

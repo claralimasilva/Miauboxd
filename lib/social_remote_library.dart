@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'app_failure.dart';
+import 'miau_spacing.dart';
 import 'shared_catalog_resolver.dart';
 import 'catalog_screen.dart';
 import 'cloud_backup.dart';
@@ -591,6 +592,7 @@ Future<bool> showFeedReview(
         builder: (context) => AlertDialog(
           title: const Text('Atenção: spoilers'),
           content: Text(message),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -674,6 +676,7 @@ Future<bool> showFeedReview(
             ],
           ),
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           if (onConversation != null)
             TextButton(

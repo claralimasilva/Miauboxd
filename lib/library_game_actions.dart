@@ -36,6 +36,7 @@ extension _LibraryGameActions on _LibraryScreenState {
               ),
             ],
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -390,6 +391,7 @@ extension _LibraryGameActions on _LibraryScreenState {
           content: const Text(
             'As horas sincronizadas e o progresso da obra serão mantidos.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

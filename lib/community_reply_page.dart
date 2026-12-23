@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
+import 'miau_spacing.dart';
 import 'social_avatar.dart';
 import 'social_review_interactions.dart';
 
@@ -15,6 +16,7 @@ Future<bool> confirmCommunityDelete(BuildContext context, String title) async =>
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -93,6 +95,7 @@ class _CommunityEditDialogState extends State<CommunityEditDialog> {
           if (_error != null) Text(_error!),
         ],
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context, false),
@@ -346,6 +349,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
                                 onPressed: _busy ? null : () => _edit(row),
                                 icon: const Icon(Icons.edit_outlined),
                               ),
+                              const SizedBox(width: MiauSpacing.buttonGap),
                               IconButton(
                                 tooltip: 'Excluir resposta',
                                 onPressed: _busy ? null : () => _delete(row),

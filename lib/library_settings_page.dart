@@ -1457,6 +1457,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                   content: const Text(
                     'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
                   ),
+                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(context, false),
@@ -1649,8 +1650,10 @@ class _HomeCategorySettingsState extends State<_HomeCategorySettings> {
         ListTile(
           key: ValueKey('home-category-${kind.name}'),
           title: Text(widget.names[kind]!),
+          horizontalTitleGap: MiauSpacing.buttonGap,
           leading: Row(
             mainAxisSize: MainAxisSize.min,
+            spacing: MiauSpacing.buttonGap,
             children: [
               IconButton(
                 tooltip: 'Subir ${widget.names[kind]}',

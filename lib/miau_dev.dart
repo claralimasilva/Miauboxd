@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'api_diagnostics.dart';
 import 'dev_events.dart';
+import 'miau_spacing.dart';
 import 'performance_diagnostics.dart';
 import 'benchmark_history.dart';
 
@@ -115,6 +116,7 @@ class _DevPasswordDialogState extends State<_DevPasswordDialog> {
       onSubmitted: (_) => unlock(),
       decoration: InputDecoration(labelText: 'Senha', errorText: error),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context, false),
@@ -511,7 +513,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   Text('Cache: ${comparison('cacheRate', 'p.p.')}'),
                 ],
                 Wrap(
-                  spacing: 8,
+                  spacing: MiauSpacing.buttonGap,
+                  runSpacing: MiauSpacing.buttonGap,
                   children: [
                     TextButton(
                       onPressed:
@@ -647,6 +650,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   subtitle: Text('${event['source']} · ${event['date']}'),
                 ),
               Wrap(
+                spacing: MiauSpacing.buttonGap,
+                runSpacing: MiauSpacing.buttonGap,
                 children: [
                   TextButton(
                     onPressed: () => setState(() {}),

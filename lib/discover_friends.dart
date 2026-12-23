@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_backup.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_library.dart';
@@ -188,6 +189,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           Row(
+            spacing: MiauSpacing.buttonGap,
             children: [
               Expanded(
                 child: TextButton.icon(

@@ -24,6 +24,7 @@ import 'api_diagnostics.dart';
 import 'catalog.dart';
 import 'gutenberg_catalog.dart';
 import 'gutenberg_catalog_widgets.dart';
+import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
@@ -321,6 +322,7 @@ class ExpandableWorkPoster extends StatelessWidget {
                         right: 4,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
+                          spacing: MiauSpacing.buttonGap,
                           children: [
                             if (onEdit != null)
                               IconButton.filled(
@@ -581,6 +583,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             ),
           ],
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -699,6 +702,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               ],
             ),
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -1301,6 +1305,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (widget.kind != MediaKind.book)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          spacing: MiauSpacing.buttonGap,
           children: [
             TextButton(
               onPressed: busy || _igdbResults || page <= 1
@@ -1715,6 +1720,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               ],
             ),
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),

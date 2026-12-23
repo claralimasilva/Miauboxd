@@ -8,6 +8,7 @@ import 'catalog.dart';
 import 'library.dart';
 import 'miau_award_service.dart';
 import 'miau_awards.dart';
+import 'miau_spacing.dart';
 
 /// The catalog is queried only on explicit search, never on each keystroke.
 class AwardSuggestionPage extends StatefulWidget {
@@ -115,6 +116,7 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
         content: Text(
           '${entry.title} · ${selectedCategory.label}. A indicação será verificada antes de entrar na cédula.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

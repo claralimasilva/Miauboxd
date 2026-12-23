@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'cloud_backup_panel.dart';
 import 'cloud_backup.dart' show MiauCloud, webAccountEnabled;
@@ -388,6 +389,7 @@ class _StreamingPreferencesTileState extends State<StreamingPreferencesTile> {
                     ],
                   ),
                 ),
+                actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),

@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
+import 'miau_accept_decline.dart';
+import 'miau_spacing.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
@@ -170,6 +172,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                 ? 'Vocês deixarão de ser amigos no Miauboxd.'
                 : 'As relações nos dois sentidos serão removidas.',
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -372,30 +375,24 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                         );
                         if (mounted) await _load();
                       },
-                subtitle: Text(
-                  [
-                    if (person.username.isNotEmpty) '@${person.username}',
-                    if (person.biography.isNotEmpty) person.biography,
-                  ].join('\n'),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [
+                        if (person.username.isNotEmpty) '@${person.username}',
+                        if (person.biography.isNotEmpty) person.biography,
+                      ].join('\n'),
+                    ),
+                    if (_mode == _Mode.requests)
+                      MiauAcceptDecline(
+                        onAccept: _busy ? null : () => _act('accept', person),
+                        onDecline: _busy ? null : () => _act('decline', person),
+                      ),
+                  ],
                 ),
                 trailing: _mode == _Mode.requests
-                    ? Wrap(
-                        spacing: 4,
-                        children: [
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _act('accept', person),
-                            child: const Text('Aceitar'),
-                          ),
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _act('decline', person),
-                            child: const Text('Recusar'),
-                          ),
-                        ],
-                      )
+                    ? null
                     : PopupMenuButton<String>(
                         enabled: !_busy,
                         tooltip: 'Opções de amizade',
