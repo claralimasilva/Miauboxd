@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_cache.dart';
 import 'catalog_synopsis.dart';
 
 class BookEdition {
@@ -62,6 +63,15 @@ class BookCatalog {
   final _cache = <String, (DateTime, List<BookEdition>)>{};
   final _pending = <String, Future<List<BookEdition>>>{};
 
+  // Com ApiCacheClient, o cache em disco, a fila por provedor e a união de
+  // chamadas iguais ficam nele. Uma segunda memória aqui esconderia a
+  // atualização manual, o aviso de dado antigo e o cancelamento da tela.
+  late final ApiCacheClient? _managed = switch (_client) {
+    final ApiCacheClient client => client,
+    _ => null,
+  };
+  int _localMisses = 0;
+
   Future<void> _discoveryQueue = Future.value();
   DateTime? _lastDiscoveryRequest;
 
@@ -69,15 +79,7 @@ class BookCatalog {
     if (page < 1 || page > 20) return Future.value(const []);
     final year = DateTime.now().year;
     return _cached('chart:${chart.name}:$year:$page', () {
-      final future = _discoveryQueue.then((_) async {
-        final last = _lastDiscoveryRequest;
-        if (last != null) {
-          final wait =
-              const Duration(milliseconds: 1100) -
-              DateTime.now().difference(last);
-          if (wait > Duration.zero) await Future<void>.delayed(wait);
-        }
-        _lastDiscoveryRequest = DateTime.now();
+      Future<List<BookEdition>> load() async {
         final data = await _json(
           Uri.https('openlibrary.org', '/search.json', {
             'q': chart == BookDiscovery.recent
@@ -100,6 +102,20 @@ class BookCatalog {
         return _rank(
           _list(data['docs']).map(_openWork).whereType<BookEdition>(),
         );
+      }
+
+      // A fila do ApiCacheClient já espaça a Open Library, só quando há rede.
+      if (_managed != null) return load();
+      final future = _discoveryQueue.then((_) async {
+        final last = _lastDiscoveryRequest;
+        if (last != null) {
+          final wait =
+              const Duration(milliseconds: 1100) -
+              DateTime.now().difference(last);
+          if (wait > Duration.zero) await Future<void>.delayed(wait);
+        }
+        _lastDiscoveryRequest = DateTime.now();
+        return load();
       });
       _discoveryQueue = future.then<void>((_) {}, onError: (Object _) {});
       return future;
@@ -1066,6 +1082,7 @@ class BookCatalog {
     // A recovered result must reflect this lookup's provider outcomes, not
     // an unrelated search or a cached negative result from a partial outage.
     if (Zone.current[_coverAttempt] != null) return request();
+    if (_managed != null) return _managedLookup(request);
     final cached = _cache[key];
     if (cached != null && DateTime.now().isBefore(cached.$1)) {
       return Future.value(cached.$2);
@@ -1083,6 +1100,18 @@ class BookCatalog {
         _pending.remove(key);
       }
     });
+  }
+
+  Future<List<BookEdition>> _managedLookup(
+    Future<List<BookEdition>> Function() request,
+  ) async {
+    final misses = _localMisses;
+    final books = List<BookEdition>.unmodifiable(await request());
+    // Sem registro local não é o mesmo que "nenhum livro encontrado".
+    if (books.isEmpty && _localMisses != misses) {
+      throw http.ClientException('Sem dados recentes no cache');
+    }
+    return books;
   }
 
   Future<List<BookEdition>> _search(String query, String isbn) async {
@@ -1371,7 +1400,11 @@ class BookCatalog {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(body);
       }
-      final response = await _client.send(request).timeout(_timeout);
+      // O ApiCacheClient limita só a rede; a espera na fila não é falha.
+      final managed = _managed;
+      final response = managed != null
+          ? await managed.send(request)
+          : await _client.send(request).timeout(_timeout);
       final responseBody = await response.stream
           .bytesToString(utf8)
           .timeout(_timeout);
@@ -1392,6 +1425,8 @@ class BookCatalog {
         attempt?.failed.add(uri.host);
       }
     } on Exception {
+      if (_managed?.cancelled ?? false) rethrow;
+      if (_managed?.cacheOnly ?? false) _localMisses++;
       attempt?.failed.add(uri.host);
     }
     return null;

@@ -1,4 +1,5 @@
 import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires, type Provider } from "./routes.ts";
+import { omdbNotFound, providerFailure } from "./provider_result.ts";
 
 const origin = "https://miauboxd.vercel.app";
 const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400, itad: 100};
@@ -135,7 +136,8 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
         });
         if (!response.ok) {
           const retry = Number(response.headers.get("Retry-After"));
-          throw new Failure(response.status === 429 ? 429 : 502,"provider_unavailable",response.status === 429 ? Math.max(60,Number.isFinite(retry) ? retry : 60) : undefined);
+          const failure = providerFailure(provider,response.status);
+          throw new Failure(failure.status,failure.code,response.status === 429 ? Math.max(60,Number.isFinite(retry) ? retry : 60) : undefined);
         }
         const reader = response.body?.getReader();
         if (!reader) throw new Failure(502,"provider_invalid");
@@ -170,7 +172,10 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
       redirect:"error",signal:AbortSignal.timeout(12000),
       ...(provider === "opencritic" ? {headers:{"X-RapidAPI-Host":"opencritic-api.p.rapidapi.com","X-RapidAPI-Key":secret!,"Accept":"application/json"}} : {}),
     });
-    if (!response.ok) throw new Failure(response.status===429?429:502,"provider_unavailable");
+    if (!response.ok) {
+      const failure = providerFailure(provider,response.status);
+      throw new Failure(failure.status,failure.code);
+    }
     const reader = response.body?.getReader();
     if (!reader) throw new Failure(502,"provider_invalid");
     const decoder = new TextDecoder();
@@ -224,7 +229,7 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
     // RAWG's pagination links may include the actual upstream API key.
     delete data.next;
     delete data.previous;
-    if (provider === "omdb" && data.Response === "False" && data.Error !== "Movie not found!") {
+    if (provider === "omdb" && data.Response === "False" && !omdbNotFound(data.Error)) {
       throw new Failure(502,"provider_unavailable");
     }
     const serialized = JSON.stringify(data);
