@@ -31,6 +31,17 @@ const secondCandidate = BookEdition(
   coverUrl: 'https://books.google.com/books/content?id=two',
 );
 
+/// Decodes only what fits the preview, keeping the proportion of the cover.
+void expectPreviewDecode(WidgetTester tester, Finder images, double height) {
+  final widgets = tester.widgetList<Image>(images);
+  expect(widgets, isNotEmpty);
+  for (final image in widgets) {
+    final resized = image.image as ResizeImage;
+    expect(resized.height, (height * tester.view.devicePixelRatio).round());
+    expect(resized.width, isNull);
+  }
+}
+
 void main() {
   test('persists only minimal identity and verified options per owner', () {
     final queue = BookCoverReviewQueue();
@@ -167,6 +178,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Livro B'), findsOneWidget);
     expect(find.text('Livro D'), findsOneWidget);
+    expectPreviewDecode(tester, find.byType(Image), 56);
     await tester.tap(find.text('Limpar resumo'));
     await tester.pumpAndSettle();
     expect(queue.updated, isEmpty);
@@ -193,6 +205,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
     await tester.pumpAndSettle();
+    expectPreviewDecode(tester, find.byType(Image), 80);
     final previous = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Livro anterior',
     );

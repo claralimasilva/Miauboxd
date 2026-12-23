@@ -105,7 +105,10 @@ void main() {
     expect(art.length, 5);
     expect(
       art.every(
-        (star) => (star.image as AssetImage).assetName == 'assets/star.png',
+        (star) =>
+            ((star.image as ResizeImage).imageProvider as AssetImage)
+                .assetName ==
+            'assets/star.png',
       ),
       isTrue,
     );

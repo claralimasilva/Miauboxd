@@ -384,7 +384,11 @@ class _MiauYearPageState extends State<MiauYearPage> {
                                   child: Text(line),
                                 ),
                               const SizedBox(height: 16),
-                              Image.asset('assets/logo.png', height: 40),
+                              Image.asset(
+                                'assets/logo.png',
+                                cacheWidth: 1086,
+                                height: 40,
+                              ),
                               const Text(
                                 'Miauboxd',
                                 style: TextStyle(fontSize: 14),

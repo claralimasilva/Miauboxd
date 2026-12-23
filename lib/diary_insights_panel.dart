@@ -309,7 +309,7 @@ class CompactRetrospective extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Image.asset('assets/logo.png', height: 44),
+            Image.asset('assets/logo.png', cacheWidth: 1086, height: 44),
             const SizedBox(height: 10),
             Text(
               'Meu período · ${stats.period}',

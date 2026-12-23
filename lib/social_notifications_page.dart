@@ -445,6 +445,12 @@ class _BookCoverReviewListState extends State<_BookCoverReviewList> {
                                         height: 56,
                                         child: Image.network(
                                           book.poster,
+                                          cacheHeight:
+                                              (56 *
+                                                      MediaQuery.devicePixelRatioOf(
+                                                        context,
+                                                      ))
+                                                  .round(),
                                           fit: BoxFit.contain,
                                           errorBuilder:
                                               (context, error, stack) =>
@@ -717,6 +723,8 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                 height: 80,
                 child: Image.network(
                   edition.coverUrl,
+                  cacheHeight: (80 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
                   fit: BoxFit.contain,
                   errorBuilder: (context, error, stack) =>
                       const Icon(Icons.broken_image_outlined),

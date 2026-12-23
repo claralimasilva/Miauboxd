@@ -208,6 +208,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                 [
                   Image.asset(
                     'assets/logo.png',
+                    cacheWidth: 1086,
                     height: 84,
                     fit: BoxFit.contain,
                   ),
