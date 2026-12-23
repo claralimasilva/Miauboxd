@@ -14,13 +14,32 @@ flutter build apk --debug
 python3 scripts/verify-notification-audio.py build/app/outputs/flutter-apk/app-debug.apk
 ```
 
+### Formatação antes do commit
+
+Ative uma vez por clone (vale só para este repositório e seus worktrees):
+
+```sh
+git config core.hooksPath .githooks
+```
+
+O hook `.githooks/pre-commit` roda `dart format` nos arquivos de lib/ e test/ incluídos no commit. Ele não bloqueia commits: sem `dart` ou sem `flutter pub get`, apenas avisa; arquivo com alterações fora do commit não é tocado. O CI também corrige chaves ausentes em `if`/`for`; para fazer o mesmo antes do envio, rode `dart fix --apply --code=curly_braces_in_flow_control_structures`. Para desativar: `git config --unset core.hooksPath`.
+
 ## Workflows
 
 - quality-checks.yml: PRs e execução manual; formatação automática, análise, testes Dart/Python e cobertura. O job android compila APK debug quando detecta mudanças nativas, de dependências ou no workflow, ou em execução manual. O artefato android-build-report registra tamanho e hash do APK debug; não publica release nem exige segredos de assinatura. O artefato coverage contém lcov.info.
-- O formatador de PRs internos usa MIAU_FORMAT_TOKEN para enviar correções à branch. Se houver commit automático, conferir os checks do novo HEAD antes de mesclar. PRs externos não recebem o secret.
-- release.yml: push em main ou execução manual na main. Repete formatação, análise e testes antes de assinar, verificar certificado e áudio, gerar SHA-256 e publicar miauboxd.apk.
+- O formatador de PRs internos usa MIAU_FORMAT_TOKEN para enviar correções à branch. Se houver commit automático, a execução do commit antigo termina como cancelada (nem falha, nem aprovada) assim que a do novo HEAD começa; conferir os checks do novo HEAD antes de mesclar. O job falha se faltar o token ou se nenhuma execução nova começar em 5 minutos. PRs externos não recebem o secret.
+- PR que altera somente docs/ ou arquivos .md da raiz não compila a versão web; o job web aparece como ignorado e os demais continuam.
+- release.yml: push em main ou execução manual na main. Formatação, análise e testes rodam antes de assinar, exceto quando o mesmo conteúdo já foi aprovado na PR (ver abaixo). Depois disso, assina, verifica certificado e áudio, gera SHA-256 e publica miauboxd.apk.
 - Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD. Preserve o keystore permanente. Não utilize assinatura debug para releases.
 - O versionamento usa 1.0.N e build number N, número da execução do workflow.
+
+### Reaproveitamento da validação da PR
+
+No fim do job quality, o artefato `verified-tree-<hash>` registra o conteúdo aprovado. O hash é a árvore git dos arquivos versionados logo após `flutter pub get`, mais o `pubspec.lock` resolvido, que não é versionado. Dependência nova ou mudança na main depois da PR altera o hash.
+
+No push em main, `scripts/ci_decisions.py reuse` refaz o hash e pula formatação, análise e testes somente se o artefato veio do quality-checks.yml deste repositório (não de fork), com o job quality aprovado e o commit da PR no histórico publicado. Ausência, dúvida ou erro de API: tudo roda. Squash e rebase não mantêm o commit da PR no histórico, então validam tudo; use merge commit para aproveitar. A execução manual sempre valida tudo. Compilação, assinatura e conferência do APK nunca são puladas.
+
+Ao mudar a versão do Flutter ou os comandos de validação, altere os dois workflows; `scripts/test_ci_decisions.py` confere isso.
 
 ## Checklist de regressão
 
@@ -38,7 +57,7 @@ Os testes automatizados usam fixtures e mocks quando disponíveis. Não substitu
 
 ## Revisão do Batch 18
 
-No Batch 18, o pipeline validava PRs sem compilar Android. A partir do Batch 50, alterações nativas também acionam build debug; a release da main repete as verificações no commit efetivamente publicado. Não remover os gates da release. O formatador automático pode alterar o HEAD durante uma execução; confirmar o resultado do último commit. A geração do scaffold ainda é uma limitação de reprodutibilidade. O bootstrap otimiza os PNGs da pasta assets somente quando a representação RGBA permanece idêntica e o arquivo fica menor. Meça o APK antes/depois em builds equivalentes.
+No Batch 18, o pipeline validava PRs sem compilar Android. A partir do Batch 50, alterações nativas também acionam build debug; a release da main exige as verificações aprovadas para o conteúdo efetivamente publicado, repetindo-as quando não há prova. Não remover os gates da release. O formatador automático pode alterar o HEAD durante uma execução; confirmar o resultado do último commit. A geração do scaffold ainda é uma limitação de reprodutibilidade. O bootstrap otimiza os PNGs da pasta assets somente quando a representação RGBA permanece idêntica e o arquivo fica menor. Meça o APK antes/depois em builds equivalentes.
 
 Capturas reais do app devem ser produzidas em claro e escuro com a mesma versão, sem dados privados, e adicionadas ao README. Não fechar as issues funcionais somente com base em testes mock ou descrições antigas.
 
