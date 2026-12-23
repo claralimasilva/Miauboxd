@@ -947,16 +947,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                   index: event.avatar,
                   photoPng: event.photoPng,
                 ),
-                title: Text(
-                  '@${event.username} publicou uma resenha em ${event.work.title}',
-                ),
+                title: Text('@${event.username} ${event.publishedLabel}'),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       [
-                        if (event.episode != null) 'Episódio ${event.episode}',
                         if (!_own &&
                             feedReviewNeedsSpoiler(event, widget.library))
                           'Resenha · possível spoiler',
@@ -1129,8 +1126,20 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
 }
 
 extension on SocialActivity {
+  String get publishedLabel => switch ((eventType == 'post', episode)) {
+    (true, null) => 'fez uma publicação em ${work.title}',
+    (true, final number?) => 'comentou o episódio $number de ${work.title}',
+    (false, null) => 'publicou uma resenha em ${work.title}',
+    (false, final number?) =>
+      'publicou uma resenha do episódio $number de ${work.title}',
+  };
+
   String get activityLabel {
-    if (isRating) return 'Avaliou ${work.title}';
+    if (isRating) {
+      return episode == null
+          ? 'Avaliou ${work.title}'
+          : 'Avaliou o episódio $episode · ${work.title}';
+    }
     if (work.kind == MediaKind.book) {
       if (bookProgressUpdate) {
         return 'Marcou uma atualização de leitura · ${work.title}';

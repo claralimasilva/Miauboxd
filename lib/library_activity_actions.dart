@@ -198,6 +198,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
       episodeRating = await showFilmExperienceDialog(
         context,
         item.subRatings['episode:$episode'] ?? 0,
+        episode: episode,
+        workTitle: item.title,
         onReviewRequested: canReview ? requestReview : null,
       );
       if (!mounted || episodeRating == null) return;
