@@ -294,7 +294,12 @@ class MiauboxdApp extends StatefulWidget {
         surfaceTintColor: Colors.transparent,
         shadowColor: Color(palette.seed).withValues(alpha: .12),
         elevation: 1,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: highContrast
+              ? BorderSide(color: colors.outline)
+              : BorderSide.none,
+        ),
       ),
       // Keep the foreground paired with its actual surface in every palette.
       // Do not globally override IconButton foreground: filled buttons need
