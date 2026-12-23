@@ -416,7 +416,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
       );
     }
-    final originalDigest = cloudDigest(cloudPayload(widget.entries, prefs));
+    final original = cloudPayload(widget.entries, prefs);
+    final originalDigest = cloudDigest(original);
+    // Preferences absent from an older backup stay only when they already
+    // belong to this account.
+    final received = receiveCloudPayload(
+      snapshot.payload,
+      local: owner == user ? original : null,
+    );
     if (!mounted) return;
     if (!await confirm(
       'Restaurar da nuvem?',
@@ -433,11 +440,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!await widget.restore(entries)) {
       throw const CloudFailure('Não foi possível salvar a biblioteca.');
     }
-    await restoreCloudExtras(
-      snapshot.payload,
-      await SharedPreferences.getInstance(),
-    );
-    await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
+    await restoreCloudExtras(received, prefs, replaceAll: owner != user);
+    await recordCloudSync(prefs, user, snapshot.revision, received);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
     await syncCredentialCompanion(cloud, user, prefs, force: true);
