@@ -82,7 +82,10 @@ class Server {
   });
 
   void write(Map<String, dynamic> next) {
-    expect(next.keys, unorderedEquals(['library', 'preferences']));
+    expect(next.keys.toSet().difference({cloudWriterKey, cloudRebuiltKey}), {
+      'library',
+      'preferences',
+    });
     payload = copy(next);
     revision++;
     uploads++;
