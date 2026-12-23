@@ -22,6 +22,7 @@ import 'api_cache.dart';
 import 'api_diagnostics.dart';
 
 import 'catalog.dart';
+import 'cover_image_cache.dart';
 import 'gutenberg_catalog.dart';
 import 'gutenberg_catalog_widgets.dart';
 import 'miau_spacing.dart';
@@ -170,6 +171,7 @@ class MediaPoster extends StatelessWidget {
       height: height,
       radius: 8,
     );
+    final cacheKey = CoverImageUrls.cacheKey(url);
     // The cached image widget does not consistently show its placeholder on
     // the web. Use the same provider and expose a placeholder until its first
     // decoded frame, without making a second image request.
@@ -177,7 +179,7 @@ class MediaPoster extends StatelessWidget {
       return ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: Image(
-          image: CachedNetworkImageProvider(url),
+          image: CachedNetworkImageProvider(url, cacheKey: cacheKey),
           height: height,
           width: height * .7,
           fit: BoxFit.cover,
@@ -191,6 +193,8 @@ class MediaPoster extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: CachedNetworkImage(
         imageUrl: url,
+        cacheKey: cacheKey,
+        cacheManager: CoverImageCache.thumbnails,
         memCacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context))
             .round()
             .clamp(1, 1440)
@@ -245,15 +249,87 @@ class ExpandableWorkPoster extends StatelessWidget {
             .round()
             .clamp(1, 1080)
             .toInt();
+    final cacheKey = hasRemote ? CoverImageUrls.cacheKey(url) : null;
+    final hdUrl = hasRemote && imageProvider == null
+        ? CoverImageUrls.hdVariant(url)
+        : null;
     final ImageProvider<Object>? provider =
         imageProvider ??
         (hasRemote
             ? ResizeImage.resizeIfNeeded(
                 width,
                 null,
-                CachedNetworkImageProvider(url),
+                CachedNetworkImageProvider(
+                  url,
+                  cacheKey: cacheKey,
+                  cacheManager: CoverImageCache.thumbnails,
+                ),
               )
             : null);
+    Widget buildExpandedFallbackImage(BuildContext dialogContext) => Image(
+      image: provider!,
+      width: 1000,
+      height: MediaQuery.sizeOf(dialogContext).height * .85,
+      fit: BoxFit.contain,
+      semanticLabel: 'Capa ampliada de $title',
+      errorBuilder: (_, _, _) => const Padding(
+        padding: EdgeInsets.all(32),
+        child: Text('Capa indisponível', style: TextStyle(color: Colors.white)),
+      ),
+    );
+    Widget buildExpandedImage(BuildContext dialogContext) {
+      if (provider == null) {
+        return SizedBox(
+          width: 1000,
+          height: MediaQuery.sizeOf(dialogContext).height * .85,
+          child: const Center(
+            child: Icon(
+              Icons.image_outlined,
+              color: Colors.white70,
+              size: 96,
+              semanticLabel: 'Capa indisponível',
+            ),
+          ),
+        );
+      }
+      if (hdUrl == null || hdUrl == url) {
+        return buildExpandedFallbackImage(dialogContext);
+      }
+      final hdKey = CoverImageUrls.cacheKey(hdUrl);
+      if (kIsWeb) {
+        return Image(
+          image: ResizeImage.resizeIfNeeded(
+            width,
+            null,
+            CachedNetworkImageProvider(hdUrl, cacheKey: hdKey),
+          ),
+          width: 1000,
+          height: MediaQuery.sizeOf(dialogContext).height * .85,
+          fit: BoxFit.contain,
+          semanticLabel: 'Capa ampliada de $title',
+          frameBuilder: (context, child, frame, synchronous) =>
+              synchronous || frame != null
+              ? child
+              : buildExpandedFallbackImage(dialogContext),
+          errorBuilder: (_, _, _) => buildExpandedFallbackImage(dialogContext),
+        );
+      }
+      return CachedNetworkImage(
+        imageUrl: hdUrl,
+        cacheKey: hdKey,
+        cacheManager: CoverImageCache.hd,
+        memCacheWidth: width,
+        width: 1000,
+        height: MediaQuery.sizeOf(dialogContext).height * .85,
+        fit: BoxFit.contain,
+        fadeInDuration: MediaQuery.disableAnimationsOf(dialogContext)
+            ? Duration.zero
+            : const Duration(milliseconds: 120),
+        placeholder: (_, _) => buildExpandedFallbackImage(dialogContext),
+        errorWidget: (_, _, _) => buildExpandedFallbackImage(dialogContext),
+      );
+    }
+
     return Semantics(
       button: true,
       label: 'Ampliar capa de $title',
@@ -284,37 +360,7 @@ class ExpandableWorkPoster extends StatelessWidget {
                             maxHeight:
                                 MediaQuery.sizeOf(dialogContext).height * .85,
                           ),
-                          child: provider == null
-                              ? SizedBox(
-                                  width: 1000,
-                                  height:
-                                      MediaQuery.sizeOf(dialogContext).height *
-                                      .85,
-                                  child: const Center(
-                                    child: Icon(
-                                      Icons.image_outlined,
-                                      color: Colors.white70,
-                                      size: 96,
-                                      semanticLabel: 'Capa indisponível',
-                                    ),
-                                  ),
-                                )
-                              : Image(
-                                  image: provider,
-                                  width: 1000,
-                                  height:
-                                      MediaQuery.sizeOf(dialogContext).height *
-                                      .85,
-                                  fit: BoxFit.contain,
-                                  semanticLabel: 'Capa ampliada de $title',
-                                  errorBuilder: (_, _, _) => const Padding(
-                                    padding: EdgeInsets.all(32),
-                                    child: Text(
-                                      'Capa indisponível',
-                                      style: TextStyle(color: Colors.white),
-                                    ),
-                                  ),
-                                ),
+                          child: buildExpandedImage(dialogContext),
                         ),
                       ),
                       Positioned(

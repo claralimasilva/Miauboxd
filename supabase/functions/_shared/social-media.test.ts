@@ -53,3 +53,35 @@ test('ownership loss after PUT cleans exact version; decoder rejection never wri
   assert.equal((await on.upload('owner', target, gif, 'image/gif')).status, 422)
   assert.deepEqual(called, ['sanitize', 'put', 'abort:v1', 'abort:undefined'])
 })
+test('thumbnail upload stores separate private thumb key, serves thumb on request and falls back to full', async () => {
+  const webp = new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 69, 66, 80])
+  const puts: Array<[string, string]> = []
+  const reads: Array<[string, string]> = []
+  const d: MediaDependencies = {
+    reserve: async actor => actor === 'owner' ? { id: 'a', key } : null,
+    sanitize: async bytes => bytes,
+    makeThumbnail: async () => ({ bytes: webp, type: 'image/webp', width: 800, height: 600 }),
+    putPrivate: async (k, _b, mime) => { puts.push([k, mime]); return k.endsWith('-thumb') ? 'tv1' : 'v1' },
+    finalize: async (_a, _t, item) => item.thumbVersion === 'tv1' && item.width === 800,
+    abort: async () => {},
+    authorizedMedia: async actor => actor === 'owner'
+      ? { id: 'a', key, type: 'image/gif', version: 'v1', thumbVersion: 'tv1', thumbType: 'image/webp', width: 800, height: 600 }
+      : null,
+    getPrivate: async (k, v) => {
+      reads.push([k, v])
+      return new Response(k.endsWith('-thumb') ? webp : gif).body!
+    },
+  }
+  const on = socialMedia(d, true)
+  assert.equal((await on.upload('owner', target, gif, 'image/gif')).status, 201)
+  assert.deepEqual(puts, [[key, 'image/gif'], [key + '-thumb', 'image/webp']])
+  const thumb = await on.read('owner', target, 'a', 'thumb')
+  assert.equal(thumb.status, 200)
+  assert.equal(thumb.headers.get('Content-Type'), 'image/webp')
+  assert.equal(thumb.headers.get('X-Miau-Media-Variant'), 'thumb')
+  const full = await on.read('owner', target, 'a', 'full')
+  assert.equal(full.status, 200)
+  assert.equal(full.headers.get('Content-Type'), 'image/gif')
+  assert.equal(full.headers.get('X-Miau-Media-Variant'), 'full')
+  assert.deepEqual(reads, [[key + '-thumb', 'tv1'], [key, 'v1']])
+})

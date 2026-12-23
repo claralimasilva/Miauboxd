@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Anexos de publicações e resenhas passam a carregar miniaturas proporcionais leves no feed (com 1º frame estático e selo **GIF** para animações), baixando o arquivo original e animando GIFs apenas ao tocar para ampliar, mantendo a privacidade e o aviso de spoiler.
+- Ao ampliar uma capa nos detalhes da obra, o app passa a buscar automaticamente a versão em maior resolução nos catálogos compatíveis mantendo a miniatura já em cache como transição instantânea, com limites econômicos separados de cache em disco e opção de limpar cache de capas nos Ajustes.
 - O Diário agora acompanha todos os status da biblioteca (Histórico, Em progresso, Concluído, Quero começar, Pausado, Abandonado, Favoritos e Não é um jogo), com rótulos adaptados à categoria filtrada e listando também obras sem registros de histórico. O seletor de menu ficou alinhado à largura do botão, com cantos recortados, destaque no padrão Miau e animação suave.
 - Ao publicar uma resenha, o app exibe um aviso de confirmação e volta automaticamente para o card da obra; se ocorrer erro, a janela permanece aberta com o rascunho preservado e sem envio duplicado.
 - No catálogo pessoal de livros, o formulário oferece o atalho para montar o link parametrizado `/search?q={titulo}` com prévia de acentos e espaços codificados, deixando claro que o link apenas abre a pesquisa sem confirmar disponibilidade.

@@ -81,7 +81,18 @@ abstract interface class SocialMediaAccess {
   );
 }
 
-class SocialMediaClient implements SocialMediaAccess {
+/// Optional lightweight preview endpoint. Implementations that do not
+/// implement this interface fall back to [SocialMediaAccess.read].
+abstract interface class SocialMediaThumbnailAccess {
+  Future<SocialAttachmentDraft?> readThumbnail(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  );
+}
+
+class SocialMediaClient
+    implements SocialMediaAccess, SocialMediaThumbnailAccess {
   SocialMediaClient(this.cloud);
 
   final MiauCloud cloud;
@@ -91,12 +102,14 @@ class SocialMediaClient implements SocialMediaAccess {
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   );
   static const _types = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'};
+  static const _thumbTypes = {'image/jpeg', 'image/png', 'image/webp'};
 
   Future<(http.StreamedResponse, int)> _send(
     String user,
     String method, {
     SocialMediaTarget? target,
     String? attachmentId,
+    String? variant,
     String path = '',
     String? contentType,
     List<int>? body,
@@ -117,6 +130,7 @@ class SocialMediaClient implements SocialMediaAccess {
           for (final pair in _targetFields(target).entries)
             pair.key: pair.value.toString(),
         'attachmentId': ?attachmentId,
+        'variant': ?variant,
       },
     );
     final request = http.Request(method, uri)
@@ -255,12 +269,12 @@ class SocialMediaClient implements SocialMediaAccess {
     return value;
   }
 
-  @override
-  Future<SocialAttachmentDraft?> read(
+  Future<SocialAttachmentDraft?> _readVariant(
     String user,
     SocialMediaTarget target,
-    SocialMediaRef ref,
-  ) async {
+    SocialMediaRef ref, {
+    required bool thumbnail,
+  }) async {
     if (ref.giphyId != null) {
       return null; // Provider bytes never go through this service.
     }
@@ -269,23 +283,52 @@ class SocialMediaClient implements SocialMediaAccess {
       'GET',
       target: target,
       attachmentId: ref.id,
+      variant: thumbnail ? 'thumb' : null,
     );
     if (response.statusCode == 404 || response.statusCode == 403) {
       await _discard(response);
       return null;
     }
-    if (response.statusCode != 200 ||
-        (response.headers['content-type'] ?? '').split(';').first != ref.type) {
+    final headerMime = (response.headers['content-type'] ?? '')
+        .split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    final isServedThumb =
+        thumbnail && response.headers['x-miau-media-variant'] == 'thumb';
+    final allowedMime = isServedThumb
+        ? _thumbTypes.contains(headerMime)
+        : headerMime == ref.type;
+    if (response.statusCode != 200 || !allowedMime) {
       await _discard(response);
       throw const CloudFailure('Anexo não disponível.');
     }
     final bytes = await _bounded(response, socialAttachmentMaxBytes);
     await _confirm(user, revision);
-    if (detectSocialAttachmentMime(bytes) != ref.type) {
+    final actualMime = detectSocialAttachmentMime(bytes);
+    if (actualMime != headerMime) {
       throw const FormatException('Anexo não disponível.');
     }
-    return SocialAttachmentDraft(bytes, ref.type);
+    return SocialAttachmentDraft(
+      bytes,
+      actualMime!,
+      isThumbnail: isServedThumb,
+    );
   }
+
+  @override
+  Future<SocialAttachmentDraft?> read(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  ) => _readVariant(user, target, ref, thumbnail: false);
+
+  @override
+  Future<SocialAttachmentDraft?> readThumbnail(
+    String user,
+    SocialMediaTarget target,
+    SocialMediaRef ref,
+  ) => _readVariant(user, target, ref, thumbnail: true);
 
   @override
   Future<void> remove(

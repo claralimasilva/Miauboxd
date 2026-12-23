@@ -77,3 +77,18 @@ test('catalog GIF links store only the selected provider ID and never touch stor
  assert.equal((await on(req(params+'&attachmentId='+id,'owner'))).status,404)
  assert.deepEqual(called,[])
 })
+test('variant query selects thumb or full and rejects invalid variants', async () => {
+ const {d,on}=fixture()
+ const webp = new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 69, 66, 80])
+ d.authorizedMedia=async()=>({id,key,type:'image/gif',version:'v1',thumbVersion:'tv1',thumbType:'image/webp'})
+ d.getPrivate=async(k)=>new Response(k.endsWith('-thumb') ? webp : gif).body!
+ assert.equal((await on(req(params+'&attachmentId='+id+'&variant=bogus','owner'))).status,400)
+ const thumb=await on(req(params+'&attachmentId='+id+'&variant=thumb','owner'))
+ assert.equal(thumb.status,200)
+ assert.equal(thumb.headers.get('content-type'),'image/webp')
+ assert.equal(thumb.headers.get('x-miau-media-variant'),'thumb')
+ const full=await on(req(params+'&attachmentId='+id+'&variant=full','owner'))
+ assert.equal(full.status,200)
+ assert.equal(full.headers.get('content-type'),'image/gif')
+ assert.equal(full.headers.get('x-miau-media-variant'),'full')
+})
