@@ -18,9 +18,11 @@ class AwardSuggestionPage extends StatefulWidget {
     this.year = 2026,
     this.onOpenWork,
     this.booksEnabled = false,
+    this.booksOnly = false,
   });
   final int year;
   final bool booksEnabled;
+  final bool booksOnly;
   final MiauAwardService service;
   final Future<void> Function(MediaEntry)? onOpenWork;
   @override
@@ -30,7 +32,9 @@ class AwardSuggestionPage extends StatefulWidget {
 class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
   final client = http.Client();
   final query = TextEditingController();
-  AwardCategory category = AwardCategory.bestFilm;
+  late AwardCategory category = widget.booksOnly
+      ? AwardCategory.bestBook
+      : AwardCategory.bestFilm;
   List<MediaEntry> rows = [];
   bool busy = false;
   String? message;
@@ -163,7 +167,13 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Indicar uma obra')),
+    appBar: AppBar(
+      title: Text(
+        widget.booksOnly
+            ? 'Indicar livro (${widget.year})'
+            : 'Indicar uma obra',
+      ),
+    ),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
@@ -171,7 +181,9 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'Edição ${widget.year} · Obras de qualquer ano, já lançadas. Até três indicações por conta em cada categoria.',
+              widget.booksOnly
+                  ? 'Suplemento de livros ${widget.year} · Indique obras para Melhor Livro e Pior Livro sem alterar as categorias já abertas.'
+                  : 'Edição ${widget.year} · Obras de qualquer ano, já lançadas. Até três indicações por conta em cada categoria.',
             ),
             if (checking || busy) const LinearProgressIndicator(),
             if (!checking && user == null)
@@ -184,7 +196,9 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
                 decoration: const InputDecoration(labelText: 'Categoria'),
                 items: [
                   for (final c in AwardCategory.values)
-                    if (c.kind != MediaKind.book || widget.booksEnabled)
+                    if (widget.booksOnly
+                        ? c.kind == MediaKind.book
+                        : (c.kind != MediaKind.book || widget.booksEnabled))
                       DropdownMenuItem(
                         value: c,
                         child: Text(

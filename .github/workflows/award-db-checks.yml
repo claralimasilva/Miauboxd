@@ -7,6 +7,7 @@ on:
       - 'docs/batch-59/award-catalog-identities.sql'
       - 'docs/batch-60/award-books-*.sql'
       - 'docs/batch-71/award-moderation-*.sql'
+      - 'docs/batch-75/award-books-supplement-and-safe-moderation-*.sql'
       - 'docs/batch-52/oauth-pilot-staging.sql'
       - '.github/workflows/award-db-checks.yml'
   workflow_dispatch:
@@ -59,3 +60,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/batch-71/award-moderation-candidate.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-71/award-moderation-candidate.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-71/award-moderation-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-75/award-books-supplement-and-safe-moderation-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-75/award-books-supplement-and-safe-moderation-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-75/award-books-supplement-and-safe-moderation-test.sql

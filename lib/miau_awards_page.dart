@@ -100,9 +100,13 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final now = DateTime.now();
     final showSuggest =
+        widget.enabled && edition?.acceptsSuggestions(now) == true && !failed;
+    final showBookSupplementSuggest =
         widget.enabled &&
-        edition?.acceptsSuggestions(DateTime.now()) == true &&
+        !showSuggest &&
+        edition?.acceptsBookSupplementSuggestions(now) == true &&
         !failed;
     return Scaffold(
       key: _scaffoldKey,
@@ -198,7 +202,25 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('Indicar uma obra'),
                       ),
-                    if (showSuggest && _isAdmin)
+                    if (showBookSupplementSuggest)
+                      FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => AwardSuggestionPage(
+                              service: service,
+                              year: edition!.year,
+                              booksEnabled: true,
+                              booksOnly: true,
+                              onOpenWork: widget.onOpenWork,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.menu_book_outlined),
+                        label: Text(
+                          'Indicar livro (suplemento ${edition!.year})',
+                        ),
+                      ),
+                    if ((showSuggest || showBookSupplementSuggest) && _isAdmin)
                       const SizedBox(height: MiauSpacing.buttonGap),
                     if (_isAdmin)
                       OutlinedButton.icon(

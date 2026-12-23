@@ -134,9 +134,13 @@ class AwardEdition {
     this.nominationsOpen = false,
     this.hasResults = false,
     this.booksEnabled = false,
+    this.booksSupplementState = 'none',
+    this.bookNominationsOpen = false,
   });
   final int year;
   final bool booksEnabled;
+  final String booksSupplementState;
+  final bool bookNominationsOpen;
   final List<AwardNominee> nominees;
   final String rules;
   final DateTime? opensAt, closesAt;
@@ -144,6 +148,9 @@ class AwardEdition {
 
   bool acceptsSuggestions(DateTime now) =>
       nominationsOpen && opensAt != null && now.isBefore(opensAt!);
+
+  bool acceptsBookSupplementSuggestions(DateTime now) =>
+      bookNominationsOpen && closesAt != null && now.isBefore(closesAt!);
 
   factory AwardEdition.fromJson(Map<String, dynamic> json) {
     final year = json['year'] as int;
@@ -176,6 +183,8 @@ class AwardEdition {
       booksEnabled:
           json['books_enabled'] == true ||
           parsedNominees.any((n) => n.category.kind == MediaKind.book),
+      booksSupplementState: json['books_supplement_state'] as String? ?? 'none',
+      bookNominationsOpen: json['book_nominations_open'] == true,
       hasResults: json['has_results'] == true,
       nominees: parsedNominees,
     );
@@ -237,6 +246,7 @@ class AwardExistingWork {
     required this.releaseYear,
     this.poster = '',
     this.catalogIds = const [],
+    this.approvedCategories = const [],
   });
   final String workId;
   final MediaKind kind;
@@ -244,6 +254,10 @@ class AwardExistingWork {
   final int releaseYear;
   final String poster;
   final List<String> catalogIds;
+  final List<String> approvedCategories;
+
+  bool isApprovedIn(AwardCategory category) =>
+      approvedCategories.contains(category.key);
 
   factory AwardExistingWork.fromJson(Map<String, dynamic> json) =>
       AwardExistingWork(
@@ -254,6 +268,11 @@ class AwardExistingWork {
         poster: json['poster'] as String? ?? '',
         catalogIds:
             (json['catalog_ids'] as List?)?.whereType<String>().toList() ??
+            const [],
+        approvedCategories:
+            (json['approved_categories'] as List?)
+                ?.whereType<String>()
+                .toList() ??
             const [],
       );
 }
@@ -322,29 +341,59 @@ class AwardModerationQueue {
     required this.year,
     required this.published,
     required this.canModerate,
+    this.canModerateBooksSupplement = false,
+    this.canStartBooksSupplement = false,
+    this.canOpenBooksSupplement = false,
+    this.booksSupplementState = 'none',
+    this.bestBookApprovedCount = 0,
+    this.worstBookApprovedCount = 0,
     this.items = const [],
     this.existingWorks = const [],
   });
   final int year;
   final bool published;
   final bool canModerate;
+  final bool canModerateBooksSupplement;
+  final bool canStartBooksSupplement;
+  final bool canOpenBooksSupplement;
+  final String booksSupplementState;
+  final int bestBookApprovedCount;
+  final int worstBookApprovedCount;
   final List<AwardPendingSuggestion> items;
   final List<AwardExistingWork> existingWorks;
 
-  factory AwardModerationQueue.fromJson(Map<String, dynamic> json) =>
-      AwardModerationQueue(
-        year: json['year'] as int,
-        published: json['published'] == true,
-        canModerate: json['can_moderate'] == true,
-        items: [
-          for (final row in (json['items'] as List? ?? const []))
-            AwardPendingSuggestion.fromJson(row as Map<String, dynamic>),
-        ],
-        existingWorks: [
-          for (final row in (json['existing_works'] as List? ?? const []))
-            AwardExistingWork.fromJson(row as Map<String, dynamic>),
-        ],
-      );
+  bool canApproveItem(AwardPendingSuggestion item) =>
+      canModerate ||
+      (canModerateBooksSupplement && item.category.kind == MediaKind.book);
+
+  List<AwardExistingWork> approvedWorksForCategory(AwardCategory category) =>
+      existingWorks
+          .where((w) => w.kind == category.kind && w.isApprovedIn(category))
+          .toList();
+
+  factory AwardModerationQueue.fromJson(
+    Map<String, dynamic> json,
+  ) => AwardModerationQueue(
+    year: json['year'] as int,
+    published: json['published'] == true,
+    canModerate: json['can_moderate'] == true,
+    canModerateBooksSupplement: json['can_moderate_books_supplement'] == true,
+    canStartBooksSupplement: json['can_start_books_supplement'] == true,
+    canOpenBooksSupplement: json['can_open_books_supplement'] == true,
+    booksSupplementState: json['books_supplement_state'] as String? ?? 'none',
+    bestBookApprovedCount:
+        (json['best_book_approved_count'] as num?)?.toInt() ?? 0,
+    worstBookApprovedCount:
+        (json['worst_book_approved_count'] as num?)?.toInt() ?? 0,
+    items: [
+      for (final row in (json['items'] as List? ?? const []))
+        AwardPendingSuggestion.fromJson(row as Map<String, dynamic>),
+    ],
+    existingWorks: [
+      for (final row in (json['existing_works'] as List? ?? const []))
+        AwardExistingWork.fromJson(row as Map<String, dynamic>),
+    ],
+  );
 }
 
 class AwardModerationOutcome {
