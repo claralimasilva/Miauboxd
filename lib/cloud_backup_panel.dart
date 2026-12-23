@@ -1,7 +1,5 @@
 import 'app_failure.dart';
 
-import 'dart:convert';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -466,13 +464,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       );
     }
     final local = cloudPayload(widget.entries, prefs);
-    final savedBase = prefs.getString(cloudBaseKey(user));
     final plan = CloudMergePlan(
       local,
       remote.payload,
-      base: savedBase == null
-          ? null
-          : jsonDecode(savedBase) as Map<String, dynamic>,
+      base: await readCloudBase(prefs, user),
     );
     final conflicts = plan.conflicts;
     final remoteIds = <String>{};
@@ -726,15 +721,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
-    await prefs.remove(cloudRevisionKey(user));
-    await prefs.remove(cloudDigestKey(user));
-    await prefs.remove(cloudBaseKey(user));
-    await prefs.remove(cloudFirstPendingKey(user));
-    await prefs.remove(cloudConflictKey(user));
-    await prefs.remove(cloudCredentialStatusKey(user));
-    await prefs.remove(cloudCredentialConflictKey(user));
-    await clearCloudRetry(prefs, user);
-    await clearCloudRetry(prefs, user, credentials: true);
+    await forgetCloudSync(prefs, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) {
       setState(() {
@@ -761,15 +748,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
-    await prefs.remove(cloudRevisionKey(user));
-    await prefs.remove(cloudDigestKey(user));
-    await prefs.remove(cloudBaseKey(user));
-    await prefs.remove(cloudFirstPendingKey(user));
-    await prefs.remove(cloudConflictKey(user));
-    await prefs.remove(cloudCredentialStatusKey(user));
-    await prefs.remove(cloudCredentialConflictKey(user));
-    await clearCloudRetry(prefs, user);
-    await clearCloudRetry(prefs, user, credentials: true);
+    await forgetCloudSync(prefs, user);
     if (mounted) setState(() => automatic = false);
     if (mounted) setState(() => message = 'Backup da nuvem excluído.');
   }
