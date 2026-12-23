@@ -178,6 +178,10 @@ class Catalog {
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw CatalogException(AppFailure.message(FailureKind.credentials));
       }
+      if (response.statusCode == 404 &&
+          ApiCacheClient.isNotFound(response, shared: shared != null)) {
+        throw const CatalogException('Item não encontrado neste catálogo.');
+      }
       if (response.statusCode != 200) {
         throw CatalogException(
           AppFailure.message(AppFailure.fromStatus(response.statusCode)),

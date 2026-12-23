@@ -65,3 +65,54 @@ List<String> selectCacheEvictions(
   }
   return evicted;
 }
+
+/// O que a resposta de um provedor significa para o cache e para a pausa.
+enum CatalogOutcome {
+  success,
+
+  /// O provedor respondeu que o item não existe: é uma resposta válida.
+  notFound,
+  rateLimited,
+  providerFailure,
+
+  /// Pedido recusado, como uma chave inválida. Não é guardado.
+  rejected,
+}
+
+final _omdbMissing = RegExp(
+  r'^(?:movie|series|season|episode|game)(?: or (?:season|episode))? not found[!.]?$',
+  caseSensitive: false,
+);
+
+/// Classifica [status] e o corpo [json] já decodificado (null se não for JSON).
+///
+/// Em [shared], só o erro próprio `not_found` vale como "não existe": a
+/// plataforma também responde 404 quando a função não está publicada.
+CatalogOutcome classifyCatalogResponse(
+  int status,
+  Object? json, {
+  bool shared = false,
+}) {
+  final body = json is Map ? json : null;
+  if (status == 200 && body?['Response'] == 'False') {
+    final error = '${body?['Error'] ?? ''}'.trim().toLowerCase();
+    if (_omdbMissing.hasMatch(error)) return CatalogOutcome.notFound;
+    final limited = const [
+      'request limit',
+      'rate limit',
+      'daily limit',
+      'quota exceeded',
+    ].any(error.contains);
+    return limited ? CatalogOutcome.rateLimited : CatalogOutcome.rejected;
+  }
+  if (status == 429) return CatalogOutcome.rateLimited;
+  if (status >= 500) return CatalogOutcome.providerFailure;
+  if (status == 404 &&
+      body != null &&
+      (!shared || body['error'] == 'not_found')) {
+    return CatalogOutcome.notFound;
+  }
+  return status == 200 && body?['errors'] == null
+      ? CatalogOutcome.success
+      : CatalogOutcome.rejected;
+}

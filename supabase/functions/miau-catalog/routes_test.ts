@@ -1,4 +1,5 @@
 import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires } from "./routes.ts";
+import { omdbNotFound, providerFailure } from "./provider_result.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -178,4 +179,23 @@ Deno.test("ITAD cache never outlives known discount expiry", () => {
   check(itadCacheExpires({checkedAt,offer:{discount:50,expiry:"2027-01-01T00:00:00Z"}}) === "2026-12-24T00:00:00.000Z");
   check(itadCacheExpires({checkedAt,offer:{discount:50,expiry:null}}) === "2026-12-18T00:00:00.000Z");
   check(itadCacheExpires({checkedAt,offer:{discount:0,expiry:null}}) === "2026-12-18T00:00:00.000Z");
+});
+
+Deno.test("a missing work is a 404 answer and never a provider outage", () => {
+  for (const provider of ["tmdb","omdb","rawg","opencritic","itad"] as const) {
+    const missing = providerFailure(provider,404);
+    check(missing.status === 404 && missing.code === "not_found");
+  }
+  // Fixed endpoints: a 404 there is a broken service, not a missing work.
+  for (const provider of ["igdb","ggdeals"] as const) check(providerFailure(provider,404).status === 502);
+  check(providerFailure("tmdb",429).status === 429);
+  for (const status of [301,400,401,403,500,503]) {
+    const failure = providerFailure("tmdb",status);
+    check(failure.status === 502 && failure.code === "provider_unavailable");
+  }
+});
+
+Deno.test("OMDb limits, keys and malformed IDs are not missing works", () => {
+  for (const text of ["Movie not found!","Series not found!","Series or season not found!","Episode not found!"]) check(omdbNotFound(text));
+  for (const text of ["Request limit reached!","Invalid API key!","No API key provided.","API key not found!","Incorrect IMDb ID.","Too many results.","Error getting data.","",null,undefined,{}]) check(!omdbNotFound(text));
 });
