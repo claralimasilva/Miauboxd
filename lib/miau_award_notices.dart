@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'miau_awards_page.dart';
+import 'miau_notification_row.dart';
 import 'library.dart';
 import 'notification_defaults.dart';
 import 'platform_support.dart';
@@ -188,7 +189,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
           child: const Text('Tentar consultar os avisos novamente'),
         ),
       if (enabled && notice != null)
-        ListTile(
+        MiauNotificationRow(
           leading: const Icon(Icons.emoji_events_outlined),
           title: Text(
             notice!.title!,
@@ -199,9 +200,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
             ),
           ),
           subtitle: Text('Edição ${notice!.year}'),
-          trailing: seen == notice!.id
-              ? null
-              : const Icon(Icons.circle, size: 9),
+          unread: seen != notice!.id,
           onTap: () => open(notice!),
         ),
     ],

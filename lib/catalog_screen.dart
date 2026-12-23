@@ -924,6 +924,7 @@ class CatalogScreen extends StatefulWidget {
     this.matchMode = false,
     this.embedded = false,
     this.alreadySaved,
+    this.mismatchReason,
     this.existingWork,
     this.replaceBrokenPoster = false,
   });
@@ -932,6 +933,7 @@ class CatalogScreen extends StatefulWidget {
   final bool matchMode;
   final bool embedded;
   final bool Function(MediaEntry)? alreadySaved;
+  final String? Function(MediaEntry)? mismatchReason;
   final MediaEntry? existingWork;
   final bool replaceBrokenPoster;
   final MediaKind kind;
@@ -1181,7 +1183,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Future<void> select(MediaEntry entry) async {
-    if (busy || widget.alreadySaved?.call(entry) == true) return;
+    if (busy ||
+        widget.alreadySaved?.call(entry) == true ||
+        widget.mismatchReason?.call(entry) != null) {
+      return;
+    }
     if (widget.deferDetails ||
         identical(entry, _resolvedExact) ||
         entry.id.startsWith('igdb:')) {
@@ -1202,7 +1208,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        if (widget.alreadySaved?.call(result) == true) {
+        final mismatch = widget.mismatchReason?.call(result);
+        if (mismatch != null) {
+          setState(() => message = '$mismatch.');
+        } else if (widget.alreadySaved?.call(result) == true) {
           setState(() => message = 'Esta obra já está na biblioteca.');
         } else {
           Navigator.pop(context, result);
@@ -1265,38 +1274,49 @@ class _CatalogScreenState extends State<CatalogScreen> {
           label: const Text('Tentar novamente'),
         ),
       for (final entry in results)
-        Card(
-          child: ListTile(
-            leading: MediaPoster(url: entry.poster, kind: entry.kind),
-            title: Text(
-              entry.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: Text(
-              [
-                if (entry.kind == MediaKind.book) ...[
-                  entry.bookAuthor,
-                  entry.bookPublisher,
-                  if (entry.source == gutenbergSource) entry.bookLanguage,
-                  if (entry.total > 0) '${entry.total} páginas',
-                ],
-                entry.releaseYear,
-                entry.source,
-                if (widget.matchMode) ...entry.platforms.take(3),
-                entry.externalRating,
-                if (widget.alreadySaved?.call(entry) == true)
-                  'Já está na biblioteca',
-              ].where((value) => value.isNotEmpty).join(' · '),
-            ),
-            trailing: Icon(
-              widget.alreadySaved?.call(entry) == true
-                  ? Icons.check_circle_outline
-                  : Icons.add_circle_outline,
-            ),
-            onTap: busy || widget.alreadySaved?.call(entry) == true
-                ? null
-                : () => select(entry),
-          ),
+        Builder(
+          builder: (context) {
+            final mismatch = widget.mismatchReason?.call(entry);
+            final saved =
+                mismatch == null && widget.alreadySaved?.call(entry) == true;
+            return Card(
+              child: ListTile(
+                leading: MediaPoster(url: entry.poster, kind: entry.kind),
+                title: Text(
+                  entry.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                subtitle: Text(
+                  [
+                    if (entry.kind == MediaKind.book) ...[
+                      entry.bookAuthor,
+                      entry.bookPublisher,
+                      if (entry.source == gutenbergSource) entry.bookLanguage,
+                      if (entry.total > 0) '${entry.total} páginas',
+                    ],
+                    entry.releaseYear,
+                    entry.source,
+                    if (widget.matchMode) ...entry.platforms.take(3),
+                    entry.externalRating,
+                    if (mismatch != null)
+                      mismatch
+                    else if (saved)
+                      'Já está na biblioteca',
+                  ].where((value) => value.isNotEmpty).join(' · '),
+                ),
+                trailing: Icon(
+                  mismatch != null
+                      ? Icons.block_outlined
+                      : saved
+                      ? Icons.check_circle_outline
+                      : Icons.add_circle_outline,
+                ),
+                onTap: busy || mismatch != null || saved
+                    ? null
+                    : () => select(entry),
+              ),
+            );
+          },
         ),
       if (widget.kind != MediaKind.book)
         Row(
