@@ -1071,13 +1071,28 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Seção padrão'),
         subtitle: const Text('Ao abrir o aplicativo'),
         trailing: DropdownButton<String>(
-          value: prefs.getString('diary_default_mode_v1') ?? 'history',
+          value:
+              const {
+                'history',
+                'active',
+                'completed',
+                'planned',
+                'paused',
+                'dropped',
+                'favorites',
+                'notGame',
+              }.contains(prefs.getString('diary_default_mode_v1'))
+              ? prefs.getString('diary_default_mode_v1')
+              : 'history',
           items: const [
             DropdownMenuItem(value: 'history', child: Text('Histórico')),
-            DropdownMenuItem(value: 'completed', child: Text('Concluídas')),
-            DropdownMenuItem(value: 'paused', child: Text('Pausadas')),
-            DropdownMenuItem(value: 'dropped', child: Text('Abandonadas')),
+            DropdownMenuItem(value: 'active', child: Text('Em progresso')),
+            DropdownMenuItem(value: 'completed', child: Text('Concluído')),
+            DropdownMenuItem(value: 'planned', child: Text('Quero começar')),
+            DropdownMenuItem(value: 'paused', child: Text('Pausado')),
+            DropdownMenuItem(value: 'dropped', child: Text('Abandonado')),
             DropdownMenuItem(value: 'favorites', child: Text('Favoritos')),
+            DropdownMenuItem(value: 'notGame', child: Text('Não é um jogo')),
           ],
           onChanged: (value) async {
             if (value == null) return;

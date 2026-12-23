@@ -8,6 +8,37 @@ import 'miau_spacing.dart';
 
 const personalBookCatalogKey = 'device_personal_book_catalog_v1';
 const _titleToken = '{titulo}';
+const _titleTokens = [_titleToken, '{title}'];
+
+bool _hasTitleToken(String value) => _titleTokens.any(value.contains);
+
+/// Generates a parameterized search template (`/search?q={titulo}`) from a
+/// user-configured catalog base URL without inferring availability.
+String? personalBookCatalogSearchTemplate(
+  String address, {
+  String searchPath = '/search',
+  String parameter = 'q',
+}) {
+  final input = address.trim();
+  if (input.isEmpty) return null;
+  if (_hasTitleToken(input)) {
+    return personalBookCatalogUri(input, 'Livro') == null ? null : input;
+  }
+  final base = personalBookCatalogUri(input, 'Livro');
+  if (base == null || base.hasQuery) return null;
+  final cleanPath = base.path.endsWith('/')
+      ? base.path.substring(0, base.path.length - 1)
+      : base.path;
+  final normalizedSearch = searchPath.startsWith('/')
+      ? searchPath
+      : '/$searchPath';
+  final fullPath = cleanPath.endsWith(normalizedSearch)
+      ? cleanPath
+      : '$cleanPath$normalizedSearch';
+  final built = base.replace(path: fullPath, query: null);
+  final template = '${built.toString()}?$parameter=$_titleToken';
+  return personalBookCatalogUri(template, 'Livro') == null ? null : template;
+}
 
 /// Accepts a browser URL, optionally with the title in a query value.
 /// Never contacts the catalog from app code, and never sends account data.
@@ -19,22 +50,25 @@ Uri? personalBookCatalogUri(String address, String title) {
       input.contains(RegExp(r'%(?![0-9a-fA-F]{2})'))) {
     return null;
   }
-  if (input.contains(_titleToken)) {
+  if (_hasTitleToken(input)) {
     final query = input.indexOf('?');
     if (query < 0 ||
-        input.substring(0, query).contains(_titleToken) ||
+        _hasTitleToken(input.substring(0, query)) ||
         !input.substring(query + 1).split('&').every((field) {
           final equals = field.indexOf('=');
-          return !field.contains(_titleToken) ||
-              (equals > 0 && !field.substring(0, equals).contains(_titleToken));
+          return !_hasTitleToken(field) ||
+              (equals > 0 && !_hasTitleToken(field.substring(0, equals)));
         })) {
       return null;
     }
   }
   try {
-    final uri = Uri.tryParse(
-      input.replaceAll(_titleToken, Uri.encodeQueryComponent(title.trim())),
-    );
+    final encoded = Uri.encodeQueryComponent(title.trim());
+    var resolved = input;
+    for (final token in _titleTokens) {
+      resolved = resolved.replaceAll(token, encoded);
+    }
+    final uri = Uri.tryParse(resolved);
     if (uri == null ||
         (uri.scheme != 'https' && uri.scheme != 'http') ||
         !uri.hasAuthority ||
@@ -146,65 +180,92 @@ class _PersonalBookCatalogFormState extends State<_PersonalBookCatalogForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Meu catálogo de livros'),
-    content: Form(
-      key: _form,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Use um endereço acessível deste aparelho, pela sua rede '
-              'ou VPN privada. Não coloque senha nem token no link; endereços sem credenciais podem acompanhar a Conta Miau.',
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _address,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enableSuggestions: false,
-              maxLength: 2048,
-              decoration: const InputDecoration(
-                labelText: 'Endereço do catálogo',
-                hintText: 'http://192.168.1.10:8743/',
-                counterText: '',
+  Widget build(BuildContext context) {
+    final suggested = !_hasTitleToken(_address.text)
+        ? personalBookCatalogSearchTemplate(_address.text)
+        : null;
+    final preview = _hasTitleToken(_address.text)
+        ? personalBookCatalogUri(_address.text, 'Coração de Aço')
+        : null;
+    return AlertDialog(
+      title: const Text('Meu catálogo de livros'),
+      content: Form(
+        key: _form,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Use um endereço acessível deste aparelho, pela sua rede '
+                'ou VPN privada. Não coloque senha nem token no link; endereços sem credenciais podem acompanhar a Conta Miau.',
               ),
-              validator: (value) =>
-                  personalBookCatalogUri(value ?? '', 'Livro') == null
-                  ? 'Informe um endereço HTTP ou HTTPS válido.'
-                  : null,
-            ),
-            const Text(
-              'Se o catálogo aceitar busca pelo link, use {titulo} como '
-              'valor do parâmetro de pesquisa.',
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _address,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: 2048,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Endereço do catálogo',
+                  hintText: 'https://catalogo.exemplo/search?q={titulo}',
+                  counterText: '',
+                ),
+                validator: (value) =>
+                    personalBookCatalogUri(value ?? '', 'Livro') == null
+                    ? 'Informe um endereço HTTP ou HTTPS válido.'
+                    : null,
+              ),
+              const Text(
+                'Para abrir resultados direto pelo título, use {titulo} na busca '
+                '(por exemplo, /search?q={titulo}). O link apenas abre a pesquisa '
+                'e não confirma disponibilidade.',
+              ),
+              if (suggested != null) ...[
+                const SizedBox(height: MiauSpacing.buttonGap),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() {
+                    _address.text = suggested;
+                  }),
+                  icon: const Icon(Icons.search_rounded),
+                  label: const Text('Usar /search?q={titulo}'),
+                ),
+              ],
+              if (preview != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Exemplo: $preview',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ),
-    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
-    actions: [
-      if (widget.initialAddress.isNotEmpty)
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+      actions: [
+        if (widget.initialAddress.isNotEmpty)
+          TextButton(
+            onPressed: () => Navigator.pop(context, ''),
+            child: const Text('Remover'),
+          ),
         TextButton(
-          onPressed: () => Navigator.pop(context, ''),
-          child: const Text('Remover'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
         ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancelar'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_form.currentState?.validate() ?? false) {
-            Navigator.pop(context, _address.text.trim());
-          }
-        },
-        child: const Text('Salvar'),
-      ),
-    ],
-  );
+        FilledButton(
+          onPressed: () {
+            if (_form.currentState?.validate() ?? false) {
+              Navigator.pop(context, _address.text.trim());
+            }
+          },
+          child: const Text('Salvar'),
+        ),
+      ],
+    );
+  }
 }
 
 class PersonalBookCatalogActions extends StatelessWidget {
@@ -251,7 +312,7 @@ class PersonalBookCatalogActions extends StatelessWidget {
           icon: const Icon(Icons.travel_explore_outlined),
           label: const Text('Buscar no meu catálogo'),
         ),
-        if (!address!.contains(_titleToken))
+        if (!_hasTitleToken(address!))
           IconButton(
             tooltip: 'Copiar título para pesquisar',
             icon: const Icon(Icons.copy_rounded),

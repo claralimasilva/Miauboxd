@@ -41,8 +41,14 @@ class CallSharing<T> {
   }
 }
 
+final _validImdbIdRe = RegExp(r'^tt[0-9]{1,12}$');
+
+/// Returns true only for syntactically valid IMDb identifiers (`tt...`).
+bool isValidImdbId(String? value) =>
+    value != null && _validImdbIdRe.hasMatch(value.trim());
+
 final _omdbMissing = RegExp(
-  r'^(?:movie|series|season|episode|game)(?: or (?:season|episode))? not found[!.]?$',
+  r'^(?:(?:movie|series|season|episode|game)(?: or (?:season|episode))? not found|incorrect imdb id)[!.]?$',
   caseSensitive: false,
 );
 

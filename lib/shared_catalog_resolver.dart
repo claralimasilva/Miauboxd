@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'cache_rules.dart' show isValidImdbId;
 import 'catalog.dart';
 import 'library.dart';
 import 'shared_catalog.dart';
@@ -101,6 +102,7 @@ class SharedCatalogResolver {
     }
     if ((work.kind == MediaKind.film || work.kind == MediaKind.series) &&
         id.startsWith('imdb:') &&
+        isValidImdbId(number) &&
         omdb.isNotEmpty) {
       final row = _map(
         await catalog.get(

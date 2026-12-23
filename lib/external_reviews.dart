@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dart:convert';
 
+import 'cache_rules.dart' show isValidImdbId;
 import 'catalog.dart';
 import 'igdb.dart';
 import 'library.dart';
@@ -360,19 +361,20 @@ class ExternalReviews {
         });
       }
       final imdbId = imdb;
-      if (imdbId != null) {
+      if (isValidImdbId(imdbId)) {
+        final code = imdbId!.trim();
         links.add(
           ExternalReviewLink(
             'IMDb',
             'Avaliações de usuários',
-            'https://www.imdb.com/title/$imdbId/reviews/',
+            'https://www.imdb.com/title/$code/reviews/',
           ),
         );
         await attempt(() async {
           final access = await key('omdb');
           if (access.isEmpty) return;
           final row = await catalog.get(
-            Uri.https('www.omdbapi.com', '/', {'apikey': access, 'i': imdbId}),
+            Uri.https('www.omdbapi.com', '/', {'apikey': access, 'i': code}),
           ) as Map;
           if (row['Response'] == 'False') return;
           ratings.addAll(omdbReviewRatings(row));

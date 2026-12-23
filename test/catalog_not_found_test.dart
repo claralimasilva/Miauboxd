@@ -115,7 +115,7 @@ void main() {
     for (final (error, expected) in [
       ('Movie not found!', 1),
       ('Series not found!', 1),
-      ('Incorrect IMDb ID.', 2),
+      ('Incorrect IMDb ID.', 1),
       ('Invalid API key!', 2),
     ]) {
       var calls = 0;
