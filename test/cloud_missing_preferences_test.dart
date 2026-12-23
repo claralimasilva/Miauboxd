@@ -82,7 +82,7 @@ class Server {
   });
 
   void write(Map<String, dynamic> next) {
-    expect(next.keys.toSet().difference({cloudWriterKey}), {
+    expect(next.keys.toSet().difference({cloudWriterKey, cloudRebuiltKey}), {
       'library',
       'preferences',
     });

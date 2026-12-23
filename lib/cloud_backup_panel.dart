@@ -470,6 +470,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       local,
       remote.payload,
       base: await readCloudBase(prefs, user),
+      baseRevision: prefs.getInt(cloudRevisionKey(user)),
       lastSent: await readCloudLastSent(prefs, user),
     );
     final conflicts = plan.conflicts;

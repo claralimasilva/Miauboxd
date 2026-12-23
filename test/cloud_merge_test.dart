@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
@@ -326,6 +327,72 @@ void main() {
         expect(merged(plan).gameStoryPercent, isNull);
         expect(merged(plan).privateReview, isTrue);
       });
+    });
+
+    test('what a device put back after an older app is not a removal', () {
+      final public = copy(series, (e) => e.privateReview = false);
+      final mine = copy(series, (e) => e.privateReview = true);
+      // Revision 7 came from an app that does not know the private mark. Another device
+      // that never saw it then wrote revision 8.
+      final stripped = CloudSnapshot(7, payload(public));
+      final next = payload(copy(public, (e) => e.rating = 3));
+      final sent = cloudSnapshot({
+        ...next,
+        cloudRebuiltKey: cloudRebuilt(next, stripped),
+      });
+      MediaEntry at(int revision) => merged(
+        CloudMergePlan(
+          payload(mine),
+          sent,
+          base: payload(mine),
+          baseRevision: revision,
+        ),
+      );
+      expect(at(6).privateReview, isTrue);
+      expect(at(6).rating, 3);
+      // Synced after that, the missing mark is a real change.
+      expect(at(8).privateReview, isFalse);
+      // Later uploads keep the information.
+      expect(cloudRebuilt(next, CloudSnapshot(9, sent))['privateReview'], 7);
+    });
+
+    test('a hidden work is not lost when the list is put back', () {
+      Map<String, dynamic> hidden(List<int>? ids) => {
+        ...payload(series),
+        'preferences': {
+          if (ids != null)
+            discoverHiddenKey: jsonEncode([
+              for (final id in ids)
+                HiddenDiscoverWork.fromEntry(
+                  MediaEntry(
+                    id: 'tmdb:movie:$id',
+                    title: 'Filme $id',
+                    kind: MediaKind.film,
+                  ),
+                ).toJson(),
+            ]),
+        },
+      };
+      // An older app dropped the list in revision 7; a device that had only
+      // the first work put it back.
+      final next = hidden([1]);
+      final sent = {
+        ...next,
+        cloudRebuiltKey: cloudRebuilt(next, CloudSnapshot(7, hidden(null))),
+      };
+      int left(int revision) {
+        final merged = CloudMergePlan(
+          hidden([1, 2]),
+          sent,
+          base: hidden([1, 2]),
+          baseRevision: revision,
+        ).resolve({}, remotePreferences: false);
+        final raw = (merged['preferences'] as Map)[discoverHiddenKey];
+        return (jsonDecode(raw as String) as List).length;
+      }
+
+      expect(left(6), 2);
+      expect(left(8), 1);
     });
 
     test('a text written as private is never published by the other side', () {

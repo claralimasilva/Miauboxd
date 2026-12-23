@@ -25,6 +25,43 @@ const cloudOptionalWorkFields = [
 /// Sent beside the library and ignored by older apps and by [cloudDigest].
 const cloudWriterKey = 'optionalFields';
 
+/// Preferences and optional fields an older app dropped from the cloud, with
+/// the last revision without them. Whoever put them back may not have had all
+/// of them, so to a device that last synced up to that revision something
+/// missing there was not removed.
+const cloudRebuiltKey = 'rebuiltAfter';
+
+Set<String> _knownFields(Map<String, dynamic> payload) {
+  final writer = payload[cloudWriterKey];
+  return {
+    if (writer is List) ...writer.whereType<String>(),
+    for (final work in (payload['library'] as Map)['entries'] as List)
+      for (final field in cloudOptionalWorkFields)
+        if ((work as Map).containsKey(field)) field,
+    // As old as books themselves, and only valid with their progress.
+    'bookPercent',
+  };
+}
+
+/// The value of [cloudRebuiltKey] when [payload] replaces [remote].
+Map<String, Object?> cloudRebuilt(
+  Map<String, dynamic> payload,
+  CloudSnapshot? remote,
+) {
+  if (remote == null) return const {};
+  final known = _knownFields(remote.payload);
+  final before = remote.payload['preferences'] as Map;
+  final carried = remote.payload[cloudRebuiltKey];
+  return {
+    if (carried is Map) ...carried.cast<String, Object?>(),
+    for (final MapEntry(:key, :value)
+        in (payload['preferences'] as Map).entries)
+      if (value != null && before[key] == null) key as String: remote.revision,
+    for (final field in cloudOptionalWorkFields)
+      if (!known.contains(field)) field: remote.revision,
+  };
+}
+
 String Function(Object?) _eventKey(List<String> fields) => (item) {
   final row = item as Map;
   // Browsers keep milliseconds and Android microseconds of the same record.
@@ -106,9 +143,18 @@ typedef _Json = Map<String, Object?>;
 /// [remote] must be the received JSON: decoding it into works first would turn
 /// a field its writer does not know into an explicit default value.
 class CloudMergePlan {
-  CloudMergePlan(this.local, this.remote, {this.base, this.lastSent});
+  CloudMergePlan(
+    this.local,
+    this.remote, {
+    this.base,
+    this.baseRevision,
+    this.lastSent,
+  });
   final Map<String, dynamic> local, remote;
   final Map<String, dynamic>? base;
+
+  /// The cloud revision [base] was synced with.
+  final int? baseRevision;
 
   /// This device's payload at its last unconfirmed upload. What the cloud has
   /// equal to it came from here and is not a change by another device.
@@ -150,18 +196,16 @@ class CloudMergePlan {
       if (value != null) key: _decoded(key, value),
   };
 
+  late final _rebuilt = {
+    if (remote[cloudRebuiltKey] case final Map after)
+      for (final MapEntry(:key, :value) in after.entries)
+        if (value is int && (baseRevision ?? value) <= value) key as String,
+  };
+
   /// Fills in what the writer of [remote] did not know.
   late final Map<String, _Json> _filledRemoteWorks = () {
     final base = _entries(this.base);
-    final writer = remote[cloudWriterKey];
-    final known = {
-      if (writer is List) ...writer.whereType<String>(),
-      for (final work in _remoteWorks.values)
-        for (final field in cloudOptionalWorkFields)
-          if (work.containsKey(field)) field,
-      // As old as books themselves, and only valid with their progress.
-      'bookPercent',
-    };
+    final known = _knownFields(remote);
     final unsent = this.base?[cloudUnsentFieldsKey] as Map? ?? const {};
     return {
       for (final MapEntry(key: id, value: work) in _remoteWorks.entries)
@@ -171,6 +215,7 @@ class CloudMergePlan {
             if (!work.containsKey(field) &&
                 base[id]?[field] != null &&
                 (!known.contains(field) ||
+                    _rebuilt.contains(field) ||
                     (unsent[id] as List? ?? const []).contains(field)))
               field: base[id]![field],
         },
@@ -184,14 +229,21 @@ class CloudMergePlan {
     // The cloud lacked these preferences at the last sync. A list that arrives
     // now may come from a device that never saw the local items, so what is
     // missing there was not removed. An explicit empty value still removes.
-    for (final key in (base[cloudUnsentKey] as List? ?? const [])) {
+    for (final key in {
+      ...(base[cloudUnsentKey] as List? ?? const []).cast<String>(),
+      ..._rebuilt,
+    }) {
       final old = result[key], sent = remote[key];
+      if (old is Map && sent is Map && sent.isNotEmpty) {
+        result[key] = {
+          for (final MapEntry(key: id, :value) in old.entries)
+            if (sent.containsKey(id)) id as String: value,
+        };
+      }
       if (old is! List || sent is! List || sent.isEmpty) continue;
       Object? id(Object? item) => item is Map ? item['id'] : item;
       final ids = sent.map(id).toSet();
-      result[key as String] = old
-          .where((item) => ids.contains(id(item)))
-          .toList();
+      result[key] = old.where((item) => ids.contains(id(item))).toList();
     }
     return result;
   }
@@ -495,4 +547,6 @@ Map<String, dynamic> cloudSnapshot(Map<String, dynamic> payload) => {
   'library': payload['library'],
   'preferences': payload['preferences'],
   cloudWriterKey: cloudOptionalWorkFields,
+  if (payload[cloudRebuiltKey] case final Map after when after.isNotEmpty)
+    cloudRebuiltKey: after,
 };

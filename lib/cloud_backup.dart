@@ -1100,7 +1100,7 @@ Future<int> sendCloudBackup(
     jsonEncode({...local, _sentDigestKey: cloudDigest(payload)}),
   );
   final revision = await cloud.upload(
-    payload,
+    {...payload, cloudRebuiltKey: cloudRebuilt(payload, remote)},
     expectedRevision: remote?.revision,
     expectedUser: user,
   );
@@ -1264,6 +1264,7 @@ Future<void> protectBeforeLogout(
         payload,
         remote.payload,
         base: await readCloudBase(prefs, user) ?? payload,
+        baseRevision: knownRevision,
         lastSent: await readCloudLastSent(prefs, user),
       );
       if (plan.conflicts.isNotEmpty) {
@@ -1424,10 +1425,17 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
   Map<String, dynamic> local,
   Map<String, dynamic> remote,
   Map<String, dynamic> base, {
+  required int? baseRevision,
   required Map<String, dynamic>? lastSent,
 }) {
   try {
-    final plan = CloudMergePlan(local, remote, base: base, lastSent: lastSent);
+    final plan = CloudMergePlan(
+      local,
+      remote,
+      base: base,
+      baseRevision: baseRevision,
+      lastSent: lastSent,
+    );
     if (plan.conflicts.isNotEmpty) return null;
     return (
       plan: plan,
@@ -1565,6 +1573,7 @@ Future<void> automaticCloudBackup(
           payload,
           remote.payload,
           base,
+          baseRevision: knownRevision,
           lastSent: lastSent,
         );
         if (merged != null) {
