@@ -70,12 +70,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     },
   );
   bool repairingBookCovers = false;
+  bool _coverRepairRetryingOnly = false;
   bool cancelCoverRepair = false;
   bool _coverForeground = true, _coverResumeRequested = false;
   Timer? _coverRetryTimer;
   int _coverRetryAttempts = 0;
   int coverRepairDone = 0, coverRepairTotal = 0;
   final coverReviewQueue = BookCoverReviewQueue();
+  final coverRecoveryCheckpoint = BookCoverRecoveryCheckpoint();
   final _coverProgressNotification = CoverRepairNotification();
   bool _openingCoverResults = false;
   void _persistCoverReviews() {
@@ -91,6 +93,29 @@ class _LibraryScreenState extends State<LibraryScreen>
     } else {
       unawaited(prefs.remove(BookCoverReviewQueue.prefsKey));
     }
+    if (!repairingBookCovers &&
+        coverReviewQueue.updated.isEmpty &&
+        coverRecoveryCheckpoint.hasState &&
+        !items.any(_missingBookCover)) {
+      coverRecoveryCheckpoint.clearCompleted();
+    }
+  }
+
+  void _persistCoverRecoveryCheckpoint() {
+    if (!mounted) return;
+    final prefs = view.prefs;
+    if (coverRecoveryCheckpoint.hasState) {
+      unawaited(
+        prefs.setString(
+          BookCoverRecoveryCheckpoint.prefsKey,
+          coverRecoveryCheckpoint.serialize(
+            prefs.getString(cloudLocalOwnerKey),
+          ),
+        ),
+      );
+    } else {
+      unawaited(prefs.remove(BookCoverRecoveryCheckpoint.prefsKey));
+    }
   }
 
   void _coverAccountChanged() {
@@ -98,17 +123,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     _coverRetryTimer?.cancel();
     cancelCoverRepair = true;
     unawaited(_coverProgressNotification.cancel());
-    attemptedBookCovers.clear();
-    retryableBookCovers.clear();
+    coverRecoveryCheckpoint.clear();
     coverReviewQueue.clear();
     unawaited(view.prefs.remove(BookCoverReviewQueue.prefsKey));
+    unawaited(view.prefs.remove(BookCoverRecoveryCheckpoint.prefsKey));
     unawaited(_refreshGalleryCoverPresence());
   }
 
   void _galleryCoverChanged() => unawaited(_refreshGalleryCoverPresence());
-
-  final attemptedBookCovers = <String>{};
-  final retryableBookCovers = <String>{};
 
   LibraryScreen get view => widget;
   BuildContext get viewContext => context;
@@ -1116,6 +1138,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     EpubShelf.revision.removeListener(_galleryCoverChanged);
     coverReviewQueue.removeListener(_persistCoverReviews);
     coverReviewQueue.dispose();
+    coverRecoveryCheckpoint.removeListener(_persistCoverRecoveryCheckpoint);
+    coverRecoveryCheckpoint.dispose();
     _friendsWorkAuto.dispose();
     calendar.dispose();
     revealedCard.dispose();
@@ -1215,7 +1239,15 @@ class _LibraryScreenState extends State<LibraryScreen>
       widget.prefs.getString(cloudLocalOwnerKey),
       items,
     );
+    coverRecoveryCheckpoint.restore(
+      widget.prefs.getString(BookCoverRecoveryCheckpoint.prefsKey),
+      widget.prefs.getString(cloudLocalOwnerKey),
+      items,
+      isMissingCover: _missingBookCover,
+      queue: coverReviewQueue,
+    );
     coverReviewQueue.addListener(_persistCoverReviews);
+    coverRecoveryCheckpoint.addListener(_persistCoverRecoveryCheckpoint);
     EpubShelf.revision.addListener(_galleryCoverChanged);
     unawaited(_refreshGalleryCoverPresence());
     unawaited(

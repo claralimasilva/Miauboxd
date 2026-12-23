@@ -1,5 +1,6 @@
 # Próxima versão
 
+- A busca em lote de capas de livros agora salva o progresso por conta a cada lote de cinco obras, diferenciando capas atualizadas, para revisar, sem reconhecimento, falhas temporárias e obras ainda não consultadas. Pausar, fechar ou reabrir o app retoma de onde parou sem reconsultar capas já resolvidas, e falhas generalizadas pausam a busca respeitando o intervalo antes de tentar novamente.
 - O Diário agora acompanha todos os status da biblioteca (Histórico, Em progresso, Concluído, Quero começar, Pausado, Abandonado, Favoritos e Não é um jogo), com rótulos adaptados à categoria filtrada e listando também obras sem registros de histórico. O seletor de menu ficou alinhado à largura do botão, com cantos recortados, destaque no padrão Miau e animação suave.
 - Ao publicar uma resenha, o app exibe um aviso de confirmação e volta automaticamente para o card da obra; se ocorrer erro, a janela permanece aberta com o rascunho preservado e sem envio duplicado.
 - No catálogo pessoal de livros, o formulário oferece o atalho para montar o link parametrizado `/search?q={titulo}` com prévia de acentos e espaços codificados, deixando claro que o link apenas abre a pesquisa sem confirmar disponibilidade.

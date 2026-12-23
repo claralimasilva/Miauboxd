@@ -87,6 +87,32 @@ class ApiCacheClient extends http.BaseClient {
     _pausedUntil.remove(host);
   }
 
+  /// Latest active cooldown/pause deadline (UTC) across [hosts], or null when
+  /// none of [hosts] is currently cooling down. Read-only; never changes quotas.
+  static DateTime? nextAvailableAt(
+    SharedPreferences prefs,
+    Iterable<String> hosts, {
+    DateTime Function()? clock,
+  }) {
+    final now = (clock ?? DateTime.now)().toUtc();
+    DateTime? latest;
+    void consider(DateTime? candidate) {
+      if (candidate == null) return;
+      final utc = candidate.toUtc();
+      if (!utc.isAfter(now)) return;
+      if (latest == null || utc.isAfter(latest!)) latest = utc;
+    }
+
+    for (final host in hosts) {
+      consider(_pausedUntil[host]);
+      final cooldownMs = prefs.getInt('api_cooldown_v1:$host') ?? 0;
+      if (cooldownMs > now.millisecondsSinceEpoch) {
+        consider(DateTime.fromMillisecondsSinceEpoch(cooldownMs, isUtc: true));
+      }
+    }
+    return latest;
+  }
+
   static Duration intervalFor(String host) => switch (host) {
     'api.jikan.moe' => const Duration(milliseconds: 1000),
     'graphql.anilist.co' => const Duration(milliseconds: 1500),
