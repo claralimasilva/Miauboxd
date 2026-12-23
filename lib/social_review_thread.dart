@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'miau_spacing.dart';
 import 'social_avatar.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
@@ -393,6 +394,8 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                               cloud: MiauCloud(_client),
                             ),
                             Wrap(
+                              spacing: MiauSpacing.buttonGap,
+                              runSpacing: MiauSpacing.buttonGap,
                               children: [
                                 _like(row.id),
                                 if (row.author != widget.user)

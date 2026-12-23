@@ -25,6 +25,7 @@ jobs:
       - run: dart fix --apply --code=curly_braces_in_flow_control_structures
       - run: dart format lib test
       - name: Commit formatting changes to PR branch
+        id: commit
         env:
           GH_TOKEN: ${{ secrets.MIAU_FORMAT_TOKEN }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -44,26 +45,46 @@ jobs:
           git commit -m 'style: format Dart source'
           gh auth setup-git
           git push origin "HEAD:refs/heads/$PR_BRANCH"
-          echo '::error::Formatting committed; validation will run on the updated commit.'
-          exit 1
+          echo 'pushed=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: dart-format-patch
           path: ${{ runner.temp }}/dart-format.patch
           if-no-files-found: ignore
+      # The corrected commit starts a new run, and the concurrency group cancels
+      # this one: the old commit ends as cancelled, never as approved. If no new
+      # run appears, the correction was not validated and this must fail.
+      - name: Wait for the run of the corrected commit
+        if: steps.commit.outputs.pushed == 'true'
+        run: |
+          echo '::notice::Formatting committed; validation runs on the updated commit.'
+          sleep 300
+          echo '::error::The corrected commit did not start a new validation. Check MIAU_FORMAT_TOKEN and run the checks on the updated commit.'
+          exit 1
   quality:
     needs: format
     if: always() && (needs.format.result == 'success' || needs.format.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Detect documentation-only changes
+        id: changes
+        run: python3 scripts/ci_decisions.py docs-only
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
+      - name: Identify the content under test
+        id: content
+        continue-on-error: true
+        run: python3 scripts/ci_decisions.py name
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test --coverage
@@ -82,6 +103,15 @@ jobs:
         with:
           name: coverage
           path: coverage/lcov.info
+      # Keep this last: release.yml reads it as proof that every step above passed.
+      - name: Record the approved content
+        if: success() && steps.content.outputs.name != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.content.outputs.name }}
+          path: pubspec.lock
+          retention-days: 30
 
   android:
     name: Android native build
@@ -145,7 +175,7 @@ jobs:
   web:
     name: Flutter web build
     needs: quality
-    if: ${{ !cancelled() && needs.quality.result == 'success' }}
+    if: ${{ !cancelled() && needs.quality.result == 'success' && needs.quality.outputs.docs_only != 'true' }}
     # Playwright 1.58.2 supports Ubuntu 24.04; ubuntu-latest moved to 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 20

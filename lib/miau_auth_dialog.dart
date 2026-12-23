@@ -386,6 +386,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         ),
                         child: Image.asset(
                           'assets/icon.png',
+                          cacheWidth: 320,
                           fit: BoxFit.contain,
                         ),
                       ),

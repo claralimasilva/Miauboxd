@@ -530,6 +530,7 @@ class RetrospectiveCard extends StatelessWidget {
                   ),
                   child: Image.asset(
                     'assets/logo.png',
+                    cacheWidth: 1086,
                     height: 44,
                     fit: BoxFit.contain,
                   ),

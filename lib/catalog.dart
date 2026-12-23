@@ -125,13 +125,17 @@ List<MediaEntry> _rankLooseTitles(List<String> wanted, List<MediaEntry> rows) {
 
 class Catalog {
   Catalog(this.client, {BookCatalog? books})
-    : _bookCatalog = books ?? _publicBooks;
+    : _bookCatalog = books ?? BookCatalog(client, specializedSources: true);
   final http.Client client;
-  static final _publicBooks = BookCatalog(
-    http.Client(),
-    specializedSources: true,
-  );
   final BookCatalog _bookCatalog;
+
+  static Future<T> _books<T>(Future<T> Function() lookup) async {
+    try {
+      return await lookup();
+    } on http.ClientException {
+      throw CatalogException(AppFailure.message(FailureKind.connection));
+    }
+  }
 
   Future<dynamic> get(Uri uri) async {
     try {
@@ -173,6 +177,10 @@ class Catalog {
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw CatalogException(AppFailure.message(FailureKind.credentials));
+      }
+      if (response.statusCode != 200 &&
+          ApiCacheClient.isNotFound(response, shared: shared != null)) {
+        throw const CatalogException('Item não encontrado neste catálogo.');
       }
       if (response.statusCode != 200) {
         throw CatalogException(
@@ -217,7 +225,9 @@ class Catalog {
 
   Future<List<MediaEntry>> _discoverBooks(BookDiscovery chart, int page) async {
     try {
-      return _bookEntries(await _bookCatalog.discover(chart, page: page));
+      return _bookEntries(
+        await _books(() => _bookCatalog.discover(chart, page: page)),
+      );
     } on BookDiscoveryUnavailable {
       throw const CatalogException(
         'Catálogo de livros indisponível no momento.',
@@ -552,7 +562,10 @@ class Catalog {
         final local =
             GutenbergLocalCatalog.installed?.search(q) ?? const <MediaEntry>[];
         try {
-          return [...local, ..._bookEntries(await _bookCatalog.search(q))];
+          return [
+            ...local,
+            ..._bookEntries(await _books(() => _bookCatalog.search(q))),
+          ];
         } catch (_) {
           if (local.isNotEmpty) return local;
           rethrow;
@@ -952,7 +965,9 @@ class Catalog {
           ids.where((i) => i.startsWith('openlibrary:')).firstOrNull ??
           ids.where((i) => i.startsWith('google:')).firstOrNull ??
           entry.id;
-      final details = await _bookCatalog.details(id, entry.bookIsbn);
+      final details = await _books(
+        () => _bookCatalog.details(id, entry.bookIsbn),
+      );
       if (details == null) return entry;
       final enriched = fillMissingWorkMetadata(
         entry,

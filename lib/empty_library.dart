@@ -64,7 +64,11 @@ class MiauEmptyLibrary extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
-              child: Image.asset('assets/icon.png', fit: BoxFit.contain),
+              child: Image.asset(
+                'assets/icon.png',
+                cacheWidth: 320,
+                fit: BoxFit.contain,
+              ),
             ),
           ),
           Positioned(

@@ -6,6 +6,7 @@ import 'emotions.dart';
 import 'rating_stars.dart';
 import 'social_review_projection.dart';
 import 'community_reply_page.dart';
+import 'miau_spacing.dart';
 import 'cloud_backup.dart';
 import 'social_connections.dart';
 import 'social_review_interactions.dart';
@@ -277,6 +278,8 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
                 '${row.recipientHandle == null ? '' : '@${row.recipientHandle} '}${row.body}',
               ),
               Wrap(
+                spacing: MiauSpacing.buttonGap,
+                runSpacing: MiauSpacing.buttonGap,
                 children: [
                   if (widget.setReplyLike != null)
                     TextButton.icon(

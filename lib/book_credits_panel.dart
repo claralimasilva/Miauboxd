@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'api_cache.dart';
 import 'library.dart';
 
 /// Open Library keys are catalog identities, not URLs taken from user content.
@@ -37,6 +39,8 @@ class BookAuthorCatalog {
   Future<BookAuthorCredit?> load(MediaEntry entry) async {
     final key = bookCreditsWorkKey(entry);
     if (key == null) return null;
+    // O cache em disco substitui a memória e respeita cada tela.
+    if (client is ApiCacheClient) return _fetch(key);
     final previous = _cache[key];
     if (previous != null && DateTime.now().isBefore(previous.$1)) {
       return previous.$2;
@@ -93,7 +97,10 @@ class BookAuthorCatalog {
       final request = http.Request('GET', Uri.https('openlibrary.org', path))
         ..followRedirects = false
         ..headers['Accept'] = 'application/json';
-      final response = await client.send(request).timeout(timeout);
+      // O ApiCacheClient limita só a rede; a espera na fila não é falha.
+      final response = client is ApiCacheClient
+          ? await client.send(request)
+          : await client.send(request).timeout(timeout);
       if (response.statusCode != 200) {
         await response.stream.listen(null).cancel();
         return null;
@@ -128,8 +135,23 @@ class BookCreditsPanel extends StatefulWidget {
 }
 
 class _BookCreditsPanelState extends State<BookCreditsPanel> {
-  static final _authors = BookAuthorCatalog(http.Client());
   Future<BookAuthorCredit?>? _credit;
+
+  Future<BookAuthorCredit?> _loadCredit(MediaEntry entry) async {
+    if (bookCreditsWorkKey(entry) == null) return null;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return null;
+    final client = ApiCacheClient(
+      http.Client(),
+      prefs,
+      isCancelled: () => !mounted,
+    );
+    try {
+      return await BookAuthorCatalog(client).load(entry);
+    } finally {
+      client.close();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +169,9 @@ class _BookCreditsPanelState extends State<BookCreditsPanel> {
             ),
             onExpansionChanged: (expanded) {
               if (expanded && _credit == null) {
-                setState(() => _credit = _authors.load(entry));
+                setState(() {
+                  _credit = _loadCredit(entry);
+                });
               }
             },
             children: [

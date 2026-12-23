@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'miau_spacing.dart';
+
 const personalBookCatalogKey = 'device_personal_book_catalog_v1';
 const _titleToken = '{titulo}';
 
@@ -220,6 +222,8 @@ class PersonalBookCatalogActions extends StatelessWidget {
     final uri = address == null ? null : personalBookCatalogUri(address, title);
     if (uri == null) return const SizedBox.shrink();
     return Wrap(
+      spacing: MiauSpacing.buttonGap,
+      runSpacing: MiauSpacing.buttonGap,
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [

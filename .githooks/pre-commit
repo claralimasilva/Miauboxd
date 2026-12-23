@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Formats staged Dart files so the PR does not need an automatic correction.
+# It never blocks a commit: the format job in CI remains the final check.
+set -uo pipefail
+
+skip() {
+  echo "pre-commit: $1 Formatação automática ignorada." >&2
+  exit 0
+}
+
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+files=()
+while IFS= read -r -d '' file; do
+  # Formatting a partially staged file would add changes left out on purpose.
+  if git diff --quiet -- "$file"; then
+    files+=("$file")
+  else
+    echo "pre-commit: $file tem alterações fora do commit e não foi formatado." >&2
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- 'lib/*.dart' 'test/*.dart')
+
+((${#files[@]})) || exit 0
+command -v dart >/dev/null || skip 'dart não encontrado.'
+# Without it, dart format assumes another language version and another style.
+[[ -f .dart_tool/package_config.json ]] || skip 'Execute flutter pub get.'
+
+dart format "${files[@]}" >&2 || skip 'dart format falhou.'
+git add -- "${files[@]}"

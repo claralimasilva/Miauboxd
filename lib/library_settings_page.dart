@@ -1491,7 +1491,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         subtitle: const Text('Versão, licenças e Miau Dev'),
         children: [
           ListTile(
-            leading: Image.asset('assets/icon.png', width: 40),
+            leading: Image.asset('assets/icon.png', cacheWidth: 320, width: 40),
             title: const Text('Versão do aplicativo'),
             subtitle: const AppVersion(),
             onTap: () async {

@@ -24,6 +24,8 @@ class RatingStars extends StatelessWidget {
       final artwork = Image.asset(
         fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
         fit: BoxFit.contain,
+        // Share cards export at 3x or more, so this does not follow the screen.
+        cacheWidth: 128,
         excludeFromSemantics: true,
       );
       return SizedBox(

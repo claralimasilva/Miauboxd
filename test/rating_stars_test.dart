@@ -26,17 +26,16 @@ void main() {
     expect(find.byType(Image), findsNWidgets(5));
     expect(find.byIcon(Icons.star_border_rounded), findsNothing);
     final images = tester.widgetList<Image>(find.byType(Image)).toList();
+    String assetName(Image image) {
+      final resized = image.image as ResizeImage;
+      expect(resized.width, 128);
+      expect(resized.height, isNull);
+      return (resized.imageProvider as AssetImage).assetName;
+    }
+
+    expect(assetName(images.first), 'assets/star_half.png');
     expect(
-      (images.first.image as AssetImage).assetName,
-      'assets/star_half.png',
-    );
-    expect(
-      images
-          .skip(1)
-          .every(
-            (image) =>
-                (image.image as AssetImage).assetName == 'assets/star.png',
-          ),
+      images.skip(1).every((image) => assetName(image) == 'assets/star.png'),
       isTrue,
     );
     expect(find.byType(ColorFiltered), findsNWidgets(4));

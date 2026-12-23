@@ -1,7 +1,9 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_cache.dart';
 import 'catalog.dart';
 import 'library.dart';
 import 'miau_award_service.dart';
@@ -27,7 +29,6 @@ class AwardSuggestionPage extends StatefulWidget {
 class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
   final client = http.Client();
   final query = TextEditingController();
-  late final catalog = Catalog(client);
   AwardCategory category = AwardCategory.bestFilm;
   List<MediaEntry> rows = [];
   bool busy = false;
@@ -69,6 +70,16 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
       message = null;
     });
     try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final catalog = Catalog(
+        ApiCacheClient(
+          client,
+          prefs,
+          closeInner: false,
+          isCancelled: () => !mounted,
+        ),
+      );
       final found = await catalog.search(category.kind, query.text.trim());
       if (mounted) {
         setState(() {
