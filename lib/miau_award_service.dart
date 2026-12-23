@@ -50,6 +50,10 @@ class MiauAwardService {
   /// Synchronous public snapshot for immediate rendering on route re-entry.
   static AwardEdition? get cachedEdition => _publicEdition?.$2;
 
+  static void clearPublicCache() {
+    _publicEdition = null;
+  }
+
   static bool get hasFreshEdition {
     final cached = _publicEdition;
     if (cached == null) return false;
@@ -242,5 +246,92 @@ class MiauAwardService {
     );
     await cloud.requireAccount(expectedUser: user);
     return AwardReceipt.fromJson(decode(response) as Map<String, dynamic>);
+  }
+
+  /// Server-side admin check; always fails closed to false.
+  Future<bool> isAdmin() async {
+    final revision = MiauCloud.localAccountRevision.value;
+    final user = await account();
+    if (user == null) return false;
+    try {
+      final headers = await cloud.headers(expectedUser: user);
+      final response = await transport.post(
+        uri('rpc/miauboxd_award_is_admin'),
+        headers: headers,
+        body: '{}',
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return false;
+      }
+      await cloud.requireAccount(expectedUser: user);
+      if (revision != MiauCloud.localAccountRevision.value) {
+        return false;
+      }
+      return jsonDecode(response.body) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Admin-only pending suggestions queue. Never cached in public edition state.
+  Future<AwardModerationQueue?> pendingSuggestions({int? year}) async {
+    final revision = MiauCloud.localAccountRevision.value;
+    final user = await account();
+    if (user == null) {
+      throw const CloudFailure('Entre na Conta Miau para moderar indicações.');
+    }
+    final headers = await cloud.headers(expectedUser: user);
+    final response = await transport.post(
+      uri('rpc/miauboxd_award_pending_suggestions'),
+      headers: headers,
+      body: jsonEncode({'p_year': year}),
+    );
+    await cloud.requireAccount(expectedUser: user);
+    if (revision != MiauCloud.localAccountRevision.value) {
+      return null;
+    }
+    final value = decode(response);
+    return value == null
+        ? null
+        : AwardModerationQueue.fromJson(value as Map<String, dynamic>);
+  }
+
+  Future<AwardModerationOutcome> moderateSuggestion({
+    required int year,
+    required AwardCategory category,
+    required String catalogId,
+    required String decision,
+    String? title,
+    int? releaseYear,
+    String? posterUrl,
+    String? workId,
+  }) async {
+    final user = await account();
+    if (user == null) {
+      throw const CloudFailure('Entre na Conta Miau para moderar indicações.');
+    }
+    final headers = await cloud.headers(expectedUser: user);
+    final response = await transport.post(
+      uri('rpc/miauboxd_award_moderate_suggestion'),
+      headers: headers,
+      body: jsonEncode({
+        'p_year': year,
+        'p_category': category.key,
+        'p_catalog_id': catalogId,
+        'p_decision': decision,
+        'p_title': title,
+        'p_release_year': releaseYear,
+        'p_poster_url': posterUrl,
+        'p_work_id': workId,
+      }),
+    );
+    await cloud.requireAccount(expectedUser: user);
+    final outcome = AwardModerationOutcome.fromJson(
+      decode(response) as Map<String, dynamic>,
+    );
+    if (decision == 'approved') {
+      clearPublicCache();
+    }
+    return outcome;
   }
 }
