@@ -176,7 +176,7 @@ python3 - <<'PY'
 from pathlib import Path
 path = Path('android/app/src/main/AndroidManifest.xml')
 text = path.read_text()
-for permission in ('POST_NOTIFICATIONS', 'VIBRATE', 'REQUEST_INSTALL_PACKAGES', 'RECEIVE_BOOT_COMPLETED'):
+for permission in ('POST_NOTIFICATIONS', 'VIBRATE', 'REQUEST_INSTALL_PACKAGES', 'RECEIVE_BOOT_COMPLETED', 'ACCESS_NETWORK_STATE'):
     name = 'android.permission.' + permission
     if name not in text:
         text = text.replace('<application', '<uses-permission android:name="' + name + '" />\n    <application', 1)
@@ -211,6 +211,7 @@ if 'android:name=".SocialPushService"' not in text:
     text = text.replace('</application>', '''<service android:name=".SocialPushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
+        <service android:name=".SocialPushTokenJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     </application>''', 1)
     manifest.write_text(text)

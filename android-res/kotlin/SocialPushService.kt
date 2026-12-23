@@ -107,6 +107,16 @@ object SocialPush {
         }
     }
 
+    data class Binding(val owner: String, val device: String)
+
+    /** The account confirmed for this device, only while notices can be shown. */
+    @Synchronized
+    fun binding(c: Context): Binding? {
+        val owner = prefs(c).getString("owner", null) ?: return null
+        val device = prefs(c).getString("device", null) ?: return null
+        return if (allowed(c) && channelAllowed(c)) Binding(owner, device) else null
+    }
+
     @Synchronized
     fun bind(c: Context, owner: String, device: String): Boolean {
         if (prefs(c).getString("device", null) != device || !allowed(c) || !channelAllowed(c)) return false
@@ -121,6 +131,7 @@ object SocialPush {
         val edit = local.edit().remove("owner").remove("device").remove("seen")
         for (key in local.all.keys) if (key.startsWith(TICKET_PREFIX)) edit.remove(key)
         check(edit.commit())
+        SocialPushTokenJob.cancel(c)
         if (Build.VERSION.SDK_INT >= 23) {
             for (notice in manager(c).activeNotifications) {
                 if (notice.tag?.startsWith("social:") == true) manager(c).cancel(notice.tag, notice.id)
@@ -261,6 +272,10 @@ class SocialPushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         SocialPush.deliver(this, message.data)
     }
-    // A rotated token is retrieved again on the next foreground reconciliation.
-    override fun onNewToken(token: String) { super.onNewToken(token) }
+    // Until the server knows the new token nothing is delivered. If the job
+    // cannot register it, the next foreground reconciliation does.
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        SocialPushTokenJob.schedule(applicationContext)
+    }
 }
