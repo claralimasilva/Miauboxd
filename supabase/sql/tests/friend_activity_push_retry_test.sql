@@ -3,31 +3,36 @@
 begin;
 delete from public.miauboxd_android_push_jobs;
 delete from public.miauboxd_android_push_devices;
+delete from public.miauboxd_community_posts;
+delete from public.miauboxd_social_activity;
+delete from public.miauboxd_social_reviews;
+delete from public.miauboxd_social_works;
+delete from public.miauboxd_friendships;
 delete from public.miauboxd_social_profiles;
 
 set local role authenticated;
 select set_config('request.headers','{"x-client-info":"miauboxd-books-v1"}',true);
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000011',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable)
 values('retry_a','Retry A',false,true);
 update public.miauboxd_social_profiles
   set share_library=true,share_reviews=true,share_activity=true,share_progress=true
 where user_id=auth.uid();
 
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000012',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable,notify_social)
 values('retry_b','Retry B',false,true,true);
 
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000011',true);
-select public.miauboxd_friendship_change('00000000-0000-0000-0000-000000000012','request');
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000012',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.miauboxd_friendship_change('00000000-0000-0000-0000-000000000002','request');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 select public.miauboxd_friendship_change(
-  '00000000-0000-0000-0000-000000000011','accept',
-  (select request_id from public.miauboxd_friendship_status('00000000-0000-0000-0000-000000000011')));
+  '00000000-0000-0000-0000-000000000001','accept',
+  (select request_id from public.miauboxd_friendship_status('00000000-0000-0000-0000-000000000001')));
 
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000011',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 select public.miauboxd_social_sync_v5(
-  '00000000-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000011',now(),
+  '00000000-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001',now(),
   jsonb_build_array(jsonb_build_object(
     'work_key',repeat('a',64),'kind',0,'status',1,'favorite',false,
     'title','Série fictícia','catalog_id','test:retry:0','platform',0)),
@@ -46,26 +51,26 @@ reset role;
 update public.miauboxd_friendships
   set requested_at=now()-interval '3 minutes',
       accepted_at=now()-interval '2 minutes'
- where member_low='00000000-0000-0000-0000-000000000011'
-   and member_high='00000000-0000-0000-0000-000000000012';
+ where member_low='00000000-0000-0000-0000-000000000001'
+   and member_high='00000000-0000-0000-0000-000000000002';
 
 update public.miauboxd_social_reviews set published_at=now()-interval '10 seconds'
  where catalog_id='test:retry:0';
 update public.miauboxd_community_posts set created_at=now()-interval '10 seconds'
  where id='41000000-0000-0000-0000-000000000001';
 insert into public.miauboxd_social_activity(id,user_id,work_key,happened_at)
-values ('41000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000011',repeat('a',64),now()-interval '10 seconds');
+values ('41000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001',repeat('a',64),now()-interval '10 seconds');
 
 update miauboxd_private.friend_activity_push_floor
   set active_after=now()-interval '2 minutes',
       mode='pilot',
-      pilot_a='00000000-0000-0000-0000-000000000011',
-      pilot_b='00000000-0000-0000-0000-000000000012'
+      pilot_a='00000000-0000-0000-0000-000000000001',
+      pilot_b='00000000-0000-0000-0000-000000000002'
  where singleton;
 
 set local role service_role;
 do $$ declare
-  recipient constant uuid:='00000000-0000-0000-0000-000000000012';
+  recipient constant uuid:='00000000-0000-0000-0000-000000000002';
   n integer;
   j record;
   t record;
@@ -140,7 +145,7 @@ end $$;
 -- Verify retry security guards: tampered expires_at, late registration, and opt-out still block attempt 2.
 reset role;
 insert into public.miauboxd_social_activity(id,user_id,work_key,happened_at)
-values ('41000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000011',repeat('a',64),now()-interval '10 seconds');
+values ('41000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001',repeat('a',64),now()-interval '10 seconds');
 
 set local role service_role;
 do $$ declare
@@ -165,20 +170,26 @@ begin
     raise exception 'Tampered expires_at was accepted on retry';
   end if;
   update public.miauboxd_android_push_jobs set expires_at=expires_at-interval '1 second' where job_id=j.job_id;
-
-  -- A device registered after the event (even before the retried due_at) must not receive it.
-  update public.miauboxd_android_push_devices set registered_at=now()-interval '5 seconds'
-   where device_id='21000000-0000-0000-0000-000000000001';
-  if exists(select 1 from public.miauboxd_android_friend_activity_target(j.job_id,j.claim_id)) then
-    raise exception 'Device registered after event received retried push';
-  end if;
-  update public.miauboxd_android_push_devices set registered_at=now()-interval '1 minute'
-   where device_id='21000000-0000-0000-0000-000000000001';
 end $$;
 
+-- A device registered after the event (even before the retried due_at) must not receive it.
 reset role;
+update public.miauboxd_android_push_devices set registered_at=now()-interval '5 seconds'
+ where device_id='21000000-0000-0000-0000-000000000001';
+set local role service_role;
+do $$ begin
+  if exists(select 1 from public.miauboxd_android_push_jobs j
+      cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,j.claim_id)
+      where j.kind=9 and j.state='sending') then
+    raise exception 'Device registered after event received retried push';
+  end if;
+end $$;
+reset role;
+update public.miauboxd_android_push_devices set registered_at=now()-interval '1 minute'
+ where device_id='21000000-0000-0000-0000-000000000001';
+
 set local role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000012',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 update public.miauboxd_social_profiles set notify_social=false where user_id=auth.uid();
 reset role;
 
