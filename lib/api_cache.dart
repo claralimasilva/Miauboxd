@@ -33,6 +33,7 @@ class ApiCacheClient extends http.BaseClient {
     this.allowSharedFallback = sharedCatalogEnabled,
     this.revalidateFreshCache = false,
     this.cacheOnly = false,
+    this.wait = Future<void>.delayed,
   }) : clock = clock ?? DateTime.now;
   final http.Client inner;
   final Future<http.Response> Function(Map<String, Object>) sharedTransport;
@@ -52,6 +53,7 @@ class ApiCacheClient extends http.BaseClient {
   }
 
   final SharedPreferences prefs;
+  final Future<void> Function(Duration) wait;
   final DateTime Function() clock;
   bool usedStaleData = false;
   final _pending = InFlight<http.Response>();
@@ -364,6 +366,39 @@ class ApiCacheClient extends http.BaseClient {
       response.headers['x-miau-stale'] != 'true' &&
       _outcome(response, shared: false).resetsFailures;
 
+  /// O BAU calcula buscas novas em segundo plano e responde 503 com o tempo de
+  /// espera até terminar. A fonte está no ar: é para pedir de novo, não pausar.
+  static bool _stillComputing(String host, http.Response response) =>
+      host == 'meta.kafka.com.br' &&
+      response.statusCode == 503 &&
+      response.headers.containsKey('retry-after') &&
+      (response.body.contains('SearchPending') ||
+          response.body.contains('SearchBusy'));
+
+  static const _computingAttempts = 3;
+
+  Future<http.Response> _sendUntilReady(http.Request request) async {
+    final host = request.url.host;
+    var next = request;
+    for (var attempt = 1; ; attempt++) {
+      final response = await http.Response.fromStream(
+        await inner.send(next).timeout(_networkTimeout(host)),
+      ).timeout(_networkTimeout(host));
+      if (attempt == _computingAttempts || !_stillComputing(host, response)) {
+        return response;
+      }
+      final seconds = int.tryParse(response.headers['retry-after']!) ?? 2;
+      // Uma espera longa não segura a tela; a próxima busca tenta de novo.
+      if (seconds > 5) return response;
+      await wait(Duration(seconds: seconds < 1 ? 1 : seconds));
+      _checkCancelled();
+      // Um pedido só pode ser enviado uma vez.
+      next = http.Request(request.method, request.url)
+        ..followRedirects = request.followRedirects
+        ..headers.addAll(request.headers);
+    }
+  }
+
   bool _blocked(String host) {
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
@@ -466,9 +501,7 @@ class ApiCacheClient extends http.BaseClient {
       var failed = true;
       try {
         final response = shared == null
-            ? await http.Response.fromStream(
-                await inner.send(request).timeout(_networkTimeout(host)),
-              ).timeout(_networkTimeout(host))
+            ? await _sendUntilReady(request)
             : await sharedTransport(shared)
                   .timeout(const Duration(seconds: 40));
         final outcome = _outcome(response, shared: shared != null);
@@ -476,7 +509,9 @@ class ApiCacheClient extends http.BaseClient {
         if (response.statusCode == 200 && outcome.countsAsFailure) {
           throw const FormatException('Resposta inválida do catálogo');
         }
-        if (outcome.countsAsFailure) _recordFailure(budgetHost);
+        if (outcome.countsAsFailure && !_stillComputing(host, response)) {
+          _recordFailure(budgetHost);
+        }
         if (outcome.resetsFailures) _recordSuccess(budgetHost);
         if (outcome == ResponseOutcome.rateLimited) {
           if (response.headers['x-miau-local-quota'] != '1' &&
