@@ -442,6 +442,17 @@ class _EntryDialogState extends State<EntryDialog> {
       return;
     }
     final original = currentEntry;
+    final coverOrSynopsisOnly =
+        original != null && (editBookMetadata || coverOnly);
+    final matchReference = original == null
+        ? null
+        : MediaEntry.fromJson({
+            ...original.toJson(),
+            if (book) ...{
+              'bookAuthor': bookAuthor.text.trim(),
+              'bookPublisher': bookPublisher.text.trim(),
+            },
+          });
     final candidate = await showDialog<MediaEntry>(
       context: context,
       builder: (dialogContext) => Dialog(
@@ -455,28 +466,37 @@ class _EntryDialogState extends State<EntryDialog> {
             kind: widget.kind,
             query: title.text.trim(),
             matchMode: true,
-            existingWork: original,
+            existingWork: matchReference,
             replaceBrokenPoster: replaceBrokenPoster,
-            alreadySaved: (work) {
-              if (original != null &&
-                  conflictingCatalogIdentity(original, work)) {
-                return true;
-              }
-              final proposed = original == null
-                  ? work
-                  : fillMissingWorkMetadata(original, work);
-              return widget.isCatalogDuplicate?.call(proposed) ?? false;
-            },
+            mismatchReason: matchReference == null
+                ? null
+                : (work) => catalogMatchMismatchReason(
+                    matchReference,
+                    work,
+                    coverOrSynopsisOnly: coverOrSynopsisOnly,
+                  ),
+            alreadySaved: coverOrSynopsisOnly
+                ? (_) => false
+                : (work) {
+                    final proposed = original == null
+                        ? work
+                        : fillMissingWorkMetadata(original, work);
+                    return widget.isCatalogDuplicate?.call(proposed) ?? false;
+                  },
           ),
         ),
       ),
     );
     if (!mounted || candidate == null) return;
-    if (original != null && conflictingCatalogIdentity(original, candidate)) {
-      _showFeedback(
-        'A obra possui um identificador incompatível.',
-        error: true,
-      );
+    final mismatch = matchReference == null
+        ? null
+        : catalogMatchMismatchReason(
+            matchReference,
+            candidate,
+            coverOrSynopsisOnly: coverOrSynopsisOnly,
+          );
+    if (mismatch != null) {
+      _showFeedback('$mismatch.', error: true);
       return;
     }
     if (coverOnly && original != null) {
@@ -563,7 +583,7 @@ class _EntryDialogState extends State<EntryDialog> {
       );
       return;
     }
-    if (widget.isCatalogDuplicate?.call(next) == true) {
+    if (!coverOrSynopsisOnly && widget.isCatalogDuplicate?.call(next) == true) {
       _showFeedback('Esta obra já está na biblioteca.', error: true);
       return;
     }

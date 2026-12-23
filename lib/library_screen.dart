@@ -660,6 +660,8 @@ class _LibraryScreenState extends State<LibraryScreen>
             onOpenCoverReview: _openReviewedBook,
             onSearchReviewedBook: _searchReviewedBookMetadata,
             onPickCoverGallery: _pickReviewedBookCover,
+            onRetryUnrecognizedCovers: (ids) =>
+                _retryUnrecognizedCovers(context, ids),
             autoSync: _friendsWorkAuto,
             user: cloud.userId,
             initialPromotions: priceAlertsEnabled && promotions,
@@ -1626,6 +1628,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                 onOpenCoverReview: _openReviewedBook,
                 onSearchReviewedBook: _searchReviewedBookMetadata,
                 onPickCoverGallery: _pickReviewedBookCover,
+                onRetryUnrecognizedCovers: (ids) =>
+                    _retryUnrecognizedCovers(context, ids),
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
                 autoSync: _friendsWorkAuto,
                 badgeCache: _socialBadgeCache,

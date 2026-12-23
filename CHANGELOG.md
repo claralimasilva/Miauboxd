@@ -1,5 +1,9 @@
 # Próxima versão
 
+- Em Revisar capa, as miniaturas ficaram maiores e cada sugestão traz o botão Aceitar sugestão (tocar na capa continua funcionando). O X do topo fecha a revisão sem ignorar a obra, e Ignorar sugestão aparece em um botão separado.
+- A lista Capas sem reconhecimento ganhou o botão Buscar novamente para repetir a busca em lotes de cinco sem alterar capas já salvas nem sugestões ignoradas.
+- Os avisos de capas na central de notificações ficaram compactos, entram na ordem cronológica e podem ser dispensados sem apagar as listas, que continuam acessíveis nos Ajustes. Textos e ícones da central agora alinham na mesma coluna.
+- Na busca de capa e sinopse de um livro, edições da mesma obra podem ser escolhidas sem o falso aviso de que já estão na biblioteca, e livros homônimos de outra autoria aparecem marcados como obra diferente.
 - No Android, quando o sistema troca o código de notificações com o app fechado, o Miauboxd tenta registrar o novo sozinho, para os avisos continuarem chegando. Se não der, ele registra na próxima abertura.
 - Editar a mesma obra em dois aparelhos com a Conta Miau agora junta as mudanças sozinho, como a nota dada no Android e o favorito marcado na Web. O app só pergunta quando os dois lados mudam a mesma informação.
 - Se você usa a Conta Miau também em um aparelho com o app desatualizado, seus artistas favoritos e obras ocultas não são mais apagados deste. Atualize todos os aparelhos para que cada um fique protegido.

@@ -92,6 +92,87 @@ bool sameCatalogWork(MediaEntry a, MediaEntry b) {
   return catalogIdentifiers(a).intersection(catalogIdentifiers(b)).isNotEmpty;
 }
 
+Set<String> _authorTokens(String value) {
+  final normalized = value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[áàâãä]'), 'a')
+      .replaceAll(RegExp(r'[éèêë]'), 'e')
+      .replaceAll(RegExp(r'[íìîï]'), 'i')
+      .replaceAll(RegExp(r'[óòôõö]'), 'o')
+      .replaceAll(RegExp(r'[úùûü]'), 'u')
+      .replaceAll('ç', 'c')
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .trim();
+  if (normalized.isEmpty) return const {};
+  return normalized.split(' ').where((token) => token.length >= 2).toSet();
+}
+
+String _fourDigitYear(String value) =>
+    RegExp(r'\b(1[0-9]{3}|20[0-9]{2})\b').firstMatch(value)?.group(1) ?? '';
+
+/// Explains why [candidate] does not match [current], or returns `null` when
+/// it can be selected. Never conflates an incompatible work with "already in
+/// library". When [coverOrSynopsisOnly] is true for books, another edition of
+/// the same work (same author, different ISBN) remains selectable.
+String? catalogMatchMismatchReason(
+  MediaEntry current,
+  MediaEntry candidate, {
+  bool coverOrSynopsisOnly = false,
+}) {
+  if (current.kind != candidate.kind) {
+    return 'Outra categoria de obra';
+  }
+  if (current.kind == MediaKind.book && coverOrSynopsisOnly) {
+    final currentAuthors = _authorTokens(current.bookAuthor);
+    final candidateAuthors = _authorTokens(candidate.bookAuthor);
+    final authorDiffers =
+        currentAuthors.isNotEmpty &&
+        candidateAuthors.isNotEmpty &&
+        currentAuthors.intersection(candidateAuthors).isEmpty;
+    final currentYear = _fourDigitYear(current.releaseYear);
+    final candidateYear = _fourDigitYear(candidate.releaseYear);
+    final yearDiffers =
+        currentYear.isNotEmpty &&
+        candidateYear.isNotEmpty &&
+        currentYear != candidateYear;
+    if (authorDiffers && yearDiffers) {
+      return 'Outra obra · autoria e ano diferentes';
+    }
+    if (authorDiffers) {
+      return 'Outra obra · autoria diferente';
+    }
+    if (currentAuthors.isEmpty &&
+        yearDiffers &&
+        conflictingCatalogIdentity(current, candidate)) {
+      return 'Outra obra · ano e identificador diferentes';
+    }
+    return null;
+  }
+  if (conflictingCatalogIdentity(current, candidate)) {
+    final currentYear = _fourDigitYear(current.releaseYear);
+    final candidateYear = _fourDigitYear(candidate.releaseYear);
+    if (current.kind == MediaKind.book) {
+      final currentAuthors = _authorTokens(current.bookAuthor);
+      final candidateAuthors = _authorTokens(candidate.bookAuthor);
+      final authorDiffers =
+          currentAuthors.isNotEmpty &&
+          candidateAuthors.isNotEmpty &&
+          currentAuthors.intersection(candidateAuthors).isEmpty;
+      final yearDiffers =
+          currentYear.isNotEmpty &&
+          candidateYear.isNotEmpty &&
+          currentYear != candidateYear;
+      if (authorDiffers && yearDiffers) {
+        return 'Outra obra · autoria e ano diferentes';
+      }
+      if (authorDiffers) return 'Outra obra · autoria diferente';
+      if (yearDiffers) return 'Outra obra · ano e identificador diferentes';
+    }
+    return 'Outra obra · identificador incompatível';
+  }
+  return null;
+}
+
 /// Accept only remote HTTPS image URLs. No credentials or local file paths.
 bool validCatalogPoster(String value) {
   final uri = Uri.tryParse(value.trim());

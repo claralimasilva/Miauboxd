@@ -205,7 +205,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
     await tester.pumpAndSettle();
-    expectPreviewDecode(tester, find.byType(Image), 80);
+    expectPreviewDecode(tester, find.byType(Image), 144);
     final previous = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Livro anterior',
     );
@@ -270,9 +270,8 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
       await tester.pumpAndSettle();
       expect(find.text('Livro 1 de 3'), findsOneWidget);
-      final choice = find
-          .widgetWithText(ListTile, candidate.title)
-          .hitTestable();
+      final choice = find.text('Aceitar sugestão').hitTestable();
+      expect(choice, findsNWidgets(2));
       await tester.tap(choice.first);
       await tester.pumpAndSettle();
       expect(find.text('Livro 1 de 3'), findsOneWidget);
@@ -300,7 +299,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Livro 3 de 3'), findsOneWidget);
       expect(queue.updated.map((entry) => entry.id), ['A', 'B']);
-      await tester.tap(find.byTooltip('Ignorar sugestões'));
+      await tester.scrollUntilVisible(
+        find.text('Ignorar sugestão'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Ignorar sugestão'));
       await tester.pumpAndSettle();
       expect(queue.rows, isEmpty);
       expect(find.text('Sugestões ignoradas.'), findsOneWidget);
@@ -395,7 +399,7 @@ void main() {
     MiauCloud.localAccountRevision.value++;
     await tester.pumpAndSettle();
     expect(find.text('A Conta Miau mudou.'), findsOneWidget);
-    expect(find.byTooltip('Ignorar sugestões'), findsNothing);
+    expect(find.text('Ignorar sugestão'), findsNothing);
     expect(writes, 0);
     await tester.pumpWidget(const SizedBox());
     queue.dispose();
