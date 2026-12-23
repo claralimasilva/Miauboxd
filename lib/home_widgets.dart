@@ -64,9 +64,17 @@ Map<String, Object> homeWidgetSnapshot(
   final active = items
       .where((item) => item.episodic && item.status == MediaStatus.active)
       .toList();
-  final activeIds = active.map((item) => item.id).toSet();
+  final trackedReleaseIds = items
+      .where(
+        (item) =>
+            item.episodic &&
+            (item.status == MediaStatus.active ||
+                item.status == MediaStatus.completed),
+      )
+      .map((item) => item.id)
+      .toSet();
   final ordered =
-      releases.where((row) => activeIds.contains(row.entryId)).toList()
+      releases.where((row) => trackedReleaseIds.contains(row.entryId)).toList()
         ..sort((a, b) => a.at.compareTo(b.at));
   final reading = _readingWidgetBook(items);
   return {

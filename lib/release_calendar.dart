@@ -112,18 +112,37 @@ class ReleaseCalendarController extends ChangeNotifier {
   Future<void> refresh(List<MediaEntry> entries, {bool manual = false}) async {
     if (disposed) return;
     final now = DateTime.now();
-    final ids =
-        entries
-            .where((entry) => releaseTracked(entry, now))
+    final tracked = entries
+        .where((entry) => releaseTracked(entry, now))
+        .toList();
+    final ids = tracked.map((entry) => entry.id).toSet().toList()..sort();
+    final completedIds =
+        tracked
+            .where(
+              (entry) =>
+                  entry.episodic && entry.status == MediaStatus.completed,
+            )
             .map((entry) => entry.id)
             .toSet()
             .toList()
           ..sort();
     final signature = jsonEncode(ids);
+    final completedSignature = jsonEncode(completedIds);
     final last = prefs.getInt('release_catalog_checked_at_v1') ?? 0;
     final elapsed = now.millisecondsSinceEpoch - last;
     final same = prefs.getString('release_catalog_checked_ids_v1') == signature;
+    final lastCompleted = prefs.getInt('release_completed_checked_at_v1') ?? 0;
+    final elapsedCompleted = now.millisecondsSinceEpoch - lastCompleted;
+    final sameCompleted =
+        prefs.getString('release_completed_checked_ids_v1') ==
+        completedSignature;
+    final completedDue =
+        manual ||
+        !sameCompleted ||
+        elapsedCompleted < 0 ||
+        elapsedCompleted >= const Duration(hours: 24).inMilliseconds;
     if (same &&
+        !completedDue &&
         elapsed >= 0 &&
         elapsed < Duration(minutes: manual ? 5 : 120).inMilliseconds) {
       return;
@@ -158,6 +177,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         rawg: rawg,
         reminderHour: hour,
         previous: releases,
+        includeCompleted: completedDue,
       );
       if (disposed) return;
 
@@ -173,6 +193,16 @@ class ReleaseCalendarController extends ChangeNotifier {
         'release_catalog_checked_at_v1',
         now.millisecondsSinceEpoch,
       );
+      if (completedDue) {
+        await prefs.setString(
+          'release_completed_checked_ids_v1',
+          completedSignature,
+        );
+        await prefs.setInt(
+          'release_completed_checked_at_v1',
+          now.millisecondsSinceEpoch,
+        );
+      }
       if (!disposed) await schedule(_latestSchedule ?? entries);
     } finally {
       client.close();
@@ -216,6 +246,7 @@ class ReleaseCalendarController extends ChangeNotifier {
             ),
             exactTime: false,
             wholeWork: release.wholeWork,
+            targetId: release.targetId,
           ),
     ];
     notifyListeners();
@@ -292,6 +323,13 @@ class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
               .toList()
             ..sort((a, b) => a.at.compareTo(b.at));
       final known = releases.map((release) => release.entryId).toSet();
+      final unconfirmed = active
+          .where(
+            (entry) =>
+                !known.contains(entry.id) &&
+                (!entry.episodic || entry.status != MediaStatus.completed),
+          )
+          .toList();
       final muted = controller.muted;
       final localizations = MaterialLocalizations.of(context);
       return Scaffold(
@@ -380,15 +418,13 @@ class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
                   ),
                 ),
               ],
-              if (active.any((entry) => !known.contains(entry.id))) ...[
+              if (unconfirmed.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 Text(
                   'Sem data confirmada',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                for (final entry in active.where(
-                  (entry) => !known.contains(entry.id),
-                ))
+                for (final entry in unconfirmed)
                   Card(
                     child: ListTile(
                       title: Text(entry.title),
@@ -410,11 +446,11 @@ class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
                     ),
                   ),
               ],
-              if (active.isEmpty)
+              if (releases.isEmpty && unconfirmed.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Acompanhe séries e animes ou adicione filmes e jogos com ano de estreia previsto à lista para ver seus lançamentos.',
+                    'Acompanhe ou conclua séries e animes, ou adicione filmes e jogos com ano de estreia previsto à lista para ver seus lançamentos.',
                   ),
                 ),
               const Padding(
