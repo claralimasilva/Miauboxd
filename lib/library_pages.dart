@@ -110,6 +110,7 @@ extension _LibraryPages on _LibraryScreenState {
             friendsFocus: focus,
             library: List.of(items),
             onOpen: (entry) => edit(entry),
+            onOpenEpisode: openActivityEpisode,
             badgeCache: _socialBadgeCache,
             releaseInbox: calendar.inbox,
             refreshLocal: () => calendar.syncInbox(items),
@@ -172,6 +173,7 @@ extension _LibraryPages on _LibraryScreenState {
         savedIds: libraryIndex.byId.keys.toSet(),
         onHiddenChanged: scheduleCloudBackup,
         onAddArtistCollection: saveArtistCollection,
+        onOpenEpisode: openActivityEpisode,
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));

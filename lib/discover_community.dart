@@ -104,7 +104,9 @@ class DiscoverCommunity extends StatefulWidget {
     this.library = const [],
     this.clientFactory,
     this.mediaAccess,
+    this.onOpenEpisode,
   });
+  final SocialOpenEpisode? onOpenEpisode;
   final bool active;
   final Widget header;
   final Future<void> Function(MediaEntry) onOpen;
@@ -323,7 +325,14 @@ class _DiscoverCommunityState extends State<DiscoverCommunity> {
 
   Future<void> _openWork(SocialActivity event) => _guard((user) async {
     final saved = _saved(event.work);
-    if (saved != null) return widget.onOpen(saved);
+    if (saved != null) {
+      final openEpisode = widget.onOpenEpisode;
+      if (event.episode case final episode?
+          when openEpisode != null && saved.episodic) {
+        return openEpisode(saved, episode);
+      }
+      return widget.onOpen(saved);
+    }
     final catalog = await resolveSharedCatalog(event.work);
     if (!mounted) return;
     await openSharedWork(
@@ -350,15 +359,7 @@ class _DiscoverCommunityState extends State<DiscoverCommunity> {
     ),
   );
 
-  MediaEntry? _saved(SharedWork work) => work.catalogId.isEmpty
-      ? null
-      : widget.library
-            .where(
-              (entry) =>
-                  entry.kind == work.kind &&
-                  catalogIdentifiers(entry).contains(work.catalogId),
-            )
-            .firstOrNull;
+  MediaEntry? _saved(SharedWork work) => savedSharedWork(widget.library, work);
 
   Widget _message(IconData icon, String text, {Widget? action}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 8),

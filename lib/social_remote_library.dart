@@ -21,6 +21,23 @@ import 'rating_stars.dart';
 
 typedef SocialOpenWork = Future<void> Function(MediaEntry entry);
 
+/// Opens one episode of a work that is already in this device's library.
+typedef SocialOpenEpisode = Future<void> Function(
+  MediaEntry entry,
+  int episode,
+);
+
+MediaEntry? savedSharedWork(Iterable<MediaEntry> library, SharedWork work) =>
+    work.catalogId.isEmpty
+    ? null
+    : library
+          .where(
+            (entry) =>
+                entry.kind == work.kind &&
+                catalogIdentifiers(entry).contains(work.catalogId),
+          )
+          .firstOrNull;
+
 String sharedStatus(MediaStatus status) => switch (status) {
   MediaStatus.planned => 'Quero assistir / jogar',
   MediaStatus.active => 'Assistindo / Jogando',
@@ -691,8 +708,10 @@ class SocialFeedPage extends StatefulWidget {
     this.popup = false,
     this.embedded = false,
     this.mediaAccess,
+    this.onOpenEpisode,
   });
   final SocialMediaAccess? mediaAccess;
+  final SocialOpenEpisode? onOpenEpisode;
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
@@ -1054,6 +1073,18 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               if (mounted) {
                                 setState(() => _events.remove(event));
                               }
+                              return;
+                            }
+                            final openEpisode = widget.onOpenEpisode;
+                            final saved = savedSharedWork(
+                              widget.library,
+                              event.work,
+                            );
+                            if (event.episode case final episode?
+                                when openEpisode != null &&
+                                    saved != null &&
+                                    saved.episodic) {
+                              if (mounted) await openEpisode(saved, episode);
                               return;
                             }
                             final catalog = await resolveSharedCatalog(
