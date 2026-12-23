@@ -2,6 +2,7 @@ import 'app_failure.dart';
 
 import 'dart:convert';
 
+import 'cloud_merge.dart';
 import 'cloud_sync_store.dart';
 import 'integration_http.dart';
 import 'integration_credential_backup.dart';
@@ -24,6 +25,8 @@ import 'miau_oauth_client.dart';
 import 'android_social_push.dart';
 import 'web_push_devices.dart';
 
+export 'cloud_merge.dart';
+
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miauboxd';
@@ -42,7 +45,7 @@ const cloudStringKeys = [
 ];
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
 const cloudScalarKeys = [personalBookCatalogKey];
-const _cloudPreferenceKeys = [
+const cloudPreferenceKeys = [
   ...cloudStringKeys,
   ...cloudListKeys,
   ...cloudScalarKeys,
@@ -50,6 +53,9 @@ const _cloudPreferenceKeys = [
 
 /// Marks, only in the local sync base, preferences the cloud copy lacks.
 const cloudUnsentKey = 'unsentPreferences';
+
+/// The same for optional work fields, as work id -> fields.
+const cloudUnsentFieldsKey = 'unsentWorkFields';
 
 class CloudFailure implements Exception {
   const CloudFailure(this.message, {this.code});
@@ -151,7 +157,7 @@ List<String> _keysMissingFrom(
   Map<String, dynamic> payload,
   Map<String, dynamic> other,
 ) => [
-  for (final key in _cloudPreferenceKeys)
+  for (final key in cloudPreferenceKeys)
     if ((payload['preferences'] as Map)[key] == null &&
         (other['preferences'] as Map)[key] != null)
       key,
@@ -174,7 +180,7 @@ Map<String, dynamic> receiveCloudPayload(
   return {
     'library': jsonDecode(LibraryBackup.encode(entries)),
     'preferences': {
-      for (final key in _cloudPreferenceKeys) key: ?theirs[key],
+      for (final key in cloudPreferenceKeys) key: ?theirs[key],
       for (final key in unsent) key: (local!['preferences'] as Map)[key],
     },
     if (unsent.isNotEmpty) cloudUnsentKey: unsent,
@@ -708,7 +714,7 @@ class MiauCloud {
           Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_upload'),
           headers: h,
           body: jsonEncode({
-            'snapshot': payload,
+            'snapshot': cloudSnapshot(payload),
             'expected_revision': expectedRevision,
           }),
         );
@@ -1195,38 +1201,25 @@ Future<void> protectBeforeLogout(
     }
     if (knownDigest != null && knownDigest == digest) {
       // Nothing changed here since the last sync, but an older app may have
-      // written a cloud copy without preferences that exist only on this device.
+      // written a cloud copy without data that exists only on this device.
       final plan = CloudMergePlan(
         payload,
-        theirs,
-        base: await readCloudBase(prefs, user),
+        remote.payload,
+        base: await readCloudBase(prefs, user) ?? payload,
       );
-      final unsent = {..._keysMissingFrom(theirs, payload), ...plan.keepsLocal};
-      if (unsent.isEmpty) return;
-      if (plan.conflicts.any(
-        (id) => unsent.any((key) => id.startsWith('$key/')),
-      )) {
+      if (plan.conflicts.isNotEmpty) {
         throw const CloudFailure(
           'Existem dados diferentes na nuvem. Use Mesclar dispositivos antes de sair.',
         );
       }
-      final merged =
-          plan.resolve(const {}, remotePreferences: false)['preferences']
-              as Map;
-      outgoing = {
-        'library': theirs['library'],
-        'preferences': {
-          ...theirs['preferences'] as Map,
-          for (final key in unsent) key: ?merged[key],
-        },
-      };
+      outgoing = plan.resolve(const {}, remotePreferences: false);
+      if (cloudDigest(outgoing) == cloudDigest(theirs)) return;
     } else if (knownRevision != remote.revision || knownDigest == null) {
       throw const CloudFailure(
         'Existem dados diferentes na nuvem. Use Mesclar dispositivos antes de sair.',
       );
     } else {
-      outgoing = receiveCloudPayload(payload, local: theirs)
-        ..remove(cloudUnsentKey);
+      outgoing = receiveCloudPayload(payload, local: theirs);
     }
   } else if (prefs.getBool(cloudResetPendingKey) == true) {
     throw const CloudFailure(
@@ -1365,6 +1358,24 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
   artistFavoritesRevision.value++;
 }
 
+/// Null when a person has to decide, including a result that is not valid.
+({CloudMergePlan plan, Map<String, dynamic> payload})? _automaticMerge(
+  Map<String, dynamic> local,
+  Map<String, dynamic> remote,
+  Map<String, dynamic> base,
+) {
+  try {
+    final plan = CloudMergePlan(local, remote, base: base);
+    if (plan.conflicts.isNotEmpty) return null;
+    return (
+      plan: plan,
+      payload: plan.resolve(const {}, remotePreferences: false),
+    );
+  } on FormatException {
+    return null;
+  }
+}
+
 bool cloudOperationBusy = false;
 Future<void> automaticCloudBackup(
   List<MediaEntry> entries,
@@ -1445,104 +1456,89 @@ Future<void> automaticCloudBackup(
     final remote = await cloud.fetch(expectedUser: user);
     await cloud.requireAccount(expectedUser: user);
     if (!allowed()) return;
-    // Only a library already synced with this account may fill the gaps left
-    // by an older app; anything else follows the explicit merge flow.
-    final linked = owner == user && knownRevision != null;
+    Future<void> finish(String status) async {
+      await prefs.setString(cloudLocalOwnerKey, user);
+      if (allowed()) {
+        await syncCredentialCompanion(cloud, user, prefs, force: force);
+      }
+      await prefs.setString(cloudStatusKey, status);
+    }
+
     final theirs = remote == null ? null : receiveCloudPayload(remote.payload);
-    final received = remote == null || !linked
-        ? theirs
-        : receiveCloudPayload(remote.payload, local: payload);
-    if (remote != null && received != null) {
-      if (cloudDigest(received) == localDigest) {
-        if (received.containsKey(cloudUnsentKey) &&
-            localDigest != knownDigest) {
-          // A real local edit still has to reach the cloud. Without one, an
-          // upload here would alternate forever with the older app.
-          final revision = await cloud.upload(
-            payload,
-            expectedRevision: remote.revision,
-            expectedUser: user,
-          );
-          await cloud.requireAccount(expectedUser: user);
-          await recordCloudSync(prefs, user, revision, payload);
-        } else {
-          await recordCloudSync(prefs, user, remote.revision, received);
-        }
-        await prefs.setString(cloudLocalOwnerKey, user);
-        if (allowed()) {
-          await syncCredentialCompanion(cloud, user, prefs, force: force);
-        }
-        await prefs.setString(cloudStatusKey, 'Biblioteca sincronizada.');
+    if (remote != null && theirs != null) {
+      final theirDigest = cloudDigest(theirs);
+      if (theirDigest == localDigest) {
+        await recordCloudSync(prefs, user, remote.revision, theirs);
+        await finish('Biblioteca sincronizada.');
         return;
       }
-    }
-    final base = remote == null ? null : await readCloudBase(prefs, user);
-    // Local items that the cloud lacks without anyone having deleted them.
-    final rejoins =
-        base != null &&
-        theirs != null &&
-        CloudMergePlan(payload, theirs, base: base).keepsLocal.isNotEmpty;
-    if (remote != null &&
-        received != null &&
-        knownRevision != null &&
-        remote.revision != knownRevision &&
-        localDigest == knownDigest &&
-        !rejoins &&
-        applyRemote != null) {
-      if (await applyRemote(received, localDigest)) {
-        await recordCloudSync(prefs, user, remote.revision, received);
-        await prefs.setString(cloudLocalOwnerKey, user);
-        if (allowed()) {
-          await syncCredentialCompanion(cloud, user, prefs, force: force);
-        }
-        await prefs.setString(cloudStatusKey, 'Alterações da nuvem recebidas.');
-        return;
-      }
-      await prefs.setString(
-        cloudStatusKey,
-        'Sincronização pendente: a biblioteca local mudou. Tente novamente.',
-      );
-      return;
-    }
-    // If two devices edited different records from the same confirmed base,
-    // combine them automatically. CAS still prevents overwriting a newer cloud
-    // revision; applying the merged result also checks the live local digest.
-    if (remote != null &&
-        theirs != null &&
-        base != null &&
-        knownRevision != null &&
-        (remote.revision != knownRevision ||
-            _keysMissingFrom(payload, theirs).isNotEmpty) &&
-        (localDigest != knownDigest || rejoins) &&
-        applyRemote != null) {
-      final plan = CloudMergePlan(payload, theirs, base: base);
-      if (plan.conflicts.isEmpty) {
-        final merged = plan.resolve(const {}, remotePreferences: false);
-        final revision = cloudDigest(merged) == cloudDigest(theirs)
-            ? remote.revision
-            : await cloud.upload(
-                merged,
+      // Only a library already synced with this account merges by itself;
+      // anything else follows the explicit merge flow.
+      final linked = owner == user && knownRevision != null;
+      final edited = localDigest != knownDigest;
+      final base = !linked
+          ? null
+          : await readCloudBase(prefs, user) ?? (edited ? null : payload);
+      if (base != null &&
+          (!edited ||
+              remote.revision != knownRevision ||
+              _keysMissingFrom(payload, theirs).isNotEmpty)) {
+        final merged = _automaticMerge(payload, remote.payload, base);
+        if (merged != null) {
+          final mergedDigest = cloudDigest(merged.payload);
+          final receives = mergedDigest != localDigest;
+          final gaps = edited || mergedDigest == theirDigest
+              ? null
+              : merged.plan.gaps(merged.payload);
+          // What an older app left out goes with the next real change. Sending
+          // it now would alternate forever with that app.
+          final sends =
+              mergedDigest != theirDigest && !(gaps?.onlyGaps ?? false);
+          if (!receives || applyRemote != null) {
+            var revision = remote.revision;
+            if (sends) {
+              revision = await cloud.upload(
+                merged.payload,
                 expectedRevision: remote.revision,
                 expectedUser: user,
               );
-        await cloud.requireAccount(expectedUser: user);
-        if (!allowed()) return;
-        if (await applyRemote(merged, localDigest)) {
-          await recordCloudSync(prefs, user, revision, merged);
-          await prefs.setString(cloudLocalOwnerKey, user);
-          if (allowed()) {
-            await syncCredentialCompanion(cloud, user, prefs, force: force);
+              await cloud.requireAccount(expectedUser: user);
+              if (!allowed()) return;
+            }
+            if (receives && !await applyRemote!(merged.payload, localDigest)) {
+              await prefs.setString(
+                cloudStatusKey,
+                'Sincronização pendente: a biblioteca local mudou. Tente novamente.',
+              );
+              return;
+            }
+            await recordCloudSync(prefs, user, revision, {
+              ...merged.payload,
+              if (!sends) ...?gaps?.markers,
+            });
+            await finish(
+              !receives
+                  ? 'Biblioteca sincronizada.'
+                  : sends
+                  ? 'Alterações dos dispositivos sincronizadas.'
+                  : 'Alterações da nuvem recebidas.',
+            );
+            return;
           }
-          await prefs.setString(
-            cloudStatusKey,
-            'Alterações dos dispositivos sincronizadas.',
-          );
-          return;
         }
-        await prefs.setString(
-          cloudStatusKey,
-          'Sincronização pendente: a biblioteca local mudou. Tente novamente.',
+      } else if (linked &&
+          base == null &&
+          cloudDigest(receiveCloudPayload(remote.payload, local: payload)) ==
+              localDigest) {
+        // The local edit only adds to what the cloud holds.
+        final revision = await cloud.upload(
+          payload,
+          expectedRevision: remote.revision,
+          expectedUser: user,
         );
+        await cloud.requireAccount(expectedUser: user);
+        await recordCloudSync(prefs, user, revision, payload);
+        await finish('Biblioteca sincronizada.');
         return;
       }
     }
@@ -1586,11 +1582,7 @@ Future<void> automaticCloudBackup(
     );
     await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, outgoing);
-    await prefs.setString(cloudLocalOwnerKey, user);
-    if (allowed()) {
-      await syncCredentialCompanion(cloud, user, prefs, force: force);
-    }
-    await prefs.setString(cloudStatusKey, 'Backup automático atualizado.');
+    await finish('Backup automático atualizado.');
   } catch (_) {
     final user = retryUser;
     if (allowed() &&
@@ -1619,204 +1611,3 @@ Object? canonicalCloudValue(Object? value) {
 
 String cloudBaseKey(String user) => 'miauboxd_cloud_base_$user';
 String cloudValue(Object? value) => jsonEncode(canonicalCloudValue(value));
-
-class CloudMergePlan {
-  const CloudMergePlan(this.local, this.remote, {this.base});
-  final Map<String, dynamic> local, remote;
-  final Map<String, dynamic>? base;
-  List<MediaEntry> get localEntries => validateCloudPayload(local);
-  List<MediaEntry> get remoteEntries => validateCloudPayload(remote);
-  Map<String, dynamic> rows(Map<String, dynamic>? payload, String group) {
-    if (payload == null) return {};
-    if (group == 'works') {
-      return {for (final e in validateCloudPayload(payload)) e.id: e.toJson()};
-    }
-    // A missing key in an older backup represents "not supported", not deletion.
-    final value =
-        (payload['preferences'] as Map)[group] ??
-        (base?['preferences'] as Map?)?[group];
-    if (cloudScalarKeys.contains(group)) {
-      return value is String ? {'value': value} : {};
-    }
-    if (group == 'miau_rewards_unlocked_v1') {
-      return Map<String, dynamic>.from(
-        jsonDecode(value as String? ?? '{}') as Map,
-      );
-    }
-    if (cloudListKeys.contains(group)) {
-      return {for (final id in (value as List? ?? [])) id as String: true};
-    }
-    return {
-      for (final row in (jsonDecode(value as String? ?? '[]') as List))
-        (row as Map)['id'] as String: row,
-    };
-  }
-
-  /// Whether an item missing from [remote] was not necessarily deleted, so the
-  /// local one is added to the cloud instead of being erased. Favorites always
-  /// keep a removal record; a preference the cloud lacked at the last sync may
-  /// come from a device that never saw the local items, but there an explicit
-  /// empty value is still a deletion.
-  bool _absenceIsUnknown(String group) =>
-      (remote['preferences'] as Map)[group] != null &&
-      (group == artistFavoritesKey ||
-          (!cloudScalarKeys.contains(group) &&
-              (base?[cloudUnsentKey] as List? ?? const []).contains(group) &&
-              rows(remote, group).isNotEmpty));
-
-  /// Preferences with local items that must not be lost by receiving [remote].
-  Set<String> get keepsLocal => {
-    for (final group in _cloudPreferenceKeys)
-      if (_absenceIsUnknown(group) &&
-          rows(local, group).keys
-              .toSet()
-              .difference(rows(remote, group).keys.toSet())
-              .isNotEmpty)
-        group,
-  };
-
-  Map<String, dynamic> _baseRows(String group) {
-    final result = rows(base, group);
-    if (!_absenceIsUnknown(group)) return result;
-    final theirs = rows(remote, group);
-    return result..removeWhere((id, _) => !theirs.containsKey(id));
-  }
-
-  static const groups = [
-    'works',
-    ...cloudStringKeys,
-    ...cloudListKeys,
-    ...cloudScalarKeys,
-  ];
-  String key(String group, String id) => '$group/$id';
-  bool equal(Object? a, Object? b) => cloudValue(a) == cloudValue(b);
-  List<String> get conflicts {
-    final result = <String>[];
-    for (final group in groups) {
-      final l = rows(local, group),
-          r = rows(remote, group),
-          b = _baseRows(group);
-      for (final id in {...l.keys, ...r.keys, ...b.keys}) {
-        if (equal(l[id], r[id])) continue;
-        if (base == null && (l[id] == null || r[id] == null)) continue;
-        if (group == artistFavoritesKey &&
-            b[id] == null &&
-            ((l[id] as Map?)?['removed'] == true ||
-                (r[id] as Map?)?['removed'] == true)) {
-          continue;
-        }
-        if (base != null && (equal(l[id], b[id]) || equal(r[id], b[id]))) {
-          continue;
-        }
-        result.add(group == 'works' ? id : key(group, id));
-      }
-    }
-    return result;
-  }
-
-  String label(String conflict) {
-    for (final group in groups) {
-      final prefix = '$group/';
-      if (group != 'works' && !conflict.startsWith(prefix)) continue;
-      final id = group == 'works'
-          ? conflict
-          : conflict.substring(prefix.length);
-      final l = rows(local, group), r = rows(remote, group);
-      if (!l.containsKey(id) && !r.containsKey(id)) continue;
-      if (cloudScalarKeys.contains(group)) {
-        return 'Endereço do catálogo de livros';
-      }
-      final row = l[id] ?? r[id];
-      final title = row is Map
-          ? (row['title'] ?? row['name'] ?? id).toString()
-          : id;
-      final kind = group == 'works'
-          ? 'Obra'
-          : group == 'media_collections_v1'
-          ? 'Coleção'
-          : group == artistFavoritesKey
-          ? 'Artista favorito'
-          : group == 'miau_goals_v1'
-          ? 'Meta ou desafio'
-          : group == discoverHiddenKey
-          ? 'Obra oculta'
-          : 'Registro';
-      return '$kind: $title${l[id] == null
-          ? ' (excluído neste aparelho)'
-          : r[id] == null
-          ? ' (excluído na nuvem)'
-          : ''}';
-    }
-    return conflict;
-  }
-
-  Map<String, dynamic> resolve(
-    Set<String> preferRemote, {
-    required bool remotePreferences,
-  }) {
-    final preferences = <String, dynamic>{};
-    final entries = <MediaEntry>[];
-    for (final group in groups) {
-      // Writing an empty value for a preference nobody sent would erase it on
-      // the other devices.
-      if (group != 'works' &&
-          [
-            local,
-            remote,
-            ?base,
-          ].every((p) => (p['preferences'] as Map)[group] == null)) {
-        continue;
-      }
-      final l = rows(local, group),
-          r = rows(remote, group),
-          b = _baseRows(group);
-      final merged = <String, dynamic>{};
-      for (final id in {...l.keys, ...r.keys, ...b.keys}) {
-        final a = l[id], z = r[id], old = b[id];
-        final Object? chosen;
-        if (equal(a, z)) {
-          chosen = a;
-        } else if (base != null && equal(a, old)) {
-          chosen = z;
-        } else if (base != null && equal(z, old)) {
-          chosen = a;
-        } else if (old == null &&
-            group == artistFavoritesKey &&
-            ((a as Map?)?['removed'] == true ||
-                (z as Map?)?['removed'] == true)) {
-          chosen = a?['removed'] == true ? a : z;
-        } else if (base == null && (a == null || z == null)) {
-          chosen = a ?? z;
-        } else {
-          chosen =
-              preferRemote.contains(group == 'works' ? id : key(group, id)) ||
-                  (remotePreferences && group != 'works')
-              ? z
-              : a;
-        }
-        if (chosen != null) merged[id] = chosen;
-      }
-      if (group == 'works') {
-        entries.addAll(
-          merged.values.map(
-            (e) => MediaEntry.fromJson(Map<String, dynamic>.from(e as Map)),
-          ),
-        );
-      } else if (cloudScalarKeys.contains(group)) {
-        if (merged['value'] case final String value) preferences[group] = value;
-      } else if (cloudListKeys.contains(group)) {
-        preferences[group] = merged.keys.toList();
-      } else if (group == 'miau_rewards_unlocked_v1') {
-        preferences[group] = jsonEncode(merged);
-      } else {
-        preferences[group] = jsonEncode(merged.values.toList());
-      }
-    }
-    final result = <String, dynamic>{
-      'library': jsonDecode(LibraryBackup.encode(entries)),
-      'preferences': preferences,
-    };
-    validateCloudPayload(result);
-    return result;
-  }
-}

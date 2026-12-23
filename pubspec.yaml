@@ -28,6 +28,11 @@ dependencies:
   html: ^0.15.6
   web: ^1.1.1
   pdfrx: 3.7.1
+  miau_core:
+    git:
+      url: https://github.com/claralimasilva/miau-sdk.git
+      path: packages/miau_core
+      ref: 49baeee25e201225bc2a0cd86935acdeb970214b
 dev_dependencies:
   flutter_test:
     sdk: flutter
