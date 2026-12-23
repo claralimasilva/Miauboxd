@@ -89,7 +89,9 @@ final _document = RecordRule(
       item: const RecordRule(fields: {'ids': SetRule()}),
     ),
     'miau_goals_v1': ListRule(keyOf: _byId),
-    'miau_rewards_unlocked_v1': const MapRule(),
+    'miau_rewards_unlocked_v1': const MapRule(
+      value: MinRule(compare: compareInstants),
+    ),
     discoverHiddenKey: ListRule(keyOf: _byId),
     // Removing a favorite leaves a record, so a missing one was not removed.
     artistFavoritesKey: ListRule(keyOf: _byId, absence: Absence.keep),

@@ -38,6 +38,37 @@ void main() {
     expect(result.firstWhere((e) => e.id == 'a').rating, 5);
   });
 
+  test('a reward earned on two devices keeps the earliest date', () async {
+    const key = 'miau_rewards_unlocked_v1';
+    SharedPreferences.setMockInitialValues({key: '{"old":"2026-01-01"}'});
+    final prefs = await SharedPreferences.getInstance();
+    final base = cloudPayload([], prefs);
+    Map<String, dynamic> earned(String at, [String other = '']) => {
+      ...base,
+      'preferences': {key: '{"old":"2026-01-01","first":"$at"$other}'},
+    };
+    final early = earned('2026-12-20T10:00:00.000Z');
+    // Sorts first as text, but it is 11:30 UTC.
+    final late = earned(
+      '2026-12-20T08:30:00.000-03:00',
+      ',"second":"2026-12-21"',
+    );
+    for (final (local, remote, common) in [
+      (early, late, base),
+      (late, early, base),
+      (early, late, null),
+    ]) {
+      final plan = CloudMergePlan(local, remote, base: common);
+      expect(plan.conflicts, isEmpty);
+      final merged = plan.resolve({}, remotePreferences: false);
+      expect(jsonDecode((merged['preferences'] as Map)[key] as String), {
+        'old': '2026-01-01',
+        'first': '2026-12-20T10:00:00.000Z',
+        'second': '2026-12-21',
+      });
+    }
+  });
+
   group('fields of the same work', () {
     late SharedPreferences prefs;
     setUp(() async {
