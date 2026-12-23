@@ -14,6 +14,7 @@ import 'package:miauboxd/community_posts_panel.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/social_attachment_picker.dart';
 import 'package:miauboxd/social_media_client.dart';
+import 'package:miauboxd/social_media_widgets.dart';
 
 void main() {
   const owner = '00000000-0000-0000-0000-000000000001';
@@ -110,7 +111,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(publishes, 1);
     expect(fixture.attempts, [fixture.attempts.first, fixture.attempts.first]);
-    expect(find.text('Ver GIF'), findsOneWidget);
+    expect(find.byType(SocialMediaInline), findsOneWidget);
+    expect(find.text('Ver GIF'), findsNothing);
   });
 
   test('missing shared work triggers a single recovery, already shared works do not', () async {

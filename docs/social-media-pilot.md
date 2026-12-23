@@ -23,6 +23,15 @@ da publicação for salvo e o anexo falhar, o formulário informa e tenta enviar
 ao mesmo post, sem publicar uma segunda vez. Nenhum upload ocorre ao escolher
 o arquivo.
 
+## Exibição nos cards
+
+O anexo aparece sozinho no card quando ele está na tela ou a até 300 pixels
+dela, com no máximo três leituras ao mesmo tempo. O servidor permite 120 por
+minuto por conta. Os bytes ficam só na memória (16 MiB, 10 minutos) e são
+descartados ao trocar de conta, de amizades ou de bloqueios; uma recusa nunca é
+guardada. Conteúdo marcado como spoiler só é lido depois de revelado. O arquivo
+baixado é o original reencodado, de até 3,5 MiB: não há miniaturas no servidor.
+
 ## GIPHY
 
 O site do casamento Clara/Pedro usa GIPHY. Aqui o cliente consulta

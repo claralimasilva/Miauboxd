@@ -8,6 +8,7 @@
 - Quando um catálogo informa que não tem uma obra, as buscas das outras obras continuam funcionando.
 - Na versão Web, as atualizações baixam só o que mudou, e o botão **Atualizar agora** troca de versão sem fechar as abas. Quem já usa a versão Web verá o botão a partir da atualização seguinte a esta.
 - O app ficou menor: estrelas, reações, ícone e logo ocupam menos espaço e menos memória.
+- Imagens e GIFs anexados aparecem direto nas publicações, nas resenhas e ao abrir uma resenha no feed de amigos. Toque para ampliar. Só carregam os que estão perto da tela, e voltar a eles não baixa tudo de novo.
 - Botões com espaçamento uniforme em coleções, comunidade, conversas, busca e catálogo pessoal. A ordenação da busca cabe em telas estreitas com texto ampliado.
 - Sinopses de livros vindas dos catálogos exibem caracteres e parágrafos corretamente, sem códigos HTML visíveis.
 - Em Revisar capa, busque capa e sinopse sem sair da lista; sugestões da busca em lote mantêm a sinopse encontrada.
