@@ -11,6 +11,7 @@ import 'catalog_synopsis.dart';
 import 'gutenberg_catalog.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
+import 'cache_rules.dart' show isValidImdbId;
 import 'search_intent_model.dart' show SearchIntentModel;
 
 typedef JsonMap = Map<String, dynamic>;
@@ -914,11 +915,11 @@ class Catalog {
           final runtime = parseRuntime(row['runtime']);
           if (runtime != null) return runtime;
           final linked = row['imdb_id'];
-          if (omdb.isNotEmpty && linked is String && linked.startsWith('tt')) {
+          if (omdb.isNotEmpty && linked is String && isValidImdbId(linked)) {
             final other = await get(
               Uri.https('www.omdbapi.com', '/', {
                 'apikey': omdb,
-                'i': linked,
+                'i': linked.trim(),
                 'plot': 'short',
               }),
             ) as JsonMap;
@@ -930,12 +931,13 @@ class Catalog {
         // An unavailable provider must not block the other provider.
       }
     }
-    if (omdb.isNotEmpty && imdb != null) {
+    final imdbCode = imdb?.split(':').last.trim();
+    if (omdb.isNotEmpty && isValidImdbId(imdbCode)) {
       try {
         final row = await get(
           Uri.https('www.omdbapi.com', '/', {
             'apikey': omdb,
-            'i': imdb.split(':').last,
+            'i': imdbCode!,
             'plot': 'short',
           }),
         ) as JsonMap;
@@ -1058,15 +1060,15 @@ class Catalog {
       genres = names(row['genres']);
       final imdb =
           (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
-      if (imdb is String && imdb.startsWith('tt')) {
-        externalIds.add('imdb:$imdb');
+      if (imdb is String && isValidImdbId(imdb)) {
+        externalIds.add('imdb:${imdb.trim()}');
       }
-      if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
+      if (omdb.isNotEmpty && imdb is String && isValidImdbId(imdb)) {
         try {
           final other = await get(
             Uri.https('www.omdbapi.com', '/', {
               'apikey': omdb,
-              'i': imdb,
+              'i': imdb.trim(),
               'plot': 'full',
             }),
           ) as JsonMap;
@@ -1107,7 +1109,7 @@ class Catalog {
           /* Preserve known metadata. */
         }
       }
-    } else if (entry.id.startsWith('imdb:')) {
+    } else if (entry.id.startsWith('imdb:') && isValidImdbId(id)) {
       try {
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
@@ -1115,7 +1117,7 @@ class Catalog {
         final row = await get(
           Uri.https('www.omdbapi.com', '/', {
             'apikey': omdb,
-            'i': id,
+            'i': id.trim(),
             'plot': 'full',
           }),
         ) as JsonMap;
@@ -1188,14 +1190,14 @@ class Catalog {
         runtime =
             (show['averageRuntime'] ?? show['runtime']) as int? ?? runtime;
         genres = (show['genres'] as List? ?? []).whereType<String>().toList();
-        if (imdb is String && imdb.startsWith('tt')) {
-          externalIds.add('imdb:$imdb');
+        if (imdb is String && isValidImdbId(imdb)) {
+          externalIds.add('imdb:${imdb.trim()}');
         }
-        if (omdb.isNotEmpty && imdb is String && imdb.isNotEmpty) {
+        if (omdb.isNotEmpty && imdb is String && isValidImdbId(imdb)) {
           final row = await get(
             Uri.https('www.omdbapi.com', '/', {
               'apikey': omdb,
-              'i': imdb,
+              'i': imdb.trim(),
               'plot': 'full',
             }),
           ) as JsonMap;

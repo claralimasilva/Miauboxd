@@ -57,7 +57,7 @@ Future<void> openCommunityReviewComposer(
 }) async {
   final catalog = socialCatalogId(entry);
   if (catalog.isEmpty) return;
-  await showDialog<void>(
+  final publishedMessage = await showDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _CommunityReviewsDialog(
@@ -78,6 +78,21 @@ Future<void> openCommunityReviewComposer(
       focusReview: true,
     ),
   );
+  if (publishedMessage != null && context.mounted) {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Resenha publicada'),
+        content: Text(publishedMessage),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Opens the comments tab carrying a single explicit send intent. The caller
@@ -532,6 +547,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             _editingReview = false;
             _reviewFeedback = 'Resenha publicada com anexo.';
           });
+          if (widget.focusReview && mounted) {
+            Navigator.pop(context, 'Resenha publicada com anexo.');
+          }
         } catch (_) {
           if (mounted) {
             setState(
@@ -539,6 +557,15 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             );
           }
         }
+      } else if (widget.focusReview &&
+          !_privateReview &&
+          originalUser != null &&
+          _error == null &&
+          body.isNotEmpty &&
+          _rows.any(
+            (row) => row.author == originalUser && row.review == body,
+          )) {
+        Navigator.pop(context, 'Resenha publicada.');
       }
     } catch (_) {
       if (mounted) {

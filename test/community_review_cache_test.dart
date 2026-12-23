@@ -681,7 +681,13 @@ void main() {
       expect(flushes, 1);
       expect(reads, 1);
       expect(media.uploads, 1);
+      // Composer closed and confirmation popup is shown above the work card.
+      expect(find.text('Resenha publicada'), findsOneWidget);
       expect(find.text('Resenha publicada com anexo.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'OK'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Editar avaliação'), findsOneWidget);
     },
   );
 }

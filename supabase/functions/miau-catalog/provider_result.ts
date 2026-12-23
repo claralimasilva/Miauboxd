@@ -11,8 +11,13 @@ export function providerFailure(provider: Provider, status: number): {status: nu
   return {status: 502, code: "provider_unavailable"};
 }
 
-/** OMDb reports everything with status 200. Only its explicit messages mean "no such work". */
+/**
+ * OMDb reports everything with status 200. Only its explicit messages mean
+ * "no such work". Because catalogRoute validates `i` as `^tt[0-9]{1,12}$`
+ * before contacting OMDb, "Incorrect IMDb ID." means the ID does not exist
+ * in OMDb rather than an upstream outage.
+ */
 export function omdbNotFound(error: unknown): boolean {
   return typeof error === "string" &&
-    /^(?:movie|series|season|episode|game)(?: or (?:season|episode))? not found[!.]?$/i.test(error.trim());
+    /^(?:(?:movie|series|season|episode|game)(?: or (?:season|episode))? not found|incorrect imdb id)[!.]?$/i.test(error.trim());
 }

@@ -62,61 +62,132 @@ class MiauCategorySelect<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return PopupMenuButton<T>(
-      initialValue: selected,
-      tooltip: 'Escolher categoria',
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      position: PopupMenuPosition.under,
-      color: colors.surfaceContainerHigh,
-      onSelected: onChanged,
-      itemBuilder: (_) => [
-        for (final option in options.entries)
-          PopupMenuItem<T>(
-            value: option.key,
-            child: Row(
-              children: [
-                if (icons[option.key] case final icon?) ...[
-                  Icon(icon, size: 19, color: colors.onSurfaceVariant),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(child: Text(option.value)),
-                if (option.key == selected)
-                  Icon(Icons.check_rounded, size: 19, color: colors.primary),
-              ],
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final menuWidth =
+            constraints.maxWidth.isFinite && constraints.maxWidth > 0
+            ? constraints.maxWidth
+            : 240.0;
+        return PopupMenuButton<T>(
+          tooltip: 'Escolher categoria',
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.45),
             ),
           ),
-      ],
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.secondaryContainer,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              if (icons[selected] case final icon?) ...[
-                Icon(icon, size: 20, color: colors.onSecondaryContainer),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  options[selected] ?? 'Categorias',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colors.onSecondaryContainer,
+          elevation: 4,
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 6),
+          constraints: BoxConstraints(minWidth: menuWidth, maxWidth: menuWidth),
+          color: colors.surfaceContainerHigh,
+          popUpAnimationStyle: AnimationStyle(
+            duration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            reverseDuration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+          ),
+          onSelected: onChanged,
+          itemBuilder: (_) => [
+            for (final option in options.entries)
+              PopupMenuItem<T>(
+                value: option.key,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: option.key == selected
+                        ? colors.secondaryContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        if (icons[option.key] case final icon?) ...[
+                          Icon(
+                            icon,
+                            size: 19,
+                            color: option.key == selected
+                                ? colors.onSecondaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Text(
+                            option.value,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: option.key == selected
+                                  ? colors.onSecondaryContainer
+                                  : colors.onSurface,
+                              fontWeight: option.key == selected
+                                  ? FontWeight.w600
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        if (option.key == selected) ...[
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.check_rounded,
+                            size: 19,
+                            color: colors.primary,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: colors.onSecondaryContainer,
+          ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.secondaryContainer,
+                borderRadius: BorderRadius.circular(22),
               ),
-            ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    if (icons[selected] case final icon?) ...[
+                      Icon(icon, size: 20, color: colors.onSecondaryContainer),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: Text(
+                        options[selected] ?? 'Categorias',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: colors.onSecondaryContainer,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

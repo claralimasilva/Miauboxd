@@ -487,21 +487,38 @@ extension _LibraryPages on _LibraryScreenState {
               child: tab == 3
                   ? MiauCategorySelect<String>(
                       selected: diaryMode,
-                      options: const {
+                      options: {
                         'history': 'Histórico',
-                        'completed': 'Finalizadas',
-                        'paused': 'Pausadas',
-                        'dropped': 'Abandonadas',
-                        'notGame': 'Não é um jogo',
+                        'active': selectedKind == null
+                            ? 'Em progresso'
+                            : statusLabel(selectedKind, MediaStatus.active),
+                        'completed': selectedKind == null
+                            ? 'Concluído'
+                            : statusLabel(selectedKind, MediaStatus.completed),
+                        'planned': selectedKind == null
+                            ? 'Quero começar'
+                            : statusLabel(selectedKind, MediaStatus.planned),
+                        'paused': selectedKind == null
+                            ? 'Pausado'
+                            : statusLabel(selectedKind, MediaStatus.paused),
+                        'dropped': selectedKind == null
+                            ? 'Abandonado'
+                            : statusLabel(selectedKind, MediaStatus.dropped),
                         'favorites': 'Favoritos',
+                        if (selectedKind == null ||
+                            selectedKind == MediaKind.game ||
+                            diaryMode == 'notGame')
+                          'notGame': 'Não é um jogo',
                       },
                       icons: const {
                         'history': Icons.history_rounded,
+                        'active': Icons.play_circle_outline_rounded,
                         'completed': Icons.check_circle_outline_rounded,
+                        'planned': Icons.bookmark_border_rounded,
                         'paused': Icons.pause_circle_outline_rounded,
                         'dropped': Icons.remove_circle_outline_rounded,
-                        'notGame': Icons.apps_rounded,
                         'favorites': Icons.favorite_border_rounded,
+                        'notGame': Icons.apps_rounded,
                       },
                       onChanged: (value) => rebuild(() {
                         diaryMode = value;

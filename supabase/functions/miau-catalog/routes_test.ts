@@ -196,6 +196,6 @@ Deno.test("a missing work is a 404 answer and never a provider outage", () => {
 });
 
 Deno.test("OMDb limits, keys and malformed IDs are not missing works", () => {
-  for (const text of ["Movie not found!","Series not found!","Series or season not found!","Episode not found!"]) check(omdbNotFound(text));
-  for (const text of ["Request limit reached!","Invalid API key!","No API key provided.","API key not found!","Incorrect IMDb ID.","Too many results.","Error getting data.","",null,undefined,{}]) check(!omdbNotFound(text));
+  for (const text of ["Movie not found!","Series not found!","Series or season not found!","Episode not found!","Incorrect IMDb ID."]) check(omdbNotFound(text));
+  for (const text of ["Request limit reached!","Invalid API key!","No API key provided.","API key not found!","Too many results.","Error getting data.","",null,undefined,{}]) check(!omdbNotFound(text));
 });
