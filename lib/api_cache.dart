@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'http_date.dart';
 import 'api_diagnostics.dart';
 import 'shared_catalog.dart';
+import 'cache_rules.dart';
 import 'cache_store.dart';
 import 'request_queue.dart';
 
@@ -57,6 +58,7 @@ class ApiCacheClient extends http.BaseClient {
   static final _queues = <String, RequestQueue>{};
   static final _failures = <String, int>{};
   static final _pausedUntil = <String, DateTime>{};
+  static final _inFlight = CallSharing<http.Response>();
   static int episodeGeneration = 0;
 
   bool _paused(String host) {
@@ -87,6 +89,8 @@ class ApiCacheClient extends http.BaseClient {
     'graphql.anilist.co' => const Duration(milliseconds: 1500),
     'api.themoviedb.org' => const Duration(milliseconds: 500),
     'api.tvmaze.com' => const Duration(milliseconds: 500),
+    // Mesmo intervalo que a descoberta de livros já respeitava.
+    'openlibrary.org' => const Duration(milliseconds: 1100),
     _ => const Duration(seconds: 1),
   };
   static const _prefix = 'api_cache_v1:';
@@ -256,9 +260,42 @@ class ApiCacheClient extends http.BaseClient {
     return until.millisecondsSinceEpoch;
   }
 
-  static Duration _networkTimeout(String host) => host == 'api.jikan.moe'
-      ? const Duration(seconds: 4)
-      : const Duration(seconds: 15);
+  // Conta só o tempo de rede, nunca a espera na fila.
+  static Duration _networkTimeout(String host) => switch (host) {
+    'api.jikan.moe' => const Duration(seconds: 4),
+    'openlibrary.org' ||
+    'www.googleapis.com' ||
+    'itunes.apple.com' ||
+    'brasilapi.com.br' ||
+    'meta.kafka.com.br' ||
+    'api.mangadex.org' ||
+    'api.mangaupdates.com' => const Duration(seconds: 6),
+    _ => const Duration(seconds: 15),
+  };
+
+  bool _storable(Uri url, http.Response response, {required bool shared}) {
+    if (response.headers.containsKey('set-cookie')) return false;
+    if (shared && response.headers['x-miau-public-catalog'] == '1') return true;
+    final policy = (response.headers['cache-control'] ?? '')
+        .toLowerCase()
+        .split(',')
+        .map((value) => value.trim());
+    if (policy.contains('no-store')) return false;
+    // O Google marca como `private` até a consulta anônima de volumes, que só
+    // traz metadados públicos. Aqui não há conta, cookie nem autorização.
+    final publicVolumes =
+        url.host == 'www.googleapis.com' &&
+        url.path.startsWith('/books/v1/volumes');
+    return publicVolumes ||
+        !policy.any(
+          (value) => value == 'private' || value.startsWith('private='),
+        );
+  }
+
+  static bool _shareable(http.Response response) =>
+      response.statusCode == 200 &&
+      response.headers['x-miau-stale'] != 'true' &&
+      !catalogQuotaExceeded(response);
 
   bool _blocked(String host) {
     final now = clock();
@@ -329,6 +366,13 @@ class ApiCacheClient extends http.BaseClient {
       ApiDiagnostics.cache(host);
       return _cached(recent);
     }
+    final callKey = key.startsWith(episodePrefix) ? '$key:$generation' : key;
+    final joined = await _inFlight.join(callKey, this, usable: _shareable);
+    _checkCancelled();
+    if (joined != null) {
+      ApiDiagnostics.cache(host);
+      return joined;
+    }
     if (_paused(budgetHost)) {
       return stale != null
           ? _cached(stale, stale: true)
@@ -351,80 +395,70 @@ class ApiCacheClient extends http.BaseClient {
     await dayWrite;
     await countWrite;
     _checkCancelled();
-    final timer = Stopwatch()..start();
-    var failed = true;
-    try {
-      final response = shared == null
-          ? await http.Response.fromStream(
-              await inner.send(request).timeout(_networkTimeout(host)),
-            ).timeout(_networkTimeout(host))
-          : await sharedTransport(shared).timeout(const Duration(seconds: 40));
-      failed = response.statusCode >= 400;
-      if (response.statusCode >= 500) {
-        _recordFailure(budgetHost);
-      } else if (!failed && response.statusCode != 200) {
-        _recordSuccess(budgetHost);
-      }
-      if (response.statusCode == 429 &&
-          response.headers['x-miau-local-quota'] != '1' &&
-          !isGuestCatalogQuota(response)) {
-        final next = retryAt(clock(), response.headers);
-        final previous = prefs.getInt(cooldownKey) ?? 0;
-        if (next > previous) {
-          await prefs.setInt(cooldownKey, next);
+    return _inFlight.run(callKey, this, () async {
+      final timer = Stopwatch()..start();
+      var failed = true;
+      try {
+        final response = shared == null
+            ? await http.Response.fromStream(
+                await inner.send(request).timeout(_networkTimeout(host)),
+              ).timeout(_networkTimeout(host))
+            : await sharedTransport(shared)
+                  .timeout(const Duration(seconds: 40));
+        failed = response.statusCode >= 400;
+        if (response.statusCode >= 500) {
+          _recordFailure(budgetHost);
+        } else if (!failed && response.statusCode != 200) {
+          _recordSuccess(budgetHost);
         }
-      }
-      if (response.statusCode == 429 && shared == null) {
-        return await fallback(response);
-      }
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(catalogJsonBody(response));
-        if (decoded is Map &&
-            (decoded['Response'] == 'False' || decoded['errors'] != null)) {
-          failed = true;
-          final quota = catalogQuotaExceeded(response);
-          if (quota) {
-            final next = retryAt(clock(), response.headers);
-            if (next > (prefs.getInt(cooldownKey) ?? 0)) {
-              await prefs.setInt(cooldownKey, next);
-            }
-            return await fallback(response);
+        if (response.statusCode == 429 &&
+            response.headers['x-miau-local-quota'] != '1' &&
+            !isGuestCatalogQuota(response)) {
+          final next = retryAt(clock(), response.headers);
+          final previous = prefs.getInt(cooldownKey) ?? 0;
+          if (next > previous) {
+            await prefs.setInt(cooldownKey, next);
           }
-          return response;
         }
-        _recordSuccess(budgetHost);
-        final publicSharedMetadata =
-            shared != null && response.headers['x-miau-public-catalog'] == '1';
-        if (!response.headers.containsKey('set-cookie') &&
-            (publicSharedMetadata ||
-                !(response.headers['cache-control'] ?? '')
-                    .toLowerCase()
-                    .split(',')
-                    .map((value) => value.trim())
-                    .any(
-                      (value) =>
-                          value == 'no-store' ||
-                          value == 'private' ||
-                          value.startsWith('private='),
-                    )) &&
-            (!key.startsWith(episodePrefix) ||
-                generation == episodeGeneration)) {
-          await _store(key, response, generation);
+        if (response.statusCode == 429 && shared == null) {
+          return await fallback(response);
         }
-      } else if (stale != null &&
-          (response.statusCode == 429 || response.statusCode >= 500)) {
-        return _cached(stale, stale: true);
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(catalogJsonBody(response));
+          if (decoded is Map &&
+              (decoded['Response'] == 'False' || decoded['errors'] != null)) {
+            failed = true;
+            final quota = catalogQuotaExceeded(response);
+            if (quota) {
+              final next = retryAt(clock(), response.headers);
+              if (next > (prefs.getInt(cooldownKey) ?? 0)) {
+                await prefs.setInt(cooldownKey, next);
+              }
+              return await fallback(response);
+            }
+            return response;
+          }
+          _recordSuccess(budgetHost);
+          if (_storable(request.url, response, shared: shared != null) &&
+              (!key.startsWith(episodePrefix) ||
+                  generation == episodeGeneration)) {
+            await _store(key, response, generation);
+          }
+        } else if (stale != null &&
+            (response.statusCode == 429 || response.statusCode >= 500)) {
+          return _cached(stale, stale: true);
+        }
+        return response;
+      } catch (_) {
+        _checkCancelled();
+        failed = true;
+        _recordFailure(budgetHost);
+        if (stale != null) return _cached(stale, stale: true);
+        rethrow;
+      } finally {
+        ApiDiagnostics.network(host, timer.elapsed, failed: failed);
       }
-      return response;
-    } catch (_) {
-      _checkCancelled();
-      failed = true;
-      _recordFailure(budgetHost);
-      if (stale != null) return _cached(stale, stale: true);
-      rethrow;
-    } finally {
-      ApiDiagnostics.network(host, timer.elapsed, failed: failed);
-    }
+    });
   }
 
   @override
