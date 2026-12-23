@@ -1003,6 +1003,7 @@ class SocialInboxButton extends StatefulWidget {
     super.key,
     required this.user,
     this.onOpen,
+    this.onOpenEpisode,
     this.badgeCache,
     this.activitiesCache,
     this.color,
@@ -1022,6 +1023,7 @@ class SocialInboxButton extends StatefulWidget {
   final SocialFeedCache? activitiesCache;
   final String? user;
   final SocialOpenWork? onOpen;
+  final SocialOpenEpisode? onOpenEpisode;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -1149,6 +1151,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                   builder: (_) => SocialNotificationsPage(
                     user: widget.user,
                     onOpen: widget.onOpen,
+                    onOpenEpisode: widget.onOpenEpisode,
                     badgeCache: widget.badgeCache,
                     activitiesCache: widget.activitiesCache,
                     releaseInbox: widget.releaseInbox,
@@ -1177,6 +1180,7 @@ class HomeSocialInboxButton extends StatefulWidget {
   const HomeSocialInboxButton({
     super.key,
     this.onOpen,
+    this.onOpenEpisode,
     required this.onAccount,
     this.badgeCache,
     this.activitiesCache,
@@ -1192,6 +1196,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.onPickCoverGallery,
   });
   final SocialOpenWork? onOpen;
+  final SocialOpenEpisode? onOpenEpisode;
   final VoidCallback onAccount;
   final SocialInboxBadgeCache? badgeCache;
   final SocialFeedCache? activitiesCache;
@@ -1246,6 +1251,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
         return SocialInboxButton(
           user: user,
           onOpen: widget.onOpen,
+          onOpenEpisode: widget.onOpenEpisode,
           badgeCache: widget.badgeCache,
           activitiesCache: widget.activitiesCache,
           color: Colors.white,
@@ -1287,6 +1293,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.friendsService,
     this.settingsOnly = false,
     this.onOpen,
+    this.onOpenEpisode,
     this.badgeCache,
     this.activitiesCache,
     this.releaseInbox,
@@ -1311,6 +1318,7 @@ class SocialNotificationsPage extends StatefulWidget {
   final FriendsWorkAccess? friendsService;
   final bool settingsOnly;
   final SocialOpenWork? onOpen;
+  final SocialOpenEpisode? onOpenEpisode;
   final SocialInboxBadgeCache? badgeCache;
   final SocialFeedCache? activitiesCache;
   final ReleaseInbox? releaseInbox;
@@ -1506,6 +1514,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         return SocialFeedPage(
           user: user,
           onOpen: widget.onOpen,
+          onOpenEpisode: widget.onOpenEpisode,
           library: widget.library,
           embedded: true,
           cache: widget.activitiesCache,

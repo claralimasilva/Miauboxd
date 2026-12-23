@@ -1465,7 +1465,9 @@ class DiscoverPage extends StatefulWidget {
     this.consumeReload,
     this.settingsRevision = 0,
     this.communityClientFactory,
+    this.onOpenEpisode,
   });
+  final Future<void> Function(MediaEntry entry, int episode)? onOpenEpisode;
   final http.Client Function()? communityClientFactory;
   final int settingsRevision;
   final bool deferDetails;
@@ -2555,6 +2557,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             active: widget.active && _community,
             header: header,
             onOpen: widget.onSelect,
+            onOpenEpisode: widget.onOpenEpisode,
             onAccount: widget.onAccount,
             library: widget.library,
             clientFactory: widget.communityClientFactory,

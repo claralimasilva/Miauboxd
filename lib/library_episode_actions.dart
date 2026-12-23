@@ -128,6 +128,15 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     return persistOpenedEntry(index, previous);
   }
 
+  /// Lists hold a copy of the library, so the work is read again here.
+  Future<void> openActivityEpisode(MediaEntry entry, int episode) async {
+    final current = readEpisodeEntry(entry.id);
+    if (current == null || !current.episodic || episode <= 0) {
+      return edit(current ?? entry);
+    }
+    await openHomeEpisode(current, initialEpisode: episode);
+  }
+
   Future<void> openHomeEpisode(MediaEntry item, {int? initialEpisode}) async {
     final client = ApiCacheClient(http.Client(), view.prefs);
     Future<EpisodeInfo?> load() async {
