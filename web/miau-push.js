@@ -3,17 +3,54 @@
   const supported = () => window.isSecureContext && 'serviceWorker' in navigator &&
       'PushManager' in window && 'Notification' in window;
   let registering;
+  let controlled=false, applying=false;
+  function showNotice(message,label,action){
+    document.getElementById('miau-update')?.remove();
+    const notice=document.createElement('div');
+    notice.id='miau-update';notice.setAttribute('role','region');notice.setAttribute('aria-label','Atualização do Miauboxd');
+    const style=document.createElement('style');
+    style.textContent='#miau-update{position:fixed;z-index:10000;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));margin:auto;max-width:520px;box-sizing:border-box;padding:12px;border-radius:12px;background:#432b39;color:#fff;font:16px/1.4 system-ui;box-shadow:0 2px 12px #0004}'+
+      '#miau-update p{margin:0 0 8px}#miau-update div{display:flex;flex-wrap:wrap;gap:8px}'+
+      '#miau-update button{min-height:48px;min-width:48px;padding:8px 16px;border:1px solid #fff;border-radius:12px;background:transparent;color:#fff;font:inherit;cursor:pointer}'+
+      '#miau-update button:first-child{background:#ffdcea;border-color:#ffdcea;color:#432b39;font-weight:600}'+
+      '#miau-update button:focus-visible{outline:3px solid #fff;outline-offset:3px}#miau-update button:disabled{opacity:.7}';
+    const text=document.createElement('p');text.setAttribute('role','status');
+    const actions=document.createElement('div');
+    const accept=document.createElement('button');accept.textContent=label;accept.onclick=()=>action(accept,text);
+    const close=document.createElement('button');close.textContent='Agora não';
+    // Give the keyboard focus back to where it was before entering the notice.
+    let previous;
+    notice.addEventListener('focusin',event=>{if(event.relatedTarget&&!notice.contains(event.relatedTarget))previous=event.relatedTarget;});
+    close.onclick=()=>{notice.remove();previous?.focus();};
+    actions.append(accept,close);notice.append(style,text,actions);document.body.append(notice);
+    text.textContent=message; // After insertion, so screen readers announce it.
+  }
   function updateNotice(reg){
     if(!reg.waiting || !navigator.serviceWorker.controller || document.getElementById('miau-update'))return;
-    const notice=document.createElement('div');
-    notice.id='miau-update';notice.setAttribute('role','status');
-    notice.style.cssText='position:fixed;z-index:10000;left:12px;right:12px;bottom:12px;margin:auto;max-width:520px;padding:12px;border-radius:12px;background:#432b39;color:white;font:14px system-ui;box-shadow:0 2px 12px #0004';
-    notice.textContent='Nova versão pronta. Feche todas as abas do Miauboxd e abra novamente para atualizar.';
-    const close=document.createElement('button');close.textContent='Fechar aviso';close.style.cssText='margin-left:8px;padding:6px;border-radius:6px';close.onclick=()=>notice.remove();notice.append(close);document.body.append(notice);
+    showNotice('Nova versão do Miauboxd pronta. Salve o que estiver editando antes de atualizar.','Atualizar agora',(button,text)=>{
+      // Another tab may have activated it already.
+      if(!reg.waiting){location.reload();return;}
+      applying=true;button.disabled=true;text.textContent='Atualizando…';
+      reg.waiting.postMessage('miau-skip-waiting');
+      setTimeout(()=>{applying=false;button.disabled=false;text.textContent='Não foi possível atualizar agora. Tente novamente.';},15000);
+    });
+  }
+  function controllerChanged(){
+    const replaced=controlled;controlled=true;
+    // Only the tab where the person tapped reloads, once: the flag dies with the page.
+    if(applying){applying=false;location.reload();}
+    else if(replaced)showNotice('O Miauboxd foi atualizado em outra aba. Salve o que estiver editando e recarregue esta.','Recarregar',()=>location.reload());
   }
   function registerShell(){
     if(!window.isSecureContext || !('serviceWorker' in navigator))return Promise.resolve(null);
     const scope=new URL('./',document.baseURI);
+    if(!registering){
+      controlled=!!navigator.serviceWorker.controller;
+      navigator.serviceWorker.removeEventListener('controllerchange',controllerChanged);
+      navigator.serviceWorker.addEventListener('controllerchange',controllerChanged);
+      // Lets the worker drop caches kept for tabs that are gone.
+      navigator.serviceWorker.controller?.postMessage('miau-loaded');
+    }
     registering ??= navigator.serviceWorker.register(new URL('miau-sw.js',scope),{scope:scope.href,updateViaCache:'none'})
       .then(value=>{
         registration=value;updateNotice(value);

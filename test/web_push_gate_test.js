@@ -40,7 +40,8 @@ const self = {
     showNotification: async () => { shown++; },
   },
   MIAU_BUILD: 'test',
-  MIAU_PUBLIC_ASSETS: [],
+  MIAU_PUBLIC_ASSETS: {},
+  MIAU_ENGINES: { full: {}, chromium: {} },
   addEventListener(name, handler) { handlers[name] = handler; },
 };
 vm.runInNewContext(fs.readFileSync('web/miau-sw.js', 'utf8'),
