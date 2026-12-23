@@ -38,6 +38,7 @@ class MediaEntry {
     this.bookPublisher = '',
     this.bookIsbn = '',
     this.bookLanguage = '',
+    this.bookEditionYear = '',
     this.bookImportDetails = const {},
     int? bookPercent,
     this.reminder,
@@ -98,6 +99,7 @@ class MediaEntry {
   final String bookPublisher;
   final String bookIsbn;
   final String bookLanguage;
+  final String bookEditionYear;
   final Map<String, String> bookImportDetails;
   int? _bookPercent;
   final WorkReminder? reminder;

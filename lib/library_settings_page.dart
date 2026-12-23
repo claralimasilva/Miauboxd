@@ -111,11 +111,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       trailing: repairingBookCovers || _coverResumeRequested
           ? IconButton(
               tooltip: 'Pausar busca de capas',
-              onPressed: () => rebuild(() {
-                cancelCoverRepair = true;
-                _coverResumeRequested = false;
-                _coverRetryTimer?.cancel();
-              }),
+              onPressed: () {
+                unawaited(_coverProgressNotification.cancel());
+                rebuild(() {
+                  cancelCoverRepair = true;
+                  _coverResumeRequested = false;
+                  _coverRetryTimer?.cancel();
+                });
+              },
               icon: const Icon(Icons.stop_circle_outlined),
             )
           : failed > 0 && !retry && !savingProgress
@@ -291,9 +294,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       allowSharedFallback: false,
     );
     final accountRevision = MiauCloud.localAccountRevision.value;
+    // Manual runs on Android continue gracefully while the OS keeps the
+    // process alive so the discreet progress notification updates even after
+    // leaving the app; automatic retries still require foreground.
     bool stillCurrent() =>
         mounted &&
-        _coverForeground &&
+        (!automatic && isAndroidNative || _coverForeground) &&
         !cancelCoverRepair &&
         accountRevision == MiauCloud.localAccountRevision.value;
     var checkedTotal = 0;
@@ -301,6 +307,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     var ambiguousTotal = 0;
     var unrecognizedTotal = 0;
     var failedTotal = 0;
+    var storageFailed = false;
+    await _coverProgressNotification.updateProgress(
+      done: 0,
+      total: queue.length,
+      force: true,
+    );
     try {
       final catalog =
           view.bookCoverCatalog ??
@@ -398,6 +410,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             if (!identical(next[i], items[i])) next[i],
         ];
         if (changed.isNotEmpty && !await _saveRepairedBookCovers(next)) {
+          storageFailed = true;
           _coverResumeRequested = false;
           if (settingsContext.mounted) {
             ScaffoldMessenger.of(settingsContext).showSnackBar(
@@ -439,6 +452,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             retryableBookCovers.removeAll(batch.map((item) => item.id));
             retryableBookCovers.addAll(retryIds);
           });
+          await _coverProgressNotification.updateProgress(
+            done: checkedTotal,
+            total: queue.length,
+          );
         }
         if (offset + _coverBatchSize < queue.length && stillCurrent()) {
           await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -455,6 +472,18 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       );
     } finally {
       client.close();
+      final aborted =
+          storageFailed ||
+          cancelCoverRepair ||
+          accountRevision != MiauCloud.localAccountRevision.value ||
+          (!isAndroidNative && !_coverForeground);
+      await _coverProgressNotification.finish(
+        updated: updatedTotal,
+        ambiguous: ambiguousTotal,
+        unrecognized: unrecognizedTotal,
+        failed: failedTotal,
+        canceled: aborted,
+      );
       if (mounted) {
         rebuild(() => repairingBookCovers = false);
         _scheduleCoverResume();

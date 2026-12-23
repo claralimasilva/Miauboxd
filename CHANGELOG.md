@@ -1,5 +1,8 @@
 # Próxima versão
 
+- Na busca manual de capa e sinopse de livros, agora dá para filtrar por autor e ano (ambos opcionais). As sugestões mostram título, autoria, ano da obra, ano da edição quando for diferente, editora e capa, priorizando o ano informado sem esconder opções sem data.
+- A busca de livros no Descobrir e na edição de capa agora usa a mesma normalização e consulta o catálogo brasileiro BAU quando faltam edições exatas em português, mantendo os resultados alinhados sem repetir chamadas.
+- No Android, a busca em lote de capas mostra uma notificação discreta de progresso com a contagem de livros verificados, atualizada em ritmo moderado mesmo ao sair do app; ao terminar, ela fecha e exibe o resultado agregado, abrindo a lista ao tocar.
 - Em Revisar capa, as miniaturas ficaram maiores e cada sugestão traz o botão Aceitar sugestão (tocar na capa continua funcionando). O X do topo fecha a revisão sem ignorar a obra, e Ignorar sugestão aparece em um botão separado.
 - A lista Capas sem reconhecimento ganhou o botão Buscar novamente para repetir a busca em lotes de cinco sem alterar capas já salvas nem sugestões ignoradas.
 - Os avisos de capas na central de notificações ficaram compactos, entram na ordem cronológica e podem ser dispensados sem apagar as listas, que continuam acessíveis nos Ajustes. Textos e ícones da central agora alinham na mesma coluna.

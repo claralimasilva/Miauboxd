@@ -119,6 +119,7 @@ class MainActivity : FlutterActivity() {
     private var pendingFriendsFeedOwner: String? = null
     private var pendingPricePromotions = false
     private var pendingJuntos: Map<String, String>? = null
+    private var pendingCoverResults = false
     private var pendingCsv: Pair<Uri?, Boolean>? = null
 
     private fun captureProfileLink(incoming: Intent?) {
@@ -290,8 +291,14 @@ class MainActivity : FlutterActivity() {
         releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
         pendingReadingWidgetEntry = intent.getStringExtra("readingWidgetEntryId")
         if (pendingReadingWidgetEntry != null) releaseChannel?.invokeMethod("readingWidgetOpened", null)
+        if (intent.getBooleanExtra("openCoverResults", false)) {
+            pendingCoverResults = true
+            intent.removeExtra("openCoverResults")
+            releaseChannel?.invokeMethod("coverResultsOpened", null)
+        }
     }
     private val notificationChannel = "miauboxd_reminders_v1"
+    private val coverProgressChannel = "miauboxd_cover_progress_v1"
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -339,6 +346,10 @@ class MainActivity : FlutterActivity() {
         pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
         pendingJuntos = SocialPush.juntosTarget(this, intent)
+        if (intent?.getBooleanExtra("openCoverResults", false) == true) {
+            pendingCoverResults = true
+            intent?.removeExtra("openCoverResults")
+        }
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
@@ -389,6 +400,25 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "testNotification" -> result.success(testNotification())
+                        "showCoverProgress" -> {
+                            val done = (call.argument<Number>("done") ?: 0).toInt()
+                            val total = (call.argument<Number>("total") ?: 0).toInt()
+                            result.success(showCoverProgressNotification(done, total))
+                        }
+                        "finishCoverProgress" -> {
+                            val canceled = call.argument<Boolean>("canceled") == true
+                            val summary = call.argument<String>("summary") ?: ""
+                            result.success(finishCoverProgressNotification(summary, canceled))
+                        }
+                        "cancelCoverProgress" -> {
+                            cancelCoverProgressNotification()
+                            result.success(true)
+                        }
+                        "consumeCoverResults" -> {
+                            result.success(pendingCoverResults)
+                            pendingCoverResults = false
+                            intent?.removeExtra("openCoverResults")
+                        }
                         "socialPushState" -> result.success(SocialPush.state(this))
                         "socialPushToken" -> SocialPush.token(this, result)
                         "socialPushBind" -> result.success(SocialPush.bind(this, call.argument<String>("owner") ?: "", call.argument<String>("device") ?: ""))
@@ -540,6 +570,95 @@ class MainActivity : FlutterActivity() {
             .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_notification_large))
             .setContentTitle("Miau!").setContentText("As notificações do Miauboxd estão funcionando.")
             .setContentIntent(open).setAutoCancel(true).build())
+        return true
+    }
+
+    private fun canPostNotifications(): Boolean {
+        if (!notificationsAllowed()) return false
+        return Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun ensureCoverProgressChannel(manager: NotificationManager): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return true
+        val channel = NotificationChannel(
+            coverProgressChannel,
+            "Busca de capas",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+        return manager.getNotificationChannel(coverProgressChannel).importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun coverResultsPendingIntent(requestCode: Int): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            requestCode,
+            Intent(this, MainActivity::class.java)
+                .setAction("com.clara.miauboxd.OPEN_COVER_RESULTS")
+                .putExtra("openCoverResults", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun showCoverProgressNotification(done: Int, total: Int): Boolean {
+        if (total <= 0 || !canPostNotifications()) return false
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!ensureCoverProgressChannel(manager)) return false
+        val clampedDone = done.coerceIn(0, total)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, coverProgressChannel)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        manager.notify(
+            7304,
+            builder
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Buscando capas de livros")
+                .setContentText("$clampedDone de $total verificados")
+                .setProgress(total, clampedDone, false)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(coverResultsPendingIntent(7304))
+                .build(),
+        )
+        return true
+    }
+
+    private fun cancelCoverProgressNotification() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(7304)
+    }
+
+    private fun finishCoverProgressNotification(summary: String, canceled: Boolean): Boolean {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(7304)
+        if (canceled || summary.isBlank() || !canPostNotifications()) return false
+        if (!ensureCoverProgressChannel(manager)) return false
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, coverProgressChannel)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        manager.notify(
+            7305,
+            builder
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Busca de capas concluída")
+                .setContentText(summary)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(coverResultsPendingIntent(7305))
+                .build(),
+        )
         return true
     }
 

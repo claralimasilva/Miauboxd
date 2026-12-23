@@ -213,7 +213,12 @@ void main() {
             await tester.pump();
             expect(picked, isNull);
             // Tapping Brandon Sanderson selects the edition for cover/synopsis.
-            await tester.tap(find.textContaining('Brandon Sanderson'));
+            await tester.tap(
+              find.descendant(
+                of: find.byType(ListTile),
+                matching: find.textContaining('Brandon Sanderson'),
+              ),
+            );
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 300));
             expect(picked?.bookAuthor, 'Brandon Sanderson');

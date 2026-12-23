@@ -953,6 +953,19 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
       .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
   late final query = TextEditingController(text: widget.query);
+  late final authorFilter = TextEditingController(
+    text: widget.kind == MediaKind.book && widget.matchMode
+        ? (widget.existingWork?.bookAuthor ?? '')
+        : '',
+  );
+  late final yearFilter = TextEditingController(
+    text: widget.kind == MediaKind.book && widget.matchMode
+        ? (RegExp(r'\b(1[0-9]{3}|20[0-9]{2})\b')
+                  .firstMatch(widget.existingWork?.releaseYear ?? '')
+                  ?.group(1) ??
+              '')
+        : '',
+  );
   List<MediaEntry> results = [];
   String message = '';
   Future<void> Function()? retry;
@@ -1059,18 +1072,29 @@ class _CatalogScreenState extends State<CatalogScreen> {
     _matchDebounce?.cancel();
     client.close();
     query.dispose();
+    authorFilter.dispose();
+    yearFilter.dispose();
     super.dispose();
   }
 
   Future<void> search(int requestedPage) async {
     _matchDebounce?.cancel();
     final term = query.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final bookMatch = widget.matchMode && widget.kind == MediaKind.book;
+    final authorTerm = bookMatch
+        ? authorFilter.text.trim().replaceAll(RegExp(r'\s+'), ' ')
+        : '';
+    final yearTerm = bookMatch ? yearFilter.text.trim() : '';
     if (busy ||
         term.isEmpty ||
         (widget.matchMode && (term.length < 2 || requestedPage > 3))) {
       return;
     }
-    final cacheKey = '${term.toLowerCase()}:$requestedPage';
+    final providerTerm = bookMatch && authorTerm.isNotEmpty
+        ? '$term $authorTerm'
+        : term;
+    final cacheKey =
+        '${providerTerm.toLowerCase()}|${yearTerm.toLowerCase()}:$requestedPage';
     final cached = widget.matchMode ? _matchCache[cacheKey] : null;
     if (cached != null) {
       setState(() {
@@ -1094,7 +1118,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       try {
         found = await (await catalogFuture).search(
           widget.kind,
-          term,
+          providerTerm,
           omdb: await storage.read(key: 'omdb') ?? '',
           rawg: await storage.read(key: 'rawg') ?? '',
           tmdb: await storage.read(key: 'tmdb') ?? '',
@@ -1117,10 +1141,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
         found = await _igdb(term);
         _igdbResults = true;
       }
-      if (widget.matchMode && widget.kind == MediaKind.book) {
-        found = found
-            .where((entry) => entry.source != gutenbergSource)
-            .toList();
+      if (bookMatch) {
+        found = rankBookMatchCandidates(
+          found.where((entry) => entry.source != gutenbergSource).toList(),
+          title: term,
+          author: authorTerm,
+          year: yearTerm,
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -1250,6 +1277,59 @@ class _CatalogScreenState extends State<CatalogScreen> {
         onSubmitted: (_) => search(1),
         decoration: const InputDecoration(labelText: 'Título da obra'),
       ),
+      if (widget.matchMode && widget.kind == MediaKind.book)
+        Padding(
+          padding: const EdgeInsets.only(top: MiauSpacing.buttonGap),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final authorField = TextField(
+                key: const ValueKey('book-match-author-filter'),
+                controller: authorFilter,
+                enabled: !busy,
+                onChanged: (_) => _scheduleMatch(query.text),
+                onSubmitted: (_) => search(1),
+                decoration: const InputDecoration(
+                  labelText: 'Autor (opcional)',
+                  isDense: true,
+                ),
+              );
+              final yearField = TextField(
+                key: const ValueKey('book-match-year-filter'),
+                controller: yearFilter,
+                enabled: !busy,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => _scheduleMatch(query.text),
+                onSubmitted: (_) => search(1),
+                decoration: const InputDecoration(
+                  labelText: 'Ano (opcional)',
+                  hintText: 'Ex.: 2016',
+                  isDense: true,
+                ),
+              );
+              final compact =
+                  constraints.maxWidth < 300 ||
+                  MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    authorField,
+                    const SizedBox(height: MiauSpacing.buttonGap),
+                    yearField,
+                  ],
+                );
+              }
+              return Row(
+                spacing: MiauSpacing.buttonGap,
+                children: [
+                  Expanded(flex: 2, child: authorField),
+                  Expanded(child: yearField),
+                ],
+              );
+            },
+          ),
+        ),
+      const SizedBox(height: MiauSpacing.buttonGap),
       FilledButton(
         onPressed: busy ? null : () => search(1),
         child: const Text('Pesquisar'),
@@ -1283,6 +1363,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
             final mismatch = widget.mismatchReason?.call(entry);
             final saved =
                 mismatch == null && widget.alreadySaved?.call(entry) == true;
+            final yearNote = widget.matchMode && entry.kind == MediaKind.book
+                ? bookYearMatchNote(entry, yearFilter.text)
+                : null;
             return Card(
               child: ListTile(
                 leading: MediaPoster(url: entry.poster, kind: entry.kind),
@@ -1299,6 +1382,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       if (entry.total > 0) '${entry.total} páginas',
                     ],
                     entry.releaseYear,
+                    if (entry.kind == MediaKind.book &&
+                        entry.bookEditionYear.isNotEmpty &&
+                        entry.bookEditionYear != entry.releaseYear)
+                      'Edição ${entry.bookEditionYear}',
+                    ?yearNote,
                     entry.source,
                     if (widget.matchMode) ...entry.platforms.take(3),
                     entry.externalRating,
@@ -1376,7 +1464,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
           // Keep the search visible in the modal. On very short windows or
           // while the keyboard occupies most of the screen, allow the entire
           // body to scroll so no controls overflow.
-          final searchHeight = widget.kind == MediaKind.game ? 300.0 : 200.0;
+          final searchHeight = widget.kind == MediaKind.game
+              ? 300.0
+              : widget.kind == MediaKind.book && widget.matchMode
+              ? 270.0
+              : 200.0;
           if (!widget.embedded || constraints.maxHeight < searchHeight) {
             return ListView(
               padding: padding,
