@@ -149,6 +149,23 @@ class AwardEdition {
     final year = json['year'] as int;
     final rows = json['nominees'] as List;
     if (rows.length > 2000) throw const FormatException('Invalid slate');
+    final parsedNominees = [
+      for (final row in rows)
+        AwardNominee(
+          workId: row['work_id'] as String,
+          title: row['title'] as String,
+          category: AwardCategory.values.firstWhere(
+            (c) => c.key == row['category'],
+          ),
+          releaseYear: row['release_year'] as int,
+          moderation: AwardModeration.approved,
+          poster: row['poster'] as String? ?? '',
+          origin: row['origin'] as String? ?? 'community',
+          catalogIds:
+              (row['catalog_ids'] as List?)?.whereType<String>().toList() ??
+              const [],
+        ),
+    ];
     return AwardEdition(
       year: year,
       rules: json['rules'] as String,
@@ -156,25 +173,11 @@ class AwardEdition {
       closesAt: DateTime.parse(json['closes_at'] as String),
       isOpen: json['is_open'] == true,
       nominationsOpen: json['nominations_open'] == true,
-      booksEnabled: json['books_enabled'] == true,
+      booksEnabled:
+          json['books_enabled'] == true ||
+          parsedNominees.any((n) => n.category.kind == MediaKind.book),
       hasResults: json['has_results'] == true,
-      nominees: [
-        for (final row in rows)
-          AwardNominee(
-            workId: row['work_id'] as String,
-            title: row['title'] as String,
-            category: AwardCategory.values.firstWhere(
-              (c) => c.key == row['category'],
-            ),
-            releaseYear: row['release_year'] as int,
-            moderation: AwardModeration.approved,
-            poster: row['poster'] as String? ?? '',
-            origin: row['origin'] as String? ?? 'community',
-            catalogIds:
-                (row['catalog_ids'] as List?)?.whereType<String>().toList() ??
-                const [],
-          ),
-      ],
+      nominees: parsedNominees,
     );
   }
 
@@ -210,8 +213,157 @@ String? awardCatalogId(MediaEntry entry) {
   return [
     entry.id,
     ...catalogIdentifiers(entry),
+    ...entry.externalIds.map((id) => id.trim()),
   ].where(valid.hasMatch).firstOrNull;
 }
 
 AwardCategory awardCategoryFor(AwardPrize prize, MediaKind kind) =>
     AwardCategory.values.firstWhere((c) => c.prize == prize && c.kind == kind);
+
+MediaKind awardMediaKindFromKey(String key) => switch (key) {
+  'film' => MediaKind.film,
+  'series' => MediaKind.series,
+  'anime' => MediaKind.anime,
+  'game' => MediaKind.game,
+  'book' => MediaKind.book,
+  _ => throw FormatException('Unknown award kind: $key'),
+};
+
+class AwardExistingWork {
+  const AwardExistingWork({
+    required this.workId,
+    required this.kind,
+    required this.title,
+    required this.releaseYear,
+    this.poster = '',
+    this.catalogIds = const [],
+  });
+  final String workId;
+  final MediaKind kind;
+  final String title;
+  final int releaseYear;
+  final String poster;
+  final List<String> catalogIds;
+
+  factory AwardExistingWork.fromJson(Map<String, dynamic> json) =>
+      AwardExistingWork(
+        workId: json['work_id'] as String,
+        kind: awardMediaKindFromKey(json['kind'] as String),
+        title: json['title'] as String,
+        releaseYear: json['release_year'] as int,
+        poster: json['poster'] as String? ?? '',
+        catalogIds:
+            (json['catalog_ids'] as List?)?.whereType<String>().toList() ??
+            const [],
+      );
+}
+
+class AwardPendingSuggestion {
+  const AwardPendingSuggestion({
+    required this.year,
+    required this.category,
+    required this.catalogId,
+    required this.title,
+    required this.suggestionCount,
+    this.firstSuggestedAt,
+    this.lastSuggestedAt,
+    this.matchedWorkId,
+    this.matchedTitle,
+    this.matchedPoster = '',
+    this.matchedReleaseYear,
+    this.alreadyInCategory = false,
+    this.existingAliases = const [],
+  });
+  final int year;
+  final AwardCategory category;
+  final String catalogId;
+  final String title;
+  final int suggestionCount;
+  final DateTime? firstSuggestedAt, lastSuggestedAt;
+  final String? matchedWorkId, matchedTitle;
+  final String matchedPoster;
+  final int? matchedReleaseYear;
+  final bool alreadyInCategory;
+  final List<String> existingAliases;
+
+  String get displayTitle =>
+      (matchedTitle != null && matchedTitle!.trim().isNotEmpty)
+      ? matchedTitle!
+      : title;
+
+  factory AwardPendingSuggestion.fromJson(Map<String, dynamic> json) =>
+      AwardPendingSuggestion(
+        year: json['year'] as int,
+        category: AwardCategory.values.firstWhere(
+          (c) => c.key == json['category'],
+        ),
+        catalogId: json['catalog_id'] as String,
+        title: json['title'] as String,
+        suggestionCount: (json['suggestion_count'] as num?)?.toInt() ?? 1,
+        firstSuggestedAt: json['first_suggested_at'] is String
+            ? DateTime.tryParse(json['first_suggested_at'] as String)
+            : null,
+        lastSuggestedAt: json['last_suggested_at'] is String
+            ? DateTime.tryParse(json['last_suggested_at'] as String)
+            : null,
+        matchedWorkId: json['matched_work_id'] as String?,
+        matchedTitle: json['matched_title'] as String?,
+        matchedPoster: json['matched_poster'] as String? ?? '',
+        matchedReleaseYear: (json['matched_release_year'] as num?)?.toInt(),
+        alreadyInCategory: json['already_in_category'] == true,
+        existingAliases:
+            (json['existing_aliases'] as List?)?.whereType<String>().toList() ??
+            const [],
+      );
+}
+
+class AwardModerationQueue {
+  const AwardModerationQueue({
+    required this.year,
+    required this.published,
+    required this.canModerate,
+    this.items = const [],
+    this.existingWorks = const [],
+  });
+  final int year;
+  final bool published;
+  final bool canModerate;
+  final List<AwardPendingSuggestion> items;
+  final List<AwardExistingWork> existingWorks;
+
+  factory AwardModerationQueue.fromJson(Map<String, dynamic> json) =>
+      AwardModerationQueue(
+        year: json['year'] as int,
+        published: json['published'] == true,
+        canModerate: json['can_moderate'] == true,
+        items: [
+          for (final row in (json['items'] as List? ?? const []))
+            AwardPendingSuggestion.fromJson(row as Map<String, dynamic>),
+        ],
+        existingWorks: [
+          for (final row in (json['existing_works'] as List? ?? const []))
+            AwardExistingWork.fromJson(row as Map<String, dynamic>),
+        ],
+      );
+}
+
+class AwardModerationOutcome {
+  const AwardModerationOutcome({
+    required this.decision,
+    this.workId,
+    required this.updatedSuggestions,
+    this.deduplicated = false,
+  });
+  final String decision;
+  final String? workId;
+  final int updatedSuggestions;
+  final bool deduplicated;
+
+  factory AwardModerationOutcome.fromJson(Map<String, dynamic> json) =>
+      AwardModerationOutcome(
+        decision: json['decision'] as String,
+        workId: json['work_id'] as String?,
+        updatedSuggestions: (json['updated_suggestions'] as num?)?.toInt() ?? 0,
+        deduplicated: json['deduplicated'] == true,
+      );
+}

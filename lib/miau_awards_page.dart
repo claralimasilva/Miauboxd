@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_backup.dart';
 import 'library.dart';
+import 'miau_award_moderation_page.dart';
 import 'miau_award_service.dart';
 import 'miau_award_results.dart';
 import 'miau_award_suggestion_page.dart';
@@ -17,27 +18,46 @@ class MiauAwardsPage extends StatefulWidget {
     super.key,
     this.enabled = const bool.fromEnvironment('MIAU_AWARDS_ENABLED'),
     this.onOpenWork,
+    this.service,
   });
   final bool enabled;
   final Future<void> Function(MediaEntry)? onOpenWork;
+  final MiauAwardService? service;
 
   @override
   State<MiauAwardsPage> createState() => _MiauAwardsPageState();
 }
 
 class _MiauAwardsPageState extends State<MiauAwardsPage> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   final client = http.Client();
-  late final service = MiauAwardService(MiauCloud(client));
+  late final service = widget.service ?? MiauAwardService(MiauCloud(client));
   AwardEdition? edition;
   bool loading = false, failed = false;
+  bool _isAdmin = false;
   DateTime? _lastManualRefresh;
 
   @override
   void initState() {
     super.initState();
+    MiauCloud.localAccountRevision.addListener(_onAccountChanged);
     if (widget.enabled) {
       edition = MiauAwardService.cachedEdition;
       if (!MiauAwardService.hasFreshEdition) load(force: false);
+      _checkAdmin();
+    }
+  }
+
+  void _onAccountChanged() {
+    if (!mounted) return;
+    if (_isAdmin) setState(() => _isAdmin = false);
+    if (widget.enabled) _checkAdmin();
+  }
+
+  Future<void> _checkAdmin() async {
+    final allowed = await service.isAdmin();
+    if (mounted && allowed != _isAdmin) {
+      setState(() => _isAdmin = allowed);
     }
   }
 
@@ -58,6 +78,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
     try {
       final result = await service.current(force: force);
       if (mounted) setState(() => edition = result);
+      if (force) await _checkAdmin();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -71,6 +92,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
 
   @override
   void dispose() {
+    MiauCloud.localAccountRevision.removeListener(_onAccountChanged);
     client.close();
     super.dispose();
   }
@@ -78,8 +100,33 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final showSuggest =
+        widget.enabled &&
+        edition?.acceptsSuggestions(DateTime.now()) == true &&
+        !failed;
     return Scaffold(
-      appBar: AppBar(title: const Text('Premiações da comunidade')),
+      key: _scaffoldKey,
+      appBar: AppBar(
+        title: const Text('Premiações da comunidade'),
+        actions: [
+          if (_isAdmin)
+            IconButton(
+              tooltip: 'Indicações pendentes',
+              onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
+              icon: const Icon(Icons.fact_check_outlined),
+            ),
+        ],
+      ),
+      endDrawer: _isAdmin
+          ? AwardModerationDrawer(
+              service: service,
+              year: edition?.year,
+              onChanged: () {
+                _lastManualRefresh = null;
+                load(force: true);
+              },
+            )
+          : null,
       body: RefreshIndicator(
         onRefresh: load,
         child: ListView(
@@ -136,9 +183,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                           ),
                         ),
                       ),
-                    if (widget.enabled &&
-                        edition?.acceptsSuggestions(DateTime.now()) == true &&
-                        !failed)
+                    if (showSuggest)
                       FilledButton.icon(
                         onPressed: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
@@ -152,6 +197,15 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                         ),
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('Indicar uma obra'),
+                      ),
+                    if (showSuggest && _isAdmin)
+                      const SizedBox(height: MiauSpacing.buttonGap),
+                    if (_isAdmin)
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _scaffoldKey.currentState?.openEndDrawer(),
+                        icon: const Icon(Icons.fact_check_outlined),
+                        label: const Text('Indicações pendentes'),
                       ),
                     const SizedBox(height: 16),
                     for (final prize in AwardPrize.values)
@@ -175,56 +229,79 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                               ),
                               const SizedBox(height: 8),
                               LayoutBuilder(
-                                builder: (context, constraints) => Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    for (final category
-                                        in AwardCategory.values.where(
-                                          (category) =>
-                                              category.prize == prize &&
-                                              (category.kind !=
-                                                      MediaKind.book ||
-                                                  edition?.booksEnabled ==
-                                                      true),
-                                        ))
-                                      SizedBox(
-                                        width: (constraints.maxWidth - 8) / 2,
-                                        child: OutlinedButton(
-                                          style: OutlinedButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 4,
-                                              vertical: 12,
+                                builder: (context, constraints) {
+                                  final categories = AwardCategory.values
+                                      .where(
+                                        (category) =>
+                                            category.prize == prize &&
+                                            (category.kind != MediaKind.book ||
+                                                edition?.booksEnabled == true),
+                                      )
+                                      .toList();
+                                  final singleColumn =
+                                      constraints.maxWidth < 200;
+                                  final halfWidth =
+                                      (constraints.maxWidth -
+                                          MiauSpacing.buttonGap) /
+                                      2;
+                                  return Wrap(
+                                    spacing: MiauSpacing.buttonGap,
+                                    runSpacing: MiauSpacing.buttonGap,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < categories.length;
+                                        i++
+                                      )
+                                        SizedBox(
+                                          width:
+                                              singleColumn ||
+                                                  (categories.length.isOdd &&
+                                                      i ==
+                                                          categories.length - 1)
+                                              ? constraints.maxWidth
+                                              : halfWidth,
+                                          child: OutlinedButton(
+                                            style: OutlinedButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                    vertical: 12,
+                                                  ),
+                                            ),
+                                            onPressed: () =>
+                                                Navigator.of(
+                                                  context,
+                                                ).push<void>(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        AwardCategoryPage(
+                                                          category:
+                                                              categories[i],
+                                                          edition:
+                                                              loading || failed
+                                                              ? _readOnlyEdition(
+                                                                  edition,
+                                                                )
+                                                              : edition,
+                                                          service:
+                                                              widget.enabled
+                                                              ? service
+                                                              : null,
+                                                          onOpenWork:
+                                                              widget.onOpenWork,
+                                                        ),
+                                                  ),
+                                                ),
+                                            child: Text(
+                                              categories[i].label,
+                                              textAlign: TextAlign.center,
                                             ),
                                           ),
-                                          onPressed: () => Navigator.of(context)
-                                              .push<void>(
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      AwardCategoryPage(
-                                                        category: category,
-                                                        edition:
-                                                            loading || failed
-                                                            ? _readOnlyEdition(
-                                                                edition,
-                                                              )
-                                                            : edition,
-                                                        service: widget.enabled
-                                                            ? service
-                                                            : null,
-                                                        onOpenWork:
-                                                            widget.onOpenWork,
-                                                      ),
-                                                ),
-                                              ),
-                                          child: Text(
-                                            category.label,
-                                            textAlign: TextAlign.center,
-                                          ),
                                         ),
-                                      ),
-                                  ],
-                                ),
+                                    ],
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -275,7 +352,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
           rules: value.rules,
           opensAt: value.opensAt,
           closesAt: value.closesAt,
+          nominationsOpen: value.nominationsOpen,
           hasResults: value.hasResults,
+          booksEnabled: value.booksEnabled,
         );
 }
 

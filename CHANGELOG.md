@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Nas Premiações da comunidade, a grade agora acomoda Melhor Livro e Pior Livro com equilíbrio em celulares e no computador assim que a edição habilitar livros, reconhecendo também identificadores alternativos de livros (ISBN, Open Library, Google Books e Apple Books) nas indicações.
+- Em Premiações, contas administradoras autorizadas pelo servidor ganharam a gaveta Indicações pendentes para conferir capa, obra, categoria, contagem agregada e duplicatas, com ações para aprovar, vincular aliases à mesma obra ou rejeitar antes da abertura da votação. Usuários comuns não veem a área administrativa nem propostas privadas.
 - Na busca manual de capa e sinopse de livros, agora dá para filtrar por autor e ano (ambos opcionais). As sugestões mostram título, autoria, ano da obra, ano da edição quando for diferente, editora e capa, priorizando o ano informado sem esconder opções sem data.
 - A busca de livros no Descobrir e na edição de capa agora usa a mesma normalização e consulta o catálogo brasileiro BAU quando faltam edições exatas em português, mantendo os resultados alinhados sem repetir chamadas.
 - No Android, a busca em lote de capas mostra uma notificação discreta de progresso com a contagem de livros verificados, atualizada em ritmo moderado mesmo ao sair do app; ao terminar, ela fecha e exibe o resultado agregado, abrindo a lista ao tocar.
