@@ -1,3 +1,4 @@
+import 'miau_spacing.dart';
 import 'platform_support.dart';
 import 'app_failure.dart';
 
@@ -332,6 +333,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ),
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () async {

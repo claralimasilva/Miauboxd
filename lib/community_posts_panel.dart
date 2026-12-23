@@ -9,6 +9,7 @@ import 'community_posts.dart';
 import 'community_inline_actions.dart';
 import 'community_reply_page.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
@@ -796,6 +797,7 @@ class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
         content: const Text(
           'Marque apenas se o comentário revelar acontecimentos além desta obra ou episódio.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

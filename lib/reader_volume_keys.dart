@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_backup.dart';
+import 'miau_spacing.dart';
 
 /// The Activity owns the physical key dispatch. Dart sends only a short-lived
 /// opt-in lease for the currently visible reader, never catches the same key.
@@ -198,6 +199,7 @@ class _ReaderVolumeKeysState extends State<ReaderVolumeKeys>
           'No leitor, volume − avança e volume + volta uma página. '
           'Fora do leitor, os botões continuam controlando o som.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

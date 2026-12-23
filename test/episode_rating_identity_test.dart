@@ -160,8 +160,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final label in [
-      'Avaliou Obra',
-      'Avaliou o episódio 3 · Obra',
+      'Avaliou',
+      'Avaliou o episódio 3',
       '@miau publicou uma resenha em Obra',
       '@miau publicou uma resenha do episódio 3 de Obra',
       '@miau fez uma publicação em Obra',

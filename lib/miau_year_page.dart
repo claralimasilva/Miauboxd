@@ -12,6 +12,7 @@ import 'miau_rewards.dart';
 import 'miau_rewards_page.dart' show MiauMedal;
 
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'miau_year.dart';
 import 'share_image_file.dart';
 import 'statistics.dart';
@@ -415,8 +416,11 @@ class _MiauYearPageState extends State<MiauYearPage> {
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: MiauSpacing.buttonGap,
+              runSpacing: MiauSpacing.buttonGap,
               children: [
                 IconButton(
                   tooltip: 'Anterior',

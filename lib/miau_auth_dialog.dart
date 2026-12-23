@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'miau_spacing.dart';
+
 enum MiauAuthMode { signIn, signUp, recovery }
 
 /// A single themed, responsive form, shared by welcome and settings.
@@ -417,10 +419,12 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         label: const Text('Entrar com a Conta Miau'),
                       ),
                       if (_waitingOAuth) ...[
+                        const SizedBox(height: MiauSpacing.buttonGap),
                         OutlinedButton(
                           onPressed: _busy ? null : _checkOAuthCallback,
                           child: const Text('Concluir acesso'),
                         ),
+                        const SizedBox(height: MiauSpacing.buttonGap),
                         TextButton(
                           onPressed: _busy ? null : _cancelCentral,
                           child: const Text('Cancelar acesso pelo navegador'),
@@ -607,6 +611,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                               ),
                       ),
                       if (recovery && _codeSent)
+                        const SizedBox(height: MiauSpacing.buttonGap),
+                      if (recovery && _codeSent)
                         TextButton(
                           onPressed: _busy
                               ? null
@@ -655,10 +661,12 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                               )
                             : const Text('Confirmar e entrar'),
                       ),
+                      const SizedBox(height: MiauSpacing.buttonGap),
                       TextButton(
                         onPressed: _busy ? null : _resendConfirmation,
                         child: const Text('Reenviar código'),
                       ),
+                      const SizedBox(height: MiauSpacing.buttonGap),
                       TextButton(
                         onPressed: _busy
                             ? null
@@ -666,13 +674,16 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         child: const Text('Já confirmei pelo link / entrar'),
                       ),
                     ],
-                    if (recovery)
+                    if (recovery) ...[
+                      const SizedBox(height: MiauSpacing.buttonGap),
                       TextButton(
                         onPressed: _busy
                             ? null
                             : () => _switch(MiauAuthMode.signIn),
                         child: const Text('Voltar para entrar'),
                       ),
+                    ],
+                    const SizedBox(height: MiauSpacing.buttonGap),
                     TextButton(
                       onPressed: _busy
                           ? null

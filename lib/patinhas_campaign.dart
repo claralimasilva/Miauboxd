@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'miau_year_page.dart';
 import 'miau_awards_page.dart';
 
@@ -268,6 +269,7 @@ class PatinhasCampaignDialog extends StatelessWidget {
           ],
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),

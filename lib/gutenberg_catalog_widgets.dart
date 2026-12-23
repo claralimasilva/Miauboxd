@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:http/http.dart' as http;
 
 import 'gutenberg_catalog.dart';
+import 'miau_spacing.dart';
 
 class GutenbergCatalogControl extends StatefulWidget {
   const GutenbergCatalogControl({
@@ -160,7 +161,8 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
           'O índice público fica só neste aparelho. Nenhum ebook é baixado pelo Miauboxd.',
         ),
         Wrap(
-          spacing: 8,
+          spacing: MiauSpacing.buttonGap,
+          runSpacing: MiauSpacing.buttonGap,
           children: [
             TextButton(
               onPressed: busy ? null : () => _load(_fetchOfficialCatalog),

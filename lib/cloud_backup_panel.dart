@@ -11,6 +11,7 @@ import 'integration_credential_backup.dart';
 import 'miau_auth_dialog.dart';
 import 'google_mark.dart';
 import 'miau_oauth_browser.dart';
+import 'miau_spacing.dart';
 import 'web_push_devices.dart';
 
 import 'package:flutter/foundation.dart';
@@ -200,6 +201,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         builder: (ctx) => AlertDialog(
           title: Text(title),
           content: Text(body),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -512,6 +514,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               ),
             ),
           ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -638,6 +641,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 ],
               ),
             ),
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -702,6 +706,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             ],
           ),
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'discover_hidden.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 
 Future<bool> confirmDiscoverVisibility(
   BuildContext context,
@@ -27,6 +28,7 @@ Future<bool> confirmDiscoverVisibility(
             ? '“${entry.title}” poderá aparecer novamente nas sugestões.'
             : '“${entry.title}” não aparecerá nas sugestões. Sua biblioteca, histórico e a busca manual não mudam.',
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),

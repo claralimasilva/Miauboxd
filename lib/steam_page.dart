@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'game_details_cache.dart';
+import 'miau_spacing.dart';
 import 'steam.dart';
 
 class SteamPage extends StatefulWidget {
@@ -247,6 +248,7 @@ class _SteamPageState extends State<SteamPage> {
         content: Text(
           '${candidates.length} jogos com horas registradas serão movidos de Quero jogar para Jogando.',
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -342,6 +344,7 @@ class _SteamPageState extends State<SteamPage> {
             icon: const Icon(Icons.sync_rounded),
             label: const Text('Sincronizar biblioteca'),
           ),
+          const SizedBox(height: MiauSpacing.buttonGap),
           TextButton(
             onPressed: !ready || busy
                 ? null
@@ -361,6 +364,7 @@ class _SteamPageState extends State<SteamPage> {
                   },
             child: const Text('Desconectar Steam'),
           ),
+          const SizedBox(height: MiauSpacing.buttonGap),
           OutlinedButton(
             onPressed: busy ? null : repairImportedStatus,
             child: const Text('Corrigir status de jogos importados'),
@@ -373,6 +377,7 @@ class _SteamPageState extends State<SteamPage> {
               onPressed: busy || selected.isEmpty ? null : importSelected,
               child: Text('Importar selecionados (${selected.length})'),
             ),
+            const SizedBox(height: MiauSpacing.buttonGap),
             TextButton(
               onPressed: busy
                   ? null

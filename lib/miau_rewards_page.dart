@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
 import 'miau_rewards.dart';
+import 'miau_spacing.dart';
 import 'share_image_file.dart';
 
 class MiauMedal extends StatelessWidget {
@@ -353,6 +354,7 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
+                    spacing: MiauSpacing.buttonGap,
                     children: [
                       if (completed.contains(goal.id))
                         IconButton(
@@ -382,6 +384,8 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                                   context: context,
                                   builder: (context) => AlertDialog(
                                     title: const Text('Excluir meta?'),
+                                    actionsOverflowButtonSpacing:
+                                        MiauSpacing.buttonGap,
                                     actions: [
                                       TextButton(
                                         onPressed: () =>
@@ -497,6 +501,7 @@ class _GoalEditorState extends State<_GoalEditor> {
         ),
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),

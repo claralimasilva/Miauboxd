@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'library.dart';
+import 'miau_spacing.dart';
 
 /// A review is not evidence that an entire series or game was completed.
 bool needsReviewStatus(MediaKind kind, MediaStatus? status) =>
@@ -34,6 +35,7 @@ Future<ReviewStatusChoice?> askReviewStatus(
         'Deseja atualizar o status antes de ${posting ? 'publicar' : 'salvar a avaliação'}?'
         '${noStatus ? ' Se mantiver sem marcar, a obra ficará na lista de desejos.' : ''}',
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, ReviewStatusChoice.keep),

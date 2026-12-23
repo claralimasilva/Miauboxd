@@ -1,3 +1,4 @@
+import 'miau_spacing.dart';
 import 'platform_support.dart';
 
 import 'dart:convert';
@@ -203,6 +204,7 @@ class _ReminderDialogState extends State<_ReminderDialog> {
         ],
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       if (widget.initial != null)
         TextButton(

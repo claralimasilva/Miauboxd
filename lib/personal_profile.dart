@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'profile_summary.dart';
 import 'share_image_file.dart';
 
@@ -48,6 +49,7 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
           decoration: const InputDecoration(hintText: 'Nome ou apelido'),
           onFieldSubmitted: (value) => Navigator.pop(context, value.trim()),
         ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

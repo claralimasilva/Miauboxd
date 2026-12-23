@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'cloud_backup.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'social_remote_library.dart';
 
 /// The friends feed is loaded only after an explicit tap. No hidden Discover
@@ -50,6 +51,7 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
             content: const Text(
               'Entre na Conta Miau para acompanhar as atividades dos seus amigos.',
             ),
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext),

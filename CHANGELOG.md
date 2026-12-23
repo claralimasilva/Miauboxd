@@ -14,6 +14,8 @@
 - A busca de capas e edições brasileiras espera o catálogo BAU terminar de procurar, em vez de desistir na primeira resposta. Livros que apareciam sem capa podem encontrar uma agora.
 - Ao avaliar um episódio, a janela de nota e a de resenha dizem qual é o episódio. No feed dos amigos e na Comunidade, a avaliação de um episódio não parece mais ser da obra inteira.
 - Tocar na atividade de um episódio, em Atividades e na Comunidade, abre aquele episódio quando a obra está na sua biblioteca.
+- Em Atividades dos amigos, o cartão não repete mais o nome da obra e ficou mais baixo. O botão de denunciar aparece também nas avaliações, no canto do cabeçalho.
+- Os botões Aceitar e Recusar ficaram iguais em todo o app, com área de toque confortável e espaçamento uniforme entre ações, inclusive em telas estreitas e com fonte ampliada.
 - A Comunidade pode mostrar quando alguém começou ou concluiu séries, animes e jogos, assistiu a um filme ou leu um livro. Só aparece quem ativar em Privacidade do perfil; começa desligado.
 - No Juntos, dá para enviar de novo o convite a quem ainda não entrou no grupo.
 - A janela de nota do episódio mostra também a temporada quando o catálogo a informa.
