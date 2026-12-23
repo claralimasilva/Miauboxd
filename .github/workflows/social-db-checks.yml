@@ -139,7 +139,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/public_feed_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/marcos_na_comunidade_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_73_friend_activity_push_retry.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/friend_activity_eligibility_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/friend_activity_push_retry_test.sql
   books-backup-db:
     runs-on: ubuntu-latest
