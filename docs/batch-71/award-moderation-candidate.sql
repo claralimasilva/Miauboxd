@@ -11,6 +11,7 @@ create table if not exists miauboxd_award_private.admins (
 );
 alter table miauboxd_award_private.admins enable row level security;
 revoke all on table miauboxd_award_private.admins from public, anon, authenticated;
+grant usage on schema miauboxd_award_private to service_role;
 grant select, insert, delete on table miauboxd_award_private.admins to service_role;
 
 create or replace function miauboxd_award_private.is_admin() returns boolean
