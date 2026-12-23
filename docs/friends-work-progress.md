@@ -16,6 +16,9 @@ Os quatro RPCs exigem um perfil da Conta Miau não anônimo, não moderado.
   e título de uma entrada vinculada ao catálogo; não use ID local, notas,
   título personalizado, arquivos, links ou fanfic privada. A chave é
   `tipo:fonte:id`, com segmentos adicionais permitidos.
+  Chamar de novo para quem não entrou (pendente ou recusado) renova o convite,
+  com 5 minutos entre envios e até 3 reenvios em 24 horas por pessoa e obra
+  (`batch_71`). Quem já entrou não muda, e a resposta não revela recusa.
 - `miauboxd_friends_work_respond(p_group,p_accept)`: aceita ou recusa o
   próprio convite. `false` também permite sair de uma roda aceita. Recriar
   uma amizade não ressuscita consentimentos vinculados à relação anterior.

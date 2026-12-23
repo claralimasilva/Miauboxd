@@ -207,6 +207,11 @@ abstract interface class FriendsWorkAccess {
   );
 }
 
+/// The server refused because too many invitations were sent recently.
+class FriendsInviteLimit implements Exception {
+  const FriendsInviteLimit();
+}
+
 class FriendsWorkService implements FriendsWorkAccess {
   FriendsWorkService(this.cloud)
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
@@ -229,6 +234,9 @@ class FriendsWorkService implements FriendsWorkAccess {
     );
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (operation == 'invite' && response.body.contains('"54000"')) {
+        throw const FriendsInviteLimit();
+      }
       throw const CloudFailure('Não foi possível abrir Juntos.');
     }
     return jsonDecode(response.body);

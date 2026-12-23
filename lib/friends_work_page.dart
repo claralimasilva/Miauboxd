@@ -53,7 +53,10 @@ class FriendsWorkPanel extends StatefulWidget {
 class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
   List<FriendsWorkGroup> _groups = const [];
   List<FriendsContribution> _contributions = const [];
-  final _sentThisSession = <String, Set<String>>{};
+
+  /// The server ignores a repeated invitation for five minutes.
+  static const _resendAfter = Duration(minutes: 5);
+  final _sentThisSession = <String, Map<String, DateTime>>{};
   bool _openingInvite = false;
   int _permissionRevision = SocialConnections.revision;
   var _busy = false;
@@ -186,11 +189,15 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
     try {
       await action();
       await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted && !_invalidAccount) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível concluir. Tente de novo.'),
+          SnackBar(
+            content: Text(
+              error is FriendsInviteLimit
+                  ? 'Limite de convites atingido. Tente de novo amanhã.'
+                  : 'Não foi possível concluir. Tente de novo.',
+            ),
           ),
         );
       }
@@ -212,7 +219,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
   Future<void> _openInvite(FriendsWorkReference work) async {
     final access = widget.service;
     final invited = <String, bool>{
-      for (final id in _sentThisSession[work.key] ?? const <String>{})
+      for (final id in _sentThisSession[work.key]?.keys ?? const <String>[])
         id: false,
       for (final group in _groups)
         if (group.ownerId == widget.user && group.work.key == work.key)
@@ -232,13 +239,20 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       builder: (_) => _InviteFriendDialog(
         load: (offset) => widget.service.friends(widget.user, offset: offset),
         invited: invited,
+        recent: {
+          for (final MapEntry(:key, :value)
+              in (_sentThisSession[work.key] ?? const <String, DateTime>{})
+                  .entries)
+            if (DateTime.now().difference(value) < _resendAfter) key,
+        },
       ),
     );
     if (candidate == null || !mounted || _invalidAccount) return;
+    final again = invited.containsKey(candidate.id);
     final send = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Enviar convite?'),
+        title: Text(again ? 'Enviar o convite de novo?' : 'Enviar convite?'),
         content: Text(
           '${candidate.name} verá o título “${work.title}”. Seu progresso '
           'só será enviado se você o compartilhar depois.',
@@ -250,7 +264,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Convidar'),
+            child: Text(again ? 'Enviar de novo' : 'Convidar'),
           ),
         ],
       ),
@@ -259,7 +273,14 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       await _mutate(() async {
         await widget.service.invite(widget.user, candidate.id, work);
         if (_available) {
-          (_sentThisSession[work.key] ??= <String>{}).add(candidate.id);
+          (_sentThisSession[work.key] ??= {})[candidate.id] = DateTime.now();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Convite enviado para ${candidate.name}.'),
+              ),
+            );
+          }
         }
       });
     }
@@ -623,9 +644,14 @@ class _FriendsWorkTileState extends State<_FriendsWorkTile> {
 }
 
 class _InviteFriendDialog extends StatefulWidget {
-  const _InviteFriendDialog({required this.load, required this.invited});
+  const _InviteFriendDialog({
+    required this.load,
+    required this.invited,
+    required this.recent,
+  });
   final Future<List<SocialPerson>> Function(int) load;
   final Map<String, bool> invited;
+  final Set<String> recent;
 
   @override
   State<_InviteFriendDialog> createState() => _InviteFriendDialogState();
@@ -682,10 +708,14 @@ class _InviteFriendDialogState extends State<_InviteFriendDialog> {
                     ? Text(
                         widget.invited[friend.id] == true
                             ? 'No grupo'
-                            : 'Convidado',
+                            : widget.recent.contains(friend.id)
+                            ? 'Convidado'
+                            : 'Convidar de novo',
                       )
                     : null,
-                onTap: widget.invited.containsKey(friend.id)
+                onTap:
+                    widget.invited[friend.id] == true ||
+                        widget.recent.contains(friend.id)
                     ? null
                     : () => Navigator.pop(context, friend),
               ),
