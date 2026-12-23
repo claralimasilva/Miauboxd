@@ -6,7 +6,6 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:miauboxd/api_cache.dart';
-import 'package:miauboxd/cache_rules.dart';
 import 'package:miauboxd/cache_store.dart';
 
 void main() {
@@ -303,29 +302,6 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getString('library_v1'), 'personal');
       },
-    );
-  });
-
-  test('eviction rule frees space down to the target, never protected', () {
-    CacheUse item(String key, int bytes, int used) =>
-        (key: key, bytes: bytes, lastUsed: used);
-    final items = [item('c', 40, 3), item('a', 40, 1), item('b', 40, 2)];
-    expect(
-      selectCacheEvictions(items, maxBytes: 120, targetBytes: 60),
-      isEmpty,
-    );
-    expect(selectCacheEvictions(items, maxBytes: 100, targetBytes: 60), [
-      'a',
-      'b',
-    ]);
-    expect(
-      selectCacheEvictions(
-        items,
-        maxBytes: 100,
-        targetBytes: 90,
-        protect: {'a'},
-      ),
-      ['b'],
     );
   });
 }

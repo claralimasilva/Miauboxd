@@ -8,6 +8,7 @@ import 'cache_store.dart';
 import 'request_queue.dart';
 
 import 'package:http/http.dart' as http;
+import 'package:miau_core/miau_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// JSON payloads from catalog APIs are UTF-8, including vendor +json types.
@@ -53,7 +54,7 @@ class ApiCacheClient extends http.BaseClient {
   final SharedPreferences prefs;
   final DateTime Function() clock;
   bool usedStaleData = false;
-  final _pending = <String, Future<http.Response>>{};
+  final _pending = InFlight<http.Response>();
   DateTime? oldestStaleData;
   static final _queues = <String, RequestQueue>{};
   static final _failures = <String, int>{};
@@ -181,7 +182,6 @@ class ApiCacheClient extends http.BaseClient {
 
   // "Não encontrado" fica em um registro à parte, para nunca apagar a última
   // ficha válida, que continua servindo quando o provedor falha.
-  static const _missingTtl = Duration(hours: 6);
   static String _missingKey(String key) {
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     return '${prefix}missing:${key.substring(prefix.length)}';
@@ -194,45 +194,47 @@ class ApiCacheClient extends http.BaseClient {
     Map<String, dynamic>? cached,
   ) async {
     final now = clock().millisecondsSinceEpoch;
-    bool valid(Map<String, dynamic> row, Duration ttl) {
+    (http.Response, DateTime)? valid(Map<String, dynamic>? row) {
+      if (row == null) return null;
       final time = row['time'] as int;
-      return now >= time && now - time < ttl.inMilliseconds;
+      final ttl = cacheTtl(
+        // Registros antigos não têm a classificação e são todos válidos.
+        ResponseOutcome.values.asNameMap()[row['outcome']] ??
+            ResponseOutcome.success,
+        success: _ttl(request),
+      );
+      if (ttl == null || !isFresh(storedAt: time, now: now, ttl: ttl)) {
+        return null;
+      }
+      return (_cached(row), DateTime.fromMillisecondsSinceEpoch(time).add(ttl));
     }
 
-    (http.Response, DateTime) result(Map<String, dynamic> row, Duration ttl) =>
-        (
-          _cached(row),
-          DateTime.fromMillisecondsSinceEpoch(row['time'] as int).add(ttl),
-        );
-
-    final ttl = _ttl(request);
-    if (cached != null && valid(cached, ttl)) return result(cached, ttl);
-    final missing = await _readCache(_missingKey(key));
-    if (missing != null &&
-        missing['outcome'] == CatalogOutcome.notFound.name &&
-        valid(missing, _missingTtl)) {
-      return result(missing, _missingTtl);
-    }
-    return null;
+    return valid(cached) ?? valid(await _readCache(_missingKey(key)));
   }
 
-  static CatalogOutcome _outcome(
+  static ResponseOutcome _outcome(
     http.Response response, {
     required bool shared,
   }) {
     Object? json;
-    if (response.statusCode == 200 || response.statusCode == 404) {
+    var invalidJson = false;
+    if (const {200, 404, 410}.contains(response.statusCode)) {
       try {
         json = jsonDecode(catalogJsonBody(response));
       } on FormatException {
-        // Uma página de erro não prova que a obra não existe.
+        invalidJson = true;
       }
     }
-    return classifyCatalogResponse(response.statusCode, json, shared: shared);
+    return catalogOutcome(
+      response.statusCode,
+      json,
+      invalidJson: invalidJson,
+      shared: shared,
+    );
   }
 
   static bool isNotFound(http.Response response, {required bool shared}) =>
-      _outcome(response, shared: shared) == CatalogOutcome.notFound;
+      _outcome(response, shared: shared) == ResponseOutcome.notFound;
 
   http.Response _cached(Map<String, dynamic> value, {bool stale = false}) =>
       http.Response(
@@ -249,14 +251,14 @@ class ApiCacheClient extends http.BaseClient {
     String key,
     http.Response response,
     int generation, {
-    CatalogOutcome outcome = CatalogOutcome.success,
+    ResponseOutcome outcome = ResponseOutcome.success,
   }) async {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     final payload = jsonEncode({
       'time': clock().millisecondsSinceEpoch,
       // O corpo de um 404 varia por provedor e não é usado: guarda só o fato.
-      'body': response.statusCode == 404
+      'body': response.statusCode != 200
           ? '{"error":"not_found"}'
           : catalogJsonBody(response),
       'outcome': outcome.name,
@@ -360,10 +362,7 @@ class ApiCacheClient extends http.BaseClient {
 
   static bool _shareable(http.Response response) =>
       response.headers['x-miau-stale'] != 'true' &&
-      const {
-        CatalogOutcome.success,
-        CatalogOutcome.notFound,
-      }.contains(_outcome(response, shared: false));
+      _outcome(response, shared: false).resetsFailures;
 
   bool _blocked(String host) {
     final now = clock();
@@ -472,30 +471,27 @@ class ApiCacheClient extends http.BaseClient {
               ).timeout(_networkTimeout(host))
             : await sharedTransport(shared)
                   .timeout(const Duration(seconds: 40));
-        failed = response.statusCode >= 400;
-        if (response.statusCode >= 500) {
-          _recordFailure(budgetHost);
-        } else if (!failed && response.statusCode != 200) {
-          _recordSuccess(budgetHost);
+        final outcome = _outcome(response, shared: shared != null);
+        failed = !outcome.resetsFailures;
+        if (response.statusCode == 200 && outcome.countsAsFailure) {
+          throw const FormatException('Resposta inválida do catálogo');
         }
-        if (response.statusCode == 429 &&
-            response.headers['x-miau-local-quota'] != '1' &&
-            !isGuestCatalogQuota(response)) {
-          final next = retryAt(clock(), response.headers);
-          final previous = prefs.getInt(cooldownKey) ?? 0;
-          if (next > previous) {
-            await prefs.setInt(cooldownKey, next);
+        if (outcome.countsAsFailure) _recordFailure(budgetHost);
+        if (outcome.resetsFailures) _recordSuccess(budgetHost);
+        if (outcome == ResponseOutcome.rateLimited) {
+          if (response.headers['x-miau-local-quota'] != '1' &&
+              !isGuestCatalogQuota(response)) {
+            final next = retryAt(clock(), response.headers);
+            if (next > (prefs.getInt(cooldownKey) ?? 0)) {
+              await prefs.setInt(cooldownKey, next);
+            }
           }
-        }
-        if (response.statusCode == 429 && shared == null) {
           return await fallback(response);
         }
-        final outcome = _outcome(response, shared: shared != null);
-        if (outcome == CatalogOutcome.notFound) {
-          failed = false;
-          _recordSuccess(budgetHost);
-          if (!key.startsWith(episodePrefix) ||
-              generation == episodeGeneration) {
+        final current =
+            !key.startsWith(episodePrefix) || generation == episodeGeneration;
+        if (outcome == ResponseOutcome.notFound) {
+          if (current) {
             await _store(
               _missingKey(key),
               response,
@@ -503,30 +499,13 @@ class ApiCacheClient extends http.BaseClient {
               outcome: outcome,
             );
           }
-          return response;
-        }
-        if (response.statusCode == 200) {
-          final decoded = jsonDecode(catalogJsonBody(response));
-          if (decoded is Map &&
-              (decoded['Response'] == 'False' || decoded['errors'] != null)) {
-            failed = true;
-            if (outcome == CatalogOutcome.rateLimited) {
-              final next = retryAt(clock(), response.headers);
-              if (next > (prefs.getInt(cooldownKey) ?? 0)) {
-                await prefs.setInt(cooldownKey, next);
-              }
-              return await fallback(response);
-            }
-            return response;
-          }
-          _recordSuccess(budgetHost);
-          if (_storable(request.url, response, shared: shared != null) &&
-              (!key.startsWith(episodePrefix) ||
-                  generation == episodeGeneration)) {
+        } else if (response.statusCode == 200 &&
+            outcome == ResponseOutcome.success) {
+          if (current &&
+              _storable(request.url, response, shared: shared != null)) {
             await _store(key, response, generation);
           }
-        } else if (stale != null &&
-            (response.statusCode == 429 || response.statusCode >= 500)) {
+        } else if (stale != null && outcome.canUseStale) {
           return _cached(stale, stale: true);
         }
         return response;
@@ -604,17 +583,10 @@ class ApiCacheClient extends http.BaseClient {
       final pendingKey = key.startsWith(episodePrefix)
           ? '$key:$generation'
           : key;
-      final pending = _pending.putIfAbsent(
+      response = await _pending.run(
         pendingKey,
         () => _fetch(request, key, cached, generation),
       );
-      try {
-        response = await pending;
-      } finally {
-        if (identical(_pending[pendingKey], pending)) {
-          _pending.remove(pendingKey);
-        }
-      }
     }
     _checkCancelled();
     if (response.headers['x-miau-stale'] == 'true') {

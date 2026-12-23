@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:miau_core/miau_core.dart';
 import 'package:miauboxd/api_cache.dart';
 import 'package:miauboxd/cache_rules.dart';
 import 'package:miauboxd/catalog.dart';
@@ -188,15 +189,32 @@ void main() {
     expect(calls, 2);
   });
 
+  test('a refused request neither pauses the provider nor is kept', () async {
+    var calls = 0;
+    var status = 401;
+    Future<http.Response> network(http.Request _) async {
+      calls++;
+      return http.Response('{"error":"key"}', status);
+    }
+
+    final uri = Uri.https('refused.example', '/x');
+    for (var i = 0; i < 4; i++) {
+      expect((await direct(network).get(uri)).statusCode, 401);
+    }
+    status = 200;
+    expect((await direct(network).get(uri)).statusCode, 200);
+    expect(calls, 5);
+  });
+
   test('limits are never classified as missing', () {
-    CatalogOutcome omdb(String error) =>
-        classifyCatalogResponse(200, {'Response': 'False', 'Error': error});
-    expect(omdb('Request limit reached!'), CatalogOutcome.rateLimited);
-    expect(omdb('API key not found!'), CatalogOutcome.rejected);
-    expect(omdb('Series or season not found!'), CatalogOutcome.notFound);
-    expect(classifyCatalogResponse(429, null), CatalogOutcome.rateLimited);
-    expect(classifyCatalogResponse(502, null), CatalogOutcome.providerFailure);
-    expect(classifyCatalogResponse(401, null), CatalogOutcome.rejected);
-    expect(classifyCatalogResponse(200, []), CatalogOutcome.success);
+    ResponseOutcome omdb(String error) =>
+        catalogOutcome(200, {'Response': 'False', 'Error': error});
+    expect(omdb('Request limit reached!'), ResponseOutcome.rateLimited);
+    expect(omdb('API key not found!'), ResponseOutcome.rejected);
+    expect(omdb('Series or season not found!'), ResponseOutcome.notFound);
+    expect(catalogOutcome(429, null), ResponseOutcome.rateLimited);
+    expect(catalogOutcome(502, null), ResponseOutcome.providerFailure);
+    expect(catalogOutcome(401, null), ResponseOutcome.rejected);
+    expect(catalogOutcome(200, []), ResponseOutcome.success);
   });
 }

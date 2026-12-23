@@ -1,7 +1,12 @@
 /// Regras puras do cache de catálogo, sem rede, banco ou Flutter.
 library;
 
+import 'package:miau_core/miau_core.dart';
+
 /// Une chamadas iguais em andamento feitas por donos diferentes.
+///
+/// Complementa o `InFlight` do miau_core, que vale dentro de um cliente e
+/// repassa o erro a todos: aqui fechar uma tela não pode derrubar outra.
 ///
 /// Quem acompanha só aproveita uma resposta utilizável. Se o dono falhar ou
 /// for encerrado, [join] devolve null e quem esperava faz a própria consulta.
@@ -36,83 +41,45 @@ class CallSharing<T> {
   }
 }
 
-/// Um item guardado: tamanho e último uso, em milissegundos desde 1970.
-typedef CacheUse = ({String key, int bytes, int lastUsed});
-
-/// Chaves a descartar, da usada há mais tempo para a mais recente.
-///
-/// Nada sai enquanto o total couber em [maxBytes]; depois, o descarte vai até
-/// [targetBytes] para não se repetir a cada gravação.
-List<String> selectCacheEvictions(
-  Iterable<CacheUse> items, {
-  required int maxBytes,
-  required int targetBytes,
-  Set<String> protect = const {},
-}) {
-  final rows = items.toList();
-  var total = rows.fold(0, (sum, row) => sum + row.bytes);
-  if (total <= maxBytes) return const [];
-  rows.sort((a, b) {
-    final order = a.lastUsed.compareTo(b.lastUsed);
-    return order != 0 ? order : a.key.compareTo(b.key);
-  });
-  final evicted = <String>[];
-  for (final row in rows) {
-    if (total <= targetBytes) break;
-    if (protect.contains(row.key)) continue;
-    total -= row.bytes;
-    evicted.add(row.key);
-  }
-  return evicted;
-}
-
-/// O que a resposta de um provedor significa para o cache e para a pausa.
-enum CatalogOutcome {
-  success,
-
-  /// O provedor respondeu que o item não existe: é uma resposta válida.
-  notFound,
-  rateLimited,
-  providerFailure,
-
-  /// Pedido recusado, como uma chave inválida. Não é guardado.
-  rejected,
-}
-
 final _omdbMissing = RegExp(
   r'^(?:movie|series|season|episode|game)(?: or (?:season|episode))? not found[!.]?$',
   caseSensitive: false,
 );
 
-/// Classifica [status] e o corpo [json] já decodificado (null se não for JSON).
+/// Lê o que cada catálogo informa no corpo e classifica pela regra comum.
 ///
+/// [json] é o corpo já decodificado; [invalidJson] avisa que não foi possível.
 /// Em [shared], só o erro próprio `not_found` vale como "não existe": a
 /// plataforma também responde 404 quando a função não está publicada.
-CatalogOutcome classifyCatalogResponse(
+ResponseOutcome catalogOutcome(
   int status,
   Object? json, {
+  bool invalidJson = false,
   bool shared = false,
 }) {
   final body = json is Map ? json : null;
-  if (status == 200 && body?['Response'] == 'False') {
-    final error = '${body?['Error'] ?? ''}'.trim().toLowerCase();
-    if (_omdbMissing.hasMatch(error)) return CatalogOutcome.notFound;
-    final limited = const [
+  // Uma página 404 qualquer não prova que a obra não existe.
+  if ((status == 404 || status == 410) &&
+      (body == null || (shared && body['error'] != 'not_found'))) {
+    return ResponseOutcome.rejected;
+  }
+  final refused = status == 200 && body?['Response'] == 'False';
+  final error = refused ? '${body?['Error'] ?? ''}'.trim().toLowerCase() : '';
+  final outcome = classifyResponse(
+    status,
+    quotaInBody: const [
       'request limit',
       'rate limit',
       'daily limit',
       'quota exceeded',
-    ].any(error.contains);
-    return limited ? CatalogOutcome.rateLimited : CatalogOutcome.rejected;
-  }
-  if (status == 429) return CatalogOutcome.rateLimited;
-  if (status >= 500) return CatalogOutcome.providerFailure;
-  if (status == 404 &&
-      body != null &&
-      (!shared || body['error'] == 'not_found')) {
-    return CatalogOutcome.notFound;
-  }
-  return status == 200 && body?['errors'] == null
-      ? CatalogOutcome.success
-      : CatalogOutcome.rejected;
+    ].any(error.contains),
+    notFoundInBody: _omdbMissing.hasMatch(error),
+    invalidBody: status == 200 && invalidJson,
+  );
+  // Recusa informada com status 200: chave inválida, por exemplo. Não é
+  // defeito do provedor, então não pode contar para a pausa.
+  return outcome == ResponseOutcome.success &&
+          (refused || (status == 200 && body?['errors'] != null))
+      ? ResponseOutcome.rejected
+      : outcome;
 }

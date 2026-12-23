@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:miau_core/miau_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
-
-import 'cache_rules.dart';
 
 /// Separate from personal library. Only these disposable namespaces migrate.
 class CacheStore {
@@ -233,9 +232,9 @@ class CacheStore {
     if ((total.first['total'] as int? ?? 0) <= maxHttpBytes) return;
     final rows = await txn.query('cache_use', where: scope, whereArgs: http);
     final batch = txn.batch();
-    for (final key in selectCacheEvictions(
+    for (final key in selectEvictions(
       rows.map(
-        (row) => (
+        (row) => CacheItem(
           key: row['key'] as String,
           bytes: row['size'] as int,
           lastUsed: row['used'] as int,
