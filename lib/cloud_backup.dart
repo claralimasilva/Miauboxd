@@ -2,6 +2,7 @@ import 'app_failure.dart';
 
 import 'dart:convert';
 
+import 'cloud_digest_cache.dart';
 import 'cloud_merge.dart';
 import 'cloud_sync_store.dart';
 import 'integration_http.dart';
@@ -96,15 +97,22 @@ String? _cloudScalarValue(SharedPreferences prefs, String key) {
 Map<String, dynamic> cloudPayload(
   List<MediaEntry> entries,
   SharedPreferences prefs,
+) => _payloadOf(entries, _cloudPreferences(prefs));
+
+Map<String, dynamic> _payloadOf(
+  List<MediaEntry> entries,
+  Map<String, dynamic> preferences,
 ) => {
   'library': jsonDecode(LibraryBackup.encode(entries)),
-  'preferences': {
-    for (final key in cloudStringKeys)
-      if (prefs.getString(key) != null) key: prefs.getString(key),
-    for (final key in cloudListKeys)
-      if (prefs.getStringList(key) != null) key: prefs.getStringList(key),
-    for (final key in cloudScalarKeys) key: ?_cloudScalarValue(prefs, key),
-  },
+  'preferences': preferences,
+};
+
+Map<String, dynamic> _cloudPreferences(SharedPreferences prefs) => {
+  for (final key in cloudStringKeys)
+    if (prefs.getString(key) != null) key: prefs.getString(key),
+  for (final key in cloudListKeys)
+    if (prefs.getStringList(key) != null) key: prefs.getStringList(key),
+  for (final key in cloudScalarKeys) key: ?_cloudScalarValue(prefs, key),
 };
 List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
   final library = payload['library'];
@@ -1359,6 +1367,7 @@ Future<bool> restoreEmptyAccount(
 
 /// Account-owned preferences only; preserve device theme and catalog keys.
 Future<void> clearAccountPreferences(SharedPreferences prefs) async {
+  CloudDigestCache.clear();
   if (prefs.getBool(_cloudStoreUsedKey) == true) {
     try {
       await CloudSyncStore.clear();
@@ -1499,13 +1508,18 @@ Future<void> automaticCloudBackup(
     // First, because the payload reads a value kept beside the base.
     if (owner == user) await migrateCloudBase(prefs, user);
     if (!allowed()) return;
-    final payload = cloudPayload(entries, prefs);
-    final localDigest = cloudDigest(payload);
+    final preferences = _cloudPreferences(prefs);
+    Map<String, dynamic>? encoded;
+    String digestNow() => CloudDigestCache.read(
+      entries,
+      preferences,
+      () => cloudDigest(encoded = _payloadOf(entries, preferences)),
+    );
     var knownRevision = prefs.getInt(cloudRevisionKey(user));
     var knownDigest = prefs.getString(cloudDigestKey(user));
     if (revisionCheckFirst &&
         knownRevision != null &&
-        localDigest == knownDigest) {
+        digestNow() == knownDigest) {
       final current = await cloud.fetchRevision(expectedUser: user);
       if (!allowed()) return;
       if (current == knownRevision) {
@@ -1523,6 +1537,9 @@ Future<void> automaticCloudBackup(
         return;
       }
     }
+    // Compared again because a work may have been edited while waiting.
+    final localDigest = digestNow();
+    final payload = encoded ?? _payloadOf(entries, preferences);
     final remote = await cloud.fetch(expectedUser: user);
     await cloud.requireAccount(expectedUser: user);
     if (!allowed()) return;
