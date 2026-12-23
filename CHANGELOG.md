@@ -14,6 +14,7 @@
 - A busca de capas e edições brasileiras espera o catálogo BAU terminar de procurar, em vez de desistir na primeira resposta. Livros que apareciam sem capa podem encontrar uma agora.
 - Ao avaliar um episódio, a janela de nota e a de resenha dizem qual é o episódio. No feed dos amigos e na Comunidade, a avaliação de um episódio não parece mais ser da obra inteira.
 - Tocar na atividade de um episódio, em Atividades e na Comunidade, abre aquele episódio quando a obra está na sua biblioteca.
+- A janela de nota do episódio mostra também a temporada quando o catálogo a informa.
 - Botões com espaçamento uniforme em coleções, comunidade, conversas, busca e catálogo pessoal. A ordenação da busca cabe em telas estreitas com texto ampliado.
 - Sinopses de livros vindas dos catálogos exibem caracteres e parágrafos corretamente, sem códigos HTML visíveis.
 - Em Revisar capa, busque capa e sinopse sem sair da lista; sugestões da busca em lote mantêm a sinopse encontrada.

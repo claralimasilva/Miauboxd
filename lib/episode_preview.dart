@@ -100,6 +100,15 @@ class EpisodeCache {
     }
   }
 
+  /// "T2 · E4" only when the catalog already said so. Never inferred from the
+  /// absolute number.
+  String? seasonLabel(MediaEntry entry, int number) {
+    final label = read(entry, number, stale: true)?.label;
+    return label != null && RegExp(r'^T\d+ · E\d+$').hasMatch(label)
+        ? label
+        : null;
+  }
+
   Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
     final id = key(entry, number);
     final generation = ApiCacheClient.episodeGeneration;

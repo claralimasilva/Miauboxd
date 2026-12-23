@@ -302,6 +302,26 @@ void main() {
     expect(hosts, ['kitsu.io', 'kitsu.io']);
   });
 
+  test('season label comes only from the catalog', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var now = DateTime(2026, 12, 13);
+    final cache = EpisodeCache(prefs, clock: () => now);
+    final entry = MediaEntry(
+      id: 'tmdb:tv:77',
+      title: 'Série',
+      kind: MediaKind.series,
+    );
+    await cache.store(entry, 14, const EpisodeInfo('T2 · E1', 'Volta', ''));
+    await cache.store(entry, 15, const EpisodeInfo('Episódio 15', 'Meio', ''));
+    expect(cache.seasonLabel(entry, 14), 'T2 · E1');
+    expect(cache.seasonLabel(entry, 15), isNull);
+    expect(cache.seasonLabel(entry, 16), isNull);
+    // The season of an episode does not expire with its synopsis.
+    now = now.add(const Duration(days: 60));
+    expect(cache.seasonLabel(entry, 14), 'T2 · E1');
+  });
+
   test('clearing cache invalidates a pending episode fetch', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
