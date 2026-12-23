@@ -6,6 +6,103 @@ import 'package:miauboxd/api_cache.dart';
 import 'package:miauboxd/shared_catalog.dart';
 
 void main() {
+  group('BAU search still being computed', () {
+    http.Response pending({
+      String retry = '2',
+      String error = 'SearchPending',
+    }) => http.Response(
+      '{"error":"$error"}',
+      503,
+      headers: {'retry-after': retry},
+    );
+    Future<(ApiCacheClient, List<http.BaseRequest>, List<Duration>)> client(
+      http.Response Function(int call) answer, {
+      bool Function()? cancelled,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final sent = <http.BaseRequest>[];
+      final waits = <Duration>[];
+      final result = ApiCacheClient(
+        MockClient((request) async {
+          sent.add(request);
+          return answer(sent.length);
+        }),
+        await SharedPreferences.getInstance(),
+        allowSharedFallback: false,
+        isCancelled: cancelled,
+        wait: (duration) async => waits.add(duration),
+      );
+      addTearDown(result.close);
+      return (result, sent, waits);
+    }
+
+    Uri search(int n) =>
+        Uri.https('meta.kafka.com.br', '/v1/works/editions', {'q': 'livro $n'});
+
+    test('waits as told, repeats the same request and answers', () async {
+      final (cache, sent, waits) = await client(
+        (call) => switch (call) {
+          1 => pending(),
+          2 => pending(retry: '5', error: 'SearchBusy'),
+          _ => http.Response('{"results":[]}', 200),
+        },
+      );
+      final response = await cache.get(
+        search(1),
+        headers: {'Accept': 'application/json'},
+      );
+      expect(response.body, '{"results":[]}');
+      expect(waits, const [Duration(seconds: 2), Duration(seconds: 5)]);
+      expect({for (final request in sent) request.url}, {search(1)});
+      expect(sent.last.headers['Accept'], 'application/json');
+    });
+
+    test('gives up after three attempts without pausing the source', () async {
+      var ready = false;
+      final (cache, sent, _) = await client(
+        (_) => ready ? http.Response('{"results":[]}', 200) : pending(),
+      );
+      for (var n = 10; n < 14; n++) {
+        expect((await cache.get(search(n))).statusCode, 503);
+      }
+      expect(sent, hasLength(12));
+      ready = true;
+      expect((await cache.get(search(14))).statusCode, 200);
+    });
+
+    test('does not hold the screen for a long wait', () async {
+      final (cache, sent, waits) = await client((_) => pending(retry: '60'));
+      expect((await cache.get(search(20))).statusCode, 503);
+      expect(sent, hasLength(1));
+      expect(waits, isEmpty);
+    });
+
+    test('stops when the search is cancelled during the wait', () async {
+      var cancelled = false;
+      final (cache, sent, _) = await client((_) {
+        cancelled = true;
+        return pending();
+      }, cancelled: () => cancelled);
+      await expectLater(
+        cache.get(search(30)),
+        throwsA(isA<http.ClientException>()),
+      );
+      expect(sent, hasLength(1));
+    });
+
+    // Last: it pauses the source for this whole test process.
+    test('a real outage still pauses the source', () async {
+      final (cache, sent, waits) = await client(
+        (_) => http.Response('{"error":"DatabaseUnavailable"}', 503),
+      );
+      for (var n = 40; n < 44; n++) {
+        await cache.get(search(n));
+      }
+      expect(sent, hasLength(3));
+      expect(waits, isEmpty);
+    });
+  });
+
   test('manual reload revalidates cache but preserves the budget', () async {
     SharedPreferences.setMockInitialValues({
       'api_budget_limit:api.themoviedb.org': 2,
