@@ -1,5 +1,6 @@
 # Próxima versão
 
+- Séries e animes já concluídos continuam acompanhando novas temporadas com data oficial confirmada na agenda e nos avisos, sem mudar seu status nem reabrir o histórico. Para animes com cadastro separado por temporada (como Jujutsu Kaisen), o app acompanha apenas sequências oficiais da série, ignorando filmes, spin-offs e remakes, com deduplicação e respeito ao silenciamento.
 - Nas Premiações da comunidade, a grade agora acomoda Melhor Livro e Pior Livro com equilíbrio em celulares e no computador assim que a edição habilitar livros, reconhecendo também identificadores alternativos de livros (ISBN, Open Library, Google Books e Apple Books) nas indicações.
 - Em Premiações, contas administradoras autorizadas pelo servidor ganharam a gaveta Indicações pendentes para conferir capa, obra, categoria, contagem agregada e duplicatas, com ações para aprovar, vincular aliases à mesma obra ou rejeitar antes da abertura da votação. Usuários comuns não veem a área administrativa nem propostas privadas.
 - Na busca manual de capa e sinopse de livros, agora dá para filtrar por autor e ano (ambos opcionais). As sugestões mostram título, autoria, ano da obra, ano da edição quando for diferente, editora e capa, priorizando o ano informado sem esconder opções sem data.
