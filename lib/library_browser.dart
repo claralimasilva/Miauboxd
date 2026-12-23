@@ -378,25 +378,35 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Wrap(
+                spacing: MiauSpacing.buttonGap,
+                runSpacing: MiauSpacing.buttonGap,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DropdownButton<LibrarySort>(
-                    value: sort,
-                    items: [
-                      for (final option in LibrarySort.values)
-                        DropdownMenuItem(
-                          value: option,
-                          child: Text(switch (option) {
-                            LibrarySort.title => 'Título',
-                            LibrarySort.rating => 'Nota',
-                            LibrarySort.activity => 'Atividade recente',
-                            LibrarySort.progress => 'Progresso',
-                          }),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => sort = value);
-                    },
+                  // Keeps its natural width, but shrinks with enlarged text.
+                  IntrinsicWidth(
+                    child: DropdownButton<LibrarySort>(
+                      isExpanded: true,
+                      value: sort,
+                      items: [
+                        for (final option in LibrarySort.values)
+                          DropdownMenuItem(
+                            value: option,
+                            child: Text(
+                              switch (option) {
+                                LibrarySort.title => 'Título',
+                                LibrarySort.rating => 'Nota',
+                                LibrarySort.activity => 'Atividade recente',
+                                LibrarySort.progress => 'Progresso',
+                              },
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) setState(() => sort = value);
+                      },
+                    ),
                   ),
                   IconButton(
                     tooltip: 'Alternar visualização',
@@ -439,6 +449,8 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             if (expanded && !wideFilters) Flexible(child: filters()),
             if (selecting)
               Wrap(
+                spacing: MiauSpacing.buttonGap,
+                runSpacing: MiauSpacing.buttonGap,
                 children: [
                   TextButton(
                     onPressed: busy

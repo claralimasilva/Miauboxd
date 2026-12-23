@@ -33,6 +33,7 @@ import 'local_epub.dart';
 import 'local_epub_store.dart';
 import 'local_pdf_format.dart';
 import 'local_pdf_reader.dart';
+import 'miau_spacing.dart';
 import 'miau_estante_actions.dart';
 import 'miau_estante_delivery.dart';
 import 'reader_volume_keys.dart';
@@ -662,6 +663,8 @@ class _FanficLocalCoverActionsState extends State<FanficLocalCoverActions> {
 
   @override
   Widget build(BuildContext context) => Wrap(
+    spacing: MiauSpacing.buttonGap,
+    runSpacing: MiauSpacing.buttonGap,
     alignment: WrapAlignment.center,
     children: [
       TextButton.icon(
