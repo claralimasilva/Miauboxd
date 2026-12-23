@@ -2376,6 +2376,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               labelText: 'Buscar obras, artistas ou @usuário',
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
+                spacing: MiauSpacing.buttonGap,
                 children: [
                   IconButton(
                     tooltip: 'Limpar pesquisa',

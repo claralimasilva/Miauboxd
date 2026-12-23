@@ -1639,69 +1639,90 @@ class _HomeCategorySettingsState extends State<_HomeCategorySettings> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Text('A ordem e a visibilidade só mudam no Início.'),
-      ),
-      for (final (index, kind) in draft.order.indexed)
-        ListTile(
-          key: ValueKey('home-category-${kind.name}'),
-          title: Text(widget.names[kind]!),
-          horizontalTitleGap: MiauSpacing.buttonGap,
-          leading: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: MiauSpacing.buttonGap,
-            children: [
-              IconButton(
-                tooltip: 'Subir ${widget.names[kind]}',
-                icon: const Icon(Icons.keyboard_arrow_up_rounded),
-                onPressed: saving || index == 0
-                    ? null
-                    : () => setState(() => draft = draft.move(kind, -1)),
-              ),
-              IconButton(
-                tooltip: 'Descer ${widget.names[kind]}',
-                icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                onPressed: saving || index == draft.order.length - 1
-                    ? null
-                    : () => setState(() => draft = draft.move(kind, 1)),
-              ),
-            ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compact =
+          constraints.maxWidth < 360 ||
+          MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text('A ordem e a visibilidade só mudam no Início.'),
           ),
-          trailing: Tooltip(
-            message: 'Mostrar ${widget.names[kind]} no Início',
-            child: Switch(
-              value: !draft.hidden.contains(kind),
-              onChanged: saving
-                  ? null
-                  : (value) =>
-                        setState(() => draft = draft.setVisible(kind, value)),
+          for (final (index, kind) in draft.order.indexed)
+            Builder(
+              builder: (_) {
+                final arrows = Wrap(
+                  spacing: MiauSpacing.buttonGap,
+                  runSpacing: MiauSpacing.buttonGap,
+                  children: [
+                    IconButton(
+                      tooltip: 'Subir ${widget.names[kind]}',
+                      icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                      onPressed: saving || index == 0
+                          ? null
+                          : () => setState(() => draft = draft.move(kind, -1)),
+                    ),
+                    IconButton(
+                      tooltip: 'Descer ${widget.names[kind]}',
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                      onPressed: saving || index == draft.order.length - 1
+                          ? null
+                          : () => setState(() => draft = draft.move(kind, 1)),
+                    ),
+                  ],
+                );
+                return ListTile(
+                  key: ValueKey('home-category-${kind.name}'),
+                  title: Text(widget.names[kind]!),
+                  horizontalTitleGap: MiauSpacing.buttonGap,
+                  leading: compact ? null : arrows,
+                  subtitle: compact
+                      ? Padding(
+                          padding: const EdgeInsets.only(
+                            top: MiauSpacing.buttonGap,
+                          ),
+                          child: arrows,
+                        )
+                      : null,
+                  trailing: Tooltip(
+                    message: 'Mostrar ${widget.names[kind]} no Início',
+                    child: Switch(
+                      value: !draft.hidden.contains(kind),
+                      onChanged: saving
+                          ? null
+                          : (value) => setState(
+                              () => draft = draft.setVisible(kind, value),
+                            ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Wrap(
+              spacing: MiauSpacing.buttonGap,
+              runSpacing: MiauSpacing.buttonGap,
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: saving || draft.isDefault
+                      ? null
+                      : () => setState(() => draft = HomeCategoryLayout()),
+                  child: const Text('Restaurar padrão'),
+                ),
+                FilledButton(
+                  onPressed: saving || !changed ? null : _save,
+                  child: const Text('Salvar categorias'),
+                ),
+              ],
             ),
           ),
-        ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.end,
-          children: [
-            TextButton(
-              onPressed: saving || draft.isDefault
-                  ? null
-                  : () => setState(() => draft = HomeCategoryLayout()),
-              child: const Text('Restaurar padrão'),
-            ),
-            FilledButton(
-              onPressed: saving || !changed ? null : _save,
-              child: const Text('Salvar categorias'),
-            ),
-          ],
-        ),
-      ),
-    ],
+        ],
+      );
+    },
   );
 }

@@ -416,23 +416,23 @@ class _MiauYearPageState extends State<MiauYearPage> {
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: MiauSpacing.buttonGap,
+              runSpacing: MiauSpacing.buttonGap,
               children: [
                 IconButton(
                   tooltip: 'Anterior',
                   onPressed: busy || index == 0 ? null : () => move(index - 1),
                   icon: const Icon(Icons.chevron_left),
                 ),
-                Flexible(
-                  child: FilledButton.icon(
-                    onPressed: busy || (sensitiveCard && !includeTitles)
-                        ? null
-                        : share,
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Compartilhar card'),
-                  ),
+                FilledButton.icon(
+                  onPressed: busy || (sensitiveCard && !includeTitles)
+                      ? null
+                      : share,
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartilhar card'),
                 ),
                 IconButton(
                   tooltip: 'Próximo',

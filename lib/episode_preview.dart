@@ -1374,52 +1374,57 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                        Row(
-                          children: [
-                            if (widget.loadEpisode != null)
-                              IconButton(
-                                tooltip: 'Episódio anterior',
-                                onPressed: busy || !canPrevious
-                                    ? null
-                                    : () => navigate(-1),
-                                icon: const Icon(Icons.chevron_left_rounded),
-                              ),
-                            Expanded(
-                              child: Text(
-                                episode?.label ?? 'Episódio $number',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                            if (widget.loadEpisode != null)
-                              IconButton(
-                                tooltip: 'Próximo episódio',
-                                onPressed: busy || !canNext
-                                    ? null
-                                    : () => navigate(1),
-                                icon: const Icon(Icons.chevron_right_rounded),
-                              ),
-                            if (widget.loadEpisode != null)
-                              const SizedBox(width: MiauSpacing.buttonGap),
-                            if (widget.onWatched != null) ...[
-                              IconButton(
-                                tooltip: watched
-                                    ? 'Desmarcar assistido'
-                                    : 'Marcar assistido',
-                                onPressed: busy
-                                    ? null
-                                    : () => mark(episode?.minutes),
-                                disabledColor: checkColor,
-                                color: checkColor,
-                                icon: Icon(
-                                  watched
-                                      ? Icons.check_circle_rounded
-                                      : Icons.check_circle_outline_rounded,
-                                  size: 32,
-                                ),
-                              ),
-                              const SizedBox(width: MiauSpacing.buttonGap),
-                            ],
-                            CommunityReviewButton(
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final compact =
+                                constraints.maxWidth < 360 ||
+                                MediaQuery.textScalerOf(context).scale(1) >=
+                                    1.5;
+                            final title = Text(
+                              episode?.label ?? 'Episódio $number',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            );
+                            final previous = widget.loadEpisode == null
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Episódio anterior',
+                                    onPressed: busy || !canPrevious
+                                        ? null
+                                        : () => navigate(-1),
+                                    icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                    ),
+                                  );
+                            final next = widget.loadEpisode == null
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Próximo episódio',
+                                    onPressed: busy || !canNext
+                                        ? null
+                                        : () => navigate(1),
+                                    icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
+                                  );
+                            final watchButton = widget.onWatched == null
+                                ? null
+                                : IconButton(
+                                    tooltip: watched
+                                        ? 'Desmarcar assistido'
+                                        : 'Marcar assistido',
+                                    onPressed: busy
+                                        ? null
+                                        : () => mark(episode?.minutes),
+                                    disabledColor: checkColor,
+                                    color: checkColor,
+                                    icon: Icon(
+                                      watched
+                                          ? Icons.check_circle_rounded
+                                          : Icons.check_circle_outline_rounded,
+                                      size: 32,
+                                    ),
+                                  );
+                            final community = CommunityReviewButton(
                               entry: entry,
                               iconOnly: true,
                               iconStyle: IconButton.styleFrom(
@@ -1433,8 +1438,39 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 if (busy) return false;
                                 return saveReaction();
                               },
-                            ),
-                          ],
+                            );
+                            if (compact) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  title,
+                                  const SizedBox(height: MiauSpacing.buttonGap),
+                                  Wrap(
+                                    spacing: MiauSpacing.buttonGap,
+                                    runSpacing: MiauSpacing.buttonGap,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      ?previous,
+                                      ?next,
+                                      ?watchButton,
+                                      community,
+                                    ],
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              spacing: MiauSpacing.buttonGap,
+                              children: [
+                                ?previous,
+                                Expanded(child: title),
+                                ?next,
+                                ?watchButton,
+                                community,
+                              ],
+                            );
+                          },
                         ),
                         if (!hidden &&
                             episode != null &&

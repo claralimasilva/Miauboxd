@@ -326,15 +326,18 @@ extension _LibraryGameActions on _LibraryScreenState {
                     icon: const Icon(Icons.add),
                     label: const Text('Registrar sessão manual'),
                   ),
+                  const SizedBox(height: MiauSpacing.buttonGap),
                   TextButton(
                     onPressed: () => Navigator.pop(context, -2),
                     child: const Text('Editar obra'),
                   ),
-                  if (hasGameAchievements(item))
+                  if (hasGameAchievements(item)) ...[
+                    const SizedBox(height: MiauSpacing.buttonGap),
                     TextButton(
                       onPressed: () => Navigator.pop(context, -3),
                       child: const Text('Conquistas e troféus'),
                     ),
+                  ],
                 ],
               ),
             ),

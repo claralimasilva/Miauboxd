@@ -375,22 +375,39 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                         );
                         if (mounted) await _load();
                       },
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      [
-                        if (person.username.isNotEmpty) '@${person.username}',
-                        if (person.biography.isNotEmpty) person.biography,
-                      ].join('\n'),
-                    ),
-                    if (_mode == _Mode.requests)
-                      MiauAcceptDecline(
-                        onAccept: _busy ? null : () => _act('accept', person),
-                        onDecline: _busy ? null : () => _act('decline', person),
+                subtitle:
+                    person.username.isEmpty &&
+                        person.biography.isEmpty &&
+                        _mode != _Mode.requests
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (person.username.isNotEmpty ||
+                              person.biography.isNotEmpty)
+                            Text(
+                              [
+                                if (person.username.isNotEmpty)
+                                  '@${person.username}',
+                                if (person.biography.isNotEmpty)
+                                  person.biography,
+                              ].join('\n'),
+                            ),
+                          if (_mode == _Mode.requests) ...[
+                            if (person.username.isNotEmpty ||
+                                person.biography.isNotEmpty)
+                              const SizedBox(height: MiauSpacing.buttonGap),
+                            MiauAcceptDecline(
+                              onAccept: _busy
+                                  ? null
+                                  : () => _act('accept', person),
+                              onDecline: _busy
+                                  ? null
+                                  : () => _act('decline', person),
+                            ),
+                          ],
+                        ],
                       ),
-                  ],
-                ),
                 trailing: _mode == _Mode.requests
                     ? null
                     : PopupMenuButton<String>(

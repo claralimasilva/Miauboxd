@@ -661,10 +661,12 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                               )
                             : const Text('Confirmar e entrar'),
                       ),
+                      const SizedBox(height: MiauSpacing.buttonGap),
                       TextButton(
                         onPressed: _busy ? null : _resendConfirmation,
                         child: const Text('Reenviar código'),
                       ),
+                      const SizedBox(height: MiauSpacing.buttonGap),
                       TextButton(
                         onPressed: _busy
                             ? null
@@ -672,13 +674,16 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         child: const Text('Já confirmei pelo link / entrar'),
                       ),
                     ],
-                    if (recovery)
+                    if (recovery) ...[
+                      const SizedBox(height: MiauSpacing.buttonGap),
                       TextButton(
                         onPressed: _busy
                             ? null
                             : () => _switch(MiauAuthMode.signIn),
                         child: const Text('Voltar para entrar'),
                       ),
+                    ],
+                    const SizedBox(height: MiauSpacing.buttonGap),
                     TextButton(
                       onPressed: _busy
                           ? null

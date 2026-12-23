@@ -240,6 +240,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                       icon: const Icon(Icons.description_outlined),
                       label: const Text('Regulamento e calendário'),
                     ),
+                    const SizedBox(height: MiauSpacing.buttonGap),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
