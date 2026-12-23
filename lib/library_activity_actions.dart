@@ -199,7 +199,10 @@ extension _LibraryActivityActions on _LibraryScreenState {
         context,
         item.subRatings['episode:$episode'] ?? 0,
         episode: episode,
-        workTitle: item.title,
+        workTitle: [
+          item.title,
+          ?EpisodeCache(view.prefs).seasonLabel(item, episode),
+        ].join(' · '),
         onReviewRequested: canReview ? requestReview : null,
       );
       if (!mounted || episodeRating == null) return;

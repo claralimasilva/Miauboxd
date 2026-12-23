@@ -10,3 +10,4 @@ android/key.properties
 .miau-web-push.env
 
 /.vercel-flutter/
+supabase/.temp/

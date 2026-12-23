@@ -533,12 +533,14 @@ class MySocialProfileTab extends StatefulWidget {
     this.onSocialChanged,
     this.onBatchWorks,
     this.batchOwner,
+    this.onOpenEpisode,
   });
 
   final bool active;
   final List<MediaEntry> entries;
   final SharedPreferences prefs;
   final SocialOpenWork onOpen;
+  final SocialOpenEpisode? onOpenEpisode;
   final VoidCallback onSettings;
   final http.Client Function()? clientFactory;
   final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
@@ -796,6 +798,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                                 user: _user!,
                                 cache: _feedCache,
                                 onOpen: widget.onOpen,
+                                onOpenEpisode: widget.onOpenEpisode,
                                 library: widget.entries,
                               ),
                             ),

@@ -160,6 +160,7 @@ extension _LibraryPages on _LibraryScreenState {
               items.where((item) => sameCatalogWork(item, entry)).firstOrNull;
           await edit(match ?? entry);
         },
+        onOpenEpisode: openActivityEpisode,
         onSettings: () => openTabSettings(page: 4),
       );
     }

@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/friends_work.dart';
@@ -82,9 +84,44 @@ class _FakeFriends implements FriendsWorkAccess {
   }
 }
 
+/// People invited before this session, as the server reports them.
+class _EarlierInvites extends FriendsWorkService {
+  _EarlierInvites({required this.full})
+    : super(MiauCloud(MockClient((_) async => http.Response('[]', 200))));
+  final bool full;
+  final sent = <String>[];
+
+  @override
+  Future<List<FriendsWorkGroup>> list(String user, {String? workKey}) async =>
+      const [];
+
+  @override
+  Future<List<SocialPerson>> friends(String user, {int offset = 0}) async =>
+      const [
+        SocialPerson(id: 'other', username: 'outra', name: 'Outra amiga'),
+        SocialPerson(id: 'member', username: 'dentro', name: 'Participante'),
+      ];
+
+  @override
+  Future<Map<String, bool>> invited(
+    String user,
+    FriendsWorkReference work,
+  ) async => {'other': false, 'member': true};
+
+  @override
+  Future<void> invite(
+    String user,
+    String peer,
+    FriendsWorkReference work,
+  ) async {
+    sent.add(peer);
+    if (full) throw const FriendsInviteLimit();
+  }
+}
+
 Future<void> _open(
   WidgetTester tester,
-  _FakeFriends service, {
+  FriendsWorkAccess service, {
   FriendsWorkReference? focus,
   FriendsWorkAutoSync? autoSync,
 }) async {
@@ -181,6 +218,50 @@ void main() {
     expect(row.onTap, isNull);
     expect(service.calls.where((call) => call.startsWith('invite:')).length, 1);
   });
+
+  for (final full in [false, true]) {
+    testWidgets(
+      full
+          ? 'the invitation limit is explained'
+          : 'a lost invitation can be sent again, but not to a member',
+      (tester) async {
+        final service = _EarlierInvites(full: full);
+        await _open(tester, service, focus: _book);
+        final invite = find.text('Convidar amigo');
+        await tester.ensureVisible(invite);
+        await tester.tap(invite);
+        await tester.pumpAndSettle();
+        expect(find.text('Convidar de novo'), findsOneWidget);
+        expect(
+          tester
+              .widget<ListTile>(find.widgetWithText(ListTile, 'Participante'))
+              .onTap,
+          isNull,
+        );
+        await tester.tap(find.text('Outra amiga'));
+        await tester.pumpAndSettle();
+        expect(find.text('Enviar o convite de novo?'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Enviar de novo'));
+        await tester.pumpAndSettle();
+        expect(service.sent, ['other']);
+        expect(
+          find.text(
+            full
+                ? 'Limite de convites atingido. Tente de novo amanhã.'
+                : 'Convite enviado para Outra amiga.',
+          ),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(invite);
+        await tester.tap(invite);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(full ? 'Convidar de novo' : 'Convidado'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   test(
     'progress for an episodic work preserves season and episode numbers',

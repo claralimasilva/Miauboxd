@@ -130,6 +130,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_65_juntos_convites_enviados.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_69_juntos_invite_push.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/juntos_invite_push_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_71_juntos_reenviar_convite.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/juntos_invite_push_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/juntos_reenviar_convite_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_70_public_feed.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/public_feed_test.sql
   books-backup-db:
@@ -196,7 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$FIXTURE" == friends_work_progress_test || "$FIXTURE" == juntos_invited_test ]]; then
-            for f in tests/friends_work_progress_fixture batch_62_friends_work_progress batch_63_friends_work_auto batch_65_juntos_convites_enviados; do
+            for f in tests/friends_work_progress_fixture batch_62_friends_work_progress batch_63_friends_work_auto batch_65_juntos_convites_enviados batch_71_juntos_reenviar_convite; do
               psql -X -v ON_ERROR_STOP=1 -f "$f.sql"
             done
           fi
