@@ -33,7 +33,8 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw, ImageChops
 
 res = Path("android/app/src/main/res")
-icon = Image.open("assets/icon.png").convert("RGBA")
+# Full-resolution art for launcher layers; assets/icon.png is the smaller in-app copy.
+icon = Image.open("android-res/icon.png").convert("RGBA")
 icon = icon.crop(icon.getbbox())
 # Remove uniform opaque white/near-white edge padding from legacy art.
 # Retain internal white fur and details by cropping only the outer rectangle.
