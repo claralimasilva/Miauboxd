@@ -208,9 +208,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _patinhasPopupBusy = false;
   AwardEdition? _awardEdition;
   bool _awardLoading = false;
+  DateTime? _awardCheckedAt;
+  bool _awardLastSucceeded = false;
   bool _nominating = false;
 
-  Future<void> _refreshAwardEdition() async {
+  Future<void> _refreshAwardEdition({bool force = false}) async {
     if (!mounted ||
         _awardLoading ||
         !const bool.fromEnvironment('MIAU_AWARDS_ENABLED')) {
@@ -218,15 +220,30 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     final year = patinhasCampaignYear(DateTime.now());
     if (year == null) return;
+    final checkedAt = _awardCheckedAt;
+    if (!force &&
+        checkedAt != null &&
+        (_awardEdition == null || _awardEdition!.year == year)) {
+      final cooldown = _awardLastSucceeded
+          ? const Duration(minutes: 15)
+          : const Duration(minutes: 1);
+      if (DateTime.now().difference(checkedAt) < cooldown) return;
+    }
     _awardLoading = true;
     final client = http.Client();
     try {
       final result = await MiauAwardService(MiauCloud(client)).current();
+      _awardCheckedAt = DateTime.now();
+      _awardLastSucceeded = true;
       if (mounted) {
         setState(() => _awardEdition = result?.year == year ? result : null);
       }
     } catch (_) {
-      if (mounted) setState(() => _awardEdition = null);
+      _awardCheckedAt = DateTime.now();
+      _awardLastSucceeded = false;
+      if (mounted && _awardEdition == null) {
+        setState(() => _awardEdition = null);
+      }
     } finally {
       client.close();
       _awardLoading = false;
@@ -337,7 +354,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
       ),
     );
-    if (mounted) unawaited(_refreshAwardEdition());
+    if (mounted) unawaited(_refreshAwardEdition(force: true));
   }
 
   Future<void> _showPatinhasCampaignOnce() async {
@@ -816,7 +833,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (mounted) refreshCalendar();
         }),
       );
-      scheduleCloudBackup(delay: Duration.zero);
+      scheduleCloudBackup(delay: Duration.zero, revisionCheckFirst: true);
       startCloudRevisionPolling();
       unawaited(initializeSocialSync());
       if (priceAlertsEnabled) {
@@ -1246,7 +1263,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (items.length != original.length) {
         writeLibrary(items);
       }
-      scheduleCloudBackup(delay: Duration.zero);
+      scheduleCloudBackup(delay: Duration.zero, revisionCheckFirst: true);
       startCloudRevisionPolling();
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));

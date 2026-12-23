@@ -225,13 +225,29 @@ class FriendsWorkService implements FriendsWorkAccess {
     Map<String, Object?> data, {
     bool Function()? stillAllowed,
   }) async {
-    final headers = await cloud.headers(expectedUser: user);
+    var headers = await cloud.headers(expectedUser: user);
     if (stillAllowed?.call() == false) return null;
-    final response = await transport.post(
-      Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_friends_work_$operation'),
-      headers: {...headers, 'Content-Type': 'application/json'},
-      body: jsonEncode(data),
+    final endpoint = Uri.parse(
+      '$cloudUrl/rest/v1/rpc/miauboxd_friends_work_$operation',
     );
+    final encoded = jsonEncode(data);
+    var response = await transport.post(
+      endpoint,
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: encoded,
+    );
+    if (response.statusCode == 401 && stillAllowed?.call() != false) {
+      headers = await cloud.refreshHeadersAfterUnauthorized(
+        expectedUser: user,
+        rejectedAuthorization: headers['Authorization'] ?? '',
+      );
+      if (stillAllowed?.call() == false) return null;
+      response = await transport.post(
+        endpoint,
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: encoded,
+      );
+    }
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (operation == 'invite' && response.body.contains('"54000"')) {

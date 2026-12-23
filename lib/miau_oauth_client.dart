@@ -26,8 +26,9 @@ class MiauOAuthAttempt {
 }
 
 class MiauOAuthFailure implements Exception {
-  const MiauOAuthFailure(this.message);
+  const MiauOAuthFailure(this.message, {this.transient = false});
   final String message;
+  final bool transient;
 
   @override
   String toString() => message;
@@ -43,7 +44,9 @@ class MiauOAuthClient {
     required this.projectUrl,
     required this.publishableKey,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now {
+    Future<void> Function(Duration)? retryDelay,
+  }) : _now = now ?? DateTime.now,
+       _retryDelay = retryDelay ?? Future<void>.delayed {
     if (clientId.trim().isEmpty ||
         projectUrl.scheme != 'https' ||
         projectUrl.host.isEmpty ||
@@ -69,6 +72,7 @@ class MiauOAuthClient {
   final Uri projectUrl;
   final String publishableKey;
   final DateTime Function() _now;
+  final Future<void> Function(Duration) _retryDelay;
 
   Uri _endpoint(String path) =>
       projectUrl.replace(path: '/auth/v1/oauth/$path');
@@ -203,28 +207,63 @@ class MiauOAuthClient {
     return data;
   }
 
-  Future<Map<String, dynamic>> _request(http.Request request) async {
-    request.followRedirects = false;
-    request.headers['apikey'] = publishableKey;
-    try {
-      final response = await _http
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
+  static const _userinfoRetryDelays = [
+    Duration(milliseconds: 300),
+    Duration(milliseconds: 800),
+  ];
+
+  Future<Map<String, dynamic>> _request(
+    http.Request Function() buildRequest, {
+    int transientRetries = 0,
+  }) async {
+    for (var attempt = 0; ; attempt++) {
+      final request = buildRequest();
+      request.followRedirects = false;
+      request.headers['apikey'] = publishableKey;
+      try {
+        final response = await _http
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 20));
+        if (response.statusCode != 200) {
+          final isTransient =
+              response.statusCode == 429 || response.statusCode >= 500;
+          if (isTransient && attempt < transientRetries) {
+            final delay =
+                _userinfoRetryDelays[attempt.clamp(
+                  0,
+                  _userinfoRetryDelays.length - 1,
+                )];
+            await _retryDelay(delay);
+            continue;
+          }
+          throw MiauOAuthFailure(
+            'Não foi possível concluir a autenticação.',
+            transient: isTransient,
+          );
+        }
+        final data = jsonDecode(response.body);
+        if (data is! Map<String, dynamic>) {
+          throw const MiauOAuthFailure('Resposta de autenticação inválida.');
+        }
+        return data;
+      } on MiauOAuthFailure {
+        rethrow;
+      } catch (_) {
+        if (attempt < transientRetries) {
+          final delay =
+              _userinfoRetryDelays[attempt.clamp(
+                0,
+                _userinfoRetryDelays.length - 1,
+              )];
+          await _retryDelay(delay);
+          continue;
+        }
         throw const MiauOAuthFailure(
-          'Não foi possível concluir a autenticação.',
+          'Não foi possível verificar o acesso.',
+          transient: true,
         );
       }
-      final data = jsonDecode(response.body);
-      if (data is! Map<String, dynamic>) {
-        throw const MiauOAuthFailure('Resposta de autenticação inválida.');
-      }
-      return data;
-    } on MiauOAuthFailure {
-      rethrow;
-    } catch (_) {
-      throw const MiauOAuthFailure('Não foi possível verificar o acesso.');
     }
   }
 
@@ -233,7 +272,7 @@ class MiauOAuthClient {
     String? previousRefresh,
   }) async {
     final tokens = await _request(
-      http.Request('POST', _endpoint('token'))..bodyFields = form,
+      () => http.Request('POST', _endpoint('token'))..bodyFields = form,
     );
     final access = tokens['access_token'];
     final refresh = tokens['refresh_token'] ?? previousRefresh;
@@ -249,9 +288,12 @@ class MiauOAuthClient {
       throw const MiauOAuthFailure('Sessão retornada inválida.');
     }
     // UserInfo validates the token at the issuing server over HTTPS.
+    // Retry transient blips so a freshly rotated refresh token is not lost.
     final user = await _request(
-      http.Request('GET', _endpoint('userinfo'))
-        ..headers['Authorization'] = 'Bearer $access',
+      () =>
+          http.Request('GET', _endpoint('userinfo'))
+            ..headers['Authorization'] = 'Bearer $access',
+      transientRetries: _userinfoRetryDelays.length,
     );
     final id = user['sub'];
     final email = user['email'];
