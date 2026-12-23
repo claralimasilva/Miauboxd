@@ -20,10 +20,11 @@ async function sha256(response){
   return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 // The decoded body must match the manifest, whatever HTTP cache, CDN or
-// compression did. A stale HTTP cache entry gets one full download.
+// compression did. A stale HTTP cache entry gets one full download. Credentials
+// match the page's own requests, so Firefox reuses what the page just loaded.
 async function download(url,hash){
   for(const cache of ['no-cache','reload']){
-    const response=await fetch(new Request(url,{cache,credentials:'omit'}));
+    const response=await fetch(new Request(url,{cache,credentials:'same-origin'}));
     if(response.ok&&await sha256(response.clone())===hash)return response;
   }
   throw new Error('Unexpected content: '+url);
