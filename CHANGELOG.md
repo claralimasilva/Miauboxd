@@ -1,5 +1,11 @@
 # Próxima versão
 
+- Se você usa a Conta Miau também em um aparelho com o app desatualizado, seus artistas favoritos e obras ocultas não são mais apagados deste. Atualize todos os aparelhos para que cada um fique protegido.
+- Buscas de livros e obras de autores já consultadas abrem do próprio aparelho, sem baixar tudo de novo a cada vez. O app também guarda mais fichas de obras visitadas e descarta primeiro as que você não abre há mais tempo.
+- Quando um catálogo informa que não tem uma obra, as buscas das outras obras continuam funcionando.
+- Na versão Web, as atualizações baixam só o que mudou, e o botão **Atualizar agora** troca de versão sem fechar as abas. Quem já usa a versão Web verá o botão a partir da atualização seguinte a esta.
+- O app ficou menor: estrelas, reações, ícone e logo ocupam menos espaço e menos memória.
+- Botões com espaçamento uniforme em coleções, comunidade, conversas, busca e catálogo pessoal. A ordenação da busca cabe em telas estreitas com texto ampliado.
 - Sinopses de livros vindas dos catálogos exibem caracteres e parágrafos corretamente, sem códigos HTML visíveis.
 - Em Revisar capa, busque capa e sinopse sem sair da lista; sugestões da busca em lote mantêm a sinopse encontrada.
 - Na edição de capas, cole imagens ou arraste arquivos no navegador; selecione imagens JPG, PNG, WebP e AVIF quando o dispositivo conseguir decodificá-las.
