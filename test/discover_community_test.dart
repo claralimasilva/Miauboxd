@@ -115,7 +115,51 @@ void main() {
     expect(find.textContaining('Avaliou'), findsOneWidget);
     expect(find.text('Ler · possível spoiler'), findsNWidgets(2));
     expect(find.text('Carregar mais'), findsNothing);
-    expect(server.bodies.single, {'page_limit': 20});
+    expect(server.bodies.single, {
+      'page_limit': 20,
+      'include_milestones': true,
+    });
+  });
+
+  testWidgets('started and finished use the verb of each category', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 2000);
+    addTearDown(tester.view.reset);
+    final verbs = {
+      ('started', MediaKind.series): 'Começou',
+      ('completed', MediaKind.series): 'Concluiu',
+      ('started', MediaKind.anime): 'Começou',
+      ('completed', MediaKind.anime): 'Concluiu',
+      ('started', MediaKind.game): 'Começou',
+      ('completed', MediaKind.game): 'Concluiu',
+      ('completed', MediaKind.film): 'Assistiu',
+      ('completed', MediaKind.book): 'Leu',
+    };
+    final server = _Server()
+      ..answer = (_) => _json([
+        for (final (n, key) in verbs.keys.indexed)
+          _row(n + 1, type: key.$1, kind: key.$2.index)
+            ..update('work', (work) => {...work! as Map, 'feed_rating': null}),
+      ]);
+    await tester.pumpWidget(_app(server));
+    await tester.pumpAndSettle();
+    for (final (n, verb) in verbs.values.indexed) {
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Obra ${n + 1}'),
+            matching: find.byType(Card),
+          ),
+          matching: find.textContaining('$verb · '),
+        ),
+        findsOneWidget,
+        reason: '$verb ${n + 1}',
+      );
+    }
+    expect(find.textContaining('Ler'), findsNothing);
+    expect(find.textContaining('emoção'), findsNothing);
   });
 
   testWidgets('next page sends the exact cursor and drops repeated rows', (
@@ -139,6 +183,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.bodies.last, {
       'page_limit': 20,
+      'include_milestones': true,
       'before_at': '2026-01-01T10:00:00.123420+00:00',
       'before_id': _id(20),
     });

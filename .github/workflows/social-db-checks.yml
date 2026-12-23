@@ -135,6 +135,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/juntos_reenviar_convite_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_70_public_feed.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/public_feed_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_72_marcos_na_comunidade.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/public_feed_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/marcos_na_comunidade_test.sql
   books-backup-db:
     runs-on: ubuntu-latest
     timeout-minutes: 8

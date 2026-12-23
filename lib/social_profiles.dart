@@ -20,6 +20,7 @@ class SocialProfileDraft {
     bool shareReviews = true,
     bool shareProgress = true,
     bool shareLibrary = true,
+    bool shareMilestones = false,
     bool? autoSync,
   }) {
     final normalized = username.trim().toLowerCase();
@@ -51,6 +52,7 @@ class SocialProfileDraft {
       shareReviews,
       shareProgress,
       shareLibrary,
+      shareMilestones,
       autoSync,
     );
   }
@@ -67,6 +69,7 @@ class SocialProfileDraft {
     this.shareReviews,
     this.shareProgress,
     this.shareLibrary,
+    this.shareMilestones,
     this.autoSync,
   );
 
@@ -82,6 +85,9 @@ class SocialProfileDraft {
   final bool shareReviews;
   final bool shareProgress;
   final bool shareLibrary;
+
+  /// Started and finished works in the public community feed. Off by default.
+  final bool shareMilestones;
   final bool? autoSync;
 
   Map<String, Object> toJson({required bool create}) => {
@@ -95,6 +101,7 @@ class SocialProfileDraft {
     'share_reviews': shareReviews,
     'share_progress': shareProgress,
     'share_library': shareLibrary,
+    'share_milestones': shareMilestones,
     if (create) 'notify_social': true,
     if (create || autoSync != null) 'auto_sync_social': autoSync ?? true,
   };
@@ -114,7 +121,7 @@ class SocialProfiles {
           'user_id': 'eq.$user',
           'select':
               'user_id,username,display_name,biography,avatar,is_private,discoverable,'
-              'share_library,share_progress,share_reviews,share_activity,auto_sync_social,photo_png',
+              'share_library,share_progress,share_reviews,share_activity,share_milestones,auto_sync_social,photo_png',
         },
       );
 
@@ -244,6 +251,7 @@ class SocialProfiles {
       shareReviews: row['share_reviews'] as bool,
       shareProgress: row['share_progress'] as bool,
       shareLibrary: row['share_library'] as bool,
+      shareMilestones: row['share_milestones'] == true,
       autoSync: row['auto_sync_social'] as bool?,
     );
   }

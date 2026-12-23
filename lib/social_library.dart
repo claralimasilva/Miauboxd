@@ -667,6 +667,7 @@ class SocialLibrary {
       expectedUser,
       body: {
         'page_limit': pageSize,
+        'include_milestones': true,
         if (kind != null) 'work_kind': kind.index,
         if (after != null) ...{'before_at': after.$1, 'before_id': after.$2},
       },
