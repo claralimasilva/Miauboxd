@@ -803,8 +803,14 @@ class _EntryDialogState extends State<EntryDialog> {
     String text,
     bool isPrivate,
   ) async {
-    if (!await _confirmPublicationStatus(dialogContext) ||
+    // Deleting the text publishes nothing, so do not ask for a status.
+    final deleting =
+        text.isEmpty &&
+        (currentEntry?.review.isNotEmpty ?? false) &&
+        currentEntry?.rating == rating;
+    if ((!deleting && !await _confirmPublicationStatus(dialogContext)) ||
         !mounted ||
+        _adding ||
         currentEntry == null) {
       return false;
     }

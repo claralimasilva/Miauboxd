@@ -417,6 +417,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   bool _savingReview = false, _flushAfterLoad = false;
   String? _reviewFeedback;
   late final String _previousReview = _ownReview.text;
+
+  /// An existing review opens for reading; only a first one opens the editor.
+  late bool _editingReview = _previousReview.trim().isEmpty;
   late String? _lastSavedBody = _previousReview.trim();
   late bool? _lastSavedPrivacy = _privateReview;
   late double? _rating = widget.initialRating;
@@ -480,11 +483,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
       _lastSavedBody = body;
       _lastSavedPrivacy = _privateReview;
       _lastSavedRating = _rating;
-      setState(
-        () => _reviewFeedback = _privateReview
+      setState(() {
+        _editingReview = body.isEmpty || draft != null;
+        _reviewFeedback = _privateReview
             ? 'Avaliação privada salva.'
-            : 'Avaliação salva no aparelho.',
-      );
+            : 'Avaliação salva no aparelho.';
+      });
       if (!_privateReview && _user != null) {
         if (_busy) {
           _flushAfterLoad = true;
@@ -523,6 +527,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             _draftMedia = null;
             _draftAccountRevision = null;
             _draftPermissionRevision = null;
+            _editingReview = false;
             _reviewFeedback = 'Resenha publicada com anexo.';
           });
         } catch (_) {
@@ -543,6 +548,146 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
       if (mounted) setState(() => _savingReview = false);
     }
   }
+
+  /// Removes text and attachment. Stars belong to the work and stay.
+  Future<void> _deleteOwnReview() async {
+    final save = widget.onSaveReview;
+    if (save == null || _savingReview || _reviewChanged) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir a resenha?'),
+        content: const Text(
+          'O texto e o anexo serão apagados, também na comunidade. As estrelas continuam.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _savingReview) return;
+    setState(() {
+      _savingReview = true;
+      _reviewFeedback = null;
+    });
+    var deleted = false, attachmentLeft = false;
+    try {
+      final user = _user, media = _media;
+      if (!_privateReview && user != null && media != null) {
+        // With stars the public row stays, and would bring the old image back
+        // under a future review.
+        try {
+          final target = _reviewTarget(user);
+          final ref = (await media.presence(user, [target])).single;
+          if (ref != null) await media.remove(user, target, ref);
+        } catch (_) {
+          attachmentLeft = true;
+        }
+        if (!mounted) return;
+      }
+      final saveEvaluation = widget.onSaveEvaluation;
+      deleted = saveEvaluation != null && _rating != null
+          ? await saveEvaluation(context, '', _privateReview, _rating!)
+          : await save(context, '', _privateReview);
+      if (!mounted) return;
+      if (deleted) {
+        widget.cache.clear();
+        if (!_privateReview && _user != null) await _load(flush: true);
+      }
+    } catch (_) {
+      // Reported below; a local deletion already done is not undone.
+    } finally {
+      if (mounted) setState(() => _savingReview = false);
+    }
+    if (!mounted) return;
+    if (!deleted) {
+      setState(() => _reviewFeedback = 'Não foi possível excluir a resenha.');
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          attachmentLeft
+              ? 'Resenha excluída. Não foi possível confirmar a remoção do anexo.'
+              : 'Resenha excluída.',
+        ),
+      ),
+    );
+    Navigator.pop(context);
+  }
+
+  Widget _reviewReader() {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _privateReview ? 'Só você vê' : 'Sua resenha',
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Editar resenha',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: _savingReview
+                  ? null
+                  : () => setState(() {
+                      _editingReview = true;
+                      _reviewFeedback = null;
+                    }),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Excluir resenha',
+              color: theme.colorScheme.error,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: _savingReview || _reviewChanged
+                  ? null
+                  : _deleteOwnReview,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        SelectableText(_ownReview.text.trim()),
+        if (_reviewChanged) ...[
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerRight, child: _saveReviewButton()),
+        ],
+        if (_reviewFeedback != null) ...[
+          const SizedBox(height: 8),
+          Text(_reviewFeedback!),
+        ],
+      ],
+    );
+  }
+
+  Widget _saveReviewButton() => FilledButton(
+    onPressed:
+        _savingReview ||
+            !_reviewChanged ||
+            (_draftMedia != null && (_privateReview || _busy)) ||
+            !_validReviewDraft
+        ? null
+        : _saveOwnReview,
+    child: Text(
+      _savingReview
+          ? 'Salvando…'
+          : _rating == null
+          ? 'Salvar resenha'
+          : 'Salvar avaliação',
+    ),
+  );
 
   Widget _reviewComposer() => Card(
     child: Padding(
@@ -567,116 +712,102 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             ),
             const SizedBox(height: 12),
           ],
-          TextField(
-            controller: _ownReview,
-            autofocus: widget.focusReview,
-            enabled: !_savingReview,
-            minLines: 1,
-            maxLines: null,
-            maxLength: 2000,
-            decoration: InputDecoration(
-              hintText: 'Escreva sua resenha…',
-              suffixIcon: _previousReview.trim().isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Ver resenha anterior',
-                      icon: const Icon(Icons.history_rounded),
-                      onPressed: _savingReview
-                          ? null
-                          : () => showDialog<void>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                scrollable: true,
-                                title: const Text('Resenha anterior'),
-                                content: SelectableText(_previousReview),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('Fechar'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                    ),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 8),
-          if (_draftMedia case final draft?)
-            SocialMediaImage(draft: draft, preview: true),
-          if (_privateReview && _draftMedia != null)
-            const Text(
-              'Retire o anexo para salvar esta resenha só no aparelho.',
-            ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              ReviewVisibilityButton(
-                isPrivate: _privateReview,
-                onChanged: _savingReview
-                    ? null
-                    : (value) async {
-                        if (await confirmLegacyReviewVisibility(
-                              context,
-                              wasPrivate: _privateReview,
-                              nextPrivate: value,
-                              legacyText: _previousReview,
-                            ) &&
-                            mounted) {
-                          setState(() => _privateReview = value);
-                        }
-                      },
-              ),
-              const SizedBox(width: 6),
-              if (widget.allowReviewAttachments &&
-                  _media != null &&
-                  _user != null &&
-                  (!_privateReview || _draftMedia != null))
-                SocialMediaClip(
-                  value: _draftMedia,
-                  enabled: !_savingReview,
-                  pickOnlineGif: SocialGiphy.platformKey.isEmpty
-                      ? null
-                      : pickSocialGiphy,
-                  onChanged: (value) {
-                    if (!mounted || _savingReview) return;
-                    setState(() {
-                      _draftMedia = value;
-                      _draftAccountRevision =
-                          MiauCloud.localAccountRevision.value;
-                      _draftPermissionRevision = SocialConnections.revision;
-                      _reviewFeedback = null;
-                    });
-                  },
-                ),
-              FilledButton(
-                onPressed:
-                    _savingReview ||
-                        !_reviewChanged ||
-                        (_draftMedia != null && (_privateReview || _busy)) ||
-                        !_validReviewDraft
-                    ? null
-                    : _saveOwnReview,
-                child: Text(
-                  _savingReview
-                      ? 'Salvando…'
-                      : _rating == null
-                      ? 'Salvar resenha'
-                      : 'Salvar avaliação',
-                ),
-              ),
-            ],
-          ),
-          if (!widget.allowReviewAttachments)
-            const Text('Salve a ficha do episódio antes de anexar arquivos.'),
-          if (_reviewFeedback != null) Text(_reviewFeedback!),
+          if (!_editingReview) _reviewReader() else ..._reviewEditor(),
         ],
       ),
     ),
   );
+
+  List<Widget> _reviewEditor() => [
+    TextField(
+      controller: _ownReview,
+      autofocus: widget.focusReview,
+      enabled: !_savingReview,
+      minLines: 1,
+      maxLines: null,
+      maxLength: 2000,
+      decoration: InputDecoration(
+        hintText: 'Escreva sua resenha…',
+        suffixIcon: _previousReview.trim().isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Ver resenha anterior',
+                icon: const Icon(Icons.history_rounded),
+                onPressed: _savingReview
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          scrollable: true,
+                          title: const Text('Resenha anterior'),
+                          content: SelectableText(_previousReview),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Fechar'),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+      ),
+      onChanged: (_) => setState(() {}),
+    ),
+    const SizedBox(height: 8),
+    if (_draftMedia case final draft?)
+      SocialMediaImage(draft: draft, preview: true),
+    if (_privateReview && _draftMedia != null)
+      const Text('Retire o anexo para salvar esta resenha só no aparelho.'),
+    Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        ReviewVisibilityButton(
+          isPrivate: _privateReview,
+          onChanged: _savingReview
+              ? null
+              : (value) async {
+                  if (await confirmLegacyReviewVisibility(
+                        context,
+                        wasPrivate: _privateReview,
+                        nextPrivate: value,
+                        legacyText: _previousReview,
+                      ) &&
+                      mounted) {
+                    setState(() => _privateReview = value);
+                  }
+                },
+        ),
+        const SizedBox(width: 6),
+        if (widget.allowReviewAttachments &&
+            _media != null &&
+            _user != null &&
+            (!_privateReview || _draftMedia != null))
+          SocialMediaClip(
+            value: _draftMedia,
+            enabled: !_savingReview,
+            pickOnlineGif: SocialGiphy.platformKey.isEmpty
+                ? null
+                : pickSocialGiphy,
+            onChanged: (value) {
+              if (!mounted || _savingReview) return;
+              setState(() {
+                _draftMedia = value;
+                _draftAccountRevision = MiauCloud.localAccountRevision.value;
+                _draftPermissionRevision = SocialConnections.revision;
+                _reviewFeedback = null;
+              });
+            },
+          ),
+        _saveReviewButton(),
+      ],
+    ),
+    if (!widget.allowReviewAttachments)
+      const Text('Salve a ficha do episódio antes de anexar arquivos.'),
+    if (_reviewFeedback != null) Text(_reviewFeedback!),
+  ];
 
   Future<void> _refreshReviews() async {
     if (_busy || _switching || _tab != 0) return;

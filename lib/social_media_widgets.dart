@@ -1,8 +1,11 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'cloud_backup.dart';
 import 'social_attachment_picker.dart';
+import 'social_media_cache.dart';
 import 'social_media_client.dart';
 import 'social_giphy.dart';
 
@@ -151,7 +154,8 @@ class _SocialMediaImageState extends State<SocialMediaImage> {
 }
 
 /// Only placed inside the parent's visible content (e.g. after spoiler reveal).
-/// Full-size bytes are never downloaded for unopened feed cards.
+/// Loads by itself when the card is on screen or about to be, and gives the
+/// decoded image back when the card is far away, keeping its exact space.
 class SocialMediaInline extends StatefulWidget {
   const SocialMediaInline({
     super.key,
@@ -160,6 +164,7 @@ class SocialMediaInline extends StatefulWidget {
     required this.target,
     required this.reference,
     this.onRemoved,
+    this.cache,
   });
 
   final SocialMediaAccess service;
@@ -167,24 +172,302 @@ class SocialMediaInline extends StatefulWidget {
   final SocialMediaTarget target;
   final SocialMediaRef reference;
   final VoidCallback? onRemoved;
+  final SocialMediaCache? cache;
 
   @override
   State<SocialMediaInline> createState() => _SocialMediaInlineState();
 }
 
+enum _MediaStatus { idle, loading, shown, unavailable, failed }
+
 class _SocialMediaInlineState extends State<SocialMediaInline> {
-  Future<SocialAttachmentDraft?>? _reading;
+  static const _loadAhead = 300.0, _releaseAfter = 1500.0;
+  static const _maxHeight = 320.0, _placeholderHeight = 180.0;
+
+  /// A card that changes height can bring others into view without a scroll.
+  static final _resized = ValueNotifier<int>(0);
+
+  late final _cache = widget.cache ?? SocialMediaCache.shared;
+  var _status = _MediaStatus.idle;
+  SocialAttachmentDraft? _draft;
+  ImageProvider? _provider;
+  ImageStream? _stream;
+  (int, int)? _pixels;
+  ScrollPosition? _position;
+  bool _visibleTab = true, _checkQueued = false;
   bool _removing = false;
 
-  Future<SocialAttachmentDraft?> _loadGiphy(String id) async {
-    final refs = await widget.service.presence(widget.user, [widget.target]);
-    if (!mounted ||
-        refs.singleOrNull != widget.reference ||
-        _accountRevision != MiauCloud.localAccountRevision.value) {
-      return null;
-    }
-    return loadSocialGiphy(id);
+  String get _id => widget.reference.id;
+  bool get _isGif => widget.reference.type == 'image/gif';
+
+  late final ImageStreamListener _sizeListener = ImageStreamListener(
+    (info, _) {
+      final size = (info.image.width, info.image.height);
+      info.dispose();
+      if (!mounted || _pixels == size) return;
+      _cache.rememberPixels(_id, size.$1, size.$2);
+      setState(() => _pixels = size);
+      _announceResize();
+    },
+    onError: (error, stack) {
+      if (!mounted) return;
+      _dropImage();
+      setState(() => _status = _MediaStatus.failed);
+      _announceResize();
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _pixels = _cache.pixels(_id);
+    _resized.addListener(_queueCheck);
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visibleTab = Visibility.of(context);
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != _position) {
+      _unfollow();
+      _position = position;
+      position?.addListener(_check);
+      position?.isScrollingNotifier.addListener(_check);
+    }
+    _queueCheck();
+  }
+
+  @override
+  void didUpdateWidget(covariant SocialMediaInline oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reference != widget.reference) {
+      _dropImage();
+      _pixels = _cache.pixels(_id);
+      _status = _MediaStatus.idle;
+      _queueCheck();
+    }
+  }
+
+  void _unfollow() {
+    _position?.removeListener(_check);
+    _position?.isScrollingNotifier.removeListener(_check);
+  }
+
+  @override
+  void dispose() {
+    _unfollow();
+    _resized.removeListener(_queueCheck);
+    _dropImage();
+    super.dispose();
+  }
+
+  void _dropImage() {
+    _stream?.removeListener(_sizeListener);
+    _stream = null;
+    _provider?.evict();
+    _provider = null;
+    _draft = null;
+  }
+
+  void _announceResize() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _resized.value++);
+
+  void _queueCheck() {
+    if (_checkQueued) return;
+    _checkQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkQueued = false;
+      if (mounted) _check();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Distance in pixels between the card and the visible area; 0 when visible.
+  double? _distance() {
+    if (!mounted) return null;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final scrollable = Scrollable.maybeOf(context);
+    final area = scrollable?.context.findRenderObject();
+    if (area is! RenderBox || !area.hasSize) return 0;
+    final origin = box.localToGlobal(Offset.zero, ancestor: area);
+    final vertical =
+        axisDirectionToAxis(scrollable!.axisDirection) == Axis.vertical;
+    final start = vertical ? origin.dy : origin.dx;
+    final extent = vertical ? box.size.height : box.size.width;
+    final length = vertical ? area.size.height : area.size.width;
+    if (start > length) return start - length;
+    if (start + extent < 0) return -(start + extent);
+    return 0;
+  }
+
+  bool _near() => _visibleTab && (_distance() ?? double.infinity) <= _loadAhead;
+
+  void _check() {
+    if (!mounted) return;
+    if (_status == _MediaStatus.idle) {
+      if (!_near()) return;
+      if (Scrollable.recommendDeferredLoadingForContext(context)) {
+        _queueCheck(); // Too fast now; a jump sends no later scroll event.
+      } else {
+        _load();
+      }
+    } else if (_status == _MediaStatus.shown &&
+        _pixels != null &&
+        widget.reference.giphyId == null &&
+        (_distance() ?? 0) > _releaseAfter) {
+      _dropImage();
+      setState(() => _status = _MediaStatus.idle);
+    }
+  }
+
+  Future<SocialAttachmentDraft?> _fetch() async {
+    final reference = widget.reference;
+    final id = reference.giphyId;
+    if (id == null) {
+      return widget.service.read(widget.user, widget.target, reference);
+    }
+    // The provider does not know who may see the post, so ask our server.
+    final refs = await widget.service.presence(widget.user, [widget.target]);
+    return refs.singleOrNull == reference ? loadSocialGiphy(id) : null;
+  }
+
+  Future<void> _load() async {
+    final reference = widget.reference;
+    setState(() => _status = _MediaStatus.loading);
+    var status = _MediaStatus.unavailable;
+    SocialAttachmentDraft? draft;
+    try {
+      draft = await _cache.load(
+        reference.id,
+        _fetch,
+        wanted: () => mounted && reference == widget.reference && _near(),
+      );
+      if (draft != null) status = _MediaStatus.shown;
+    } on SocialMediaSkipped {
+      status = _MediaStatus.idle;
+    } catch (_) {
+      status = _MediaStatus.failed;
+    }
+    if (!mounted ||
+        reference != widget.reference ||
+        _accountRevision != MiauCloud.localAccountRevision.value) {
+      return;
+    }
+    if (draft != null && draft.giphyId == null) {
+      _provider = ResizeImage.resizeIfNeeded(
+        768,
+        null,
+        MemoryImage(draft.bytes),
+      );
+      _stream = _provider!.resolve(createLocalImageConfiguration(context))
+        ..addListener(_sizeListener);
+    }
+    setState(() {
+      _draft = draft;
+      _status = status;
+    });
+    // Also covers a card that came back while it was being skipped.
+    _announceResize();
+  }
+
+  void _open() {
+    final draft = _draft;
+    if (draft == null) return;
+    showDialog<void>(
+      context: context,
+      useSafeArea: false,
+      builder: (_) => SocialMediaViewer(draft: draft),
+    );
+  }
+
+  /// Fixed measures only: dialogs ask for intrinsic sizes, which a
+  /// LayoutBuilder cannot answer.
+  Widget _box(BuildContext context, {Widget? child}) {
+    final colors = Theme.of(context).colorScheme;
+    final content =
+        child ??
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Center(
+            child: Icon(
+              _isGif ? Icons.gif_box_outlined : Icons.image_outlined,
+              semanticLabel: _isGif ? 'Carregando GIF' : 'Carregando imagem',
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        );
+    final pixels = _pixels;
+    if (pixels == null) {
+      return SizedBox(
+        width: double.infinity,
+        height: _placeholderHeight,
+        child: content,
+      );
+    }
+    final ratio = pixels.$1 / pixels.$2;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: SizedBox(
+        width: math.min(pixels.$1.toDouble(), _maxHeight * ratio),
+        child: AspectRatio(aspectRatio: ratio, child: content),
+      ),
+    );
+  }
+
+  Widget _media(BuildContext context) {
+    final draft = _draft, provider = _provider;
+    switch (_status) {
+      case _MediaStatus.unavailable:
+        return const Text('Anexo indisponível.');
+      case _MediaStatus.failed:
+        return Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Text('Não foi possível carregar ${_isGif ? 'o GIF' : 'a imagem'}.'),
+            TextButton(onPressed: _load, child: const Text('Tentar de novo')),
+          ],
+        );
+      case _MediaStatus.shown when draft?.giphyId != null:
+        return _tappable(SocialMediaImage(draft: draft!));
+      case _MediaStatus.shown when provider != null && _pixels != null:
+        return _box(
+          context,
+          child: _tappable(
+            TickerMode(
+              enabled: !MediaQuery.disableAnimationsOf(context),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image(
+                  image: provider,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                  errorBuilder: (context, error, stack) =>
+                      const Icon(Icons.broken_image_outlined),
+                ),
+              ),
+            ),
+          ),
+        );
+      default:
+        return _box(context);
+    }
+  }
+
+  Widget _tappable(Widget child) => Semantics(
+    button: true,
+    label: _isGif ? 'GIF. Ampliar' : 'Imagem. Ampliar',
+    child: InkWell(
+      onTap: _open,
+      borderRadius: BorderRadius.circular(12),
+      child: child,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
@@ -194,43 +477,10 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_reading == null)
-            TextButton.icon(
-              onPressed: () {
-                final id = widget.reference.giphyId;
-                final request = id == null
-                    ? widget.service.read(
-                        widget.user,
-                        widget.target,
-                        widget.reference,
-                      )
-                    : _loadGiphy(id);
-                setState(() {
-                  _reading = request;
-                });
-              },
-              icon: const Icon(Icons.image_outlined),
-              label: Text(
-                widget.reference.type == 'image/gif' ? 'Ver GIF' : 'Ver imagem',
-              ),
-            )
-          else
-            FutureBuilder<SocialAttachmentDraft?>(
-              future: _reading,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const LinearProgressIndicator();
-                }
-                final draft = snapshot.data;
-                if (draft == null) {
-                  return TextButton(
-                    onPressed: () => setState(() => _reading = null),
-                    child: const Text('Anexo indisponível. Fechar'),
-                  );
-                }
-                return SocialMediaImage(draft: draft);
-              },
-            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: _media(context),
+          ),
           if (widget.onRemoved != null)
             TextButton(
               onPressed: _removing ? null : _remove,
@@ -270,6 +520,7 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
     setState(() => _removing = true);
     try {
       await widget.service.remove(widget.user, widget.target, widget.reference);
+      _cache.remove(_id);
       if (mounted) widget.onRemoved?.call();
     } catch (_) {
       if (mounted) {
@@ -281,4 +532,75 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
       if (mounted) setState(() => _removing = false);
     }
   }
+}
+
+/// Full screen view of an attachment that is already on screen.
+class SocialMediaViewer extends StatefulWidget {
+  const SocialMediaViewer({super.key, required this.draft});
+
+  final SocialAttachmentDraft draft;
+
+  @override
+  State<SocialMediaViewer> createState() => _SocialMediaViewerState();
+}
+
+class _SocialMediaViewerState extends State<SocialMediaViewer> {
+  final _accountRevision = MiauCloud.localAccountRevision.value;
+  late final ImageProvider? _image = widget.draft.giphyId != null
+      ? null
+      : ResizeImage.resizeIfNeeded(2048, null, MemoryImage(widget.draft.bytes));
+
+  @override
+  void dispose() {
+    _image?.evict();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog.fullscreen(
+    backgroundColor: Colors.black,
+    child: SafeArea(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ValueListenableBuilder<int>(
+              valueListenable: MiauCloud.localAccountRevision,
+              builder: (context, revision, child) =>
+                  revision == _accountRevision
+                  ? child!
+                  : const SizedBox.shrink(),
+              child: InteractiveViewer(
+                maxScale: 5,
+                child: Center(
+                  child: _image == null
+                      ? SocialMediaImage(draft: widget.draft)
+                      : TickerMode(
+                          enabled: !MediaQuery.disableAnimationsOf(context),
+                          child: Image(
+                            image: _image,
+                            fit: BoxFit.contain,
+                            semanticLabel: 'Anexo ampliado',
+                            errorBuilder: (context, error, stack) => const Icon(
+                              Icons.broken_image_outlined,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            top: 8,
+            end: 8,
+            child: IconButton.filledTonal(
+              tooltip: 'Fechar',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

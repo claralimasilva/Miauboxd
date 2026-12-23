@@ -12,6 +12,8 @@ import 'library.dart';
 import 'profile_library_status.dart';
 import 'social_library.dart';
 import 'social_connections.dart';
+import 'social_media_client.dart';
+import 'social_media_widgets.dart';
 import 'social_review_thread.dart';
 import 'social_report_button.dart';
 import 'social_avatar.dart';
@@ -563,7 +565,9 @@ class SocialFeedPage extends StatefulWidget {
     this.library = const [],
     this.popup = false,
     this.embedded = false,
+    this.mediaAccess,
   });
+  final SocialMediaAccess? mediaAccess;
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
@@ -580,6 +584,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _library = SocialLibrary(_cloud);
+  late final SocialMediaAccess? _media =
+      widget.mediaAccess ??
+      (socialMediaEnabled ? SocialMediaClient(_cloud) : null);
   late final _cache = widget.cache ?? SocialFeedCache();
   final _scroll = ScrollController();
   bool _hasData = false;
@@ -761,6 +768,25 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         );
         if (!mounted || reveal != true) return;
       }
+      final isPost = review.eventType == 'post';
+      final target = isPost
+          ? publicationAttachmentTarget(review.id)
+          : reviewAttachmentTarget(
+              review.owner,
+              review.work.kind,
+              review.work.catalogId,
+              review.episode ?? 0,
+            );
+      final media = _media;
+      SocialMediaRef? attachment;
+      if (media != null && (isPost || review.work.catalogId.isNotEmpty)) {
+        try {
+          attachment = (await media.presence(widget.user, [target])).single;
+        } catch (_) {
+          // The text stays available when the media service is not.
+        }
+        if (!mounted) return;
+      }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -775,6 +801,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 ),
                 const SizedBox(height: 12),
                 SelectableText(review.body!),
+                if (attachment case final reference?)
+                  SocialMediaInline(
+                    service: media!,
+                    user: widget.user,
+                    target: target,
+                    reference: reference,
+                  ),
               ],
             ),
           ),
