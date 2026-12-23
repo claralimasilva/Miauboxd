@@ -245,9 +245,19 @@ Future<void> restoreCloudExtras(
 }
 
 class MiauCloud {
-  MiauCloud(this.client, {FlutterSecureStorage? secure, MiauOAuthClient? oauth})
-    : secure = secure ?? const FlutterSecureStorage(),
-      oauth = oauth ?? configuredMiauOAuth(client);
+  MiauCloud(
+    this.client, {
+    FlutterSecureStorage? secure,
+    MiauOAuthClient? oauth,
+    DateTime Function()? now,
+    Future<void> Function(Duration)? retryDelay,
+  }) : secure = secure ?? const FlutterSecureStorage(),
+       oauth = oauth ?? configuredMiauOAuth(client),
+       _now = now ?? DateTime.now,
+       _retryDelay = retryDelay ?? Future<void>.delayed;
+
+  final DateTime Function() _now;
+  final Future<void> Function(Duration) _retryDelay;
 
   static MiauOAuthClient? configuredMiauOAuth(http.Client client) {
     const enabled = kIsWeb
@@ -419,8 +429,7 @@ class MiauCloud {
     final seconds = expiry is num && expiry.isFinite && expiry > 0
         ? expiry.clamp(1, 86400).toInt()
         : 3600;
-    data['local_expiry'] =
-        DateTime.now().millisecondsSinceEpoch + seconds * 1000;
+    data['local_expiry'] = _now().millisecondsSinceEpoch + seconds * 1000;
     await cancelOAuth();
     final previousUser = userId;
     await secure.write(key: sessionKey, value: jsonEncode(data));
@@ -582,12 +591,40 @@ class MiauCloud {
   // before using a rotating refresh token.
   static Future<void>? _headerQueue;
 
-  Future<Map<String, String>> headers({String? expectedUser}) async {
+  Future<Map<String, String>> headers({String? expectedUser}) =>
+      _enqueueHeaders(expectedUser: expectedUser);
+
+  /// Recovers from a single post-refresh or cross-tab 401 without risking
+  /// another account's session or looping on permanent authorization errors.
+  Future<Map<String, String>> refreshHeadersAfterUnauthorized({
+    required String expectedUser,
+    required String rejectedAuthorization,
+  }) => _enqueueHeaders(
+    expectedUser: expectedUser,
+    forceRefresh: true,
+    rejectedAuthorization: rejectedAuthorization,
+  );
+
+  Future<Map<String, String>> _enqueueHeaders({
+    String? expectedUser,
+    bool forceRefresh = false,
+    String? rejectedAuthorization,
+  }) async {
     final user = await requireAccount(expectedUser: expectedUser);
     final previous = _headerQueue;
     final result = previous == null
-        ? _sessionHeaders(user)
-        : previous.then((_) => _sessionHeaders(user));
+        ? _sessionHeaders(
+            user,
+            forceRefresh: forceRefresh,
+            rejectedAuthorization: rejectedAuthorization,
+          )
+        : previous.then(
+            (_) => _sessionHeaders(
+              user,
+              forceRefresh: forceRefresh,
+              rejectedAuthorization: rejectedAuthorization,
+            ),
+          );
     final barrier = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -600,7 +637,55 @@ class MiauCloud {
     }
   }
 
-  Future<Map<String, String>> _sessionHeaders(String expectedUser) async {
+  bool _isFreshFor(
+    Map<String, dynamic>? candidate,
+    String expectedUser,
+    Object? oauthId,
+  ) {
+    if (candidate == null || !_validSession(candidate)) return false;
+    if ((candidate['user'] as Map)['id'] != expectedUser) return false;
+    if (candidate['oauth_client_id'] != oauthId) return false;
+    final expiry = candidate['local_expiry'];
+    return expiry is num &&
+        expiry.isFinite &&
+        expiry >= _now().millisecondsSinceEpoch + 60000;
+  }
+
+  Map<String, String> _headersFromCurrentSession() => {
+    'apikey': cloudKey,
+    'Authorization': 'Bearer ${session!['access_token']}',
+    'Content-Type': 'application/json',
+    'Prefer': 'return=representation',
+    'X-Client-Info': 'miauboxd-books-v1',
+  };
+
+  Future<bool> _adoptSiblingSession(
+    String expectedUser,
+    Object? oauthId,
+    Object? previousToken, {
+    String? rejectedAuthorization,
+  }) async {
+    await readSession();
+    final currentUser = userId;
+    if (currentUser == null || currentUser != expectedUser) {
+      throw const CloudFailure(
+        'A conta mudou ou foi desconectada. Entre novamente.',
+      );
+    }
+    final current = session;
+    if (!_isFreshFor(current, expectedUser, oauthId)) return false;
+    final tokenChanged = current!['refresh_token'] != previousToken;
+    final accessChanged =
+        rejectedAuthorization != null &&
+        'Bearer ${current['access_token']}' != rejectedAuthorization;
+    return tokenChanged || accessChanged;
+  }
+
+  Future<Map<String, String>> _sessionHeaders(
+    String expectedUser, {
+    bool forceRefresh = false,
+    String? rejectedAuthorization,
+  }) async {
     final user = await requireAccount(expectedUser: expectedUser);
     final oauthId = session!['oauth_client_id'];
     final configured = oauth;
@@ -608,47 +693,73 @@ class MiauCloud {
         (configured == null || oauthId != configured.clientId)) {
       throw const CloudFailure('Acesso central indisponível. Entre novamente.');
     }
-    final expiry = session!['local_expiry'];
-    if (expiry is! num ||
-        !expiry.isFinite ||
-        expiry < DateTime.now().millisecondsSinceEpoch + 60000) {
+    final alreadyRotated =
+        rejectedAuthorization != null &&
+        'Bearer ${session!['access_token']}' != rejectedAuthorization &&
+        _isFreshFor(session, user, oauthId);
+    final needsRefresh =
+        !alreadyRotated &&
+        (forceRefresh || !_isFreshFor(session, user, oauthId));
+    if (needsRefresh) {
       final token = session!['refresh_token'];
       final Map<String, dynamic> refreshed;
-      if (oauthId != null && configured != null) {
-        try {
-          refreshed = await configured.refresh(
-            token as String,
-            expectedUser: user,
+      try {
+        if (oauthId != null && configured != null) {
+          try {
+            refreshed = await configured.refresh(
+              token as String,
+              expectedUser: user,
+            );
+          } on MiauOAuthFailure catch (error) {
+            throw CloudFailure(error.message);
+          }
+        } else {
+          refreshed = await _auth(
+            'token',
+            {'refresh_token': token},
+            query: {'grant_type': 'refresh_token'},
           );
-        } on MiauOAuthFailure catch (error) {
-          throw CloudFailure(error.message);
         }
-      } else {
-        refreshed = await _auth(
-          'token',
-          {'refresh_token': token},
-          query: {'grant_type': 'refresh_token'},
-        );
+      } on CloudFailure {
+        // Another tab sharing secure storage may have already rotated the
+        // single-use refresh token or be finishing its save right now.
+        if (await _adoptSiblingSession(
+          user,
+          oauthId,
+          token,
+          rejectedAuthorization: rejectedAuthorization,
+        )) {
+          return _headersFromCurrentSession();
+        }
+        await _retryDelay(const Duration(milliseconds: 350));
+        if (await _adoptSiblingSession(
+          user,
+          oauthId,
+          token,
+          rejectedAuthorization: rejectedAuthorization,
+        )) {
+          return _headersFromCurrentSession();
+        }
+        rethrow;
       }
       // Do not restore a session that was disconnected or replaced
       // while its refresh request was in flight.
       await requireAccount(expectedUser: user);
-      if (session!['refresh_token'] != token ||
-          session!['oauth_client_id'] != oauthId ||
+      if (session!['oauth_client_id'] != oauthId ||
           refreshed['oauth_client_id'] != oauthId ||
           !_validSession(refreshed) ||
           (refreshed['user'] as Map)['id'] != user) {
         throw const CloudFailure('A sessão mudou. Tente novamente.');
       }
+      if (session!['refresh_token'] != token) {
+        if (_isFreshFor(session, user, oauthId)) {
+          return _headersFromCurrentSession();
+        }
+        throw const CloudFailure('A sessão mudou. Tente novamente.');
+      }
       await _save(refreshed);
     }
-    return {
-      'apikey': cloudKey,
-      'Authorization': 'Bearer ${session!['access_token']}',
-      'Content-Type': 'application/json',
-      'Prefer': 'return=representation',
-      'X-Client-Info': 'miauboxd-books-v1',
-    };
+    return _headersFromCurrentSession();
   }
 
   Uri _uri(String user, {int? revision}) =>
@@ -663,15 +774,25 @@ class MiauCloud {
   /// The books sidecar and the base row share the same CAS revision.
   /// Idle devices read just this number, not the whole library.
   Future<int?> fetchRevision({required String expectedUser}) async {
-    final h = await headers(expectedUser: expectedUser);
+    var h = await headers(expectedUser: expectedUser);
     final uri = _uri(expectedUser);
-    final response = await IntegrationHttp(client, const Duration(seconds: 20))
-        .get(
-          uri.replace(
-            queryParameters: {...uri.queryParameters, 'select': 'revision'},
-          ),
-          headers: h,
-        );
+    final requestUri = uri.replace(
+      queryParameters: {...uri.queryParameters, 'select': 'revision'},
+    );
+    var response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 20),
+    ).get(requestUri, headers: h);
+    if (response.statusCode == 401) {
+      h = await refreshHeadersAfterUnauthorized(
+        expectedUser: expectedUser,
+        rejectedAuthorization: h['Authorization'] ?? '',
+      );
+      response = await IntegrationHttp(
+        client,
+        const Duration(seconds: 20),
+      ).get(requestUri, headers: h);
+    }
     await requireAccount(expectedUser: expectedUser);
     if (response.statusCode != 200) {
       throw const CloudFailure(
@@ -688,12 +809,25 @@ class MiauCloud {
   }
 
   Future<CloudSnapshot?> fetch({String? expectedUser}) async {
-    final h = await headers(expectedUser: expectedUser);
-    final response = await IntegrationHttp(client, const Duration(seconds: 25))
-        .get(
-          Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_fetch'),
-          headers: h,
-        );
+    var h = await headers(expectedUser: expectedUser);
+    final user = expectedUser ?? userId!;
+    final requestUri = Uri.parse(
+      '$cloudUrl/rest/v1/rpc/miauboxd_books_backup_fetch',
+    );
+    var response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 25),
+    ).get(requestUri, headers: h);
+    if (response.statusCode == 401) {
+      h = await refreshHeadersAfterUnauthorized(
+        expectedUser: user,
+        rejectedAuthorization: h['Authorization'] ?? '',
+      );
+      response = await IntegrationHttp(
+        client,
+        const Duration(seconds: 25),
+      ).get(requestUri, headers: h);
+    }
     if (response.statusCode != 200) {
       throw CloudFailure(
         AppFailure.message(

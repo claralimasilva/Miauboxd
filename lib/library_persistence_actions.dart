@@ -260,7 +260,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     });
   }
 
-  void scheduleCloudBackup({Duration delay = const Duration(seconds: 3)}) {
+  void scheduleCloudBackup({
+    Duration delay = const Duration(seconds: 3),
+    bool revisionCheckFirst = false,
+  }) {
     cloudTimer?.cancel();
     if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
       return;
@@ -284,19 +287,24 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           cloudOperationBusy ||
           _openingEntry ||
           ModalRoute.of(context)?.isCurrent != true) {
-        scheduleCloudBackup(delay: const Duration(seconds: 5));
+        scheduleCloudBackup(
+          delay: const Duration(seconds: 5),
+          revisionCheckFirst: revisionCheckFirst,
+        );
         return;
       }
-      unawaited(runAutomaticCloudSync());
+      unawaited(runAutomaticCloudSync(revisionCheckFirst: revisionCheckFirst));
     });
   }
+
+  static const _cloudRevisionPollInterval = Duration(minutes: 2);
 
   void startCloudRevisionPolling() {
     cloudPollTimer?.cancel();
     if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
       return;
     }
-    cloudPollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    cloudPollTimer = Timer.periodic(_cloudRevisionPollInterval, (_) {
       if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
         cloudPollTimer?.cancel();
         return;
