@@ -290,7 +290,12 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
               leading: CircleAvatar(
                 foregroundImage: artist.photo.isEmpty
                     ? null
-                    : NetworkImage(artist.photo),
+                    : ResizeImage(
+                        NetworkImage(artist.photo),
+                        width: (40 * MediaQuery.devicePixelRatioOf(context))
+                            .round(),
+                        allowUpscaling: false,
+                      ),
                 child: const Icon(Icons.person_outline),
               ),
               title: Text(artist.name),

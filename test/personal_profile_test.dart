@@ -195,7 +195,9 @@ void main() {
             );
             expect(images, findsOneWidget);
             expect(
-              (tester.widget<Image>(images).image as AssetImage).assetName,
+              ((tester.widget<Image>(images).image as ResizeImage).imageProvider
+                      as AssetImage)
+                  .assetName,
               'assets/logo.png',
             );
             expect(tester.takeException(), isNull);

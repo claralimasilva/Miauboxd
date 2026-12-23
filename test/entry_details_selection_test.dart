@@ -1255,6 +1255,15 @@ void main() {
       expect(tester.getSize(content).width, lessThanOrEqualTo(520));
       expect(tester.widget<Text>(find.text(synopsis)).maxLines, 5);
       expect(find.text('Ler mais'), findsOneWidget);
+      final preview =
+          tester
+                  .widget<Image>(
+                    find.descendant(of: content, matching: find.byType(Image)),
+                  )
+                  .image
+              as ResizeImage;
+      expect(preview.height, (112 * tester.view.devicePixelRatio).round());
+      expect(preview.width, isNull);
       final apply = find.widgetWithText(FilledButton, 'Aplicar seleção');
       expect(apply.hitTestable(), findsOneWidget);
       await tester.ensureVisible(find.text('Ler mais'));

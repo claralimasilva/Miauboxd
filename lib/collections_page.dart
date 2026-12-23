@@ -544,7 +544,11 @@ class _CollectionShareState extends State<_CollectionShare> {
                   ),
                   child: Column(
                     children: [
-                      Image.asset('assets/logo.png', width: 150),
+                      Image.asset(
+                        'assets/logo.png',
+                        cacheWidth: 1086,
+                        width: 150,
+                      ),
                       const SizedBox(height: 12),
                       _CollectionCover(
                         cover: widget.collection.cover,

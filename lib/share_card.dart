@@ -671,6 +671,7 @@ class ShareCardArtwork extends StatelessWidget {
                   ),
                 Image.asset(
                   'assets/logo.png',
+                  cacheWidth: 1086,
                   width: 145,
                   height: 44,
                   fit: BoxFit.contain,

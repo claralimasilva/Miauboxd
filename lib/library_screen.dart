@@ -989,7 +989,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset('assets/icon.png', height: 72),
+              Image.asset('assets/icon.png', cacheWidth: 320, height: 72),
               const SizedBox(height: 12),
               const Text(
                 'O Catálogo Miau atingiu o limite para visitantes. Crie sua Conta Miau gratuita para ter um limite maior de consultas. Sua biblioteca continua disponível, inclusive offline.',
@@ -1664,6 +1664,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? const Text('Ajustes', style: TextStyle(color: Colors.white))
               : Image.asset(
                   'assets/logo.png',
+                  cacheWidth: 1086,
                   width:
                       !settingsOpen &&
                           (tab == 0 || tab == 4) &&

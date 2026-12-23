@@ -511,6 +511,7 @@ class ProfileArtwork extends StatelessWidget {
                       // Use only the original brand asset; no extra mascot.
                       Image.asset(
                         'assets/logo.png',
+                        cacheWidth: 1086,
                         height: story ? 63 : 36,
                         fit: BoxFit.contain,
                         excludeFromSemantics: true,

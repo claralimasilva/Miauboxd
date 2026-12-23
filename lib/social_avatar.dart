@@ -41,6 +41,7 @@ class _SocialAvatarState extends State<SocialAvatar> {
 
   Widget _fallback() => Image.asset(
     'assets/icon.png',
+    cacheWidth: 320,
     width: widget.radius * 2,
     height: widget.radius * 2,
     fit: BoxFit.cover,

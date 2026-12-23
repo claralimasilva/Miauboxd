@@ -593,7 +593,7 @@ class _RewardShareState extends State<_RewardShare> {
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                Image.asset('assets/logo.png', height: 44),
+                Image.asset('assets/logo.png', cacheWidth: 1086, height: 44),
                 const SizedBox(height: 16),
                 if (widget.goal == null)
                   MiauMedal(reward: widget.reward, size: 160)

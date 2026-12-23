@@ -2522,6 +2522,8 @@ class _BookMetadataUpdateDialogState extends State<BookMetadataUpdateDialog> {
                   widget.candidate.poster,
                   width: 76,
                   height: 112,
+                  cacheHeight: (112 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
                   fit: BoxFit.contain,
                   errorBuilder: (_, _, _) =>
                       const Text('Prévia da capa indisponível'),
