@@ -445,7 +445,9 @@ void main() {
               _book('U', title: 'Livro U', poster: _optA.coverUrl),
               at: DateTime.utc(2026, 12, 23, 12, 0),
             );
-          final inbox = _DelayedMarkAllInbox(await SharedPreferences.getInstance());
+          final inbox = _DelayedMarkAllInbox(
+            await SharedPreferences.getInstance(),
+          );
           var markCalls = 0;
           final client = MockClient((request) async {
             final path = request.url.path;
@@ -503,7 +505,11 @@ void main() {
                     'actor': 'u3',
                     'created_at': '2026-12-23T09:00:00Z',
                     'seen': false,
-                    'sender': {'username':'estrela', 'avatar':0, 'photo_png':null},
+                    'sender': {
+                      'username': 'estrela',
+                      'avatar': 0,
+                      'photo_png': null,
+                    },
                   },
                 ]),
                 200,
@@ -537,11 +543,17 @@ void main() {
             final coverRect = tester.getRect(find.text('Capas atualizadas'));
             final olderRect = tester.getRect(find.textContaining('@sol'));
             expect(find.text('Amigos (2)'), findsOneWidget);
-            expect(find.text('Busca de capas e correspondências (1)'), findsOneWidget);
+            expect(
+              find.text('Busca de capas e correspondências (1)'),
+              findsOneWidget,
+            );
             expect(newerRect.top, lessThan(olderRect.top));
             expect(olderRect.top, lessThan(coverRect.top));
             expect(find.text('Outros avisos (1)'), findsOneWidget);
-            expect(tester.getRect(find.textContaining('@estrela')).top, greaterThan(coverRect.top));
+            expect(
+              tester.getRect(find.textContaining('@estrela')).top,
+              greaterThan(coverRect.top),
+            );
 
             // Exact horizontal text alignment across icon and avatar rows!
             expect(coverRect.left, closeTo(newerRect.left, 0.5));
@@ -561,7 +573,10 @@ void main() {
             inbox.gate.complete();
             await tester.pumpAndSettle();
             expect(markCalls, 0);
-            expect(find.text('A Conta Miau mudou. Reabra as notificações.'), findsOneWidget);
+            expect(
+              find.text('A Conta Miau mudou. Reabra as notificações.'),
+              findsOneWidget,
+            );
             expect(tester.takeException(), isNull);
             await tester.pumpWidget(const SizedBox.shrink());
             inbox.dispose();

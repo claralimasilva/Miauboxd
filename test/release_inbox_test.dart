@@ -312,87 +312,118 @@ void main() {
     },
   );
 
-  testWidgets('bell selects newest visible notice once and keeps release unread', (
-    tester,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final inbox = ReleaseInbox(prefs);
-    final book = MediaEntry(
-      id: 'book:1', title: 'Livro', kind: MediaKind.book,
-      status: MediaStatus.active,
-    );
-    final queue = BookCoverReviewQueue()
-      ..recordUpdated(book, at: next.at.add(const Duration(minutes: 1)));
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    await inbox.reconcile(
-      [next], [entry], now: next.at, enabled: true, muted: {},
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SocialInboxButton(
-            user: null, releaseInbox: inbox, coverReviews: queue,
+  testWidgets(
+    'bell selects newest visible notice once and keeps release unread',
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final inbox = ReleaseInbox(prefs);
+      final book = MediaEntry(
+        id: 'book:1',
+        title: 'Livro',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
+      );
+      final queue = BookCoverReviewQueue()
+        ..recordUpdated(book, at: next.at.add(const Duration(minutes: 1)));
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: next.at,
+        enabled: true,
+        muted: {},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SocialInboxButton(
+              user: null,
+              releaseInbox: inbox,
+              coverReviews: queue,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.byTooltip('Notificações'));
-    await tester.pumpAndSettle();
-    expect(find.text('Avisos'), findsOneWidget);
-    expect(find.text('Capas atualizadas'), findsOneWidget);
-    expect(inbox.unread, isTrue);
-    await tester.tap(find.text('Lançamentos'));
-    await tester.pumpAndSettle();
-    queue.recordUpdated(book, at: next.at.add(const Duration(minutes: 2)));
-    await tester.pumpAndSettle();
-    expect(find.text('Avisos'), findsNothing);
-    expect(find.text(entry.title), findsOneWidget);
-    expect(inbox.unread, isTrue);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    queue.dismissNotice(BookCoverNoticeKind.updated);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Notificações'));
-    await tester.pumpAndSettle();
-    expect(find.text('Avisos'), findsNothing);
-    expect(find.text(entry.title), findsOneWidget);
-    expect(inbox.unread, isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
-    queue.dispose();
-    inbox.dispose();
-  });
+      );
+      await tester.tap(find.byTooltip('Notificações'));
+      await tester.pumpAndSettle();
+      expect(find.text('Avisos'), findsOneWidget);
+      expect(find.text('Capas atualizadas'), findsOneWidget);
+      expect(inbox.unread, isTrue);
+      await tester.tap(find.text('Lançamentos'));
+      await tester.pumpAndSettle();
+      queue.recordUpdated(book, at: next.at.add(const Duration(minutes: 2)));
+      await tester.pumpAndSettle();
+      expect(find.text('Avisos'), findsNothing);
+      expect(find.text(entry.title), findsOneWidget);
+      expect(inbox.unread, isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      queue.dismissNotice(BookCoverNoticeKind.updated);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Notificações'));
+      await tester.pumpAndSettle();
+      expect(find.text('Avisos'), findsNothing);
+      expect(find.text(entry.title), findsOneWidget);
+      expect(inbox.unread, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      queue.dispose();
+      inbox.dispose();
+    },
+  );
 
-  testWidgets('release callback is discarded after account changes during mark', (
-    tester,
-  ) async {
-    final revision = MiauCloud.localAccountRevision;
-    final inbox = _DelayedMarkInbox(await SharedPreferences.getInstance());
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    await inbox.reconcile(
-      [next], [entry], now: next.at, enabled: true, muted: {},
-    );
-    String? opened;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SocialNotificationsPage(
-          user: null,
-          releaseInbox: inbox,
-          onOpenRelease: (id) async { opened = id; },
+  testWidgets(
+    'release callback is discarded after account changes during mark',
+    (tester) async {
+      final revision = MiauCloud.localAccountRevision;
+      final inbox = _DelayedMarkInbox(await SharedPreferences.getInstance());
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: next.at,
+        enabled: true,
+        muted: {},
+      );
+      String? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SocialNotificationsPage(
+            user: null,
+            releaseInbox: inbox,
+            onOpenRelease: (id) async {
+              opened = id;
+            },
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(entry.title));
-    await tester.pump();
-    expect(inbox.started, isTrue);
-    revision.value++;
-    await tester.pump();
-    inbox.gate.complete();
-    await tester.pumpAndSettle();
-    expect(opened, isNull);
-    expect(find.text('A Conta Miau mudou. Reabra as notificações.'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    inbox.dispose();
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry.title));
+      await tester.pump();
+      expect(inbox.started, isTrue);
+      revision.value++;
+      await tester.pump();
+      inbox.gate.complete();
+      await tester.pumpAndSettle();
+      expect(opened, isNull);
+      expect(
+        find.text('A Conta Miau mudou. Reabra as notificações.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      inbox.dispose();
+    },
+  );
 }

@@ -1649,7 +1649,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       !widget.initialActivities &&
       widget.friendsFocus == null &&
       widget.friendsGroup == null;
-  late _InboxTab _tab = widget.initialFriends ||
+  late _InboxTab _tab =
+      widget.initialFriends ||
           widget.friendsFocus != null ||
           widget.friendsGroup != null
       ? _InboxTab.together
@@ -2022,7 +2023,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       if (!_routeStillCurrent || widget.user != user) return;
       setState(() => _friendError = _message(error));
     } finally {
-      if (_routeStillCurrent) setState(() => _resolvingFriends.remove(request.id));
+      if (_routeStillCurrent)
+        setState(() => _resolvingFriends.remove(request.id));
     }
   }
 
@@ -2829,16 +2831,22 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final other = <({DateTime at, int order, Widget widget})>[];
     var seq = 0;
     for (final request in _friendRequests) {
-      friends.add((at: request.at, order: seq++, widget: _friendRequestRow(request)));
+      friends.add((
+        at: request.at,
+        order: seq++,
+        widget: _friendRequestRow(request),
+      ));
     }
     final digest = _digest;
     if (digest != null) {
       friends.add((at: digest.at, order: seq++, widget: _digestRow(digest)));
     }
     for (final row in _rows) {
-      (row.kind <= 2 ? friends : other).add(
-        (at: row.at, order: seq++, widget: _socialNoticeRow(row)),
-      );
+      (row.kind <= 2 ? friends : other).add((
+        at: row.at,
+        order: seq++,
+        widget: _socialNoticeRow(row),
+      ));
     }
     void sort(List<({DateTime at, int order, Widget widget})> items) {
       items.sort((a, b) {
@@ -2846,6 +2854,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         return cmp != 0 ? cmp : a.order.compareTo(b.order);
       });
     }
+
     sort(friends);
     sort(other);
     final covers = _coverNoticeItems();
@@ -2861,35 +2870,51 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     }
     final groups = <({DateTime? at, int order, List<Widget> rows})>[
       if (covers.isNotEmpty)
-        (at: newestCover, order: 0, rows: [
-          _noticeGroupTitle(context, 'Busca de capas e correspondências', covers.length),
-          for (final cover in covers) cover.widget,
-        ]),
+        (
+          at: newestCover,
+          order: 0,
+          rows: [
+            _noticeGroupTitle(
+              context,
+              'Busca de capas e correspondências',
+              covers.length,
+            ),
+            for (final cover in covers) cover.widget,
+          ],
+        ),
       if (friends.isNotEmpty || _friendError != null || _friendMore)
-        (at: friends.isEmpty ? null : friends.first.at, order: 1, rows: [
-          _noticeGroupTitle(context, 'Amigos', friends.length),
-          for (final item in friends) item.widget,
-          if (_friendError != null)
-            ListTile(
-              title: Text(_friendError!),
-              trailing: TextButton(
-                onPressed: _friendBusy ? null : () => _loadFriendRequests(),
-                child: const Text('Tentar novamente'),
+        (
+          at: friends.isEmpty ? null : friends.first.at,
+          order: 1,
+          rows: [
+            _noticeGroupTitle(context, 'Amigos', friends.length),
+            for (final item in friends) item.widget,
+            if (_friendError != null)
+              ListTile(
+                title: Text(_friendError!),
+                trailing: TextButton(
+                  onPressed: _friendBusy ? null : () => _loadFriendRequests(),
+                  child: const Text('Tentar novamente'),
+                ),
               ),
-            ),
-          if (_friendMore)
-            TextButton(
-              onPressed: _friendBusy || _resolvingFriends.isNotEmpty
-                  ? null
-                  : () => _loadFriendRequests(append: true),
-              child: const Text('Mais pedidos'),
-            ),
-        ]),
+            if (_friendMore)
+              TextButton(
+                onPressed: _friendBusy || _resolvingFriends.isNotEmpty
+                    ? null
+                    : () => _loadFriendRequests(append: true),
+                child: const Text('Mais pedidos'),
+              ),
+          ],
+        ),
       if (other.isNotEmpty)
-        (at: other.first.at, order: 2, rows: [
-          _noticeGroupTitle(context, 'Outros avisos', other.length),
-          for (final item in other) item.widget,
-        ]),
+        (
+          at: other.first.at,
+          order: 2,
+          rows: [
+            _noticeGroupTitle(context, 'Outros avisos', other.length),
+            for (final item in other) item.widget,
+          ],
+        ),
     ];
     groups.sort((a, b) {
       final left = a.at, right = b.at;
