@@ -206,10 +206,10 @@ void main() {
     });
     final client = scoped(network, isCancelled: () => cancelled);
     await expectLater(
-      Catalog(client, books: BookCatalog(client)).search(
-        MediaKind.book,
-        'Chainsaw Man',
-      ),
+      Catalog(
+        client,
+        books: BookCatalog(client),
+      ).search(MediaKind.book, 'Chainsaw Man'),
       throwsA(isA<CatalogException>()),
     );
     expect(hosts.first, 'www.googleapis.com');
