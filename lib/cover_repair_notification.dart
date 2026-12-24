@@ -34,6 +34,7 @@ class CoverRepairNotification {
   DateTime? _lastUpdate;
   int? _lastDone;
   int? _lastTotal;
+  String? _lastDetail;
   bool _active = false;
 
   static String formatSummary({
@@ -41,6 +42,7 @@ class CoverRepairNotification {
     required int ambiguous,
     required int unrecognized,
     required int failed,
+    int notConsulted = 0,
   }) {
     final parts = <String>[
       if (updated > 0)
@@ -48,6 +50,8 @@ class CoverRepairNotification {
       if (ambiguous > 0) '$ambiguous para revisar',
       if (unrecognized > 0) '$unrecognized sem reconhecimento',
       if (failed > 0) '$failed com consulta pendente',
+      if (notConsulted > 0)
+        '$notConsulted ${notConsulted == 1 ? 'ainda não consultado' : 'ainda não consultados'}',
     ];
     return parts.join(' · ');
   }
@@ -56,10 +60,18 @@ class CoverRepairNotification {
     required int done,
     required int total,
     bool force = false,
+    String? detail,
   }) async {
     if (!_enabled || total <= 0) return;
     final clampedDone = done.clamp(0, total);
-    if (!force && clampedDone == _lastDone && total == _lastTotal) return;
+    final normalizedDetail = detail?.trim();
+    final hasDetail = normalizedDetail != null && normalizedDetail.isNotEmpty;
+    if (!force &&
+        clampedDone == _lastDone &&
+        total == _lastTotal &&
+        normalizedDetail == _lastDetail) {
+      return;
+    }
     final now = _now();
     if (!force &&
         _lastUpdate != null &&
@@ -70,9 +82,14 @@ class CoverRepairNotification {
     _lastUpdate = now;
     _lastDone = clampedDone;
     _lastTotal = total;
+    _lastDetail = normalizedDetail;
     _active = true;
     try {
-      await _invoke('showCoverProgress', {'done': clampedDone, 'total': total});
+      await _invoke('showCoverProgress', {
+        'done': clampedDone,
+        'total': total,
+        if (hasDetail) 'detail': normalizedDetail,
+      });
     } on MissingPluginException {
       // Native channel unavailable.
     } catch (_) {
@@ -86,6 +103,8 @@ class CoverRepairNotification {
     required int unrecognized,
     required int failed,
     required bool canceled,
+    int notConsulted = 0,
+    bool paused = false,
   }) async {
     if (!_enabled) return;
     final hadActive = _active;
@@ -97,6 +116,7 @@ class CoverRepairNotification {
             ambiguous: ambiguous,
             unrecognized: unrecognized,
             failed: failed,
+            notConsulted: paused ? notConsulted : 0,
           );
     if (!hadActive && summary.isEmpty) return;
     try {
@@ -107,6 +127,7 @@ class CoverRepairNotification {
         'failed': failed,
         'canceled': canceled,
         'summary': summary,
+        if (paused) 'paused': true,
       });
     } on MissingPluginException {
       // Native channel unavailable.
@@ -148,6 +169,7 @@ class CoverRepairNotification {
     _lastUpdate = null;
     _lastDone = null;
     _lastTotal = null;
+    _lastDetail = null;
     _active = false;
   }
 }
