@@ -5,18 +5,23 @@ import 'package:file_picker/file_picker.dart';
 const socialAttachmentMaxBytes = 7 * 512 * 1024;
 
 class SocialAttachmentDraft {
-  const SocialAttachmentDraft(this.bytes, this.mimeType)
-    : giphyId = null,
-      giphyPreview = null,
-      giphyCredit = null;
+  const SocialAttachmentDraft(
+    this.bytes,
+    this.mimeType, {
+    this.isThumbnail = false,
+  }) : giphyId = null,
+       giphyPreview = null,
+       giphyCredit = null;
   SocialAttachmentDraft.giphy(String id, String preview, {this.giphyCredit})
     : bytes = Uint8List(0),
       mimeType = 'image/gif',
+      isThumbnail = false,
       giphyId = id,
       giphyPreview = preview;
 
   final Uint8List bytes;
   final String mimeType;
+  final bool isThumbnail;
   final String? giphyId, giphyPreview, giphyCredit;
 }
 

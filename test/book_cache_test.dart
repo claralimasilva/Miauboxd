@@ -183,6 +183,41 @@ void main() {
     expect(hosts, ['www.googleapis.com']);
   });
 
+  test('cache-only book miss never starts manga providers', () async {
+    final hosts = <String>[];
+    final network = MockClient((request) async {
+      hosts.add(request.url.host);
+      return _google('Duna');
+    });
+    await expectLater(
+      Catalog(scoped(network, cacheOnly: true)).search(MediaKind.book, 'Duna'),
+      throwsA(isA<CatalogException>()),
+    );
+    expect(hosts, isEmpty);
+  });
+
+  test('cancellation during manga fallback stops the next providers', () async {
+    var cancelled = false;
+    final hosts = <String>[];
+    final network = MockClient((request) async {
+      hosts.add(request.url.host);
+      if (request.url.host == 'graphql.anilist.co') cancelled = true;
+      return http.Response('{}', 200);
+    });
+    final client = scoped(network, isCancelled: () => cancelled);
+    await expectLater(
+      Catalog(client, books: BookCatalog(client)).search(
+        MediaKind.book,
+        'Chainsaw Man',
+      ),
+      throwsA(isA<CatalogException>()),
+    );
+    expect(hosts.first, 'www.googleapis.com');
+    expect(hosts.last, 'graphql.anilist.co');
+    expect(hosts, isNot(contains('api.tenrai.org')));
+    expect(hosts, isNot(contains('kitsu.io')));
+  });
+
   test(
     'closing one screen does not break another using the same book',
     () async {

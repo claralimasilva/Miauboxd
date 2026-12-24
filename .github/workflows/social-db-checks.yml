@@ -209,6 +209,10 @@ jobs:
             done
           fi
           psql -X -v ON_ERROR_STOP=1 -f "tests/$FIXTURE.sql"
+          if [[ "$FIXTURE" == social_attachments_fixture ]]; then
+            psql -X -v ON_ERROR_STOP=1 -f batch_74_social_attachment_thumbnails.sql
+            psql -X -v ON_ERROR_STOP=1 -f tests/social_attachment_thumbnails_test.sql
+          fi
       - name: Verify media and EPUB with simulated identities and storage
         if: matrix.fixture == 'social_attachments_fixture'
         run: |

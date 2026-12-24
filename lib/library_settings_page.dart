@@ -1843,6 +1843,42 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               }
             },
           ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Limpar cache de capas'),
+            subtitle: const Text(
+              'Remove miniaturas e capas em alta resolução temporárias sem apagar sua biblioteca',
+            ),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Limpar cache de capas?'),
+                  content: const Text(
+                    'As capas serão baixadas novamente quando aparecerem na tela. Sua biblioteca e suas capas salvas da galeria serão preservadas.',
+                  ),
+                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              await CoverImageCache.clearAll();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cache de capas limpo.')),
+                );
+              }
+            },
+          ),
         ],
       ),
     ),

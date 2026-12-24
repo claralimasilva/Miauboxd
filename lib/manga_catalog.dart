@@ -138,6 +138,17 @@ class MangaCatalog {
       '';
 
   Future<List<MediaEntry>> search(String query, {int page = 1}) async {
+    final managed = switch (_client) {
+      final ApiCacheClient client => client,
+      _ => null,
+    };
+    void ensureActive() {
+      if (managed?.cancelled ?? false) {
+        throw http.ClientException('Consulta cancelada');
+      }
+    }
+
+    ensureActive();
     final raw = query.trim();
     if (raw.length < 2 || raw.length > 160 || page < 1 || page > 5) {
       return const [];
@@ -146,7 +157,9 @@ class MangaCatalog {
     final q = _normalizeSearchQuery(raw);
     final cacheKey = '${q.toLowerCase()}:$page';
     final cached = _cache[cacheKey];
-    if (cached != null && DateTime.now().difference(cached.$1) < ttl) {
+    if (cached != null &&
+        !(managed?.revalidateFreshCache ?? false) &&
+        DateTime.now().difference(cached.$1) < ttl) {
       return cached.$2;
     }
 
@@ -155,8 +168,10 @@ class MangaCatalog {
     try {
       anilist = await _searchAniList(q, page: page);
     } catch (_) {
+      ensureActive();
       anilistFailed = true;
     }
+    ensureActive();
 
     List<MediaEntry> tenrai = const [];
     var tenraiFailed = false;
@@ -164,20 +179,28 @@ class MangaCatalog {
       try {
         tenrai = await _searchTenrai(q, page: page);
       } catch (_) {
+        ensureActive();
         tenraiFailed = true;
       }
+      ensureActive();
     }
 
     final combined = uniqueCatalogWorks([...anilist, ...tenrai]);
     List<MediaEntry> result = combined;
+    var kitsuFailed = false;
     if (result.isEmpty && (anilistFailed || tenraiFailed || combined.isEmpty)) {
       try {
         result = uniqueCatalogWorks(await _searchKitsu(q, page: page));
       } catch (_) {
+        ensureActive();
+        kitsuFailed = true;
         result = const [];
       }
+      ensureActive();
     }
-    if (!anilistFailed || result.isNotEmpty) {
+    // Never memoize an empty result if a provider was unavailable.
+    if (result.isNotEmpty ||
+        (!anilistFailed && !tenraiFailed && !kitsuFailed)) {
       _cache[cacheKey] = (DateTime.now(), result);
       if (_cache.length > 48) _cache.remove(_cache.keys.first);
     }

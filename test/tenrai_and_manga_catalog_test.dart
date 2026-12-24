@@ -350,7 +350,22 @@ void main() {
     });
 
     test('Catalog.search(book) includes manga results and Catalog.details preserves edition pages and progress', () async {
+      final hosts = <String>[];
       final client = MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == 'www.googleapis.com') {
+          return http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'unrelated',
+                  'volumeInfo': {'title': 'Another book'},
+                },
+              ],
+            }),
+            200,
+          );
+        }
         if (request.url.host == 'graphql.anilist.co') {
           return http.Response(
             jsonEncode({
@@ -395,7 +410,9 @@ void main() {
 
       final catalog = Catalog(client, books: BookCatalog(client));
       final found = await catalog.search(MediaKind.book, 'Chainsaw Man');
-      expect(found.any((e) => e.id == 'mal:manga:116778'), isTrue);
+      expect(found.first.id, 'mal:manga:116778');
+      expect(hosts.first, 'www.googleapis.com');
+      expect(hosts, contains('graphql.anilist.co'));
 
       // Existing book entry with user edition pages & progress must keep them intact!
       final existing = MediaEntry(

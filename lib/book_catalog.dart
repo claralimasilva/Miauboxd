@@ -1369,6 +1369,18 @@ class BookCatalog {
     return exact.isNotEmpty && exact.every((book) => book.coverUrl.isEmpty);
   }
 
+  /// True when a search result satisfies the same title/author and ISBN
+  /// criteria used to rank normal book results.
+  static bool matchesSearchQuery(BookEdition book, String query) {
+    final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final isbn = _isbn(value);
+    if (isbn.isNotEmpty) return book.isbn == isbn;
+    final qualified = _authorQualifiedTitle(value);
+    final title = _seriesSearchTitle(qualified?.title ?? value);
+    final cleanQuery = qualified == null ? title : '$title ${qualified.author}';
+    return _matches(book, cleanQuery);
+  }
+
   static bool _matches(BookEdition book, String query) {
     final terms = _tokens(query);
     final metadata = _tokens('${book.title} ${book.author}').toSet();

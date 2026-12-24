@@ -564,33 +564,47 @@ class Catalog {
     switch (kind) {
       case MediaKind.book:
         if (page != 1) return [];
+        final managed = switch (client) {
+          final ApiCacheClient client => client,
+          _ => null,
+        };
+        void ensureActive() {
+          if (managed?.cancelled ?? false) {
+            throw CatalogException(AppFailure.message(FailureKind.connection));
+          }
+        }
+
+        ensureActive();
         await GutenbergLocalCatalog.restore();
+        ensureActive();
         final local =
             GutenbergLocalCatalog.installed?.search(q) ?? const <MediaEntry>[];
         Object? bookError;
-        final fetched = await Future.wait([
-          () async {
-            try {
-              return _bookEntries(await _books(() => _bookCatalog.search(q)));
-            } catch (error) {
-              bookError = error;
-              return const <MediaEntry>[];
-            }
-          }(),
-          () async {
-            try {
-              return await _mangaCatalog.search(q);
-            } catch (_) {
-              return const <MediaEntry>[];
-            }
-          }(),
-        ]);
-        final combined = uniqueCatalogWorks([
-          ...local,
-          ...fetched[0],
-          ...fetched[1],
-        ]);
-        if (combined.isEmpty && bookError != null) throw bookError!;
+        var editions = const <BookEdition>[];
+        try {
+          editions = await _books(() => _bookCatalog.search(q));
+        } catch (error) {
+          bookError = error;
+        }
+        ensureActive();
+        final books = uniqueCatalogWorks([...local, ..._bookEntries(editions)]);
+        // The usual book search is authoritative if it yields a useful match.
+        // Do not send unrelated manga requests on disk-cache hits or ISBN lookups.
+        if (local.isNotEmpty ||
+            editions.any((book) => BookCatalog.matchesSearchQuery(book, q)) ||
+            (managed?.cacheOnly ?? false)) {
+          if (books.isEmpty && bookError != null) throw bookError;
+          return books;
+        }
+        var manga = const <MediaEntry>[];
+        try {
+          manga = await _mangaCatalog.search(q);
+        } catch (_) {
+          ensureActive();
+        }
+        ensureActive();
+        final combined = uniqueCatalogWorks([...manga, ...books]);
+        if (combined.isEmpty && bookError != null) throw bookError;
         return combined;
       case MediaKind.film:
         if (omdb.isEmpty) {

@@ -55,9 +55,26 @@ class SocialMediaCache {
     _inFlight = InFlight();
   }
 
+  static String thumbKey(String id) => 'thumb:$id';
+  static String fullKey(String id) => 'full:$id';
+
+  SocialAttachmentDraft? peek(String key) {
+    _checkScope();
+    final hit = _entries[key];
+    if (hit == null) return null;
+    if (clock().difference(hit.at) >= ttl) {
+      _entries.remove(key);
+      _bytes -= hit.draft.bytes.length;
+      return null;
+    }
+    return hit.draft;
+  }
+
   void remove(String id) {
-    final old = _entries.remove(id);
-    if (old != null) _bytes -= old.draft.bytes.length;
+    for (final key in [id, thumbKey(id), fullKey(id)]) {
+      final old = _entries.remove(key);
+      if (old != null) _bytes -= old.draft.bytes.length;
+    }
     _pixels.remove(id);
   }
 
