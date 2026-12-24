@@ -549,11 +549,38 @@ void main() {
             );
             expect(newerRect.top, lessThan(olderRect.top));
             expect(olderRect.top, lessThan(coverRect.top));
-            expect(find.text('Outros avisos (1)'), findsOneWidget);
-            expect(
-              tester.getRect(find.textContaining('@estrela')).top,
-              greaterThan(coverRect.top),
+            // The last group can be outside the lazily built list at 320 dp.
+            // Compare content coordinates so scrolling does not change order.
+            final scrollable = find.descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
             );
+            final position = tester.state<ScrollableState>(scrollable).position;
+            final coverTop = coverRect.top + position.pixels;
+            final otherTitle = find.text('Outros avisos (1)');
+            await tester.scrollUntilVisible(
+              otherTitle,
+              250,
+              scrollable: scrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(otherTitle, findsOneWidget);
+            final otherTop = tester.getRect(otherTitle).top + position.pixels;
+            expect(otherTop, greaterThan(coverTop));
+            final otherNotice = find.textContaining('@estrela');
+            await tester.scrollUntilVisible(
+              otherNotice,
+              250,
+              scrollable: scrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(otherNotice, findsOneWidget);
+            expect(
+              tester.getRect(otherNotice).top + position.pixels,
+              greaterThan(otherTop),
+            );
+            position.jumpTo(0);
+            await tester.pumpAndSettle();
 
             // Exact horizontal text alignment across icon and avatar rows!
             expect(coverRect.left, closeTo(newerRect.left, 0.5));
