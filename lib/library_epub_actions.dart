@@ -22,7 +22,7 @@ Future<bool> confirmLocalEpubCleanup(
       : '${(bytes / 1024).ceil()} KiB';
   final quantity = count == 1
       ? 'O EPUB local tem $size.'
-      : '${count} EPUBs locais somam $size.';
+      : '$count EPUBs locais somam $size.';
   return await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
