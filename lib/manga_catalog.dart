@@ -529,7 +529,8 @@ class MangaCatalog {
     var source = entry.source.isNotEmpty ? entry.source : fetched.source;
     final usedTenrai =
         isTenraiSource(fetched.source) &&
-        ((entry.synopsis.trim().isEmpty && fetched.synopsis.trim().isNotEmpty) ||
+        ((entry.synopsis.trim().isEmpty &&
+                fetched.synopsis.trim().isNotEmpty) ||
             (!validCatalogPoster(entry.poster) &&
                 validCatalogPoster(fetched.poster)) ||
             (entry.externalRating.trim().isEmpty &&

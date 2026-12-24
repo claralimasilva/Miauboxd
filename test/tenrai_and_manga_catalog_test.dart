@@ -115,100 +115,106 @@ void main() {
       },
     );
 
-    test('legacy anime details retain Tenrai attribution in stored feedback', () async {
-      final legacy = MediaEntry(
-        id: 'mal:42',
-        title: 'Anime legado',
-        kind: MediaKind.anime,
-        source: 'AniList',
-        sourceUrl: 'https://anilist.co/anime/42',
-        poster: 'https://example.com/anime42.jpg',
-        platforms: const ['TV'],
-        rating: 5,
-      );
-      expect(LocalDiscoverModel.feedback(legacy), isNotNull);
-      final client = MockClient((request) async {
-        expect(request.url.host, tenraiApiHost);
-        return http.Response(
-          jsonEncode({
-            'data': {
-              'synopsis': 'Sinopse Tenrai',
-              'episodes': 12,
-              'year': 2020,
-              'genres': [
-                {'name': 'Fantasy'},
-              ],
-            },
-          }),
-          200,
+    test(
+      'legacy anime details retain Tenrai attribution in stored feedback',
+      () async {
+        final legacy = MediaEntry(
+          id: 'mal:42',
+          title: 'Anime legado',
+          kind: MediaKind.anime,
+          source: 'AniList',
+          sourceUrl: 'https://anilist.co/anime/42',
+          poster: 'https://example.com/anime42.jpg',
+          platforms: const ['TV'],
+          rating: 5,
         );
-      });
-      final enriched = await Catalog(client).details(legacy);
-      expect(enriched.synopsis, 'Sinopse Tenrai');
-      expect(enriched.source, 'AniList · $tenraiApiSource');
-      expect(enriched.sourceUrl, legacy.sourceUrl);
+        expect(LocalDiscoverModel.feedback(legacy), isNotNull);
+        final client = MockClient((request) async {
+          expect(request.url.host, tenraiApiHost);
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'synopsis': 'Sinopse Tenrai',
+                'episodes': 12,
+                'year': 2020,
+                'genres': [
+                  {'name': 'Fantasy'},
+                ],
+              },
+            }),
+            200,
+          );
+        });
+        final enriched = await Catalog(client).details(legacy);
+        expect(enriched.synopsis, 'Sinopse Tenrai');
+        expect(enriched.source, 'AniList · $tenraiApiSource');
+        expect(enriched.sourceUrl, legacy.sourceUrl);
 
-      final merged = fillMissingWorkMetadata(legacy, enriched);
-      expect(merged.source, 'AniList · $tenraiApiSource');
-      expect(merged.rating, 5);
-      final stored = decodeLibrary(encodeLibrary([merged])).single;
-      expect(stored.source, merged.source);
-      expect(stored.sourceUrl, legacy.sourceUrl);
-      expect(LocalDiscoverModel.feedback(stored), isNull);
-      final repeated = fillMissingWorkMetadata(stored, enriched);
-      expect(repeated.source, stored.source);
+        final merged = fillMissingWorkMetadata(legacy, enriched);
+        expect(merged.source, 'AniList · $tenraiApiSource');
+        expect(merged.rating, 5);
+        final stored = decodeLibrary(encodeLibrary([merged])).single;
+        expect(stored.source, merged.source);
+        expect(stored.sourceUrl, legacy.sourceUrl);
+        expect(LocalDiscoverModel.feedback(stored), isNull);
+        final repeated = fillMissingWorkMetadata(stored, enriched);
+        expect(repeated.source, stored.source);
 
-      final unavailable = MockClient((_) async => http.Response('', 503));
-      final unchanged = await Catalog(unavailable).details(legacy);
-      expect(unchanged.source, 'AniList');
-      expect(unchanged.sourceUrl, legacy.sourceUrl);
-    });
+        final unavailable = MockClient((_) async => http.Response('', 503));
+        final unchanged = await Catalog(unavailable).details(legacy);
+        expect(unchanged.source, 'AniList');
+        expect(unchanged.sourceUrl, legacy.sourceUrl);
+      },
+    );
 
-    test('legacy manga with Tenrai fallback stays excluded after serialization', () async {
-      final legacy = MediaEntry(
-        id: 'mal:manga:42',
-        title: 'Mangá legado',
-        kind: MediaKind.book,
-        source: 'AniList',
-        sourceUrl: 'https://anilist.co/manga/42',
-        rating: 5,
-        total: 180,
-        progress: 80,
-      );
-      expect(LocalDiscoverModel.feedback(legacy), isNotNull);
-      final client = MockClient((request) async {
-        if (request.url.host == 'graphql.anilist.co') {
-          return http.Response('', 503);
-        }
-        expect(request.url.host, tenraiApiHost);
-        return http.Response(
-          jsonEncode({
-            'data': {
-              'mal_id': 42,
-              'title': 'Mangá legado',
-              'synopsis': 'Sinopse Tenrai',
-              'type': 'Manga',
-            },
-          }),
-          200,
+    test(
+      'legacy manga with Tenrai fallback stays excluded after serialization',
+      () async {
+        final legacy = MediaEntry(
+          id: 'mal:manga:42',
+          title: 'Mangá legado',
+          kind: MediaKind.book,
+          source: 'AniList',
+          sourceUrl: 'https://anilist.co/manga/42',
+          rating: 5,
+          total: 180,
+          progress: 80,
         );
-      });
-      final enriched = await MangaCatalog(client).details(legacy);
-      expect(enriched.source, 'AniList · $tenraiApiSource');
-      expect(enriched.sourceUrl, legacy.sourceUrl);
-      expect(enriched.synopsis, 'Sinopse Tenrai');
-      expect(enriched.total, 180);
-      expect(enriched.progress, 80);
-      final stored = decodeLibrary(encodeLibrary([enriched])).single;
-      expect(stored.source, enriched.source);
-      expect(LocalDiscoverModel.feedback(stored), isNull);
-      final repeated = await MangaCatalog(client).details(stored);
-      expect(repeated.source, stored.source);
-      final unavailable = MockClient((_) async => http.Response('', 503));
-      final unchanged = await MangaCatalog(unavailable).details(legacy);
-      expect(unchanged.source, 'AniList');
-      expect(unchanged.sourceUrl, legacy.sourceUrl);
-    });
+        expect(LocalDiscoverModel.feedback(legacy), isNotNull);
+        final client = MockClient((request) async {
+          if (request.url.host == 'graphql.anilist.co') {
+            return http.Response('', 503);
+          }
+          expect(request.url.host, tenraiApiHost);
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'mal_id': 42,
+                'title': 'Mangá legado',
+                'synopsis': 'Sinopse Tenrai',
+                'type': 'Manga',
+              },
+            }),
+            200,
+          );
+        });
+        final enriched = await MangaCatalog(client).details(legacy);
+        expect(enriched.source, 'AniList · $tenraiApiSource');
+        expect(enriched.sourceUrl, legacy.sourceUrl);
+        expect(enriched.synopsis, 'Sinopse Tenrai');
+        expect(enriched.total, 180);
+        expect(enriched.progress, 80);
+        final stored = decodeLibrary(encodeLibrary([enriched])).single;
+        expect(stored.source, enriched.source);
+        expect(LocalDiscoverModel.feedback(stored), isNull);
+        final repeated = await MangaCatalog(client).details(stored);
+        expect(repeated.source, stored.source);
+        final unavailable = MockClient((_) async => http.Response('', 503));
+        final unchanged = await MangaCatalog(unavailable).details(legacy);
+        expect(unchanged.source, 'AniList');
+        expect(unchanged.sourceUrl, legacy.sourceUrl);
+      },
+    );
 
     test('Tenrai-sourced entries are excluded from local ML training', () {
       final tenraiAnime = MediaEntry(
