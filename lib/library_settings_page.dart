@@ -68,6 +68,7 @@ class _SettingsHeading extends StatelessWidget {
 
 extension _LibrarySettingsPage on _LibraryScreenState {
   static const _coverBatchSize = 5;
+  static const _coverFailureReasonLimit = 1000;
 
   bool _missingBookCover(MediaEntry item) =>
       item.kind == MediaKind.book &&
@@ -101,6 +102,33 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       latest = checkpointCooldown;
     }
     return latest;
+  }
+
+  String _coverFailureBreakdown(BookCoverRecoverySnapshot snapshot) {
+    final counts = <BookCoverFailureKind, int>{};
+    for (final item in snapshot.temporaryFailures) {
+      final kinds =
+          _coverFailureReasons[item.id] ?? const {BookCoverFailureKind.other};
+      for (final kind in kinds) {
+        counts.update(kind, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    if (counts.isEmpty) return '';
+    const labels = {
+      BookCoverFailureKind.timeout: 'Tempo esgotado',
+      BookCoverFailureKind.rateLimited: 'Limite de consultas (429)',
+      BookCoverFailureKind.serverError: 'Resposta indisponível (5xx)',
+      BookCoverFailureKind.other: 'Fonte indisponível (causa não identificada)',
+    };
+    final details = [
+      for (final kind in BookCoverFailureKind.values)
+        if (counts[kind] case final count?) '${labels[kind]}: $count',
+    ].join(' · ');
+    final hasMultiple =
+        counts.values.fold(0, (sum, count) => sum + count) >
+        snapshot.temporaryFailureCount;
+    return 'Motivos: $details'
+        '${hasMultiple ? "\nUma consulta pode ter mais de um motivo." : ""}';
   }
 
   Widget _bookCoverRepairTile(BuildContext context) {
@@ -147,10 +175,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       subtitle =
           '$notConsulted ainda não consultados. Uma busca em lotes de 5 sem trocar capas existentes.';
     }
+    final reasons = _coverFailureBreakdown(snapshot);
     return ListTile(
       leading: const Icon(Icons.image_search_rounded),
       title: Text(retry ? 'Tentar capas novamente' : 'Buscar capas de livros'),
-      subtitle: Text(subtitle),
+      subtitle: Text(reasons.isEmpty ? subtitle : '$subtitle\n$reasons'),
       trailing: repairingBookCovers || _coverResumeRequested
           ? IconButton(
               tooltip: 'Pausar busca de capas',
@@ -431,6 +460,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               List<BookEdition> options,
               bool partial,
               bool failed,
+              Set<BookCoverFailureKind> kinds,
             })
           >{};
       for (var offset = 0; offset < queue.length; offset += _coverBatchSize) {
@@ -440,6 +470,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         final covers = <String, (MediaEntry, String)>{};
         final reviews = <BookCoverReview>[];
         final retryItems = <MediaEntry>[];
+        final temporaryReasons = <String, Set<BookCoverFailureKind>>{};
         var hardFailedCount = 0;
         for (final item in batch) {
           if (!stillCurrent()) break;
@@ -459,6 +490,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           final result = memo[memoKey] ??= await () async {
             var options = <BookEdition>[];
             var partial = false;
+            var kinds = const <BookCoverFailureKind>{};
             try {
               final cover = await catalog.recoverCoverWithStatus(
                 title: item.title,
@@ -468,12 +500,22 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 language: item.bookLanguage,
                 onCandidates: (rows) => options = rows,
                 onPartialAvailability: () => partial = true,
+                onFailureKinds: (value) => kinds = value,
               );
               return (
                 cover: cover,
                 options: options,
                 partial: partial,
                 failed: false,
+                kinds: kinds,
+              );
+            } on BookCoverLookupUnavailable catch (error) {
+              return (
+                cover: '',
+                options: options,
+                partial: partial,
+                failed: true,
+                kinds: kinds.isEmpty ? {error.kind} : kinds,
               );
             } on Exception {
               return (
@@ -481,6 +523,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 options: options,
                 partial: partial,
                 failed: true,
+                kinds: kinds.isEmpty
+                    ? const {BookCoverFailureKind.other}
+                    : kinds,
               );
             }
           }();
@@ -495,6 +540,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           } else if (result.failed || result.partial) {
             // A failed source is not proof that a matching edition is absent.
             retryItems.add(live);
+            temporaryReasons[live.id] = result.kinds.isEmpty
+                ? const {BookCoverFailureKind.other}
+                : result.kinds;
             if (result.failed) hardFailedCount++;
           } else {
             reviews.add(BookCoverReview(item, const []));
@@ -606,6 +654,18 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             cooldownUntil: pauseCooldown,
           );
           afterBatch = _coverRecoverySnapshot();
+          final pendingIds = afterBatch.temporaryFailures
+              .map((item) => item.id)
+              .toSet();
+          _coverFailureReasons.removeWhere((id, _) => !pendingIds.contains(id));
+          for (final entry in temporaryReasons.entries) {
+            if (!pendingIds.contains(entry.key)) continue;
+            _coverFailureReasons.remove(entry.key);
+            while (_coverFailureReasons.length >= _coverFailureReasonLimit) {
+              _coverFailureReasons.remove(_coverFailureReasons.keys.first);
+            }
+            _coverFailureReasons[entry.key] = entry.value;
+          }
           failedTotal += retryItems.length;
           checkedTotal += processed.length;
           if (retryOnly) {

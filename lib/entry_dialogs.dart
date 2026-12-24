@@ -1361,7 +1361,10 @@ class _EntryDialogState extends State<EntryDialog> {
             child: const SizedBox.shrink(),
             imageBuilder: (provider) {
               final poster = ExpandableWorkPoster(
-                url: currentEntry!.poster,
+                url: gutenbergSavedDisplayCover(
+                  currentEntry!,
+                  saved: widget.isSaved == true,
+                ),
                 height: wide ? 220 : 200,
                 kind: widget.kind,
                 title: currentEntry!.title,
@@ -1386,7 +1389,12 @@ class _EntryDialogState extends State<EntryDialog> {
         const SizedBox(height: 8),
         _posterActions(colors),
         const SizedBox(height: 8),
-        if (book && !bookFanfic) GutenbergEditionLink(id: currentEntry!.id),
+        if (book && !bookFanfic)
+          GutenbergEditionLink(
+            id: currentEntry!.id,
+            externalIds: currentEntry!.externalIds,
+            sourceUrl: currentEntry!.sourceUrl,
+          ),
         if (book)
           EpubDetailsActions(
             key: _epubActionsKey,
@@ -1442,10 +1450,16 @@ class _EntryDialogState extends State<EntryDialog> {
           GameEstimatePanel(entry: currentEntry!),
         if (currentEntry!.source.isNotEmpty &&
             !(book &&
-                isArchiveBookSource(
-                  currentEntry!.source,
-                  currentEntry!.sourceUrl,
-                )))
+                (isArchiveBookSource(
+                      currentEntry!.source,
+                      currentEntry!.sourceUrl,
+                    ) ||
+                    (!bookFanfic &&
+                        (currentEntry!.source.trim() == gutenbergSource ||
+                            gutenbergEditionPageFromUrl(
+                                  currentEntry!.sourceUrl,
+                                ) !=
+                                null)))))
           _WorkSourceLink(
             name: currentEntry!.source,
             url: currentEntry!.sourceUrl,

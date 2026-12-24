@@ -76,6 +76,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Timer? _coverRetryTimer;
   int _coverRetryAttempts = 0;
   int coverRepairDone = 0, coverRepairTotal = 0;
+  final _coverFailureReasons = <String, Set<BookCoverFailureKind>>{};
   final coverReviewQueue = BookCoverReviewQueue();
   final coverRecoveryCheckpoint = BookCoverRecoveryCheckpoint();
   final _coverProgressNotification = CoverRepairNotification();
@@ -123,6 +124,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     _coverRetryTimer?.cancel();
     cancelCoverRepair = true;
     unawaited(_coverProgressNotification.cancel());
+    _coverFailureReasons.clear();
     coverRecoveryCheckpoint.clear();
     coverReviewQueue.clear();
     unawaited(view.prefs.remove(BookCoverReviewQueue.prefsKey));

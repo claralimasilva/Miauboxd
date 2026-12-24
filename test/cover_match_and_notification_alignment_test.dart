@@ -13,8 +13,20 @@ import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/miau_award_notices.dart';
 import 'package:miauboxd/miau_notification_row.dart';
+import 'package:miauboxd/release_inbox.dart';
 import 'package:miauboxd/social_notifications_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _DelayedMarkAllInbox extends ReleaseInbox {
+  _DelayedMarkAllInbox(super.prefs);
+  final gate = Completer<void>();
+  bool started = false;
+  @override
+  Future<void> markAll({required String expectedScope}) async {
+    started = true;
+    await gate.future;
+  }
+}
 
 MediaEntry _book(
   String id, {
@@ -405,15 +417,15 @@ void main() {
     });
 
     for (final (label, brightness, width, scale) in [
-      ('light 320 dp 1.8x', Brightness.light, 320.0, 1.8),
+      ('light 320 dp 2x', Brightness.light, 320.0, 2.0),
       ('dark desktop', Brightness.dark, 1280.0, 1.0),
     ]) {
       testWidgets(
-        'cover notices are chronological, dismissible, and aligned with award and social rows ($label)',
+        'cover notices are grouped, dismissible, and aligned with award and social rows ($label)',
         (tester) async {
           tester.view
             ..devicePixelRatio = 1
-            ..physicalSize = Size(width, 1200);
+            ..physicalSize = Size(width, 1800);
           tester.platformDispatcher.textScaleFactorTestValue = scale;
           addTearDown(tester.view.reset);
           addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -433,8 +445,16 @@ void main() {
               _book('U', title: 'Livro U', poster: _optA.coverUrl),
               at: DateTime.utc(2026, 12, 23, 12, 0),
             );
+          final inbox = _DelayedMarkAllInbox(
+            await SharedPreferences.getInstance(),
+          );
+          var markCalls = 0;
           final client = MockClient((request) async {
             final path = request.url.path;
+            if (path.endsWith('miauboxd_social_mark_notices_read')) {
+              markCalls++;
+              return http.Response('null', 200);
+            }
             if (path.endsWith('miauboxd_inbox_status')) {
               return http.Response(
                 jsonEncode({
@@ -479,6 +499,18 @@ void main() {
                       'photo_png': null,
                     },
                   },
+                  {
+                    'id': 'other-social',
+                    'kind': 3,
+                    'actor': 'u3',
+                    'created_at': '2026-12-23T09:00:00Z',
+                    'seen': false,
+                    'sender': {
+                      'username': 'estrela',
+                      'avatar': 0,
+                      'photo_png': null,
+                    },
+                  },
                 ]),
                 200,
               );
@@ -500,28 +532,93 @@ void main() {
                 home: SocialNotificationsPage(
                   user: 'owner',
                   coverReviews: queue,
+                  releaseInbox: inbox,
                 ),
               ),
             );
             await tester.pumpAndSettle();
 
-            // Chronological order: newer-social (14h) > Capas atualizadas (12h) > older-social (10h).
+            // Friends group (14h newest) stays together ahead of covers (12h).
             final newerRect = tester.getRect(find.textContaining('@lua'));
             final coverRect = tester.getRect(find.text('Capas atualizadas'));
             final olderRect = tester.getRect(find.textContaining('@sol'));
-            expect(newerRect.top, lessThan(coverRect.top));
-            expect(coverRect.top, lessThan(olderRect.top));
+            expect(find.text('Amigos (2)'), findsOneWidget);
+            expect(
+              find.text('Busca de capas e correspondências (1)'),
+              findsOneWidget,
+            );
+            expect(newerRect.top, lessThan(olderRect.top));
+            expect(olderRect.top, lessThan(coverRect.top));
+            // The last group can be outside the lazily built list at 320 dp.
+            // Compare content coordinates so scrolling does not change order.
+            final scrollable = find.descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+            );
+            final position = tester.state<ScrollableState>(scrollable).position;
+            final coverTop = coverRect.top + position.pixels;
+            final otherTitle = find.text('Outros avisos (1)');
+            await tester.scrollUntilVisible(
+              otherTitle,
+              250,
+              scrollable: scrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(otherTitle, findsOneWidget);
+            final otherTop = tester.getRect(otherTitle).top + position.pixels;
+            expect(otherTop, greaterThan(coverTop));
+            final otherNotice = find.textContaining('@estrela');
+            await tester.scrollUntilVisible(
+              otherNotice,
+              250,
+              scrollable: scrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(otherNotice, findsOneWidget);
+            expect(
+              tester.getRect(otherNotice).top + position.pixels,
+              greaterThan(otherTop),
+            );
+            position.jumpTo(0);
+            await tester.pumpAndSettle();
 
             // Exact horizontal text alignment across icon and avatar rows!
             expect(coverRect.left, closeTo(newerRect.left, 0.5));
             expect(olderRect.left, closeTo(newerRect.left, 0.5));
 
             // Dismiss hides the inbox notice without deleting queue.updated.
-            await tester.tap(find.byTooltip('Dispensar Capas atualizadas'));
+            final dismissCover = find.byTooltip('Dispensar Capas atualizadas');
+            await tester.scrollUntilVisible(
+              dismissCover,
+              250,
+              scrollable: scrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(dismissCover.hitTestable(), findsOneWidget);
+            await tester.tap(dismissCover.hitTestable());
             await tester.pumpAndSettle();
             expect(find.text('Capas atualizadas'), findsNothing);
+            expect(queue.isNoticeVisible(BookCoverNoticeKind.updated), isFalse);
             expect(queue.updated.single.id, 'U');
             expect(tester.takeException(), isNull);
+            // The mark-all button is in the fixed app bar.
+            final markAll = find.byTooltip('Marcar todas como lidas');
+            expect(markAll.hitTestable(), findsOneWidget);
+            await tester.tap(markAll.hitTestable());
+            await tester.pump();
+            expect(inbox.started, isTrue);
+            MiauCloud.localAccountRevision.value++;
+            await tester.pump();
+            inbox.gate.complete();
+            await tester.pumpAndSettle();
+            expect(markCalls, 0);
+            expect(
+              find.text('A Conta Miau mudou. Reabra as notificações.'),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox.shrink());
+            inbox.dispose();
           }, () => client);
 
           // Also verify AwardInboxTile aligns to the exact same left column as MiauNotificationRow.

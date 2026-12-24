@@ -34,6 +34,8 @@ class EpisodeRow {
     this.date = '',
     this.minutes,
     this.image = '',
+    this.isChapter = false,
+    this.hasChapterIdentity = true,
   });
 
   final int absolute;
@@ -44,7 +46,37 @@ class EpisodeRow {
   final String date;
   final int? minutes;
   final String image;
+  final bool isChapter;
+  final bool hasChapterIdentity;
+
+  EpisodeInfo chapterPreview(EpisodeInfo? cached, {required String source}) {
+    // A local tracking placeholder has no confirmed season/episode identity.
+    // Its synthetic T1/E number must never match cached provider metadata.
+    if (!hasChapterIdentity) return EpisodeInfo('Capítulo $absolute', '', '');
+    final label = 'T$season · E$number';
+    final matching = cached?.label == label ? cached : null;
+    final catalogInfo = EpisodeInfo(
+      label,
+      title,
+      synopsis,
+      minutes: minutes,
+      image: image,
+      synopsisSource: synopsis.isEmpty ? '' : source,
+    );
+    return matching == null ? catalogInfo : mergeEpisode(catalogInfo, matching);
+  }
 }
+
+bool _hasSoapGenre(MediaEntry entry) =>
+    entry.kind == MediaKind.series &&
+    entry.genres.any(
+      (genre) => const {
+        'novela',
+        'soap',
+        'soap opera',
+        'telenovela',
+      }.contains(genre.trim().toLowerCase()),
+    );
 
 String episodeStill(Object? path) => path is String && path.startsWith('/')
     ? 'https://image.tmdb.org/t/p/w300$path'
@@ -93,6 +125,7 @@ Future<List<EpisodeRow>> loadEpisodes(
     }
   }
   final rows = <EpisodeRow>[];
+  var isChapter = _hasSoapGenre(entry);
   if (entry.id.startsWith('tvmaze:')) {
     final data = await catalog.get(
       Uri.https('api.tvmaze.com', '/shows/$id/episodes'),
@@ -108,6 +141,7 @@ Future<List<EpisodeRow>> loadEpisodes(
           number,
           title: cleanEpisodeTitle(row['name']),
           synopsis: cleanText(row['summary']),
+          isChapter: isChapter,
           date: cleanText(row['airdate']),
           minutes: row['runtime'] as int?,
           image: cleanText(
@@ -124,6 +158,12 @@ Future<List<EpisodeRow>> loadEpisodes(
         'language': 'pt-BR',
       }),
     ) as JsonMap;
+    isChapter =
+        isChapter ||
+        (entry.kind == MediaKind.series &&
+            (show['genres'] as List? ?? const []).whereType<JsonMap>().any(
+              (genre) => genre['id'] == 10766,
+            ));
     final seasons = (show['seasons'] as List).cast<JsonMap>()
       ..sort(
         (a, b) =>
@@ -177,6 +217,7 @@ Future<List<EpisodeRow>> loadEpisodes(
               row['overview'],
               english[episode]?['overview'],
             ),
+            isChapter: isChapter,
             date: cleanText(row['air_date']),
             minutes: row['runtime'] as int?,
             image: episodeStill(
@@ -247,7 +288,10 @@ Future<List<EpisodeRow>> loadEpisodes(
     ];
   }
   if (rows.isEmpty && entry.total > 0) {
-    return [for (var i = 1; i <= entry.total; i++) EpisodeRow(i, 1, i)];
+    return [
+      for (var i = 1; i <= entry.total; i++)
+        EpisodeRow(i, 1, i, isChapter: isChapter, hasChapterIdentity: false),
+    ];
   }
   return rows;
 }
@@ -366,6 +410,13 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   final episodeCache = <int, EpisodeInfo>{};
   bool warming = false;
   final queue = <EpisodeRow>[];
+
+  EpisodeInfo chapterPreview(EpisodeRow row) => row.chapterPreview(
+    row.hasChapterIdentity
+        ? EpisodeCache(widget.prefs).read(entry, row.absolute, stale: true)
+        : null,
+    source: entry.id.startsWith('tvmaze:') ? 'TVmaze (CC BY-SA)' : 'TMDB',
+  );
 
   EpisodeRow enriched(EpisodeRow row) {
     final info =
@@ -500,14 +551,21 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   }
 
   Future<void> details(EpisodeRow row) async {
+    Future<EpisodeInfo?> loadDetail(int number) async {
+      if (!row.isChapter) return episode(number);
+      final chapter = cacheRows[number];
+      return chapter == null ? null : chapterPreview(chapter);
+    }
+
     await openEpisodeDetails(
       context,
       entry,
-      episode(row.absolute),
+      loadDetail(row.absolute),
       initialEpisode: row.absolute,
       onMissingCommunityWork: widget.onMissingCommunityWork,
       prefs: widget.prefs,
-      loadEpisode: episode,
+      loadEpisode: loadDetail,
+      readEpisodeCache: !row.isChapter,
       readCurrent: () => entry,
       restoreSnapshot: (previous) async {
         if (!mounted) return false;
@@ -985,11 +1043,13 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             builders.add(
               () => _VisibleEpisode(
                 key: ValueKey('episode-${raw.absolute}'),
-                onVisible: done ? () => warmVisible(raw) : null,
+                onVisible: done && !raw.isChapter
+                    ? () => warmVisible(raw)
+                    : null,
                 child: ValueListenableBuilder<int>(
                   valueListenable: episodeRevision(raw.absolute),
                   builder: (context, _, child) {
-                    final row = enriched(raw);
+                    final row = raw.isChapter ? raw : enriched(raw);
                     final loading =
                         !done ||
                         fetching.containsKey(row.absolute) ||
@@ -998,6 +1058,16 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                       row.absolute,
                     );
                     final hidden = hideEpisodeSpoilers(widget.prefs, watched);
+                    final chapterSynopsis = raw.isChapter && !hidden
+                        ? chapterPreview(raw).synopsis
+                        : null;
+                    final metadata = [
+                      if (row.date.isNotEmpty) row.date,
+                      if (entry.subRatings.containsKey(
+                        'episode:${row.absolute}',
+                      ))
+                        '${entry.subRatings['episode:${row.absolute}']} ★',
+                    ].join(' · ');
                     return ListTile(
                       leading: hidden
                           ? const SizedBox.square(
@@ -1008,17 +1078,24 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                       title: Text(
                         'E${row.number} · ${hidden || row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                       ),
-                      subtitle: !hidden && row.title.isEmpty && loading
+                      subtitle: chapterSynopsis != null
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (metadata.isNotEmpty) Text(metadata),
+                                Text(
+                                  chapterSynopsis.isEmpty
+                                      ? 'Sinopse do capítulo indisponível.'
+                                      : chapterSynopsis,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            )
+                          : !hidden && row.title.isEmpty && loading
                           ? const SynopsisSkeleton(compact: true)
-                          : Text(
-                              [
-                                if (row.date.isNotEmpty) row.date,
-                                if (entry.subRatings.containsKey(
-                                  'episode:${row.absolute}',
-                                ))
-                                  '${entry.subRatings['episode:${row.absolute}']} ★',
-                              ].join(' · '),
-                            ),
+                          : Text(metadata),
                       onTap: () => details(row),
                       onLongPress: () => episodeActions(row, rows),
                       trailing: IconButton(

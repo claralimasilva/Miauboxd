@@ -710,6 +710,7 @@ class SocialFeedPage extends StatefulWidget {
     this.library = const [],
     this.popup = false,
     this.embedded = false,
+    this.hideActivityConversation = false,
     this.mediaAccess,
     this.onOpenEpisode,
   });
@@ -721,6 +722,7 @@ class SocialFeedPage extends StatefulWidget {
   final List<MediaEntry> library;
   final bool popup;
   final bool embedded;
+  final bool hideActivityConversation;
   final SocialOpenWork? onOpen;
 
   @override
@@ -1123,7 +1125,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                           }
                         },
                 ),
-                if (!event.isRating && event.id.isNotEmpty)
+                if (!widget.hideActivityConversation &&
+                    !event.isRating &&
+                    event.id.isNotEmpty)
                   TextButton.icon(
                     icon: const Icon(Icons.favorite_border_rounded, size: 18),
                     label: const Text('Curtidas e respostas'),
