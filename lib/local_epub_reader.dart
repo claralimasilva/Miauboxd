@@ -1687,16 +1687,12 @@ class EpubReadingPage extends StatefulWidget {
       final assetKey = css['font-family'] as String?;
       if (strictFontAssets &&
           assetKey != null &&
-          (assetKey.startsWith('miau-file-') || assetKey.startsWith('miau-temp-')) &&
+          (assetKey.startsWith('miau-file-') ||
+              assetKey.startsWith('miau-temp-')) &&
           !temporaryAssets.containsKey(assetKey)) {
         return null;
       }
-      parts.add((
-        text: text,
-        role: role,
-        assetKey: assetKey,
-        weight: weight,
-      ));
+      parts.add((text: text, role: role, assetKey: assetKey, weight: weight));
     }
     return EpubRendererSnapshot.build(parts, temporaryAssets, target: target);
   }
