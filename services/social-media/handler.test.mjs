@@ -38,6 +38,35 @@ test('makeThumbnail creates proportional WebP preview and static 1st-frame previ
   assert.equal(gifThumbMeta.pages ?? 1,1)
 })
 
+test('cleanup recovers an unknown thumbnail version without touching other keys or known original versions',async()=>{
+  const id='20000000-0000-4000-a000-000000000009'
+  const key='social-media/'+id.replaceAll('-','')
+  const thumb=key+'-thumb'
+  let deletedRow=false
+  const db={async query(sql) {
+    if(sql.startsWith('select id,version,thumb_version')) return {rows:[{id,version:'orig-v1',thumb_version:null,giphy_id:null}]}
+    if(sql.startsWith('delete from public.miauboxd_social_attachments')) deletedRow=true
+    return {rows:[]}
+  }}
+  const removed=[]
+  const s3={async send(cmd) {
+    if(cmd.constructor.name==='ListObjectVersionsCommand') {
+      assert.equal(cmd.input.Prefix,key)
+      return {Versions:[
+        {Key:key,VersionId:'orig-v1'},
+        {Key:key,VersionId:'unrecorded-original'},
+        {Key:thumb,VersionId:'thumb-v1'},
+        {Key:key+'-another',VersionId:'unrelated'},
+      ]}
+    }
+    assert.equal(cmd.constructor.name,'DeleteObjectCommand')
+    removed.push([cmd.input.Key,cmd.input.VersionId])
+  }}
+  assert.deepEqual(await sweep(db,s3,'fixture'),{processed:1,failed:0})
+  assert.deepEqual(removed,[[key,'orig-v1'],[thumb,'thumb-v1']])
+  assert.equal(deletedRow,true)
+})
+
 const url=process.env.SOCIAL_FIXTURE_DATABASE_URL
 test('isolated PostgreSQL with two simulated Auth identities and versioned storage',{skip:!url},async t=>{
   assert.equal(new URL(url).hostname,'127.0.0.1')

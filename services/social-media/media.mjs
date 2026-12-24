@@ -94,10 +94,12 @@ export async function sweep(db,s3,Bucket,{giphyOnly=false,expectedOwner}={}) {
         const targets=[]
         if(row.version) targets.push({Key,VersionId:row.version})
         if(row.thumb_version) targets.push({Key:ThumbKey,VersionId:row.thumb_version})
-        if(!row.version) {
+        // A PUT response can be lost after S3 wrote the object. Recover only
+        // versions whose exact key is known but whose version is not recorded.
+        if(!row.version || !row.thumb_version) {
           const listed=(await s3.send(new ListObjectVersionsCommand({Bucket,Prefix:Key,ExpectedBucketOwner:expectedOwner}))).Versions??[]
           for(const v of listed) {
-            if(v.Key!==Key && v.Key!==ThumbKey) continue
+            if((v.Key!==Key || row.version) && (v.Key!==ThumbKey || row.thumb_version)) continue
             if(!targets.some(t=>t.Key===v.Key && t.VersionId===v.VersionId)) targets.push({Key:v.Key,VersionId:v.VersionId})
           }
         }

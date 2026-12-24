@@ -1,7 +1,8 @@
 -- Verify batch_74_social_attachment_thumbnails on top of social_attachments_fixture.
 insert into public.miauboxd_community_posts values
   ('20000000-0000-4000-a000-000000000010', '10000000-0000-4000-a000-000000000001', false, false),
-  ('20000000-0000-4000-a000-000000000011', '10000000-0000-4000-a000-000000000001', false, true);
+  ('20000000-0000-4000-a000-000000000011', '10000000-0000-4000-a000-000000000001', false, true),
+  ('20000000-0000-4000-a000-000000000012', '10000000-0000-4000-a000-000000000001', false, false);
 
 set role service_role;
 do $$
@@ -79,6 +80,38 @@ begin
     where id = a_id and state = 'cleanup' and version = 'orig-v1' and thumb_version = 'thumb-v1'
   ) then
     raise exception 'retire_v2 did not preserve both versions for cleanup';
+  end if;
+end;
+$$;
+reset role;
+
+-- A thumbnail may have reached S3 before the reservation can be finalized.
+set role service_role;
+do $$
+declare
+  owner_id constant uuid := '10000000-0000-4000-a000-000000000001';
+  a_id uuid;
+begin
+  a_id := public.miauboxd_social_attachment_reserve(
+    owner_id, '20000000-0000-4000-a000-000000000012', null, null, null, 'image/png'
+  );
+  if a_id is null then raise exception 'reservation for abort failed'; end if;
+  if public.miauboxd_social_attachment_finish_v2(
+    owner_id, a_id, 'orig-v2', 'thumb-v2', null, 800, 600
+  ) then
+    raise exception 'ready thumbnail accepted missing MIME';
+  end if;
+  if not public.miauboxd_social_attachment_retire_v2(
+    owner_id, a_id, 'orig-v2', 'thumb-v2', false
+  ) then
+    raise exception 'abort could not retain written thumbnail version';
+  end if;
+  if not exists (
+    select 1 from public.miauboxd_social_attachments
+    where id = a_id and state = 'cleanup' and version = 'orig-v2'
+      and thumb_version = 'thumb-v2' and thumb_mime is null
+  ) then
+    raise exception 'abort did not queue exact versions for cleanup';
   end if;
 end;
 $$;

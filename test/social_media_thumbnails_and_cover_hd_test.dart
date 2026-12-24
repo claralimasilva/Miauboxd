@@ -366,6 +366,14 @@ void main() {
       );
       expect(a, b);
       expect(a, 'https://image.tmdb.org/t/p/w342/poster.jpg?a=1&b=2');
+      expect(
+        CoverImageUrls.cacheKey(
+          'https://image.tmdb.org/t/p/w342/poster.jpg?utm_source=feed#top',
+        ),
+        CoverImageUrls.cacheKey(
+          'https://image.tmdb.org/t/p/w342/poster.jpg',
+        ),
+      );
     });
 
     test('CoverImageCache keeps thumbnail and HD disk budgets separate and bounded', () {

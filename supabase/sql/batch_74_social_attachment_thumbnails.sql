@@ -25,7 +25,7 @@ begin
       add constraint miauboxd_social_attachments_thumb_consistency
       check (
         thumb_version is null
-        or (giphy_id is null and thumb_mime is not null)
+        or (giphy_id is null and (thumb_mime is not null or state = 'cleanup'))
       );
   end if;
 end;
@@ -57,6 +57,7 @@ begin
   if stored_thumb_version is not null and (
     stored_thumb_version = 'null'
     or length(stored_thumb_version) not between 1 and 1024
+    or stored_thumb_mime is null
     or stored_thumb_mime not in ('image/jpeg', 'image/png', 'image/webp')
   ) then
     return false;

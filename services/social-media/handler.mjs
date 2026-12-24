@@ -107,12 +107,9 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
       },
       async finalize(user,_,item) {
         if(!item.thumbVersion) return rpc('finish',[user,item.id,item.version])
-        try {
-          return await rpc('finish_v2',[user,item.id,item.version,item.thumbVersion,item.thumbType??null,item.width??null,item.height??null])
-        } catch(e) {
-          if(e?.code!=='42883') throw e
-          return rpc('finish',[user,item.id,item.version])
-        }
+        // Once a thumb was written, never finalize it through the old RPC:
+        // the thumbnail version would be lost and could not be read/retired.
+        return rpc('finish_v2',[user,item.id,item.version,item.thumbVersion,item.thumbType??null,item.width??null,item.height??null])
       },
       async abort(user,item,version,thumbVersion) {
         if(!thumbVersion) return rpc('retire',[user,item.id,version??null,false])

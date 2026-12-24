@@ -115,15 +115,18 @@ class CoverImageUrls {
       }
       filtered[key] = uri.queryParametersAll[key]!;
     }
-    return uri
+    final normalized = uri
         .replace(
           scheme: 'https',
           host: uri.host.toLowerCase(),
-          queryParameters: filtered.isEmpty ? null : filtered,
+          queryParameters: filtered,
           fragment: '',
         )
         .toString()
         .replaceFirst(RegExp(r'#$'), '');
+    return filtered.isEmpty
+        ? normalized.replaceFirst(RegExp(r'\?$'), '')
+        : normalized;
   }
 }
 
