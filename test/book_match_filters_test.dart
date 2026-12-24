@@ -264,7 +264,23 @@ void main() {
         lessThan(tester.getTopLeft(find.textContaining('Editora Beta')).dy),
       );
       expect(find.textContaining('Ano desconhecido'), findsOneWidget);
-      expect(find.textContaining('Ano diferente'), findsOneWidget);
+      // The third, divergent result can be outside the lazy ListView viewport.
+      final resultsScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.textContaining('Ano diferente'),
+        100,
+        scrollable: resultsScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Ano diferente').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, 1000));
+      await tester.pumpAndSettle();
 
       // Disable year filter (keeping its text) and search again.
       await tester.tap(find.byKey(yearToggleKey));
