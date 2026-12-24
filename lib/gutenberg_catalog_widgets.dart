@@ -210,36 +210,90 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
 }
 
 class GutenbergEditionLink extends StatelessWidget {
-  const GutenbergEditionLink({super.key, required this.id});
+  const GutenbergEditionLink({
+    super.key,
+    required this.id,
+    this.externalIds = const [],
+    this.sourceUrl = '',
+    this.launch,
+  });
+
   final String id;
+  final List<String> externalIds;
+  final String sourceUrl;
+  @visibleForTesting
+  final Future<bool> Function(Uri)? launch;
+
+  Uri? get _editionPage =>
+      gutenbergEditionPage(id) ??
+      externalIds.map(gutenbergEditionPage).whereType<Uri>().firstOrNull ??
+      gutenbergEditionPageFromUrl(sourceUrl);
+
+  static Future<bool> _defaultLaunch(Uri page) =>
+      launchUrl(page, mode: LaunchMode.externalApplication);
+
+  Future<void> _openWithGuidance(BuildContext context, Uri page) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: const Text('Edição no Project Gutenberg'),
+        content: const Text(
+          'Abra a página oficial no navegador, baixe o arquivo EPUB da edição '
+          'e use Anexar ebook na ficha para importá-lo no leitor do Miauboxd.\n\n'
+          '$gutenbergRightsNotice',
+        ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Abrir página'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      if (await (launch ?? _defaultLaunch)(page)) return;
+    } catch (_) {
+      // An unavailable browser must not alter the library or attachment.
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível abrir a página oficial.'),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final page = gutenbergEditionPage(id);
+    final page = _editionPage;
     if (page == null) return const SizedBox.shrink();
-    return ListTile(
-      leading: const Icon(Icons.open_in_new_rounded),
-      title: const Text('Ver edição no Project Gutenberg'),
-      subtitle: const Text(
-        'Abra a página oficial, baixe o EPUB no navegador e use Anexar ebook no Miauboxd. '
-        '$gutenbergRightsNotice',
-      ),
-      onTap: () async {
-        try {
-          if (await launchUrl(page, mode: LaunchMode.externalApplication)) {
-            return;
-          }
-        } catch (_) {
-          // An unavailable browser must not alter the library or attachment.
-        }
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Não foi possível abrir a página oficial.'),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: MiauSpacing.buttonGap),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: MiauSpacing.buttonGap,
+        runSpacing: MiauSpacing.buttonGap,
+        children: [
+          OutlinedButton.icon(
+            key: const ValueKey('gutenberg-edition-button'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              tapTargetSize: MaterialTapTargetSize.padded,
             ),
-          );
-        }
-      },
+            onPressed: () => _openWithGuidance(context, page),
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: const Text('Ver edição no Project Gutenberg'),
+          ),
+        ],
+      ),
     );
   }
 }
