@@ -35,20 +35,20 @@ values('57000000-0000-0000-0000-000000000099',2199,'book','isbn:9786555657630');
 insert into public.miauboxd_award_nominees(year,category_key,kind,work_id,moderation)
 values(2199,'best_book','book','57000000-0000-0000-0000-000000000099','approved');
 set local role anon;
-do $begin
+do $legacy_read$ begin
  if public.miauboxd_award_current_v2()::text like '%best_book%' then raise exception 'Legacy clients received a new category'; end if;
  if (public.miauboxd_award_current_v3()->'nominees' @> '[{"category":"best_book","catalog_ids":["isbn:9786555657630"]}]') is distinct from true then raise exception 'Book absent from modern slate'; end if;
-end $;
+end $legacy_read$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001"}',true);
-do $begin
+do $legacy_suggest$ begin
  if not public.miauboxd_award_suggest(2199,'worst_book','applebooks:123','Fixture book') then raise exception 'Book suggestion missing'; end if;
  begin
   perform public.miauboxd_award_suggest(2199,'best_book','tmdb:movie:1','Wrong kind');
   raise exception 'Invalid book ID accepted';
  exception when invalid_parameter_value then null; end;
-end $;
+end $legacy_suggest$;
 reset role;
 update public.miauboxd_award_editions set published=true where year=2199;
 alter table public.miauboxd_award_editions disable trigger award_freeze_edition;

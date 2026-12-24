@@ -287,7 +287,7 @@ create policy awards_public_nominees on public.miauboxd_award_nominees
 -- left collecting is never part of the results; existing legacy books (none)
 -- and supplements explicitly opened (open) retain their previous behavior.
 create or replace function public.miauboxd_award_tally(p_year integer) returns jsonb
-language plpgsql security invoker set search_path = '' as $
+language plpgsql security invoker set search_path = '' as $tally$
 declare e public.miauboxd_award_editions%rowtype; result jsonb;
 begin
   select * into e from public.miauboxd_award_editions where year = p_year for update;
@@ -318,12 +318,12 @@ begin
   where e.books_supplement_state <> 'collecting' or c.kind <> 'book';
   insert into public.miauboxd_award_tallies(year,results) values(p_year,result);
   return result;
-end $;
+end $tally$;
 revoke all on function public.miauboxd_award_tally(integer) from public, anon, authenticated;
 grant execute on function public.miauboxd_award_tally(integer) to service_role;
 
 create or replace function miauboxd_award_private.prepare_publication() returns trigger
-language plpgsql security invoker set search_path = '' as $
+language plpgsql security invoker set search_path = '' as $prepare$
 declare e public.miauboxd_award_editions%rowtype; tally jsonb; payload jsonb;
 begin
   select * into e from public.miauboxd_award_editions where year=new.year for share;
@@ -357,7 +357,7 @@ begin
   end if;
   new.published_at := clock_timestamp();
   return new;
-end $;
+end $prepare$;
 revoke all on function miauboxd_award_private.prepare_publication() from public, anon, authenticated;
 
 -- Public slate v3: keeps books hidden while books_supplement_state = 'collecting'
