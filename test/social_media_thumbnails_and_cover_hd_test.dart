@@ -370,9 +370,7 @@ void main() {
         CoverImageUrls.cacheKey(
           'https://image.tmdb.org/t/p/w342/poster.jpg?utm_source=feed#top',
         ),
-        CoverImageUrls.cacheKey(
-          'https://image.tmdb.org/t/p/w342/poster.jpg',
-        ),
+        CoverImageUrls.cacheKey('https://image.tmdb.org/t/p/w342/poster.jpg'),
       );
     });
 
