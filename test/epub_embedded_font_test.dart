@@ -83,7 +83,7 @@ Uint8List _book({
 }
 
 void main() {
-  test('shared chapter styles reserve fonts and preserve allowed fallback', () {
+  test('shared chapter styles preserve inheritance and allowed fallback', () {
     final archive = Archive()
       ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
       ..addFile(ArchiveFile.string('META-INF/container.xml', container));
@@ -116,9 +116,11 @@ void main() {
     }
     css
       ..write(
-        'p { font-family: Face1, Face5, serif; } h2 { font-family: Face6; }',
+        'p.main { font-family: Face1, Face5, serif; } '
+            'h2 { font-family: Face6; }',
       )
-      ..write('p.preface { font-family: Face0; }')
+      ..write('html { font-family: Face0; }')
+      ..write('p.hidden { font-family: Face2; }')
       ..write('p.extra { font-family: Face4; }');
     archive
       ..addFile(
@@ -136,14 +138,15 @@ $manifest
         ArchiveFile.string(
           'OPS/front.xhtml',
           '<html><head><link rel="stylesheet" href="style.css"/></head>'
-              '<body><p class="preface">AAAA</p></body></html>',
+              '<body><div hidden="hidden"><p class="hidden">AAAA</p></div>'
+              '<p>AAAA</p></body></html>',
         ),
       )
       ..addFile(
         ArchiveFile.string(
           'OPS/ch.xhtml',
           '<html><head><link rel="stylesheet" href="style.css"/></head>'
-              '<body><p>AAAA</p><h2>AAAA</h2>'
+              '<body><p class="main">AAAA</p><h2>AAAA</h2>'
               '<p class="extra">AAAA</p></body></html>',
         ),
       );

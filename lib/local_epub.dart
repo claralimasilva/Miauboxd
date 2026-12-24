@@ -666,6 +666,25 @@ List<(String, int, Map<String, Object>)> _styleRules(
   return rules;
 }
 
+const _epubSkippedTags = {
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'svg',
+  'math',
+  'template',
+  'audio',
+  'video',
+  'canvas',
+  'noscript',
+  'head',
+  'form',
+  'button',
+  'select',
+  'textarea',
+};
+
 LocalEpubChapter? _chapter(
   Uint8List bytes,
   String chapterPath,
@@ -737,20 +756,37 @@ LocalEpubChapter? _chapter(
     ).where((rule) => rule.$3.containsKey('font-family')).toList();
     final usage = <String, int>{};
     final sampled = <XmlElement, Map<String, Object>>{};
+    final skipped = <XmlElement>{};
+    Map<String, Object> probe(
+      XmlElement element,
+      Map<String, Object> inherited,
+    ) => LocalBookCss.resolve(
+      sampleRules,
+      element.name.local.toLowerCase(),
+      element.getAttribute('class'),
+      element.getAttribute('style'),
+      inherited,
+      fonts: names,
+      ancestors: ancestors(element),
+      includeFontFallbacks: true,
+    );
+    // Match the semantic renderer's inherited style at the document root.
+    final rootStyle = probe(doc.rootElement, const {});
     for (final element in [
       body,
       ...body.descendants.whereType<XmlElement>().take(95),
     ]) {
-      final tag = element.name.local.toLowerCase();
-      final style = LocalBookCss.resolve(
-        sampleRules,
-        tag,
-        element.getAttribute('class'),
-        element.getAttribute('style'),
-        sampled[element.parent] ?? const {},
-        fonts: names,
-        ancestors: ancestors(element),
-        includeFontFallbacks: true,
+      if (_epubSkippedTags.contains(element.name.local.toLowerCase()) ||
+          element.getAttribute('hidden') != null ||
+          skipped.contains(element.parent)) {
+        skipped.add(element);
+        continue;
+      }
+      final style = probe(
+        element,
+        identical(element, body)
+            ? rootStyle
+            : sampled[element.parent] ?? const {},
       );
       final name = style['font-family'] as String?;
       final alternatives =
@@ -909,24 +945,6 @@ LocalEpubChapter? _semanticChapter<T>(
     mixedTitleFonts = false;
   }
 
-  const skipped = {
-    'script',
-    'style',
-    'iframe',
-    'object',
-    'svg',
-    'math',
-    'template',
-    'audio',
-    'video',
-    'canvas',
-    'noscript',
-    'head',
-    'form',
-    'button',
-    'select',
-    'textarea',
-  };
   const blocks = {
     'p',
     'div',
@@ -980,7 +998,7 @@ LocalEpubChapter? _semanticChapter<T>(
         inlineTitleFont ??= inline;
       }
     } else if (name != null) {
-      if (skipped.contains(name) || isHidden(node)) {
+      if (_epubSkippedTags.contains(name) || isHidden(node)) {
         continue;
       }
       final isBlock = blocks.contains(name);
