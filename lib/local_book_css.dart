@@ -276,10 +276,8 @@ class LocalBookCss {
           final alternatives = <String>[];
           // Generic families provide a terminal fallback. Preserve declared
           // compatible choices before it in case the first font is rejected.
-          for (final family in raw
-              .split(',')
-              .map(_faceName)
-              .whereType<String>()) {
+          for (final family
+              in raw.split(',').map(_faceName).whereType<String>()) {
             if (_genericFamilies.contains(family)) break;
             final alias = fonts[family];
             if (alias != null && !alternatives.contains(alias)) {

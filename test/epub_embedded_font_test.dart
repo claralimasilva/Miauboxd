@@ -117,7 +117,7 @@ void main() {
     css
       ..write(
         'p.main { font-family: Face1, Face5, serif; } '
-            'h2 { font-family: Face6; }',
+        'h2 { font-family: Face6; }',
       )
       ..write('html { font-family: Face0; }')
       ..write('p.hidden { font-family: Face2; }')

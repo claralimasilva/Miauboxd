@@ -794,10 +794,7 @@ LocalEpubChapter? _chapter(
           const <String>[];
       sampled[element] = name == null
           ? const {}
-          : {
-              'font-family': name,
-              LocalBookCss.fontFallbacksKey: alternatives,
-            };
+          : {'font-family': name, LocalBookCss.fontFallbacksKey: alternatives};
       if (name == null || !names.containsKey(name)) continue;
       usage.update(name, (count) => count + 2, ifAbsent: () => 2);
       for (final alternative in alternatives) {
