@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import 'api_cache.dart';
@@ -57,8 +58,21 @@ class BookEdition {
 
 enum BookDiscovery { popular, trending, recent }
 
+/// Motivo de uma falha temporária na busca de capas (sem dados pessoais).
+enum BookCoverFailureKind { timeout, rateLimited, serverError, other }
+
 class BookCoverLookupUnavailable implements Exception {
-  const BookCoverLookupUnavailable();
+  const BookCoverLookupUnavailable([this.kind = BookCoverFailureKind.other]);
+  final BookCoverFailureKind kind;
+}
+
+/// Classifica o status HTTP de uma falha. 404 é ausência de correspondência,
+/// não falha, e não passa por aqui.
+@visibleForTesting
+BookCoverFailureKind classifyCoverHttpFailure(int status) {
+  if (status == 429) return BookCoverFailureKind.rateLimited;
+  if (status >= 500 && status <= 599) return BookCoverFailureKind.serverError;
+  return BookCoverFailureKind.other;
 }
 
 /// Public metadata only. Call on a submitted search, not on every keystroke.
@@ -233,7 +247,11 @@ class BookCatalog {
     void Function()? onPartialAvailability,
     void Function(List<BookEdition>)? onCandidates,
   }) async {
-    final attempt = (available: <String>{}, failed: <String>{});
+    final attempt = (
+      available: <String>{},
+      failed: <String>{},
+      kinds: <BookCoverFailureKind>[],
+    );
     final result = await runZoned(
       () => recoverCover(
         title: title,
@@ -248,10 +266,25 @@ class BookCatalog {
       },
     );
     if (result.isEmpty && attempt.failed.isNotEmpty) {
-      if (attempt.available.isEmpty) throw const BookCoverLookupUnavailable();
+      if (attempt.available.isEmpty) {
+        throw BookCoverLookupUnavailable(_dominantFailure(attempt.kinds));
+      }
       onPartialAvailability?.call();
     }
     return result;
+  }
+
+  static BookCoverFailureKind _dominantFailure(
+    List<BookCoverFailureKind> kinds,
+  ) {
+    for (final k in const [
+      BookCoverFailureKind.rateLimited,
+      BookCoverFailureKind.serverError,
+      BookCoverFailureKind.timeout,
+    ]) {
+      if (kinds.contains(k)) return k;
+    }
+    return BookCoverFailureKind.other;
   }
 
   static final _coverLanguage = Object();
@@ -1514,7 +1547,11 @@ class BookCatalog {
   }) async {
     final attempt =
         Zone.current[_coverAttempt]
-            as ({Set<String> available, Set<String> failed})?;
+            as ({
+              Set<String> available,
+              Set<String> failed,
+              List<BookCoverFailureKind> kinds,
+            })?;
     try {
       final request = http.Request(body == null ? 'GET' : 'POST', uri)
         ..followRedirects = false;
@@ -1533,6 +1570,7 @@ class BookCatalog {
           .timeout(_timeout);
       if (attempt != null && response.headers['x-miau-stale'] == 'true') {
         attempt.failed.add(uri.host);
+        attempt.kinds.add(BookCoverFailureKind.other);
         return null;
       }
       if (response.statusCode == 200) {
@@ -1546,11 +1584,17 @@ class BookCatalog {
         attempt?.available.add(uri.host);
       } else {
         attempt?.failed.add(uri.host);
+        attempt?.kinds.add(classifyCoverHttpFailure(response.statusCode));
       }
-    } on Exception {
+    } on Exception catch (e) {
       if (_managed?.cancelled ?? false) rethrow;
       if (_managed?.cacheOnly ?? false) _localMisses++;
       attempt?.failed.add(uri.host);
+      attempt?.kinds.add(
+        e is TimeoutException
+            ? BookCoverFailureKind.timeout
+            : BookCoverFailureKind.other,
+      );
     }
     return null;
   }

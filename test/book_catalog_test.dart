@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -208,6 +209,39 @@ void main() {
         ),
         contains('/30-M.jpg'),
       );
+    },
+  );
+
+  test(
+    'cover lookup failure kind separates timeout, 429, 5xx and no match',
+    () async {
+      Future<Object?> kindFor(MockClient client) async {
+        try {
+          await BookCatalog(
+            client,
+            timeout: const Duration(milliseconds: 20),
+          ).recoverCoverWithStatus(title: 'A Maré', author: 'Ana', isbn: '');
+          return null;
+        } on BookCoverLookupUnavailable catch (e) {
+          return e.kind;
+        }
+      }
+
+      expect(
+        await kindFor(MockClient((_) async => json({}, 429))),
+        BookCoverFailureKind.rateLimited,
+      );
+      expect(
+        await kindFor(MockClient((_) async => json({}, 503))),
+        BookCoverFailureKind.serverError,
+      );
+      expect(
+        await kindFor(MockClient((_) => Completer<http.Response>().future)),
+        BookCoverFailureKind.timeout,
+      );
+      expect(await kindFor(MockClient((_) async => json({}, 404))), isNull);
+      expect(await kindFor(MockClient((_) async => json({}))), isNull);
+      expect(classifyCoverHttpFailure(400), BookCoverFailureKind.other);
     },
   );
 
