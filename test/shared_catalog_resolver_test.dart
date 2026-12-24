@@ -39,9 +39,8 @@ void main() {
         200,
       );
     });
-    final entry = (await SharedCatalogResolver(
-      client,
-    ).resolve(work(MediaKind.anime, 'mal:78233')))!;
+    final entry = (await SharedCatalogResolver(client)
+        .resolve(work(MediaKind.anime, 'mal:78233')))!;
     expect(entry.source, tenraiApiSource);
     expect(entry.sourceUrl, 'https://myanimelist.net/anime/78233');
     entry.rating = 5;

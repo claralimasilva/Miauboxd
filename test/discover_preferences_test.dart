@@ -23,10 +23,10 @@ void main() {
     final romance = entry('new1', 'Romance', 'AniList', 0);
     final horror = entry('new2', 'Terror', 'Tenrai / MyAnimeList', 0);
     for (final adaptive in [false, true]) {
-      expect(
-        recommendDiscover([romance, horror], known, adaptive: adaptive),
-        [horror, romance],
-      );
+      expect(recommendDiscover([romance, horror], known, adaptive: adaptive), [
+        horror,
+        romance,
+      ]);
     }
   });
 
