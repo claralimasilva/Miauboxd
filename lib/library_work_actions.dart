@@ -3,13 +3,15 @@ part of 'main.dart';
 extension _LibraryWorkActions on _LibraryScreenState {
   Future<void> deleteWorksInBulk(List<MediaEntry> candidates) async {
     if (!mounted || savingProgress || candidates.isEmpty) return;
+    final ownerRevision = MiauCloud.localAccountRevision.value;
     final snapshot = decodeLibrary(encodeLibrary(candidates));
     final result = await Navigator.of(context).push<Object>(
       MaterialPageRoute(
         builder: (_) => BulkDeletePage(entries: snapshot, allowActions: true),
       ),
     );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null ||
+        ownerRevision != MiauCloud.localAccountRevision.value) return;
     final action = result is BulkWorkSelection ? result.action : null;
     final selected = result is BulkWorkSelection
         ? result.ids
@@ -20,7 +22,10 @@ extension _LibraryWorkActions on _LibraryScreenState {
       for (final entry in snapshot)
         if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
     };
-    await applyBulkWorkChanges(expected, selected, action);
+    await applyBulkWorkChanges(
+      expected, selected, action,
+      expectedOwnerRevision: ownerRevision,
+    );
   }
 
   /// Shared by Lista and the local owner's Perfil. Remote profile widgets
@@ -28,9 +33,13 @@ extension _LibraryWorkActions on _LibraryScreenState {
   Future<bool> applyBulkWorkChanges(
     Map<String, String> expected,
     Set<String> selected,
-    BulkWorkAction? action,
-  ) async {
-    if (!mounted || selected.isEmpty) return false;
+    BulkWorkAction? action, {
+    required int expectedOwnerRevision,
+  }) async {
+    if (!mounted || selected.isEmpty ||
+        expectedOwnerRevision != MiauCloud.localAccountRevision.value) {
+      return false;
+    }
     final current = {
       for (final entry in items)
         if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
@@ -73,6 +82,23 @@ extension _LibraryWorkActions on _LibraryScreenState {
       );
       return saved;
     }
+    final ownerRevision = expectedOwnerRevision;
+    final priorEntries = items.where((entry) => selected.contains(entry.id)).toList();
+    bool beforeCurrent() =>
+        mounted &&
+        !savingProgress &&
+        ownerRevision == MiauCloud.localAccountRevision.value &&
+        items.where((entry) => selected.contains(entry.id)).length == expected.length &&
+        items.where((entry) => selected.contains(entry.id)).every(
+            (entry) => expected[entry.id] == encodeLibrary([entry]));
+    final deletionTargets = action == null
+        ? await chooseLocalEpubCleanup(
+            priorEntries,
+            removingWorks: true,
+            current: beforeCurrent,
+          )
+        : const <EpubRemovalTarget>[];
+    if (!beforeCurrent()) return false;
     final next = <MediaEntry>[
       for (final entry in items)
         if (!selected.contains(entry.id))
@@ -99,6 +125,40 @@ extension _LibraryWorkActions on _LibraryScreenState {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
+    }
+    if (saved && mounted) {
+      if (action == null) {
+        await removeChosenLocalEpubs(
+          deletionTargets,
+          stillEligible: (target) =>
+              ownerRevision == MiauCloud.localAccountRevision.value &&
+              !items.any((entry) => entry.id == target.bookId),
+        );
+      } else if (action.status != null) {
+        final previousById = {for (final entry in priorEntries) entry.id: entry};
+        final changed = next.where((entry) {
+          final previous = previousById[entry.id];
+          return previous != null && bookStatusOffersLocalCleanup(previous, entry);
+        }).toList();
+        final savedById = {
+          for (final entry in changed) entry.id: encodeLibrary([entry]),
+        };
+        bool allCurrent() =>
+            mounted &&
+            ownerRevision == MiauCloud.localAccountRevision.value &&
+            changed.every((entry) => items.any((item) =>
+                item.id == entry.id &&
+                encodeLibrary([item]) == savedById[item.id]));
+        final targets = await chooseLocalEpubCleanup(
+          changed,
+          removingWorks: false,
+          current: allCurrent,
+        );
+        await removeChosenLocalEpubs(
+          targets,
+          stillEligible: (_) => allCurrent(),
+        );
+      }
     }
     return saved;
   }
@@ -205,6 +265,8 @@ extension _LibraryWorkActions on _LibraryScreenState {
 
   Future<void> remove(MediaEntry item) async {
     if (savingProgress) return;
+    final ownerRevision = MiauCloud.localAccountRevision.value;
+    final expected = encodeLibrary([item]);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -229,11 +291,29 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!mounted) return;
     rebuild(() => revealedId = null);
-    if (confirmed != true || savingProgress || !items.contains(item)) return;
+    bool current() =>
+        mounted && !savingProgress &&
+        ownerRevision == MiauCloud.localAccountRevision.value &&
+        items.contains(item) && encodeLibrary([item]) == expected;
+    if (confirmed != true || !current()) return;
+    final targets = await chooseLocalEpubCleanup(
+      [item],
+      removingWorks: true,
+      current: current,
+    );
+    if (!current()) return;
     final saved = await commitCollectionChange(
       [...items]..remove(item),
       undoMessage: 'Obra excluída',
     );
+    if (saved) {
+      await removeChosenLocalEpubs(
+        targets,
+        stillEligible: (target) =>
+            ownerRevision == MiauCloud.localAccountRevision.value &&
+            !items.any((entry) => entry.id == target.bookId),
+      );
+    }
     if (!saved && mounted) {
       ScaffoldMessenger.of(
         context,

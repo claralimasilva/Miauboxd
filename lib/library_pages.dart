@@ -143,8 +143,12 @@ extension _LibraryPages on _LibraryScreenState {
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
         batchOwner: () => view.prefs.getString(cloudLocalOwnerKey),
-        onBatchWorks: (expected, selection) =>
-            applyBulkWorkChanges(expected, selection.ids, selection.action),
+        // SocialProfileView validates its previously captured owner revision
+        // synchronously before invoking this callback.
+        onBatchWorks: (expected, selection) => applyBulkWorkChanges(
+          expected, selection.ids, selection.action,
+          expectedOwnerRevision: MiauCloud.localAccountRevision.value,
+        ),
         onSocialChanged: () {
           scheduleSocialSync();
           unawaited(AndroidSocialPush.sync());

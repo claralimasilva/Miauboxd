@@ -150,6 +150,7 @@ class EntryDialog extends StatefulWidget {
     this.onOpenFriendsWork,
     this.onQuickAdd,
     this.onSavePosterAction,
+    this.onManualStatusSaved,
     this.onNewFanficAttachment,
     this.isCatalogDuplicate,
     this.nominationEdition,
@@ -175,6 +176,8 @@ class EntryDialog extends StatefulWidget {
   final ValueChanged<LocalReadingAttachment>? onNewFanficAttachment;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
+  final Future<void> Function(MediaEntry previous, MediaEntry next)?
+  onManualStatusSaved;
   final bool Function(MediaEntry)? isCatalogDuplicate;
 
   @override
@@ -879,6 +882,7 @@ class _EntryDialogState extends State<EntryDialog> {
     }
     if (isSaved) {
       if (!await _savePosterChange(next) || !mounted) return false;
+      await widget.onManualStatusSaved?.call(original, next);
     } else {
       final save = widget.onQuickAdd;
       if (save == null) return false;

@@ -133,6 +133,20 @@ class LocalReadingAttachment {
 }
 
 /// Attachment files and detailed locators are not part of MediaEntry.
+class EpubRemovalTarget {
+  const EpubRemovalTarget._(
+    this.bookId,
+    this.storageKey,
+    this.accountRevision,
+    this.header,
+  );
+
+  final String bookId;
+  final String storageKey;
+  final int accountRevision;
+  final LocalEpubHeader header;
+}
+
 class EpubShelf {
   static final store = LocalEpubStore();
   static final revision = ValueNotifier<int>(0);
@@ -162,6 +176,50 @@ class EpubShelf {
     } finally {
       client.close();
     }
+  }
+
+  /// Capture exactly the current local file before any confirmation.
+  static Future<EpubRemovalTarget?> removalTarget(
+    String bookId, {
+    bool epubOnly = true,
+  }) async {
+    final account = MiauCloud.localAccountRevision.value;
+    try {
+      final storageKey = await key(bookId, fresh: true);
+      if (account != MiauCloud.localAccountRevision.value) return null;
+      final header = await store.header(storageKey);
+      if (header == null ||
+          (epubOnly && !header.filename.toLowerCase().endsWith('.epub')) ||
+          account != MiauCloud.localAccountRevision.value ||
+          await key(bookId, fresh: true) != storageKey ||
+          account != MiauCloud.localAccountRevision.value) {
+        return null;
+      }
+      return EpubRemovalTarget._(bookId, storageKey, account, header);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Never resolve the key of a replacement or another account for deletion.
+  static Future<bool> removeCaptured(
+    EpubRemovalTarget target, {
+    required bool Function() stillEligible,
+  }) async {
+    Future<bool> current() async =>
+        stillEligible() &&
+        target.accountRevision == MiauCloud.localAccountRevision.value &&
+        await key(target.bookId, fresh: true) == target.storageKey &&
+        target.accountRevision == MiauCloud.localAccountRevision.value &&
+        stillEligible();
+    if (!await current()) return false;
+    final deleted = await store.deleteIfUnchanged(
+      target.storageKey,
+      target.header.attachmentToken,
+      current: current,
+    );
+    if (deleted) revision.value++;
+    return deleted;
   }
 
   static Future<Uint8List?> readCover(String bookId) async {
@@ -349,7 +407,11 @@ class EpubShelf {
         final recorded = outcome?.percent;
         if (recorded == null ||
             recorded == lastCheckpoint ||
-            await key(bookId, fresh: true) != storageKey) {
+            ownerRevision != MiauCloud.localAccountRevision.value ||
+            await key(bookId, fresh: true) != storageKey ||
+            (await store.header(storageKey))?.attachmentToken !=
+                saved.attachmentToken ||
+            ownerRevision != MiauCloud.localAccountRevision.value) {
           return;
         }
         await onCheckpoint?.call(recorded);
@@ -360,9 +422,20 @@ class EpubShelf {
 
     Future<void> remember(String location, int? percent) {
       pending = pending.catchError((Object _) {}).then((_) async {
-        if (await key(bookId, fresh: true) != storageKey) return;
-        await store.updateLocation(storageKey, location);
-        if (percent != null) outcome = EpubReadOutcome(percent);
+        if (ownerRevision != MiauCloud.localAccountRevision.value ||
+            await key(bookId, fresh: true) != storageKey ||
+            ownerRevision != MiauCloud.localAccountRevision.value) {
+          return;
+        }
+        final written = await store.updateLocation(
+          storageKey,
+          location,
+          expectedAttachmentToken: saved.attachmentToken,
+        );
+        if (written && percent != null &&
+            ownerRevision == MiauCloud.localAccountRevision.value) {
+          outcome = EpubReadOutcome(percent);
+        }
       });
       return pending;
     }
@@ -371,6 +444,9 @@ class EpubShelf {
         ? 'reader_volume_keys_v1:${await key('reader-volume-preferences')}'
         : null;
     if (!context.mounted ||
+        MiauCloud.localAccountRevision.value != ownerRevision ||
+        (await store.header(storageKey))?.attachmentToken != saved.attachmentToken ||
+        !context.mounted ||
         MiauCloud.localAccountRevision.value != ownerRevision) {
       return null;
     }
@@ -1350,8 +1426,9 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
 
   Future<void> _remove() => _run(() async {
     final bookId = widget.bookId;
-    final storageKey = await EpubShelf.key(bookId, fresh: true);
+    final target = await EpubShelf.removalTarget(bookId, epubOnly: false);
     if (!mounted ||
+        target == null ||
         !await _confirm(
           'Remover ebook?',
           'A obra continua na estante. Só a cópia local do arquivo e a posição neste arquivo serão removidas.',
@@ -1359,11 +1436,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
         )) {
       return;
     }
-    if (!mounted || await EpubShelf.key(bookId, fresh: true) != storageKey) {
-      return;
+    if (!mounted) return;
+    final removed = await EpubShelf.removeCaptured(
+      target,
+      stillEligible: () => mounted && widget.bookId == bookId,
+    );
+    if (!removed && mounted) {
+      setState(() => _notice = 'O arquivo ou a conta mudou. Nada foi removido.');
     }
-    await EpubShelf.store.delete(storageKey);
-    EpubShelf.revision.value++;
   });
 
   @override

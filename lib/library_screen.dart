@@ -1440,7 +1440,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           return saved;
         },
         onQuickAdd: (planned) async {
-          if (!mounted || !routeOpen || savingProgress) return false;
+          if (!mounted || !routeOpen || savingProgress ||
+              ownerAtOpen != MiauCloud.localAccountRevision.value) return false;
           if (items.any((item) => sameCatalogWork(item, planned))) {
             return false;
           }
@@ -1454,9 +1455,12 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
           return added;
         },
+        onManualStatusSaved: (previous, next) =>
+            offerSavedBookStatusCleanup(previous, next, ownerAtOpen),
         onNewFanficAttachment: (file) => newFanficFile = file,
         onSavePosterAction: (previous, next) async {
-          if (!mounted || !routeOpen || savingProgress) return false;
+          if (!mounted || !routeOpen || savingProgress ||
+              ownerAtOpen != MiauCloud.localAccountRevision.value) return false;
           final index = items.indexWhere((item) => item.id == previous.id);
           if (index < 0 ||
               encodeLibrary([items[index]]) != encodeLibrary([previous])) {
@@ -1609,10 +1613,30 @@ class _LibraryScreenState extends State<LibraryScreen>
         );
         return;
       }
+      bool currentDeletion() =>
+          mounted &&
+          !savingProgress &&
+          ownerAtOpen == MiauCloud.localAccountRevision.value &&
+          items.any((item) => item.id == current.id &&
+              encodeLibrary([item]) == deletionSnapshot);
+      final targets = await chooseLocalEpubCleanup(
+        [current],
+        removingWorks: true,
+        current: currentDeletion,
+      );
+      if (!currentDeletion()) return;
       final deleted = await commitCollectionChange(
         items.where((item) => item.id != current.id).toList(),
         undoMessage: 'Obra excluída',
       );
+      if (deleted) {
+        await removeChosenLocalEpubs(
+          targets,
+          stillEligible: (target) =>
+              ownerAtOpen == MiauCloud.localAccountRevision.value &&
+              !items.any((item) => item.id == target.bookId),
+        );
+      }
       if (!deleted && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text(AppFailure.storageMessage)),
@@ -1622,8 +1646,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (result == null ||
         savingProgress ||
-        (newFanficFile != null &&
-            ownerAtOpen != MiauCloud.localAccountRevision.value)) {
+        ownerAtOpen != MiauCloud.localAccountRevision.value) {
       return;
     }
     final index = items.indexWhere((item) => item.id == result.id);
@@ -1638,6 +1661,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     if (index < 0 && savedEntry != null) return;
+    final previous = index < 0 ? null : items[index];
     bool saved;
     if (index < 0) {
       if (items.any((item) => sameCatalogWork(item, result))) return;
@@ -1676,6 +1700,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
+    }
+    if (saved && mounted && previous != null && fanficFile == null) {
+      await offerSavedBookStatusCleanup(previous, result, ownerAtOpen);
     }
   }
 
