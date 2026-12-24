@@ -63,6 +63,16 @@ class BookCoverLookupUnavailable implements Exception {
 
 /// Public metadata only. Call on a submitted search, not on every keystroke.
 class BookCatalog {
+  static const coverRecoveryHosts = <String>[
+    'www.googleapis.com',
+    'openlibrary.org',
+    'itunes.apple.com',
+    'meta.kafka.com.br',
+    'brasilapi.com.br',
+    'api.mangadex.org',
+    'api.mangaupdates.com',
+  ];
+
   BookCatalog(
     this._client, {
     this._timeout = const Duration(seconds: 6),
