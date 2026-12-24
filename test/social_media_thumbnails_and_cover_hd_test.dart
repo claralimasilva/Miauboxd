@@ -275,6 +275,86 @@ void main() {
       },
     );
 
+    testWidgets(
+      'viewer retry keeps its original attachment after the feed replaces and removes the card',
+      (tester) async {
+        final thumb = await _png(tester, 180, 90);
+        final full = await _png(tester, 360, 180);
+        final original = _ThumbnailMediaFixture(
+          thumbBytes: thumb,
+          fullBytes: full,
+          failFull: true,
+        );
+        final replacement = _ThumbnailMediaFixture(
+          thumbBytes: thumb,
+          fullBytes: full,
+        );
+        final cache = SocialMediaCache();
+        final selection = ValueNotifier<int>(1);
+        addTearDown(selection.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: selection,
+                  builder: (_, value, child) {
+                    if (value == 0) return const SizedBox.shrink();
+                    return SocialMediaInline(
+                      service: value == 1 ? original : replacement,
+                      cache: cache,
+                      user: value == 1 ? 'owner-a' : 'owner-b',
+                      target: publicationAttachmentTarget(_idOf(value)),
+                      reference: (
+                        id: _idOf(value),
+                        type: 'image/png',
+                        giphyId: null,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+        await tester.tap(find.byType(Image));
+        await _settle(tester);
+        expect(find.text('Carregar original'), findsOneWidget);
+
+        selection.value = 2;
+        await _settle(tester);
+        await tester.tap(find.text('Carregar original'));
+        await _settle(tester);
+        expect(find.text('Carregar original'), findsOneWidget);
+        expect(
+          original.calls.where((call) => call.startsWith('full:')),
+          ['full:${_idOf(1)}', 'full:${_idOf(1)}'],
+        );
+        expect(
+          replacement.calls.where((call) => call.startsWith('full:')),
+          isEmpty,
+        );
+
+        selection.value = 0;
+        await _settle(tester);
+        original.failFull = false;
+        await tester.tap(find.text('Carregar original'));
+        await _settle(tester);
+        expect(find.text('Carregar original'), findsNothing);
+        expect(
+          original.calls.where((call) => call.startsWith('full:')),
+          ['full:${_idOf(1)}', 'full:${_idOf(1)}', 'full:${_idOf(1)}'],
+        );
+        expect(
+          replacement.calls.where((call) => call.startsWith('full:')),
+          isEmpty,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     test(
       'SocialMediaCache.remove evicts thumb, full and legacy keys',
       () async {

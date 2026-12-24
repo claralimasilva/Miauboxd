@@ -337,15 +337,6 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
     return refs.singleOrNull == reference ? loadSocialGiphy(id) : null;
   }
 
-  Future<SocialAttachmentDraft?> _fetchFull() async {
-    final reference = widget.reference;
-    if (reference.giphyId != null) return null;
-    return _cache.load(
-      SocialMediaCache.fullKey(reference.id),
-      () => widget.service.read(widget.user, widget.target, reference),
-    );
-  }
-
   Future<void> _load() async {
     final reference = widget.reference;
     setState(() => _status = _MediaStatus.loading);
@@ -399,12 +390,30 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
     final draft = _draft;
     if (draft == null) return;
     final needsFull = draft.giphyId == null && draft.isThumbnail;
+    // The feed can rebuild or remove this card while its dialog is open.
+    // Retrying must keep the exact attachment and account originally opened.
+    final reference = widget.reference;
+    final user = widget.user;
+    final target = widget.target;
+    final service = widget.service;
+    final cache = _cache;
+    final revision = _accountRevision;
+    bool stillAllowed() => revision == MiauCloud.localAccountRevision.value;
+    Future<SocialAttachmentDraft?> loadOriginal() async {
+      if (!stillAllowed() || reference.giphyId != null) return null;
+      return cache.load(
+        SocialMediaCache.fullKey(reference.id),
+        () => service.read(user, target, reference),
+        wanted: stillAllowed,
+      );
+    }
+
     showDialog<void>(
       context: context,
       useSafeArea: false,
       builder: (_) => SocialMediaViewer(
         draft: draft,
-        loadFull: needsFull ? _fetchFull : null,
+        loadFull: needsFull ? loadOriginal : null,
       ),
     );
   }
