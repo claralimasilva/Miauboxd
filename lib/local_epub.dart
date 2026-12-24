@@ -379,7 +379,8 @@ class LocalEpub {
       final fonts = <String, Uint8List>{};
       final extraTitleFonts = <String, Uint8List>{};
       final temporaryFonts = <String, EpubTemporaryAsset>{};
-      var remainingFonts = 2 * 1024 * 1024;
+      // Keep a bounded per-book budget, including bytes read but rejected.
+      var remainingFonts = 4 * 1024 * 1024;
       var remainingTitleFonts = 1024 * 1024;
       var normalAttempts = 0;
       var titleAttempts = 0;
@@ -393,7 +394,7 @@ class LocalEpub {
           // capacity or inflate an unbounded second catalog.
           if (bold
               ? titleAttempts >= 8 || extraTitleFonts.length >= 2
-              : normalAttempts >= 16 || fonts.length >= 4) {
+              : normalAttempts >= 16 || fonts.length >= 6) {
             return null;
           }
           final size = zip.entries[path]?.$3 ?? 0;
@@ -649,16 +650,40 @@ String _clean(String value) =>
 List<(String, int, Map<String, Object>)> _styleRules(
   Iterable<String> sheets, {
   Map<String, String> fonts = const {},
+  bool includeFontFallbacks = false,
 }) {
   final rules = <(String, int, Map<String, Object>)>[];
   for (final sheet in sheets.take(8)) {
     rules.addAll(
-      LocalBookCss.parse(sheet, fonts: fonts).take(160 - rules.length),
+      LocalBookCss.parse(
+        sheet,
+        fonts: fonts,
+        includeFontFallbacks: includeFontFallbacks,
+      ).take(160 - rules.length),
     );
     if (rules.length == 160) break;
   }
   return rules;
 }
+
+const _epubSkippedTags = {
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'svg',
+  'math',
+  'template',
+  'audio',
+  'video',
+  'canvas',
+  'noscript',
+  'head',
+  'form',
+  'button',
+  'select',
+  'textarea',
+};
 
 LocalEpubChapter? _chapter(
   Uint8List bytes,
@@ -693,18 +718,109 @@ LocalEpubChapter? _chapter(
       if (sheets.length == 8) break;
     }
   }
-  final faces = <(String, int), String>{};
-  final ambiguous = <(String, int)>{};
+  List<Set<String>> ancestors(XmlElement element) {
+    final result = <Set<String>>[];
+    var node = element.parent;
+    while (node is XmlElement && result.length < 8) {
+      result.add(
+        LocalBookCss.selectorNames(
+          node.name.local.toLowerCase(),
+          node.getAttribute('class'),
+        ),
+      );
+      node = node.parent;
+    }
+    return result;
+  }
+
+  final candidates = <(String, String, String, int)>[];
   for (final (path, css) in sheets) {
     for (final (name, href, weight) in LocalBookCss.embeddedFaces(
       css,
     ).take(8)) {
-      final font = loadFont(path, href, weight == 700);
-      if (font == null) continue;
-      final key = (name, weight);
-      final other = faces.putIfAbsent(key, () => font);
-      if (other != font) ambiguous.add(key);
+      candidates.add((path, name, href, weight));
     }
+  }
+  final ranked = candidates.indexed.toList();
+  if (candidates.length > 4) {
+    // Shared stylesheets often declare fonts for unrelated front matter.
+    // Sample only the first 96 elements and resolve the same bounded CSS
+    // subset with symbolic font names, before reading any font bytes.
+    final names = {
+      for (final candidate in candidates) candidate.$2: candidate.$2,
+    };
+    final sampleRules = _styleRules(
+      sheets.map((sheet) => sheet.$2),
+      fonts: names,
+      includeFontFallbacks: true,
+    ).where((rule) => rule.$3.containsKey('font-family')).toList();
+    final usage = <String, int>{};
+    final sampled = <XmlElement, Map<String, Object>>{};
+    final skipped = <XmlElement>{};
+    Map<String, Object> probe(
+      XmlElement element,
+      Map<String, Object> inherited,
+    ) => LocalBookCss.resolve(
+      sampleRules,
+      element.name.local.toLowerCase(),
+      element.getAttribute('class'),
+      element.getAttribute('style'),
+      inherited,
+      fonts: names,
+      ancestors: ancestors(element),
+      includeFontFallbacks: true,
+    );
+    // Match the semantic renderer's inherited style at the document root.
+    final rootStyle = probe(doc.rootElement, const {});
+    for (final element in [
+      body,
+      ...body.descendants.whereType<XmlElement>().take(95),
+    ]) {
+      if (_epubSkippedTags.contains(element.name.local.toLowerCase()) ||
+          element.getAttribute('hidden') != null ||
+          skipped.contains(element.parent)) {
+        skipped.add(element);
+        continue;
+      }
+      final style = probe(
+        element,
+        identical(element, body)
+            ? rootStyle
+            : sampled[element.parent] ?? const {},
+      );
+      final name = style['font-family'] as String?;
+      final alternatives =
+          style[LocalBookCss.fontFallbacksKey] as List<String>? ??
+          const <String>[];
+      sampled[element] = name == null
+          ? const {}
+          : {'font-family': name, LocalBookCss.fontFallbacksKey: alternatives};
+      if (name == null || !names.containsKey(name)) continue;
+      usage.update(name, (count) => count + 2, ifAbsent: () => 2);
+      for (final alternative in alternatives) {
+        if (alternative == name) continue;
+        usage.update(alternative, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    // Do not spend the book-wide budget on declarations that were not
+    // observed in this chapter. Later chapters may use those families.
+    // Beyond the bounded sample, an unseen face can use the CSS fallback.
+    ranked.removeWhere((candidate) => !usage.containsKey(candidate.$2.$2));
+    // Stable tie-breaker for equally frequent families.
+    ranked.sort((a, b) {
+      final priority = (usage[b.$2.$2] ?? 0).compareTo(usage[a.$2.$2] ?? 0);
+      return priority == 0 ? a.$1.compareTo(b.$1) : priority;
+    });
+  }
+  final faces = <(String, int), String>{};
+  final ambiguous = <(String, int)>{};
+  for (final candidate in ranked) {
+    final (path, name, href, weight) = candidate.$2;
+    final font = loadFont(path, href, weight == 700);
+    if (font == null) continue;
+    final key = (name, weight);
+    final other = faces.putIfAbsent(key, () => font);
+    if (other != font) ambiguous.add(key);
   }
   for (final key in ambiguous) {
     faces.remove(key);
@@ -732,20 +848,6 @@ LocalEpubChapter? _chapter(
   final titleRules = fonts.length == titleFonts.length
       ? rules
       : _styleRules(cssSheets, fonts: titleFonts);
-  List<Set<String>> ancestors(XmlElement element) {
-    final result = <Set<String>>[];
-    var node = element.parent;
-    while (node is XmlElement && result.length < 8) {
-      result.add(
-        LocalBookCss.selectorNames(
-          node.name.local.toLowerCase(),
-          node.getAttribute('class'),
-        ),
-      );
-      node = node.parent;
-    }
-    return result;
-  }
 
   Map<String, Object> elementStyle(
     XmlElement element,
@@ -840,24 +942,6 @@ LocalEpubChapter? _semanticChapter<T>(
     mixedTitleFonts = false;
   }
 
-  const skipped = {
-    'script',
-    'style',
-    'iframe',
-    'object',
-    'svg',
-    'math',
-    'template',
-    'audio',
-    'video',
-    'canvas',
-    'noscript',
-    'head',
-    'form',
-    'button',
-    'select',
-    'textarea',
-  };
   const blocks = {
     'p',
     'div',
@@ -911,7 +995,7 @@ LocalEpubChapter? _semanticChapter<T>(
         inlineTitleFont ??= inline;
       }
     } else if (name != null) {
-      if (skipped.contains(name) || isHidden(node)) {
+      if (_epubSkippedTags.contains(name) || isHidden(node)) {
         continue;
       }
       final isBlock = blocks.contains(name);

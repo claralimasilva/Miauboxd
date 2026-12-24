@@ -1,6 +1,8 @@
 /// Parses a bounded CSS subset into inert, typed values. No browser or URLs.
 class LocalBookCss {
   static const maxSheetBytes = 24 * 1024;
+  // Used only by the bounded EPUB priority probe, not rendered styles.
+  static const fontFallbacksKey = 'miau-font-fallbacks';
   static final _comments = RegExp(r'/\*.*?\*/', dotAll: true);
   static final _rules = RegExp(r'\s*(?:@[^{};]*;|([^{}]+)\{)');
   static final _name = RegExp(r'^[a-zA-Z][a-zA-Z0-9_-]{0,47}$');
@@ -100,10 +102,15 @@ class LocalBookCss {
   static List<(String, int, Map<String, Object>)> parse(
     String sheet, {
     Map<String, String> fonts = const {},
+    bool includeFontFallbacks = false,
   }) {
     final rules = <(String, int, Map<String, Object>)>[];
     for (final (prelude, body) in _blocks(sheet)) {
-      final value = declarations(body, fonts: fonts);
+      final value = declarations(
+        body,
+        fonts: fonts,
+        includeFontFallbacks: includeFontFallbacks,
+      );
       if (rules.length == 96) break;
       if (value.isEmpty) continue;
       for (final component in prelude.split(',').take(16)) {
@@ -140,6 +147,7 @@ class LocalBookCss {
     Map<String, Object> inherited, {
     Map<String, String> fonts = const {},
     List<Set<String>> ancestors = const [],
+    bool includeFontFallbacks = false,
   }) {
     if (rules.isEmpty && inline == null && inherited.isEmpty) return const {};
     final result = <String, Object>{...inherited}
@@ -173,7 +181,15 @@ class LocalBookCss {
         }
       }
     }
-    if (inline != null) result.addAll(declarations(inline, fonts: fonts));
+    if (inline != null) {
+      result.addAll(
+        declarations(
+          inline,
+          fonts: fonts,
+          includeFontFallbacks: includeFontFallbacks,
+        ),
+      );
+    }
     return result;
   }
 
@@ -190,6 +206,7 @@ class LocalBookCss {
   static Map<String, Object> declarations(
     String input, {
     Map<String, String> fonts = const {},
+    bool includeFontFallbacks = false,
   }) {
     if (input.length > 4096 || input.contains('{') || input.contains('}')) {
       return const {};
@@ -253,7 +270,23 @@ class LocalBookCss {
         'margin-right' => _length(raw, 24),
         _ => null,
       };
-      if (value != null) result[key] = value;
+      if (value != null) {
+        result[key] = value;
+        if (includeFontFallbacks && key == 'font-family') {
+          final alternatives = <String>[];
+          // Generic families provide a terminal fallback. Preserve declared
+          // compatible choices before it in case the first font is rejected.
+          for (final family
+              in raw.split(',').map(_faceName).whereType<String>()) {
+            if (_genericFamilies.contains(family)) break;
+            final alias = fonts[family];
+            if (alias != null && !alternatives.contains(alias)) {
+              alternatives.add(alias);
+            }
+          }
+          result[fontFallbacksKey] = alternatives;
+        }
+      }
     }
     return result;
   }

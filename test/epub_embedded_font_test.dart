@@ -83,6 +83,98 @@ Uint8List _book({
 }
 
 void main() {
+  test('shared chapter styles preserve inheritance and allowed fallback', () {
+    final archive = Archive()
+      ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+      ..addFile(ArchiveFile.string('META-INF/container.xml', container));
+    final manifest = StringBuffer();
+    final css = StringBuffer();
+    final fonts = <Uint8List>[];
+    for (var i = 0; i < 7; i++) {
+      // Padded synthetic SFNTs exercise byte budgeting, not engine rendering.
+      final bytes = Uint8List(i == 1 ? _font.length + 1 : 900000)
+        ..setRange(0, _font.length, _font);
+      bytes[bytes.length - 1] = i;
+      if (i == 1) {
+        final data = ByteData.sublistView(bytes);
+        for (var table = 0; table < data.getUint16(4); table++) {
+          final entry = 12 + table * 16;
+          if (data.getUint32(entry) == 0x4f532f32) {
+            // Restricted primary must never be registered.
+            data.setUint16(data.getUint32(entry + 8) + 8, 2);
+          }
+        }
+      }
+      fonts.add(bytes);
+      archive.addFile(ArchiveFile.bytes('OPS/Fonts/Face$i.ttf', bytes));
+      manifest.write(
+        '<item id="f$i" href="Fonts/Face$i.ttf" media-type="font/ttf"/>',
+      );
+      css.write(
+        '@font-face { font-family: Face$i; src: url("Fonts/Face$i.ttf"); }',
+      );
+    }
+    css
+      ..write(
+        'p.main { font-family: Face1, Face5, serif; } '
+        'h2 { font-family: Face6; }',
+      )
+      ..write('html { font-family: Face0; }')
+      ..write('p.hidden { font-family: Face2; }')
+      ..write('p.extra { font-family: Face4; }');
+    archive
+      ..addFile(
+        ArchiveFile.string('OPS/package.opf', '''
+<package><manifest>
+<item id="front" href="front.xhtml" media-type="application/xhtml+xml"/>
+<item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
+<item id="css" href="style.css" media-type="text/css"/>
+$manifest
+</manifest><spine><itemref idref="front"/><itemref idref="ch"/></spine></package>
+'''),
+      )
+      ..addFile(ArchiveFile.string('OPS/style.css', css.toString()))
+      ..addFile(
+        ArchiveFile.string(
+          'OPS/front.xhtml',
+          '<html><head><link rel="stylesheet" href="style.css"/></head>'
+              '<body><div hidden="hidden"><p class="hidden">AAAA</p></div>'
+              '<p>AAAA</p></body></html>',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'OPS/ch.xhtml',
+          '<html><head><link rel="stylesheet" href="style.css"/></head>'
+              '<body><p class="main">AAAA</p><h2>AAAA</h2>'
+              '<p class="extra">AAAA</p></body></html>',
+        ),
+      );
+    final book = LocalEpub.parse(
+      Uint8List.fromList(ZipEncoder().encode(archive)),
+    );
+    String alias(int i) => 'miau-file-${sha256.convert(fonts[i])}';
+    expect(book.chapters.length, 2);
+    expect(book.chapters.first.css.single['font-family'], alias(0));
+    final chapter = book.chapters.last;
+    expect(chapter.css[0]['font-family'], alias(5));
+    expect(chapter.css[1]['font-family'], alias(6));
+    expect(chapter.css[2]['font-family'], alias(4));
+    expect(
+      chapter.css.every(
+        (style) => !style.containsKey(LocalBookCss.fontFallbacksKey),
+      ),
+      isTrue,
+    );
+    expect(book.embeddedFonts.keys, unorderedEquals([0, 4, 5, 6].map(alias)));
+    final loadedBytes = book.embeddedFonts.values.fold<int>(
+      0,
+      (sum, bytes) => sum + bytes.length,
+    );
+    expect(loadedBytes, 3600000);
+    expect(loadedBytes, lessThanOrEqualTo(4 * 1024 * 1024));
+  });
+
   test(
     'styled paragraph keeps its temporary title face and its prose role',
     () {
