@@ -779,6 +779,7 @@ Future<void> openEpisodeDetails(
   Future<EpisodeInfo?> Function(int)? loadEpisode,
   int? initialEpisode,
   SharedPreferences? prefs,
+  bool readEpisodeCache = true,
   VoidCallback? onOpenDetails,
   MediaEntry? Function()? readCurrent,
   Future<bool> Function(MediaEntry)? restoreSnapshot,
@@ -814,6 +815,7 @@ Future<void> openEpisodeDetails(
       future: future,
       prefs: prefs,
       loadEpisode: loadEpisode,
+      readEpisodeCache: readEpisodeCache,
       canOpenDetails: onOpenDetails != null,
       onWatched: onWatched == null
           ? null
@@ -854,6 +856,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     required this.future,
     this.prefs,
     this.loadEpisode,
+    this.readEpisodeCache = true,
     this.canOpenDetails = false,
     this.onWatched,
     this.onReaction,
@@ -867,6 +870,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final Future<EpisodeInfo?> future;
   final SharedPreferences? prefs;
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
+  final bool readEpisodeCache;
   final bool canOpenDetails;
   final EpisodeUndoSession? undo;
   final bool reviewAttachmentsEnabled;
@@ -1228,7 +1232,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           child: FutureBuilder<EpisodeInfo?>(
             future: pending,
             builder: (context, snapshot) {
-              final cached = widget.prefs == null
+              final cached = !widget.readEpisodeCache || widget.prefs == null
                   ? null
                   : EpisodeCache(widget.prefs!)
                         .read(entry, number, stale: true);
