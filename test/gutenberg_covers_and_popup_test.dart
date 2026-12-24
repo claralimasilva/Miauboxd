@@ -1,7 +1,7 @@
-// ignore_for_file: deprecated_member_use
 import 'dart:convert';
 import 'dart:io';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -52,7 +52,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     GutenbergLocalCatalog.store = _MemoryGutenbergStore();
-    await CoverImageCache.clearAll();
+    CoverImageCache.clearMemoryForTesting();
     CoverImageCache.thumbnailsOverride = null;
   });
 
@@ -60,7 +60,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pathProviderChannel, null);
     CoverImageCache.thumbnailsOverride = null;
-    await CoverImageCache.clearAll();
+    CoverImageCache.clearMemoryForTesting();
     await GutenbergLocalCatalog.clear();
     await GutenbergLocalCatalog.store.close();
     final dir = tempDir;
@@ -181,7 +181,7 @@ void main() {
         now: start,
       );
       expect(CoverImageCache.isUnavailable(key, now: start), isTrue);
-      await CoverImageCache.clearAll();
+      CoverImageCache.clearMemoryForTesting();
       expect(CoverImageCache.isUnavailable(key, now: start), isFalse);
     });
 
@@ -387,6 +387,54 @@ void main() {
   });
 
   group('BX-GUTENBERG — button replacement and guidance popup', () {
+    testWidgets(
+      'Gutenberg alias keeps original source attribution',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(1280, 960);
+        addTearDown(tester.view.reset);
+        final prefs = await SharedPreferences.getInstance();
+        final entry = MediaEntry(
+          id: 'local-book',
+          title: 'Obra local com edição alternativa',
+          kind: MediaKind.book,
+          source: 'Open Library',
+          sourceUrl: 'https://openlibrary.org/works/OL123W',
+          externalIds: const ['gutenberg:21'],
+          status: MediaStatus.planned,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: MiauboxdApp(prefs: prefs).theme(Brightness.light),
+            home: Scaffold(
+              body: EntryDialog(
+                kind: MediaKind.book,
+                entry: entry,
+                prefs: prefs,
+                isSaved: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('gutenberg-edition-button')),
+          findsOneWidget,
+        );
+        final details = find.text('Mais detalhes');
+        if (details.evaluate().isNotEmpty) {
+          await tester.ensureVisible(details);
+          await tester.pumpAndSettle();
+          expect(details.hitTestable(), findsOneWidget);
+          await tester.tap(details.hitTestable());
+          await tester.pumpAndSettle();
+        }
+        expect(find.widgetWithText(TextButton, 'Open Library'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     for (final (label, width, textScale) in [
       ('320 dp 2x text', 320.0, 2.0),
       ('desktop 1280 dp', 1280.0, 1.0),

@@ -1452,7 +1452,11 @@ class _EntryDialogState extends State<EntryDialog> {
                       currentEntry!.sourceUrl,
                     ) ||
                     (!bookFanfic &&
-                        gutenbergEditionPageForEntry(currentEntry!) != null))))
+                        (currentEntry!.source.trim() == gutenbergSource ||
+                            gutenbergEditionPageFromUrl(
+                                  currentEntry!.sourceUrl,
+                                ) !=
+                                null)))))
           _WorkSourceLink(
             name: currentEntry!.source,
             url: currentEntry!.sourceUrl,

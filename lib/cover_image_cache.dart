@@ -216,12 +216,19 @@ class CoverImageCache {
     );
   }
 
-  static Future<void> clearAll() async {
+  static void _clearMemory() {
     _unavailableUntil.clear();
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
+  }
+
+  @visibleForTesting
+  static void clearMemoryForTesting() => _clearMemory();
+
+  static Future<void> clearAll() async {
+    _clearMemory();
     if (kIsWeb) return;
-    for (final manager in [_thumbnails, _hd]) {
+    for (final manager in [thumbnails, hd]) {
       try {
         await manager?.emptyCache();
       } catch (_) {
