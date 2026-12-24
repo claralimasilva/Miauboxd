@@ -997,10 +997,7 @@ class Catalog {
             cover.isNotEmpty) {
           return fillMissingWorkMetadata(
             entry,
-            MediaEntry.fromJson({
-              ...entry.toJson(),
-              'poster': cover,
-            }),
+            MediaEntry.fromJson({...entry.toJson(), 'poster': cover}),
           );
         }
         return entry;
