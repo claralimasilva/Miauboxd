@@ -57,6 +57,25 @@ class GutenbergCatalogDownload {
   }
 }
 
+class GutenbergBrowsePage {
+  const GutenbergBrowsePage({
+    required this.items,
+    required this.totalMatches,
+    required this.page,
+    required this.pageSize,
+  });
+
+  final List<MediaEntry> items;
+  final int totalMatches;
+  final int page;
+  final int pageSize;
+
+  int get totalPages =>
+      totalMatches <= 0 ? 1 : ((totalMatches - 1) ~/ pageSize) + 1;
+  bool get hasPrevious => page > 1;
+  bool get hasNext => page * pageSize < totalMatches;
+}
+
 class GutenbergLocalCatalog {
   GutenbergLocalCatalog._(this._editions)
     : _byId = {for (final row in _editions) row.entry.id},
@@ -64,9 +83,11 @@ class GutenbergLocalCatalog {
 
   final Set<String> _byId;
   final Map<String, List<MediaEntry>> _byTitle;
+  List<String>? _availableLanguages;
 
   static Map<String, List<MediaEntry>> _indexTitles(
-    List<({MediaEntry entry, String title, String all})> editions,
+    List<({MediaEntry entry, String title, String all, Set<String> languages})>
+    editions,
   ) {
     final result = <String, List<MediaEntry>>{};
     for (final row in editions) {
@@ -160,8 +181,30 @@ class GutenbergLocalCatalog {
     _loading = null;
   }
 
-  final List<({MediaEntry entry, String title, String all})> _editions;
+  final List<
+    ({MediaEntry entry, String title, String all, Set<String> languages})
+  >
+  _editions;
   int get length => _editions.length;
+
+  /// Distinct normalized language codes in the installed catalog, ordered by
+  /// descending frequency so the most populated languages appear first.
+  List<String> get availableLanguages {
+    final cached = _availableLanguages;
+    if (cached != null) return cached;
+    final counts = <String, int>{};
+    for (final row in _editions) {
+      for (final lang in row.languages) {
+        counts[lang] = (counts[lang] ?? 0) + 1;
+      }
+    }
+    final sorted = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+    return _availableLanguages = List.unmodifiable(sorted);
+  }
 
   factory GutenbergLocalCatalog.parse(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxBytes) {
@@ -183,7 +226,10 @@ class GutenbergLocalCatalog {
     }
     final index = {for (final key in columns) key: header.indexOf(key)};
     final ids = <String>{};
-    final editions = <({MediaEntry entry, String title, String all})>[];
+    final editions =
+        <
+          ({MediaEntry entry, String title, String all, Set<String> languages})
+        >[];
     while (rows.moveNext()) {
       final row = rows.current;
       if (row.length != header.length) continue;
@@ -203,6 +249,7 @@ class GutenbergLocalCatalog {
         continue;
       }
       final key = _normalized(title);
+      final langKeys = _languageKeys(languages);
       editions.add((
         entry: MediaEntry(
           id: id,
@@ -215,6 +262,7 @@ class GutenbergLocalCatalog {
         ),
         title: key,
         all: '$key ${_normalized(author)}',
+        languages: langKeys,
       ));
     }
     if (editions.isEmpty) {
@@ -223,6 +271,59 @@ class GutenbergLocalCatalog {
       );
     }
     return GutenbergLocalCatalog._(List.unmodifiable(editions));
+  }
+
+  static bool _matchesTokens(
+    ({MediaEntry entry, String title, String all, Set<String> languages}) row,
+    List<String> tokens,
+  ) => tokens.every(
+    (token) => row.all.contains(token) || row.languages.contains(token),
+  );
+
+  /// Paginated local browsing over the installed CSV index without loading or
+  /// cloning the full catalog into memory or making any network requests.
+  GutenbergBrowsePage browse({
+    String query = '',
+    String language = '',
+    int page = 1,
+    int pageSize = 24,
+  }) {
+    final limit = pageSize.clamp(1, 60).toInt();
+    final requestedPage = page < 1 ? 1 : page;
+    final langFilter = _languageKeys(language).firstOrNull ?? '';
+    final normalizedQuery = query.length > 160 ? '' : _normalized(query);
+    final tokens = normalizedQuery.isEmpty
+        ? const <String>[]
+        : normalizedQuery.split(' ');
+
+    GutenbergBrowsePage sliceForPage(int targetPage) {
+      final start = (targetPage - 1) * limit;
+      final end = start + limit;
+      var matched = 0;
+      final items = <MediaEntry>[];
+      for (final row in _editions) {
+        if (langFilter.isNotEmpty && !row.languages.contains(langFilter)) {
+          continue;
+        }
+        if (tokens.isNotEmpty && !_matchesTokens(row, tokens)) continue;
+        if (matched >= start && matched < end) {
+          items.add(MediaEntry.fromJson(row.entry.toJson()));
+        }
+        matched++;
+      }
+      return GutenbergBrowsePage(
+        items: List.unmodifiable(items),
+        totalMatches: matched,
+        page: targetPage,
+        pageSize: limit,
+      );
+    }
+
+    final result = sliceForPage(requestedPage);
+    if (result.items.isEmpty && result.totalMatches > 0 && requestedPage > 1) {
+      return sliceForPage(result.totalPages);
+    }
+    return result;
   }
 
   List<MediaEntry> search(String query, {int limit = 12}) {
@@ -235,7 +336,7 @@ class GutenbergLocalCatalog {
     for (final row in _editions) {
       if (row.title == key) {
         if (exact.length < limit) exact.add(row.entry);
-      } else if (nearby.length < limit && tokens.every(row.all.contains)) {
+      } else if (nearby.length < limit && _matchesTokens(row, tokens)) {
         nearby.add(row.entry);
       }
       if (exact.length == limit) break;

@@ -33,7 +33,7 @@ void main() {
       );
       final client = ApiCacheClient(transport, prefs);
       addTearDown(client.close);
-      final uri = Uri.https('api.jikan.moe', '/v4/anime/123456/episodes/1');
+      final uri = Uri.https('api.tenrai.org', '/v1/anime/123456/episodes/1');
       final catalog = Catalog(client);
       for (var i = 0; i < 2; i++) {
         final result = await catalog.get(uri) as Map;

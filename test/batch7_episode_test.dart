@@ -51,7 +51,7 @@ void main() {
   test('anime requests only the next numbered episode', () async {
     final catalog = Catalog(
       MockClient((request) async {
-        expect(request.url.path, '/v4/anime/10/episodes/3');
+        expect(request.url.path, '/v1/anime/10/episodes/3');
         return http.Response(
           '{"data":{"title":"Third","synopsis":"Plot"}}',
           200,
@@ -136,7 +136,7 @@ void main() {
           expect(jsonDecode(request.body)['variables']['id'], 42);
           return http.Response('{"data":{"Media":{"idMal":10}}}', 200);
         }
-        expect(request.url.path, '/v4/anime/10/episodes/2');
+        expect(request.url.path, '/v1/anime/10/episodes/2');
         return http.Response(
           '{"data":{"title":"Second","synopsis":"Exact plot"}}',
           200,
@@ -158,7 +158,7 @@ void main() {
   test('Kitsu fills missing episode synopsis using exact mapping', () async {
     final catalog = Catalog(
       MockClient((request) async {
-        if (request.url.host == 'api.jikan.moe') {
+        if (request.url.host == 'api.tenrai.org') {
           return http.Response(
             '{"data":{"title":"Second","synopsis":null}}',
             200,

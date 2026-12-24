@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'catalog.dart';
 import 'library.dart';
+import 'mal_catalog_api.dart';
 import 'shared_catalog.dart';
 
 enum ArtistRole { actor, voiceActor, director }
@@ -243,11 +244,7 @@ class ArtistCatalog {
       if (mal == null) rethrow;
     }
     // MAL identity is explicit; never match an anime by title alone.
-    final data = map(
-      await catalog.get(
-        Uri.https('api.jikan.moe', '/v4/anime/$mal/characters'),
-      ),
-    );
+    final data = map(await catalog.get(tenraiUri('/anime/$mal/characters')));
     for (final row in rows(data['data'])) {
       final character = cleanText(map(row['character'])['name']);
       for (final actor in rows(row['voice_actors'])) {

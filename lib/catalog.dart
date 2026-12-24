@@ -9,6 +9,8 @@ import 'library.dart';
 import 'book_catalog.dart';
 import 'catalog_synopsis.dart';
 import 'gutenberg_catalog.dart';
+import 'mal_catalog_api.dart';
+import 'manga_catalog.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
 import 'cache_rules.dart' show isValidImdbId;
@@ -125,10 +127,12 @@ List<MediaEntry> _rankLooseTitles(List<String> wanted, List<MediaEntry> rows) {
 }
 
 class Catalog {
-  Catalog(this.client, {BookCatalog? books})
-    : _bookCatalog = books ?? BookCatalog(client, specializedSources: true);
+  Catalog(this.client, {BookCatalog? books, MangaCatalog? manga})
+    : _bookCatalog = books ?? BookCatalog(client, specializedSources: true),
+      _mangaCatalog = manga ?? MangaCatalog(client);
   final http.Client client;
   final BookCatalog _bookCatalog;
+  final MangaCatalog _mangaCatalog;
 
   static Future<T> _books<T>(Future<T> Function() lookup) async {
     try {
@@ -563,15 +567,31 @@ class Catalog {
         await GutenbergLocalCatalog.restore();
         final local =
             GutenbergLocalCatalog.installed?.search(q) ?? const <MediaEntry>[];
-        try {
-          return [
-            ...local,
-            ..._bookEntries(await _books(() => _bookCatalog.search(q))),
-          ];
-        } catch (_) {
-          if (local.isNotEmpty) return local;
-          rethrow;
-        }
+        Object? bookError;
+        final fetched = await Future.wait([
+          () async {
+            try {
+              return _bookEntries(await _books(() => _bookCatalog.search(q)));
+            } catch (error) {
+              bookError = error;
+              return const <MediaEntry>[];
+            }
+          }(),
+          () async {
+            try {
+              return await _mangaCatalog.search(q);
+            } catch (_) {
+              return const <MediaEntry>[];
+            }
+          }(),
+        ]);
+        final combined = uniqueCatalogWorks([
+          ...local,
+          ...fetched[0],
+          ...fetched[1],
+        ]);
+        if (combined.isEmpty && bookError != null) throw bookError!;
+        return combined;
       case MediaKind.film:
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
@@ -762,12 +782,12 @@ class Catalog {
       return await animeAniList(q, page, recent: recent, trending: trending);
     } catch (_) {
       final path = q.isNotEmpty
-          ? '/v4/anime'
+          ? '/anime'
           : recent
-          ? '/v4/seasons/now'
-          : '/v4/top/anime';
+          ? '/seasons/now'
+          : '/top/anime';
       final data = await get(
-        Uri.https('api.jikan.moe', path, {
+        tenraiUri(path, {
           'page': '$page',
           'limit': '15',
           'sfw': 'true',
@@ -786,7 +806,7 @@ class Catalog {
           poster: cleanText(
             ((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url'],
           ),
-          source: 'Jikan / MyAnimeList',
+          source: tenraiApiSource,
           sourceUrl: cleanText(row['url']),
           externalRating: score(row['score'], 'MAL', 10),
           platforms: [if (row['type'] is String) row['type'] as String],
@@ -957,6 +977,9 @@ class Catalog {
   }) async {
     if (entry.kind == MediaKind.book) {
       if (gutenbergEditionPage(entry.id) != null) return entry;
+      if (isMangaCatalogId(entry.id)) {
+        return _mangaCatalog.details(entry);
+      }
       if (!missingWorkMetadata(entry) && entry.total > 0) return entry;
       final ids = {
         ...catalogIdentifiers(entry),
@@ -1155,8 +1178,7 @@ class Catalog {
       rating = score(row['metacritic'], 'Metacritic', 100);
     } else if (entry.id.startsWith('mal:')) {
       try {
-        final payload =
-            await get(Uri.https('api.jikan.moe', '/v4/anime/$id')) as JsonMap;
+        final payload = await get(tenraiUri('/anime/$id')) as JsonMap;
         final row = payload['data'] as JsonMap;
         final images = row['images'] as JsonMap?;
         fillPoster((images?['jpg'] as JsonMap?)?['large_image_url']);
@@ -1169,7 +1191,7 @@ class Catalog {
         final updatedRating = score(row['score'], 'MAL', 10);
         if (updatedRating.isNotEmpty) rating = updatedRating;
       } catch (_) {
-        // Existing anime metadata remains available when Jikan fails.
+        // Existing anime metadata remains available when Tenrai fails.
       }
     } else if (entry.id.startsWith('tvmaze:')) {
       final episodes =

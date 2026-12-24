@@ -24,6 +24,7 @@ import 'api_diagnostics.dart';
 import 'catalog.dart';
 import 'gutenberg_catalog.dart';
 import 'gutenberg_catalog_widgets.dart';
+import 'mal_catalog_api.dart';
 import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'library.dart';
@@ -50,6 +51,7 @@ bool isOnlineCatalogEntry(MediaEntry entry) => const [
   'tmdb:',
   'mal:',
   'anilist:',
+  'kitsu:manga:',
   'isbn:',
   'google:',
   'openlibrary:',
@@ -665,7 +667,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       'www.omdbapi.com': ('OMDb', 800),
       'api.rawg.io': ('RAWG', 500),
       'api.themoviedb.org': ('TMDB', 800),
-      'api.jikan.moe': ('Jikan', 500),
+      'api.tenrai.org': ('Tenrai / MAL', 500),
       'graphql.anilist.co': ('AniList', 500),
       'api.tvmaze.com': ('TVmaze', 500),
     };
@@ -830,20 +832,20 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           ExpansionTile(
             key: const PageStorageKey('api-anime'),
             leading: const Icon(Icons.animation_outlined),
-            title: const Text('Animes'),
-            subtitle: const Text('AniList, Jikan / MyAnimeList e TMDB'),
+            title: const Text('Animes e mangás'),
+            subtitle: const Text('AniList, Tenrai / MyAnimeList, Kitsu e TMDB'),
             children: [
               _publicSource(
                 'AniList',
-                'Catálogo de animes, capas, sinopses e datas de episódios.',
+                'Catálogo de animes, mangás, manhwas, webtoons e light novels, capas, sinopses e datas de episódios.',
                 'https://anilist.gitbook.io/anilist-apiv2-docs/',
                 'Sem chave para dados públicos.',
               ),
               _publicSource(
-                'Jikan / MyAnimeList',
-                'Metadados, sinopses e informações de episódios como complemento.',
-                'https://docs.api.jikan.moe/',
-                'Sem chave; respeita a cota pública.',
+                'Tenrai / MyAnimeList',
+                'Metadados, sinopses, mangás e episódios como complemento (substitui o Jikan público).',
+                tenraiDocsUrl,
+                'Sem chave; respeita a cota pública (4 req/s, 120/min).',
               ),
               const ListTile(
                 title: Text('TMDB'),
@@ -1388,7 +1390,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       'Edição ${entry.bookEditionYear}',
                     ?yearNote,
                     entry.source,
-                    if (widget.matchMode) ...entry.platforms.take(3),
+                    if (widget.matchMode || entry.kind == MediaKind.book)
+                      ...entry.platforms.take(3),
                     entry.externalRating,
                     if (mismatch != null)
                       mismatch
@@ -1727,6 +1730,21 @@ class _DiscoverPageState extends State<DiscoverPage>
   GutenbergLocalCatalog? _memoizedGutenberg;
   String? _memoizedGutenbergQuery;
   List<MediaEntry> _memoizedGutenbergMatches = const [];
+  static const int _gutenbergPageSize = 24;
+  int _gutenbergPage = 1;
+  String _gutenbergLanguage = '';
+  final TextEditingController _gutenbergLocalQuery = TextEditingController();
+  final ScrollController _discoverScrollController = ScrollController();
+
+  void _setGutenbergPage(int next) {
+    setState(() => _gutenbergPage = next);
+    if (_discoverScrollController.hasClients) {
+      _discoverScrollController.jumpTo(0);
+    }
+  }
+
+  bool get _isGutenbergBrowseMode =>
+      category == MediaKind.book && onlySubscriptions;
 
   /// Keep the remote results in place; refresh only local Gutenberg editions
   /// when installing, updating or removing the CSV, including cached searches.
@@ -1734,8 +1752,20 @@ class _DiscoverPageState extends State<DiscoverPage>
     MediaKind kind,
     List<MediaEntry> remoteAndLocal,
   ) {
-    if (kind != MediaKind.book || submitted.isEmpty) return remoteAndLocal;
+    if (kind != MediaKind.book) return remoteAndLocal;
     final current = GutenbergLocalCatalog.installed;
+    if (submitted.isEmpty) {
+      if (onlySubscriptions && current != null) {
+        final localPreview = current.browse(page: 1, pageSize: 12).items;
+        return uniqueCatalogWorks([
+          ...localPreview,
+          ...remoteAndLocal.where(
+            (entry) => gutenbergEditionPage(entry.id) == null,
+          ),
+        ]);
+      }
+      return remoteAndLocal;
+    }
     if (!identical(current, _memoizedGutenberg) ||
         submitted != _memoizedGutenbergQuery) {
       _memoizedGutenberg = current;
@@ -1753,7 +1783,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   void _reconcileGutenbergFilter() {
     if (GutenbergLocalCatalog.installed == null &&
         onlySubscriptions &&
-        (category == MediaKind.book || subscriptions.isEmpty)) {
+        category != MediaKind.book &&
+        subscriptions.isEmpty) {
       onlySubscriptions = false;
       offerGeneration++;
       checkingOffers = false;
@@ -1761,7 +1792,13 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   void _gutenbergChanged() {
-    if (mounted) setState(_reconcileGutenbergFilter);
+    if (mounted) {
+      setState(() {
+        _gutenbergPage = 1;
+        _gutenbergLanguage = '';
+        _reconcileGutenbergFilter();
+      });
+    }
   }
 
   Future<void> readPreferences() async {
@@ -1864,10 +1901,19 @@ class _DiscoverPageState extends State<DiscoverPage>
     final request = ++offerGeneration;
     await GutenbergLocalCatalog.restore();
     if (!mounted || request != offerGeneration) return;
+    // Books browse the installed Gutenberg CSV locally (or show absent state)
+    // without asking for streaming subscriptions or making API calls.
+    if (category == MediaKind.book) {
+      setState(() {
+        onlySubscriptions = true;
+        checkingOffers = false;
+        _gutenbergPage = 1;
+      });
+      return;
+    }
     // Gutenberg is a free installed catalog, not a paid streaming subscription.
     if (subscriptions.isEmpty &&
-        ((category != null && category != MediaKind.book) ||
-            GutenbergLocalCatalog.installed == null)) {
+        (category != null || GutenbergLocalCatalog.installed == null)) {
       await configureSubscriptions();
       return;
     }
@@ -1998,6 +2044,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     searchClient?.close();
     client.close();
     query.dispose();
+    _gutenbergLocalQuery.dispose();
+    _discoverScrollController.dispose();
     super.dispose();
   }
 
@@ -2216,6 +2264,14 @@ class _DiscoverPageState extends State<DiscoverPage>
         category = null;
       });
     }
+    if (_isGutenbergBrowseMode && !usersOnly) {
+      if (submitted == value) return;
+      setState(() {
+        submitted = value;
+        _gutenbergPage = 1;
+      });
+      return;
+    }
     if (!usersOnly && value.isNotEmpty && value.length < 3) return;
     if (submitted == value) return;
     setState(() {
@@ -2413,6 +2469,220 @@ class _DiscoverPageState extends State<DiscoverPage>
     );
   }
 
+  Widget _gutenbergBrowseSection() {
+    final theme = Theme.of(context);
+    final installed = GutenbergLocalCatalog.installed;
+    if (installed == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Card(
+          key: const ValueKey('gutenberg-absent-state'),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.menu_book_outlined),
+                    const SizedBox(width: MiauSpacing.buttonGap),
+                    Expanded(
+                      child: Text(
+                        'Catálogo Project Gutenberg ausente',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Baixe ou carregue o CSV oficial para explorar livros do Project Gutenberg neste aparelho, com paginação local e sem consultas à rede por página.',
+                ),
+                const SizedBox(height: 6),
+                Text(gutenbergRightsNotice, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 8),
+                GutenbergCatalogControl(onChanged: _gutenbergChanged),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final localTerm = _gutenbergLocalQuery.text.trim();
+    final combinedQuery = [
+      submitted.trim(),
+      localTerm,
+    ].where((value) => value.isNotEmpty).join(' ');
+    final pageResult = installed.browse(
+      query: combinedQuery,
+      language: _gutenbergLanguage,
+      page: _gutenbergPage,
+      pageSize: _gutenbergPageSize,
+    );
+    final visibleItems =
+        combinedQuery.isNotEmpty || _gutenbergLanguage.isNotEmpty
+        ? pageResult.items
+        : pageResult.items
+              .where((entry) => !isDiscoverHidden(entry, _hidden))
+              .toList();
+    final languages = installed.availableLanguages.take(8).toList();
+
+    return Column(
+      key: const ValueKey('gutenberg-browse-section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Text(
+          'Project Gutenberg — ${pageResult.totalMatches} ${pageResult.totalMatches == 1 ? 'edição' : 'edições'}',
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Página ${pageResult.page} de ${pageResult.totalPages} · catálogo local (${installed.length} no total)',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('gutenberg-local-filter'),
+          controller: _gutenbergLocalQuery,
+          textInputAction: TextInputAction.search,
+          onChanged: (_) => setState(() => _gutenbergPage = 1),
+          decoration: InputDecoration(
+            isDense: true,
+            labelText: 'Filtrar Gutenberg por título, autor ou idioma',
+            prefixIcon: const Icon(Icons.filter_list_rounded),
+            suffixIcon: localTerm.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Limpar filtro Gutenberg',
+                    onPressed: () {
+                      _gutenbergLocalQuery.clear();
+                      setState(() => _gutenbergPage = 1);
+                    },
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+          ),
+        ),
+        if (languages.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: MiauSpacing.buttonGap,
+            runSpacing: MiauSpacing.buttonGap,
+            children: [
+              ChoiceChip(
+                label: const Text('Todos os idiomas'),
+                selected: _gutenbergLanguage.isEmpty,
+                onSelected: (_) => setState(() {
+                  _gutenbergLanguage = '';
+                  _gutenbergPage = 1;
+                }),
+              ),
+              for (final lang in languages)
+                ChoiceChip(
+                  label: Text(lang.toUpperCase()),
+                  selected: _gutenbergLanguage == lang,
+                  onSelected: (_) => setState(() {
+                    _gutenbergLanguage = _gutenbergLanguage == lang ? '' : lang;
+                    _gutenbergPage = 1;
+                  }),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(gutenbergRightsNotice, style: theme.textTheme.bodySmall),
+        const SizedBox(height: 12),
+        if (visibleItems.isEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Nenhuma edição encontrada no catálogo local para este filtro.',
+              ),
+              if (combinedQuery.isNotEmpty ||
+                  _gutenbergLanguage.isNotEmpty) ...[
+                const SizedBox(height: MiauSpacing.buttonGap),
+                OutlinedButton(
+                  onPressed: () {
+                    query.clear();
+                    _gutenbergLocalQuery.clear();
+                    setState(() {
+                      submitted = '';
+                      _gutenbergLanguage = '';
+                      _gutenbergPage = 1;
+                    });
+                  },
+                  child: const Text('Limpar filtros'),
+                ),
+              ],
+            ],
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final desktop =
+                  useSideNavigation(MediaQuery.sizeOf(context).width) &&
+                  constraints.maxWidth >= 720;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: desktop
+                    ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 176,
+                        childAspectRatio: 2 / 3,
+                        crossAxisSpacing: discoverCardSpacing,
+                        mainAxisSpacing: discoverCardSpacing,
+                      )
+                    : const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        childAspectRatio: 2 / 3,
+                        crossAxisSpacing: discoverCardSpacing,
+                        mainAxisSpacing: discoverCardSpacing,
+                      ),
+                itemCount: visibleItems.length,
+                itemBuilder: (context, index) {
+                  final entry = visibleItems[index];
+                  return DiscoverPosterCard(
+                    entry: entry,
+                    onTap: () => select(entry),
+                    onLongPress: () => toggleHidden(entry),
+                  );
+                },
+              );
+            },
+          ),
+        if (pageResult.totalPages > 1) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: MiauSpacing.buttonGap,
+            runSpacing: MiauSpacing.buttonGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('gutenberg-prev-page'),
+                onPressed: pageResult.hasPrevious
+                    ? () => _setGutenbergPage(pageResult.page - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left_rounded),
+                label: const Text('Anterior'),
+              ),
+              Text('Página ${pageResult.page} de ${pageResult.totalPages}'),
+              OutlinedButton.icon(
+                key: const ValueKey('gutenberg-next-page'),
+                onPressed: pageResult.hasNext
+                    ? () => _setGutenbergPage(pageResult.page + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right_rounded),
+                label: const Text('Próxima'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget peopleResults({bool preview = false}) => SocialSearchResults(
     key: const ValueKey('discover-people-search'),
     query: submitted,
@@ -2455,6 +2725,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       onRefresh: _refreshCatalog,
       child: ListView(
         key: const PageStorageKey('discover'),
+        controller: _discoverScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
@@ -2494,6 +2765,15 @@ class _DiscoverPageState extends State<DiscoverPage>
                     tooltip: 'Limpar pesquisa',
                     onPressed: () {
                       query.clear();
+                      if (_isGutenbergBrowseMode) {
+                        _gutenbergLocalQuery.clear();
+                        setState(() {
+                          submitted = '';
+                          _gutenbergLanguage = '';
+                          _gutenbergPage = 1;
+                        });
+                        return;
+                      }
                       setState(() {
                         submitted = '';
                         page = 1;
@@ -2562,14 +2842,14 @@ class _DiscoverPageState extends State<DiscoverPage>
                           },
                         ),
                       ),
-                    if (category != MediaKind.game &&
-                        (category != MediaKind.book ||
-                            GutenbergLocalCatalog.installed != null))
+                    if (category != MediaKind.game)
                       SwitchListTile(
                         dense: true,
                         title: const Text('Nas minhas assinaturas'),
                         value: onlySubscriptions,
-                        onChanged: busy || checkingOffers
+                        onChanged:
+                            (busy && category != MediaKind.book) ||
+                                checkingOffers
                             ? null
                             : (value) async {
                                 if (value) {
@@ -2627,12 +2907,15 @@ class _DiscoverPageState extends State<DiscoverPage>
                 return const SizedBox.shrink();
               },
             ),
-            if (category == null || category == MediaKind.book)
+            if ((category == null || category == MediaKind.book) &&
+                !_isGutenbergBrowseMode)
               GutenbergCatalogControl(
                 hideWhenInstalled: true,
                 onChanged: _gutenbergChanged,
               ),
-            if (category == null && submitted.isNotEmpty)
+            if (_isGutenbergBrowseMode)
+              _gutenbergBrowseSection()
+            else if (category == null && submitted.isNotEmpty)
               for (final index in rankedCategories)
                 if (index == usersSearchCategory)
                   peopleResults(preview: true)
@@ -2649,7 +2932,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                       submitted.isNotEmpty ||
                       chart == 'recent')
                     section(kind, chart),
-            if (category != MediaKind.book || submitted.isEmpty)
+            if (!_isGutenbergBrowseMode &&
+                (category != MediaKind.book || submitted.isEmpty))
               TextButton(
                 onPressed: busy
                     ? null
@@ -2660,7 +2944,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 child: const Text('Carregar mais'),
               ),
             const Text(
-              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+              'Dados: TMDB, AniList, Tenrai / MyAnimeList, Kitsu, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
           ],
         ],

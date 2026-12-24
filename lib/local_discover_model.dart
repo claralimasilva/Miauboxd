@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'library.dart';
 import 'artist_feature_cache.dart';
+import 'mal_catalog_api.dart';
 
 /// A compact, local content model. No network, persistent training state,
 /// impression tracking, or cross-account data. Replaying the current library
@@ -79,7 +80,7 @@ class LocalDiscoverModel {
   /// Explicit ratings dominate. Completion alone is not proof of enjoyment.
   /// No activity or rating is missing evidence, not a negative example.
   static (double, double)? feedback(MediaEntry entry) {
-    if (entry.isSoftware) return null;
+    if (entry.isSoftware || isTenraiSource(entry.source)) return null;
     final rating = entry.rating;
     if (rating.isFinite && rating > 0 && rating <= 5) {
       if (rating >= 4) return (1.0, 1.0);

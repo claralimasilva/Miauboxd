@@ -1486,6 +1486,9 @@ class _EntryDialogState extends State<EntryDialog> {
       'public.kafka.com.br' => 'BAU',
       'uploads.mangadex.org' => 'MangaDex',
       'cdn.mangaupdates.com' => 'MangaUpdates',
+      's4.anilist.co' => 'AniList',
+      'cdn.myanimelist.net' => 'MyAnimeList',
+      'media.kitsu.app' || 'media.kitsu.io' => 'Kitsu',
       _ => null,
     };
     final secondaryDetails = <Widget>[
@@ -1588,10 +1591,12 @@ class _EntryDialogState extends State<EntryDialog> {
       if (book &&
           imported &&
           (currentEntry!.releaseYear.isNotEmpty ||
-              currentEntry!.bookIsbn.isNotEmpty)) ...[
+              currentEntry!.bookIsbn.isNotEmpty ||
+              currentEntry!.platforms.isNotEmpty)) ...[
         Text(
           [
             if (currentEntry!.releaseYear.isNotEmpty) currentEntry!.releaseYear,
+            ...currentEntry!.platforms.take(3),
             if (currentEntry!.bookIsbn.isNotEmpty)
               'ISBN ${currentEntry!.bookIsbn}',
           ].join(' · '),

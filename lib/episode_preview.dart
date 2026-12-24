@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_cache.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
+import 'mal_catalog_api.dart';
 import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'catalog_screen.dart';
@@ -467,16 +468,13 @@ Future<EpisodeInfo?> fetchEpisode(
     }
 
     final resolved = resolveMal();
-    Future<EpisodeInfo?> jikan() async {
+    Future<EpisodeInfo?> tenrai() async {
       final resolvedId = await resolved;
       return resolvedId == null || resolvedId <= 0
           ? null
           : await attempt(() async {
               final data = await animeCatalog.get(
-                Uri.https(
-                  'api.jikan.moe',
-                  '/v4/anime/$resolvedId/episodes/$number',
-                ),
+                tenraiUri('/anime/$resolvedId/episodes/$number'),
               ) as JsonMap;
               final row = data['data'] as JsonMap;
               return EpisodeInfo(
@@ -485,7 +483,7 @@ Future<EpisodeInfo?> fetchEpisode(
                 cleanText(row['synopsis']),
                 synopsisSource: cleanText(row['synopsis']).isEmpty
                     ? ''
-                    : 'MAL (Jikan)',
+                    : 'MAL (Tenrai)',
                 minutes: row['duration'] is int && (row['duration'] as int) > 0
                     ? ((row['duration'] as int) / 60).round()
                     : null,
@@ -568,7 +566,7 @@ Future<EpisodeInfo?> fetchEpisode(
         onTimeout: () => null,
       );
       if (primary != null && primary.synopsis.isNotEmpty) return primary;
-      final fallback = await jikan();
+      final fallback = await tenrai();
       if (primary == null) return fallback;
       return fallback == null ? primary : mergeEpisode(primary, fallback);
     } finally {

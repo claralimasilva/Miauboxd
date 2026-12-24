@@ -16,7 +16,14 @@ String? _catalogId(String raw) {
 
 String? _bookCatalogId(String raw) {
   final value = raw.trim();
-  if (!value.toLowerCase().startsWith('isbn:')) return null;
+  final lower = value.toLowerCase();
+  final manga = RegExp(r'^(mal:manga|anilist:manga|kitsu:manga):([0-9]+)$')
+      .firstMatch(lower);
+  if (manga != null) {
+    final number = int.tryParse(manga.group(2)!);
+    return number != null && number > 0 ? '${manga.group(1)}:$number' : null;
+  }
+  if (!lower.startsWith('isbn:')) return null;
   var digits = value
       .substring(5)
       .replaceAll(RegExp(r'[\s-]'), '')
