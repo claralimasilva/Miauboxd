@@ -1386,7 +1386,12 @@ class _EntryDialogState extends State<EntryDialog> {
         const SizedBox(height: 8),
         _posterActions(colors),
         const SizedBox(height: 8),
-        if (book && !bookFanfic) GutenbergEditionLink(id: currentEntry!.id),
+        if (book && !bookFanfic)
+          GutenbergEditionLink(
+            id: currentEntry!.id,
+            externalIds: currentEntry!.externalIds,
+            sourceUrl: currentEntry!.sourceUrl,
+          ),
         if (book)
           EpubDetailsActions(
             key: _epubActionsKey,
@@ -1442,10 +1447,12 @@ class _EntryDialogState extends State<EntryDialog> {
           GameEstimatePanel(entry: currentEntry!),
         if (currentEntry!.source.isNotEmpty &&
             !(book &&
-                isArchiveBookSource(
-                  currentEntry!.source,
-                  currentEntry!.sourceUrl,
-                )))
+                (isArchiveBookSource(
+                      currentEntry!.source,
+                      currentEntry!.sourceUrl,
+                    ) ||
+                    (!bookFanfic &&
+                        gutenbergEditionPageForEntry(currentEntry!) != null))))
           _WorkSourceLink(
             name: currentEntry!.source,
             url: currentEntry!.sourceUrl,

@@ -115,10 +115,15 @@ class CoverImageUrls {
       }
       filtered[key] = uri.queryParametersAll[key]!;
     }
+    final host = uri.host.toLowerCase();
+    final canonicalHost =
+        host == 'gutenberg.org' && uri.path.startsWith('/cache/epub/')
+        ? 'www.gutenberg.org'
+        : host;
     final normalized = uri
         .replace(
           scheme: 'https',
-          host: uri.host.toLowerCase(),
+          host: canonicalHost,
           queryParameters: filtered,
           fragment: '',
         )
@@ -144,8 +149,16 @@ class CoverImageCache {
   static const maxHdObjects = 100;
   static const hdStalePeriod = Duration(days: 7);
 
+  static const maxUnavailableObjects = 2000;
+  static const unavailableStalePeriod = Duration(hours: 6);
+
   static BaseCacheManager? _thumbnails;
   static BaseCacheManager? _hd;
+  static final _unavailableUntil = <String, DateTime>{};
+
+  @visibleForTesting
+  static set thumbnailsOverride(BaseCacheManager? manager) =>
+      _thumbnails = manager;
 
   static BaseCacheManager? get thumbnails {
     if (kIsWeb) return null;
@@ -169,11 +182,46 @@ class CoverImageCache {
     );
   }
 
+  static bool isNotFoundError(Object error) =>
+      (error is HttpExceptionWithStatus &&
+          (error.statusCode == 404 || error.statusCode == 410)) ||
+      (error is NetworkImageLoadException &&
+          (error.statusCode == 404 || error.statusCode == 410));
+
+  static bool isUnavailable(String cacheKey, {DateTime? now}) {
+    final until = _unavailableUntil[cacheKey];
+    if (until == null) return false;
+    final current = now ?? DateTime.now();
+    if (!current.isBefore(until)) {
+      _unavailableUntil.remove(cacheKey);
+      return false;
+    }
+    _unavailableUntil.remove(cacheKey);
+    _unavailableUntil[cacheKey] = until;
+    return true;
+  }
+
+  static void rememberUnavailable(
+    String cacheKey,
+    Object error, {
+    DateTime? now,
+  }) {
+    if (cacheKey.isEmpty || !isNotFoundError(error)) return;
+    _unavailableUntil.remove(cacheKey);
+    while (_unavailableUntil.length >= maxUnavailableObjects) {
+      _unavailableUntil.remove(_unavailableUntil.keys.first);
+    }
+    _unavailableUntil[cacheKey] = (now ?? DateTime.now()).add(
+      unavailableStalePeriod,
+    );
+  }
+
   static Future<void> clearAll() async {
+    _unavailableUntil.clear();
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
     if (kIsWeb) return;
-    for (final manager in [thumbnails, hd]) {
+    for (final manager in [_thumbnails, _hd]) {
       try {
         await manager?.emptyCache();
       } catch (_) {

@@ -9,13 +9,17 @@ ser apagada em **Limpar catálogo local**; não existe atualização automática
 ao Gutenberg ou requisição ao Gutenberg ao pesquisar. O download único usa apenas a URL HTTPS
 exata do CSV publicado, sem redirecionamento e limitado a 32 MB.
 
-Escolha a edição. A ficha mostra **Ver edição no Project Gutenberg** e abre a
-página oficial estável; isso não significa que um ebook já esteja anexado.
-Se a página disponibilizar um EPUB utilizável para você, baixe no navegador e
-use **Anexar ebook**. O leitor mantém o arquivo e seu marcador fora do backup
-da Conta Miau, com as validações de arquivo, confirmação de substituição e
-proteção de conta já usadas para outros ebooks. A referência do Gutenberg não
-representa uma edição impressa nem afirma correspondência por ISBN.
+Escolha a edição. Os cards e a ficha usam a URL oficial de capa da edição no
+Project Gutenberg com cache local e voltam automaticamente ao marcador de livro
+quando a capa não está disponível, sem requisições extras de catálogo a cada
+navegação. Na ficha, o botão **Ver edição no Project Gutenberg** exibe um aviso
+curto orientando a abrir a página oficial, baixar o EPUB no navegador e usar
+**Anexar ebook** para importá-lo no leitor do Miauboxd, com **Abrir página** e
+**Cancelar**; nenhum ebook é baixado automaticamente. O leitor mantém o arquivo
+e seu marcador fora do backup da Conta Miau, com as validações de arquivo,
+confirmação de substituição e proteção de conta já usadas para outros ebooks.
+A referência do Gutenberg não representa uma edição impressa nem afirma
+correspondência por ISBN.
 
 A disponibilidade no Gutenberg não garante domínio público no Brasil. Leia os
 direitos aplicáveis antes de baixar. Somente a página oficial fixa é aberta;

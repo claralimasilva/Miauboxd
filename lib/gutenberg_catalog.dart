@@ -17,13 +17,79 @@ final gutenbergCatalogDownload = Uri.https(
 const gutenbergRightsNotice =
     'O Project Gutenberg não garante que a obra esteja em domínio público no Brasil. Confirme os direitos aplicáveis antes de baixar.';
 
+final _gutenbergIdPattern = RegExp(r'^gutenberg:([1-9][0-9]{0,8})$');
+final _gutenbergPagePathPattern = RegExp(r'^/ebooks/([1-9][0-9]{0,8})/?$');
+final _gutenbergCoverPathPattern = RegExp(
+  r'^/cache/epub/([1-9][0-9]{0,8})/(?:pg\1\.cover\.(?:medium|small)\.jpg|\1-cover\.png)$',
+);
+
+String? _gutenbergEditionNumber(String id) =>
+    _gutenbergIdPattern.firstMatch(id.trim())?.group(1);
+
 Uri? gutenbergEditionPage(String id) {
-  final number = RegExp(r'^gutenberg:([1-9][0-9]{0,8})$')
-      .firstMatch(id)
-      ?.group(1);
+  final number = _gutenbergEditionNumber(id);
   return number == null
       ? null
       : Uri.https('www.gutenberg.org', '/ebooks/$number');
+}
+
+Uri? gutenbergEditionCover(String id) {
+  final number = _gutenbergEditionNumber(id);
+  return number == null
+      ? null
+      : Uri.https(
+          'www.gutenberg.org',
+          '/cache/epub/$number/pg$number.cover.medium.jpg',
+        );
+}
+
+Uri? gutenbergEditionPageFromUrl(String rawUrl) {
+  final uri = Uri.tryParse(rawUrl.trim());
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.userInfo.isEmpty == false ||
+      uri.hasQuery ||
+      uri.fragment.isNotEmpty) {
+    return null;
+  }
+  final host = uri.host.toLowerCase();
+  if (host != 'www.gutenberg.org' && host != 'gutenberg.org') return null;
+  final number = _gutenbergPagePathPattern.firstMatch(uri.path)?.group(1);
+  return number == null
+      ? null
+      : Uri.https('www.gutenberg.org', '/ebooks/$number');
+}
+
+Uri? gutenbergEditionPageForEntry(MediaEntry entry) {
+  if (entry.kind != MediaKind.book || entry.isFanfic) return null;
+  return gutenbergEditionPage(entry.id) ??
+      entry.externalIds
+          .map(gutenbergEditionPage)
+          .whereType<Uri>()
+          .firstOrNull ??
+      gutenbergEditionPageFromUrl(entry.sourceUrl);
+}
+
+String _resolveGutenbergCatalogCover(String id, String? explicitCover) {
+  if (explicitCover == null) {
+    return gutenbergEditionCover(id)?.toString() ?? '';
+  }
+  if (explicitCover.isEmpty) return '';
+  final number = _gutenbergEditionNumber(id);
+  final uri = Uri.tryParse(explicitCover);
+  if (number == null ||
+      uri == null ||
+      uri.scheme != 'https' ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.fragment.isNotEmpty) {
+    return '';
+  }
+  final host = uri.host.toLowerCase();
+  if (host != 'www.gutenberg.org' && host != 'gutenberg.org') return '';
+  final match = _gutenbergCoverPathPattern.firstMatch(uri.path);
+  if (match == null || match.group(1) != number) return '';
+  return Uri.https('www.gutenberg.org', uri.path).toString();
 }
 
 class GutenbergCatalogDownload {
@@ -225,6 +291,9 @@ class GutenbergLocalCatalog {
       );
     }
     final index = {for (final key in columns) key: header.indexOf(key)};
+    final coverIndex = header.contains('cover')
+        ? header.indexOf('cover')
+        : header.indexOf('cover_url');
     final ids = <String>{};
     final editions =
         <
@@ -248,6 +317,10 @@ class GutenbergLocalCatalog {
           !ids.add(id)) {
         continue;
       }
+      final poster = _resolveGutenbergCatalogCover(
+        id,
+        coverIndex >= 0 ? row[coverIndex].trim() : null,
+      );
       final key = _normalized(title);
       final langKeys = _languageKeys(languages);
       editions.add((
@@ -257,6 +330,7 @@ class GutenbergLocalCatalog {
           kind: MediaKind.book,
           bookAuthor: author,
           bookLanguage: languages,
+          poster: poster,
           source: gutenbergSource,
           sourceUrl: url.toString(),
         ),
