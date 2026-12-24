@@ -331,11 +331,23 @@ void main() {
             findsOneWidget,
           );
 
-          // Leave author blank and enter optional year filter 2016.
+          // The optional fields are disabled until explicitly selected.
+          final yearToggle = find.byKey(
+            const ValueKey('book-match-year-toggle'),
+          );
+          expect(tester.widget<FilterChip>(yearToggle).selected, isFalse);
+          expect(find.textContaining('Ano desconhecido'), findsNothing);
+          expect(find.textContaining('Ano diferente'), findsNothing);
+
+          // Leave author disabled and explicitly opt in to the year filter.
           await tester.enterText(
             find.byKey(const ValueKey('book-match-year-filter')),
             '2016',
           );
+          await tester.ensureVisible(yearToggle);
+          await tester.tap(yearToggle);
+          await tester.pump();
+          expect(tester.widget<FilterChip>(yearToggle).selected, isTrue);
           await tester.ensureVisible(find.text('Pesquisar'));
           await tester.tap(find.text('Pesquisar'));
           await tester.pump();

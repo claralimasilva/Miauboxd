@@ -979,6 +979,7 @@ class CatalogScreen extends StatefulWidget {
     this.mismatchReason,
     this.existingWork,
     this.replaceBrokenPoster = false,
+    this.catalogOverride,
   });
 
   final bool deferDetails;
@@ -988,6 +989,7 @@ class CatalogScreen extends StatefulWidget {
   final String? Function(MediaEntry)? mismatchReason;
   final MediaEntry? existingWork;
   final bool replaceBrokenPoster;
+  final Catalog? catalogOverride;
   final MediaKind kind;
   final String query;
   final VoidCallback? onCustom;
@@ -998,22 +1000,58 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final client = http.Client();
-  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
-      .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
+  late final Future<Catalog> catalogFuture = widget.catalogOverride == null
+      ? SharedPreferences.getInstance().then(
+          (prefs) => Catalog(ApiCacheClient(client, prefs)),
+        )
+      : Future.value(widget.catalogOverride!);
+  bool get _isBookMatch => widget.matchMode && widget.kind == MediaKind.book;
+
+  static String _knownBookYear(MediaEntry? work) {
+    if (work == null) return '';
+    final pattern = RegExp(r'\b(1[0-9]{3}|20[0-9]{2})\b');
+    for (final candidate in [
+      work.releaseYear,
+      work.bookImportDetails['originalYear'] ?? '',
+      work.bookEditionYear,
+    ]) {
+      final match = pattern.firstMatch(candidate)?.group(1);
+      if (match != null) return match;
+    }
+    return '';
+  }
+
   late final query = TextEditingController(text: widget.query);
   late final authorFilter = TextEditingController(
-    text: widget.kind == MediaKind.book && widget.matchMode
-        ? (widget.existingWork?.bookAuthor ?? '')
-        : '',
+    text: _isBookMatch ? (widget.existingWork?.bookAuthor ?? '') : '',
   );
   late final yearFilter = TextEditingController(
-    text: widget.kind == MediaKind.book && widget.matchMode
-        ? (RegExp(r'\b(1[0-9]{3}|20[0-9]{2})\b')
-                  .firstMatch(widget.existingWork?.releaseYear ?? '')
-                  ?.group(1) ??
-              '')
-        : '',
+    text: _isBookMatch ? _knownBookYear(widget.existingWork) : '',
   );
+  bool _useAuthorFilter = false;
+  bool _useYearFilter = false;
+  String? _appliedTitleFilter;
+  String _appliedAuthorFilter = '';
+  String _appliedYearFilter = '';
+
+  String _normalizedFilter(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  String get _bookAuthorTerm => _isBookMatch && _useAuthorFilter
+      ? _normalizedFilter(authorFilter.text)
+      : '';
+
+  String get _bookYearTerm =>
+      _isBookMatch && _useYearFilter ? yearFilter.text.trim() : '';
+
+  bool get _pendingBookSearch =>
+      _isBookMatch &&
+      !busy &&
+      _appliedTitleFilter != null &&
+      (_appliedTitleFilter != _normalizedFilter(query.text) ||
+          _appliedAuthorFilter != _bookAuthorTerm ||
+          _appliedYearFilter != _bookYearTerm);
+
   List<MediaEntry> results = [];
   String message = '';
   Future<void> Function()? retry;
@@ -1082,9 +1120,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
             )).first
           : await (await catalogFuture).details(
               base,
-              omdb: await storage.read(key: 'omdb') ?? '',
-              rawg: await storage.read(key: 'rawg') ?? '',
-              tmdb: await storage.read(key: 'tmdb') ?? '',
+              omdb: widget.kind == MediaKind.book
+                  ? ''
+                  : (await storage.read(key: 'omdb') ?? ''),
+              rawg: widget.kind == MediaKind.book
+                  ? ''
+                  : (await storage.read(key: 'rawg') ?? ''),
+              tmdb: widget.kind == MediaKind.book
+                  ? ''
+                  : (await storage.read(key: 'tmdb') ?? ''),
             );
       if (!mounted) return;
       if ((!validCatalogPoster(work.poster) || widget.replaceBrokenPoster) &&
@@ -1094,6 +1138,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
               candidate.synopsis.trim().isNotEmpty) {
         setState(() {
           _resolvedExact = candidate;
+          _appliedTitleFilter = _normalizedFilter(query.text);
+          _appliedAuthorFilter = '';
+          _appliedYearFilter = '';
           results = [candidate];
           message = 'Correspondência pelo identificador existente.';
         });
@@ -1109,7 +1156,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   void _scheduleMatch(String text) {
     _matchDebounce?.cancel();
-    if (!widget.matchMode || text.trim().length < 2) return;
+    if (!widget.matchMode || _isBookMatch || text.trim().length < 2) return;
     _matchDebounce = Timer(const Duration(milliseconds: 900), () {
       if (mounted) search(1);
     });
@@ -1127,12 +1174,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> search(int requestedPage) async {
     _matchDebounce?.cancel();
-    final term = query.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final bookMatch = widget.matchMode && widget.kind == MediaKind.book;
-    final authorTerm = bookMatch
-        ? authorFilter.text.trim().replaceAll(RegExp(r'\s+'), ' ')
-        : '';
-    final yearTerm = bookMatch ? yearFilter.text.trim() : '';
+    final term = _normalizedFilter(query.text);
+    final bookMatch = _isBookMatch;
+    final authorTerm = _bookAuthorTerm;
+    final yearTerm = _bookYearTerm;
     if (busy ||
         term.isEmpty ||
         (widget.matchMode && (term.length < 2 || requestedPage > 3))) {
@@ -1142,10 +1187,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
         ? '$term $authorTerm'
         : term;
     final cacheKey =
-        '${providerTerm.toLowerCase()}|${yearTerm.toLowerCase()}:$requestedPage';
+        '${term.toLowerCase()}|${authorTerm.toLowerCase()}|${yearTerm.toLowerCase()}:$requestedPage';
     final cached = widget.matchMode ? _matchCache[cacheKey] : null;
     if (cached != null) {
       setState(() {
+        _resolvedExact = null;
+        _appliedTitleFilter = term;
+        _appliedAuthorFilter = authorTerm;
+        _appliedYearFilter = yearTerm;
         results = cached.$1;
         _igdbResults = cached.$2;
         page = requestedPage;
@@ -1158,7 +1207,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       busy = true;
       message = '';
       retry = null;
-      if (requestedPage == 1) results = [];
+      if (requestedPage == 1) {
+        _resolvedExact = null;
+        results = [];
+      }
       _igdbResults = false;
     });
     try {
@@ -1167,9 +1219,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
         found = await (await catalogFuture).search(
           widget.kind,
           providerTerm,
-          omdb: await storage.read(key: 'omdb') ?? '',
-          rawg: await storage.read(key: 'rawg') ?? '',
-          tmdb: await storage.read(key: 'tmdb') ?? '',
+          omdb: widget.kind == MediaKind.book
+              ? ''
+              : (await storage.read(key: 'omdb') ?? ''),
+          rawg: widget.kind == MediaKind.book
+              ? ''
+              : (await storage.read(key: 'rawg') ?? ''),
+          tmdb: widget.kind == MediaKind.book
+              ? ''
+              : (await storage.read(key: 'tmdb') ?? ''),
           page: requestedPage,
         );
       } catch (_) {
@@ -1199,6 +1257,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
       }
       if (!mounted) return;
       setState(() {
+        _appliedTitleFilter = term;
+        _appliedAuthorFilter = authorTerm;
+        _appliedYearFilter = yearTerm;
         results = found;
         if (widget.matchMode) {
           _matchCache[cacheKey] = (found, _igdbResults);
@@ -1282,9 +1343,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
     try {
       final result = await (await catalogFuture).details(
         entry,
-        omdb: await storage.read(key: 'omdb') ?? '',
-        rawg: await storage.read(key: 'rawg') ?? '',
-        tmdb: await storage.read(key: 'tmdb') ?? '',
+        omdb: widget.kind == MediaKind.book
+            ? ''
+            : (await storage.read(key: 'omdb') ?? ''),
+        rawg: widget.kind == MediaKind.book
+            ? ''
+            : (await storage.read(key: 'rawg') ?? ''),
+        tmdb: widget.kind == MediaKind.book
+            ? ''
+            : (await storage.read(key: 'tmdb') ?? ''),
       );
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         final mismatch = widget.mismatchReason?.call(result);
@@ -1317,46 +1384,105 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final activeFilterFill = colors.secondaryContainer.withValues(alpha: 0.25);
     final searchControls = <Widget>[
       TextField(
+        key: _isBookMatch ? const ValueKey('book-match-title-field') : null,
         controller: query,
         enabled: !busy,
-        onChanged: _scheduleMatch,
+        onChanged: _isBookMatch ? (_) => setState(() {}) : _scheduleMatch,
         onSubmitted: (_) => search(1),
-        decoration: const InputDecoration(labelText: 'Título da obra'),
+        decoration: InputDecoration(
+          labelText: 'Título da obra',
+          isDense: _isBookMatch,
+        ),
       ),
-      if (widget.matchMode && widget.kind == MediaKind.book)
+      if (_isBookMatch)
         Padding(
           padding: const EdgeInsets.only(top: MiauSpacing.buttonGap),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final authorField = TextField(
-                key: const ValueKey('book-match-author-filter'),
-                controller: authorFilter,
-                enabled: !busy,
-                onChanged: (_) => _scheduleMatch(query.text),
-                onSubmitted: (_) => search(1),
-                decoration: const InputDecoration(
-                  labelText: 'Autor (opcional)',
-                  isDense: true,
+              final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+              Widget filterField({
+                required Widget field,
+                required Key toggleKey,
+                required String label,
+                required String tooltip,
+                required bool selected,
+                required ValueChanged<bool> onSelected,
+              }) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      key: toggleKey,
+                      label: Text(label),
+                      tooltip: tooltip,
+                      selected: selected,
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: busy ? null : onSelected,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  field,
+                ],
+              );
+
+              final authorField = filterField(
+                toggleKey: const ValueKey('book-match-author-toggle'),
+                label: 'Usar autor',
+                tooltip: 'Incluir autor na busca',
+                selected: _useAuthorFilter,
+                onSelected: (value) => setState(() => _useAuthorFilter = value),
+                field: TextField(
+                  key: const ValueKey('book-match-author-filter'),
+                  controller: authorFilter,
+                  enabled: !busy,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => search(1),
+                  decoration: InputDecoration(
+                    labelText: 'Autor',
+                    isDense: true,
+                    filled: _useAuthorFilter,
+                    fillColor: _useAuthorFilter ? activeFilterFill : null,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                  ),
                 ),
               );
-              final yearField = TextField(
-                key: const ValueKey('book-match-year-filter'),
-                controller: yearFilter,
-                enabled: !busy,
-                keyboardType: TextInputType.number,
-                onChanged: (_) => _scheduleMatch(query.text),
-                onSubmitted: (_) => search(1),
-                decoration: const InputDecoration(
-                  labelText: 'Ano (opcional)',
-                  hintText: 'Ex.: 2016',
-                  isDense: true,
+              final yearField = filterField(
+                toggleKey: const ValueKey('book-match-year-toggle'),
+                label: 'Usar ano',
+                tooltip: 'Incluir ano na busca',
+                selected: _useYearFilter,
+                onSelected: (value) => setState(() => _useYearFilter = value),
+                field: TextField(
+                  key: const ValueKey('book-match-year-filter'),
+                  controller: yearFilter,
+                  enabled: !busy,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => search(1),
+                  decoration: InputDecoration(
+                    labelText: 'Ano',
+                    hintText: 'Ex.: 2016',
+                    isDense: true,
+                    filled: _useYearFilter,
+                    fillColor: _useYearFilter ? activeFilterFill : null,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                  ),
                 ),
               );
-              final compact =
-                  constraints.maxWidth < 300 ||
-                  MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+              final compact = constraints.maxWidth < 280 || textScale >= 1.35;
               if (compact) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1367,14 +1493,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ],
                 );
               }
+              final yearWidth = (112.0 * textScale)
+                  .clamp(112.0, 144.0)
+                  .toDouble();
               return Row(
                 spacing: MiauSpacing.buttonGap,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 2, child: authorField),
-                  Expanded(child: yearField),
+                  Expanded(child: authorField),
+                  SizedBox(width: yearWidth, child: yearField),
                 ],
               );
             },
+          ),
+        ),
+      if (_pendingBookSearch)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'Pesquisar para aplicar',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
       const SizedBox(height: MiauSpacing.buttonGap),
@@ -1411,8 +1549,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             final mismatch = widget.mismatchReason?.call(entry);
             final saved =
                 mismatch == null && widget.alreadySaved?.call(entry) == true;
-            final yearNote = widget.matchMode && entry.kind == MediaKind.book
-                ? bookYearMatchNote(entry, yearFilter.text)
+            final yearNote = _isBookMatch && entry.kind == MediaKind.book
+                ? bookYearMatchNote(entry, _appliedYearFilter)
                 : null;
             return Card(
               child: ListTile(
@@ -1513,10 +1651,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
           // Keep the search visible in the modal. On very short windows or
           // while the keyboard occupies most of the screen, allow the entire
           // body to scroll so no controls overflow.
+          final textScale = MediaQuery.textScalerOf(context).scale(1);
+          final compactBookHeader =
+              constraints.maxWidth - padding.horizontal < 280 ||
+              textScale >= 1.35;
           final searchHeight = widget.kind == MediaKind.game
               ? 300.0
-              : widget.kind == MediaKind.book && widget.matchMode
-              ? 270.0
+              : _isBookMatch
+              ? (compactBookHeader ? 380.0 : 310.0) * textScale.clamp(1.0, 2.2)
               : 200.0;
           if (!widget.embedded || constraints.maxHeight < searchHeight) {
             return ListView(
