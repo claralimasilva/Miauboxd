@@ -341,30 +341,34 @@ void main() {
     });
   });
 
-  test('stale response has generic reason without guessing HTTP status', () async {
-    Set<BookCoverFailureKind>? reasons;
-    final catalog = BookCatalog(
-      MockClient(
-        (_) async => http.Response('{}', 200, headers: {'x-miau-stale': 'true'}),
-      ),
-    );
-    await expectLater(
-      catalog.recoverCoverWithStatus(
-        title: 'A Maré',
-        author: 'Ana Silva',
-        isbn: '',
-        onFailureKinds: (value) => reasons = value,
-      ),
-      throwsA(
-        isA<BookCoverLookupUnavailable>().having(
-          (error) => error.kind,
-          'kind',
-          BookCoverFailureKind.other,
+  test(
+    'stale response has generic reason without guessing HTTP status',
+    () async {
+      Set<BookCoverFailureKind>? reasons;
+      final catalog = BookCatalog(
+        MockClient(
+          (_) async =>
+              http.Response('{}', 200, headers: {'x-miau-stale': 'true'}),
         ),
-      ),
-    );
-    expect(reasons, {BookCoverFailureKind.other});
-  });
+      );
+      await expectLater(
+        catalog.recoverCoverWithStatus(
+          title: 'A Maré',
+          author: 'Ana Silva',
+          isbn: '',
+          onFailureKinds: (value) => reasons = value,
+        ),
+        throwsA(
+          isA<BookCoverLookupUnavailable>().having(
+            (error) => error.kind,
+            'kind',
+            BookCoverFailureKind.other,
+          ),
+        ),
+      );
+      expect(reasons, {BookCoverFailureKind.other});
+    },
+  );
 
   test('an exact Apple Books match can recover after Google 429', () async {
     final catalog = BookCatalog(

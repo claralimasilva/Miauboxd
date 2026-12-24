@@ -570,7 +570,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('5 falhas temporárias'), findsOneWidget);
-        expect(find.textContaining('Resposta indisponível (5xx): 5'), findsOneWidget);
+        expect(
+          find.textContaining('Resposta indisponível (5xx): 5'),
+          findsOneWidget,
+        );
         expect(find.textContaining('91 ainda não consultados'), findsOneWidget);
 
         // Stop auto-retry timer and verify manual tap while cooldown is active refuses to hammer APIs.
@@ -644,9 +647,18 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('10 falhas temporárias'), findsOneWidget);
-        expect(find.textContaining('Limite de consultas (429): 10'), findsOneWidget);
-        expect(find.textContaining('Resposta indisponível (5xx): 10'), findsOneWidget);
-        expect(find.textContaining('Uma consulta pode ter mais de um motivo.'), findsOneWidget);
+        expect(
+          find.textContaining('Limite de consultas (429): 10'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Resposta indisponível (5xx): 10'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Uma consulta pode ter mais de um motivo.'),
+          findsOneWidget,
+        );
         expect(find.textContaining('86 ainda não consultados'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Pausar busca de capas'));
@@ -712,7 +724,10 @@ void main() {
           isNotNull,
         );
 
-        expect(find.textContaining('Limite de consultas (429): 2'), findsOneWidget);
+        expect(
+          find.textContaining('Limite de consultas (429): 2'),
+          findsOneWidget,
+        );
 
         // Switch account while batch 2 is in flight.
         await prefs.setString(cloudLocalOwnerKey, 'owner-b');
@@ -794,7 +809,10 @@ void main() {
 
         expect(find.textContaining('25 de 96 consultados'), findsOneWidget);
         expect(find.textContaining('71 ainda não consultados'), findsOneWidget);
-        expect(find.textContaining('Fonte indisponível (causa não identificada): 7'), findsOneWidget);
+        expect(
+          find.textContaining('Fonte indisponível (causa não identificada): 7'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );
