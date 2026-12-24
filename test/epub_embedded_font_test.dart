@@ -175,6 +175,164 @@ $manifest
     expect(loadedBytes, lessThanOrEqualTo(4 * 1024 * 1024));
   });
 
+  testWidgets('Android preview keeps only FS8 native fallback for chapter labels', (tester) async {
+    Uint8List permit(Uint8List source, int permission) {
+      final bytes = Uint8List.fromList(source);
+      final data = ByteData.sublistView(bytes);
+      for (var i = 0; i < data.getUint16(4); i++) {
+        final entry = 12 + i * 16;
+        if (data.getUint32(entry) == 0x4f532f32) {
+          data.setUint16(data.getUint32(entry + 8) + 8, permission);
+          return bytes;
+        }
+      }
+      throw StateError('Missing synthetic OS/2');
+    }
+
+    final number = permit(_font, 4);
+    final title = permit(_titleFont, 4);
+    final body = permit(_font, 8);
+    Uint8List fixture(Uint8List titleBytes) {
+      final archive = Archive()
+        ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+        ..addFile(ArchiveFile.string('META-INF/container.xml', container));
+      final manifest = StringBuffer();
+      final css = StringBuffer();
+      final faces = <String, Uint8List>{
+        'UnusedA': _font,
+        'UnusedB': _font,
+        'Number': number,
+        'Title': titleBytes,
+        'Body': body,
+      };
+      for (final face in faces.entries) {
+        final name = face.key;
+        final path = 'Fonts/$name.ttf';
+        archive.addFile(ArchiveFile.bytes('OPS/$path', face.value));
+        manifest.write(
+          '<item id="$name" href="$path" media-type="font/ttf"/>',
+        );
+        css.write(
+          '@font-face { font-family: $name; font-weight: normal; '
+          'src: url("$path"); }',
+        );
+      }
+      css.write(
+        'p { font-family: Body, serif; } '
+        'p.numcap { font-family: Number, serif; } '
+        'p.titcap { font-family: Title, serif; }',
+      );
+      archive
+        ..addFile(
+          ArchiveFile.string('OPS/package.opf', '''
+<package><manifest>
+<item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
+<item id="css" href="style.css" media-type="text/css"/>
+$manifest
+</manifest><spine><itemref idref="ch"/></spine></package>
+'''),
+        )
+        ..addFile(ArchiveFile.string('OPS/style.css', css.toString()))
+        ..addFile(
+          ArchiveFile.string(
+            'OPS/ch.xhtml',
+            '<html><head><link rel="stylesheet" href="style.css"/></head>'
+            '<body><p class="numcap">A</p><p class="titcap">AAAA AAA</p>'
+            '<p>AAAA</p></body></html>',
+          ),
+        );
+      return Uint8List.fromList(ZipEncoder().encode(archive));
+    }
+
+    final legacy = LocalEpub.parse(fixture(title));
+    expect(legacy.temporaryFonts, isEmpty);
+    final bodyAlias = 'miau-file-${sha256.convert(body)}';
+    expect(legacy.embeddedFonts.keys, [bodyAlias]);
+    expect(legacy.chapters.single.css.map((s) => s['font-family']), [
+      'serif',
+      'serif',
+      bodyAlias,
+    ]);
+
+    final isolated = LocalEpub.parse(
+      fixture(title),
+      isolatedTemporaryFonts: true,
+    );
+    expect(isolated.embeddedFonts, isEmpty);
+    expect(isolated.chapters.single.blocks, [
+      LocalEpubBlock.prose,
+      LocalEpubBlock.prose,
+      LocalEpubBlock.prose,
+    ]);
+    final snapshot = EpubReadingPage.snapshotForIsolatedRenderer(
+      isolated, 0,
+    )!;
+    expect(snapshot.faces.map((face) => face.permission), [4, 4, 8]);
+    expect(snapshot.faces.map((face) => face.weight), [400, 400, 400]);
+    expect(snapshot.runs.map((run) => run.tag), ['p', 'p', 'p']);
+    expect(snapshot.runs.map((run) => run.alias).toSet().length, 3);
+    expect(snapshot.runs.every((run) => run.alias != null), isTrue);
+
+    final hybrid = LocalEpub.parseAttachmentForAndroidPreview(
+      ('fixture.epub', fixture(title)),
+    );
+    expect(hybrid.embeddedFonts.keys, [bodyAlias]);
+    expect(identical(hybrid.embeddedFonts[bodyAlias],
+        hybrid.temporaryFonts[bodyAlias]!.bytes), isTrue);
+    final hybridSnapshot = EpubReadingPage.snapshotForIsolatedRenderer(
+      hybrid, 0, strictAndroidPreview: true,
+    )!;
+    expect(hybridSnapshot.faces.map((face) => face.permission), [4, 4, 8]);
+    expect(hybridSnapshot.runs.map((run) => run.alias).toSet().length, 3);
+    expect(EpubReadingPage.snapshotForIsolatedRenderer(
+      hybrid, 0, strictAndroidPreview: true,
+      temporaryAssets: {...hybrid.temporaryFonts}..remove(bodyAlias),
+    ), isNull);
+
+    // Simulate the host declining this section; the actual Flutter fallback
+    // must still request the same native FS8 body alias, never an FS4 face.
+    SharedPreferences.setMockInitialValues({});
+    final requested = <String>[];
+    var fallbackSeen = false;
+    await tester.pumpWidget(MaterialApp(
+      home: EpubReadingPage(
+        title: 'Teste',
+        book: hybrid,
+        initialLocation: 'epub-v1:0',
+        onChange: (_, _) async {},
+        strictAndroidPreview: true,
+        experimentalIsolatedHost: (_, snapshot, fallback, _, _) {
+          fallbackSeen = true;
+          expect(snapshot.faces.map((face) => face.permission), [4, 4, 8]);
+          return fallback;
+        },
+        registerFontForTesting: (alias, bytes) async {
+          requested.add(alias);
+          expect(bytes, orderedEquals(body));
+          return true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(fallbackSeen, isTrue);
+    expect(requested.toSet(), {bodyAlias});
+    expect(tester.widget<Text>(find.text('AAAA')).style?.fontFamily, bodyAlias);
+    expect(tester.widget<Text>(find.text('AAAA AAA')).style?.fontFamily,
+        isNot(startsWith('miau-temp-')));
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    final restricted = LocalEpub.parse(
+      fixture(permit(_titleFont, 2)),
+      isolatedTemporaryFonts: true,
+    );
+    final restrictedSnapshot = EpubReadingPage.snapshotForIsolatedRenderer(
+      restricted, 0,
+    )!;
+    expect(restrictedSnapshot.runs[1].alias, isNull);
+    expect(restrictedSnapshot.faces.map((face) => face.permission), [4, 8]);
+  });
+
+
   test(
     'styled paragraph keeps its temporary title face and its prose role',
     () {

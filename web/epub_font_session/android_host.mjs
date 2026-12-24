@@ -39,6 +39,7 @@ globalThis.miauFinishLocalSection = () => {
       () => { if (!closed) document.documentElement.dataset.miauState = 'fallback'; },
       () => {},
       (x, y) => { if (!closed) touch = [x, y]; },
+      true, // Android preview only: all requested faces must load.
     );
   } catch (_) {
     document.documentElement.dataset.miauState = 'fallback';
