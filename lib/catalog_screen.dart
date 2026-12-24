@@ -174,6 +174,7 @@ class MediaPoster extends StatelessWidget {
       radius: 8,
     );
     final cacheKey = CoverImageUrls.cacheKey(url);
+    if (CoverImageCache.isUnavailable(cacheKey)) return fallback;
     // The cached image widget does not consistently show its placeholder on
     // the web. Use the same provider and expose a placeholder until its first
     // decoded frame, without making a second image request.
@@ -187,7 +188,10 @@ class MediaPoster extends StatelessWidget {
           fit: BoxFit.cover,
           frameBuilder: (context, child, frame, synchronous) =>
               synchronous || frame != null ? child : placeholder,
-          errorBuilder: (_, _, _) => fallback,
+          errorBuilder: (_, error, _) {
+            CoverImageCache.rememberUnavailable(cacheKey, error);
+            return fallback;
+          },
         ),
       );
     }
@@ -208,7 +212,10 @@ class MediaPoster extends StatelessWidget {
         fadeInDuration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 180),
-        errorWidget: (_, _, _) => fallback,
+        errorWidget: (_, _, error) {
+          CoverImageCache.rememberUnavailable(cacheKey, error);
+          return fallback;
+        },
       ),
     );
   }
@@ -240,8 +247,12 @@ class ExpandableWorkPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(url);
     final fallback = MediaPoster(url: '', kind: kind, height: height);
+    final rawCacheKey =
+        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+        ? CoverImageUrls.cacheKey(url)
+        : null;
     final hasRemote =
-        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+        rawCacheKey != null && !CoverImageCache.isUnavailable(rawCacheKey);
     if (imageProvider == null && !hasRemote && onEdit == null) {
       return fallback;
     }
@@ -251,7 +262,7 @@ class ExpandableWorkPoster extends StatelessWidget {
             .round()
             .clamp(1, 1080)
             .toInt();
-    final cacheKey = hasRemote ? CoverImageUrls.cacheKey(url) : null;
+    final cacheKey = hasRemote ? rawCacheKey : null;
     final hdUrl = hasRemote && imageProvider == null
         ? CoverImageUrls.hdVariant(url)
         : null;
@@ -274,10 +285,18 @@ class ExpandableWorkPoster extends StatelessWidget {
       height: MediaQuery.sizeOf(dialogContext).height * .85,
       fit: BoxFit.contain,
       semanticLabel: 'Capa ampliada de $title',
-      errorBuilder: (_, _, _) => const Padding(
-        padding: EdgeInsets.all(32),
-        child: Text('Capa indisponível', style: TextStyle(color: Colors.white)),
-      ),
+      errorBuilder: (_, error, _) {
+        if (cacheKey != null) {
+          CoverImageCache.rememberUnavailable(cacheKey, error);
+        }
+        return const Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            'Capa indisponível',
+            style: TextStyle(color: Colors.white),
+          ),
+        );
+      },
     );
     Widget buildExpandedImage(BuildContext dialogContext) {
       if (provider == null) {
@@ -432,19 +451,24 @@ class ExpandableWorkPoster extends StatelessWidget {
                   semanticLabel: 'Capa de $title',
                   frameBuilder: (_, child, frame, synchronous) =>
                       synchronous || frame != null ? child : fallback,
-                  errorBuilder: (_, _, _) => onRepair == null
-                      ? fallback
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            fallback,
-                            TextButton.icon(
-                              onPressed: onRepair,
-                              icon: const Icon(Icons.image_search_outlined),
-                              label: const Text('Recuperar capa'),
-                            ),
-                          ],
-                        ),
+                  errorBuilder: (_, error, _) {
+                    if (cacheKey != null) {
+                      CoverImageCache.rememberUnavailable(cacheKey, error);
+                    }
+                    return onRepair == null
+                        ? fallback
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              fallback,
+                              TextButton.icon(
+                                onPressed: onRepair,
+                                icon: const Icon(Icons.image_search_outlined),
+                                label: const Text('Recuperar capa'),
+                              ),
+                            ],
+                          );
+                  },
                 ),
               ),
       ),
