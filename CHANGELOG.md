@@ -1,5 +1,7 @@
 # Próxima versão
 
+- No leitor EPUB, as fontes usadas no início do trecho ganham prioridade sobre declarações de outras páginas. O orçamento de fontes comuns sobe para 4 MiB (até seis), mantendo os limites individuais e as permissões de incorporação.
+
 - Na busca manual de capa e sinopse de livros, os filtros de autor e ano agora começam desligados mantendo os valores conhecidos visíveis e editáveis, com busca explícita ao tocar em Pesquisar e campo de ano legível no celular.
 - Em **Descobrir > Livros > Nas minhas assinaturas**, agora é possível explorar o catálogo local do Project Gutenberg sem precisar digitar um título, com paginação local, filtro por título, autor ou idioma, aviso de direitos preservado e tela dedicada quando o CSV ainda não foi instalado (sem consultas à rede por página).
 - A integração de catálogo com MyAnimeList foi migrada do Jikan público encerrado para a API pública **Tenrai** (`/v1`), preservando os identificadores MAL, o cache, os limites de consulta e o fallback com AniList e Kitsu, sem usar dados da Tenrai no modelo local de recomendações.

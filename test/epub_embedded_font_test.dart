@@ -83,6 +83,62 @@ Uint8List _book({
 }
 
 void main() {
+  test('prioritizes used faces before unrelated declarations within 4 MiB', () {
+    final archive = Archive()
+      ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+      ..addFile(ArchiveFile.string('META-INF/container.xml', container));
+    final manifest = StringBuffer();
+    final css = StringBuffer();
+    final fonts = <Uint8List>[];
+    for (var i = 0; i < 7; i++) {
+      // Padded synthetic SFNTs exercise byte budgeting, not engine rendering.
+      final bytes = Uint8List(900000)..setRange(0, _font.length, _font);
+      bytes[bytes.length - 1] = i;
+      fonts.add(bytes);
+      archive.addFile(ArchiveFile.bytes('OPS/Fonts/Face$i.ttf', bytes));
+      manifest.write(
+        '<item id="f$i" href="Fonts/Face$i.ttf" media-type="font/ttf"/>',
+      );
+      css.write(
+        '@font-face { font-family: Face$i; src: url("Fonts/Face$i.ttf"); }',
+      );
+    }
+    css.write('p { font-family: Face5, serif; } h2 { font-family: Face6; }');
+    archive
+      ..addFile(
+        ArchiveFile.string('OPS/package.opf', '''
+<package><manifest>
+<item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
+<item id="css" href="style.css" media-type="text/css"/>
+$manifest
+</manifest><spine><itemref idref="ch"/></spine></package>
+'''),
+      )
+      ..addFile(ArchiveFile.string('OPS/style.css', css.toString()))
+      ..addFile(
+        ArchiveFile.string(
+          'OPS/ch.xhtml',
+          '<html><head><link rel="stylesheet" href="style.css"/></head>'
+          '<body><p>AAAA</p><h2>AAAA</h2></body></html>',
+        ),
+      );
+    final book = LocalEpub.parse(
+      Uint8List.fromList(ZipEncoder().encode(archive)),
+    );
+    final bodyAlias = 'miau-file-${sha256.convert(fonts[5])}';
+    final headingAlias = 'miau-file-${sha256.convert(fonts[6])}';
+    expect(book.chapters.single.css.first['font-family'], bodyAlias);
+    expect(book.chapters.single.css.last['font-family'], headingAlias);
+    expect(book.embeddedFonts.keys, containsAll([bodyAlias, headingAlias]));
+    final loadedBytes = book.embeddedFonts.values.fold<int>(
+      0,
+      (sum, bytes) => sum + bytes.length,
+    );
+    expect(loadedBytes, greaterThan(2 * 1024 * 1024));
+    expect(loadedBytes, lessThanOrEqualTo(4 * 1024 * 1024));
+    expect(book.embeddedFonts.length, lessThanOrEqualTo(6));
+  });
+
   test(
     'styled paragraph keeps its temporary title face and its prose role',
     () {

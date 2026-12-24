@@ -379,7 +379,8 @@ class LocalEpub {
       final fonts = <String, Uint8List>{};
       final extraTitleFonts = <String, Uint8List>{};
       final temporaryFonts = <String, EpubTemporaryAsset>{};
-      var remainingFonts = 2 * 1024 * 1024;
+      // Keep a bounded per-book budget, including bytes read but rejected.
+      var remainingFonts = 4 * 1024 * 1024;
       var remainingTitleFonts = 1024 * 1024;
       var normalAttempts = 0;
       var titleAttempts = 0;
@@ -393,7 +394,7 @@ class LocalEpub {
           // capacity or inflate an unbounded second catalog.
           if (bold
               ? titleAttempts >= 8 || extraTitleFonts.length >= 2
-              : normalAttempts >= 16 || fonts.length >= 4) {
+              : normalAttempts >= 16 || fonts.length >= 6) {
             return null;
           }
           final size = zip.entries[path]?.$3 ?? 0;
@@ -693,18 +694,77 @@ LocalEpubChapter? _chapter(
       if (sheets.length == 8) break;
     }
   }
-  final faces = <(String, int), String>{};
-  final ambiguous = <(String, int)>{};
+  List<Set<String>> ancestors(XmlElement element) {
+    final result = <Set<String>>[];
+    var node = element.parent;
+    while (node is XmlElement && result.length < 8) {
+      result.add(
+        LocalBookCss.selectorNames(
+          node.name.local.toLowerCase(),
+          node.getAttribute('class'),
+        ),
+      );
+      node = node.parent;
+    }
+    return result;
+  }
+
+  final candidates = <(String, String, String, int)>[];
   for (final (path, css) in sheets) {
     for (final (name, href, weight) in LocalBookCss.embeddedFaces(
       css,
     ).take(8)) {
-      final font = loadFont(path, href, weight == 700);
-      if (font == null) continue;
-      final key = (name, weight);
-      final other = faces.putIfAbsent(key, () => font);
-      if (other != font) ambiguous.add(key);
+      candidates.add((path, name, href, weight));
     }
+  }
+  final ranked = candidates.indexed.toList();
+  if (candidates.length > 4) {
+    // Shared stylesheets often declare fonts for unrelated front matter.
+    // Sample only the first 96 elements and resolve the same bounded CSS
+    // subset with symbolic font names, before reading any font bytes.
+    final names = {
+      for (final candidate in candidates) candidate.$2: candidate.$2,
+    };
+    final sampleRules = _styleRules(
+      sheets.map((sheet) => sheet.$2),
+      fonts: names,
+    ).where((rule) => rule.$3.containsKey('font-family')).toList();
+    final usage = <String, int>{};
+    final sampled = <XmlElement, Map<String, Object>>{};
+    for (final element in [
+      body,
+      ...body.descendants.whereType<XmlElement>().take(95),
+    ]) {
+      final tag = element.name.local.toLowerCase();
+      final style = LocalBookCss.resolve(
+        sampleRules,
+        tag,
+        element.getAttribute('class'),
+        element.getAttribute('style'),
+        sampled[element.parent] ?? const {},
+        fonts: names,
+        ancestors: ancestors(element),
+      );
+      final name = style['font-family'] as String?;
+      sampled[element] = name == null ? const {} : {'font-family': name};
+      if (name == null || !names.containsKey(name)) continue;
+      usage.update(name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    // Stable tie-breaker: preserve CSS order for unobserved families.
+    ranked.sort((a, b) {
+      final priority = (usage[b.$2.$2] ?? 0).compareTo(usage[a.$2.$2] ?? 0);
+      return priority == 0 ? a.$1.compareTo(b.$1) : priority;
+    });
+  }
+  final faces = <(String, int), String>{};
+  final ambiguous = <(String, int)>{};
+  for (final candidate in ranked) {
+    final (path, name, href, weight) = candidate.$2;
+    final font = loadFont(path, href, weight == 700);
+    if (font == null) continue;
+    final key = (name, weight);
+    final other = faces.putIfAbsent(key, () => font);
+    if (other != font) ambiguous.add(key);
   }
   for (final key in ambiguous) {
     faces.remove(key);
@@ -732,20 +792,6 @@ LocalEpubChapter? _chapter(
   final titleRules = fonts.length == titleFonts.length
       ? rules
       : _styleRules(cssSheets, fonts: titleFonts);
-  List<Set<String>> ancestors(XmlElement element) {
-    final result = <Set<String>>[];
-    var node = element.parent;
-    while (node is XmlElement && result.length < 8) {
-      result.add(
-        LocalBookCss.selectorNames(
-          node.name.local.toLowerCase(),
-          node.getAttribute('class'),
-        ),
-      );
-      node = node.parent;
-    }
-    return result;
-  }
 
   Map<String, Object> elementStyle(
     XmlElement element,
