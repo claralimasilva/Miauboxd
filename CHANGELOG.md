@@ -1,5 +1,6 @@
 # Próxima versão
 
+- Na busca manual de capa e sinopse de livros, os filtros de autor e ano agora começam desligados mantendo os valores conhecidos visíveis e editáveis, com busca explícita ao tocar em Pesquisar e campo de ano legível no celular.
 - Em **Descobrir > Livros > Nas minhas assinaturas**, agora é possível explorar o catálogo local do Project Gutenberg sem precisar digitar um título, com paginação local, filtro por título, autor ou idioma, aviso de direitos preservado e tela dedicada quando o CSV ainda não foi instalado (sem consultas à rede por página).
 - A integração de catálogo com MyAnimeList foi migrada do Jikan público encerrado para a API pública **Tenrai** (`/v1`), preservando os identificadores MAL, o cache, os limites de consulta e o fallback com AniList e Kitsu, sem usar dados da Tenrai no modelo local de recomendações.
 - A busca de leitura em **Descobrir** e na revisão de capa/sinopse agora inclui mangás, manhwas, manhuas, webtoons e light novels quando os catálogos de livros não retornam correspondência útil, via **AniList**, **Tenrai / MyAnimeList** e fallback **Kitsu**, com identificadores separados dos de anime, deduplicação por relação verificada, distinção explícita de webtoon e preservação dos dados da edição e progresso de leitura.
