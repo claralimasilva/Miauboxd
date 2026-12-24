@@ -2023,8 +2023,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       if (!_routeStillCurrent || widget.user != user) return;
       setState(() => _friendError = _message(error));
     } finally {
-      if (_routeStillCurrent)
+      if (_routeStillCurrent) {
         setState(() => _resolvingFriends.remove(request.id));
+      }
     }
   }
 
