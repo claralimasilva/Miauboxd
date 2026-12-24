@@ -1037,10 +1037,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String _normalizedFilter(String value) =>
       value.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-  String get _bookAuthorTerm =>
-      _isBookMatch && _useAuthorFilter
-          ? _normalizedFilter(authorFilter.text)
-          : '';
+  String get _bookAuthorTerm => _isBookMatch && _useAuthorFilter
+      ? _normalizedFilter(authorFilter.text)
+      : '';
 
   String get _bookYearTerm =>
       _isBookMatch && _useYearFilter ? yearFilter.text.trim() : '';
@@ -1483,8 +1482,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ),
                 ),
               );
-              final compact =
-                  constraints.maxWidth < 280 || textScale >= 1.35;
+              final compact = constraints.maxWidth < 280 || textScale >= 1.35;
               if (compact) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1660,8 +1658,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           final searchHeight = widget.kind == MediaKind.game
               ? 300.0
               : _isBookMatch
-              ? (compactBookHeader ? 380.0 : 310.0) *
-                    textScale.clamp(1.0, 2.2)
+              ? (compactBookHeader ? 380.0 : 310.0) * textScale.clamp(1.0, 2.2)
               : 200.0;
           if (!widget.embedded || constraints.maxHeight < searchHeight) {
             return ListView(
