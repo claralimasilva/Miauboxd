@@ -102,6 +102,165 @@ void main() {
     },
   );
 
+  test(
+    'header exposes file size and guarded removal keeps separate covers',
+    () async {
+      final key = 'owner-a:book';
+      final bytes = synthetic(11);
+      await store.save(key, bytes, filename: 'One.epub');
+      await store.updateLocation(key, 'chapter:1');
+      await store.writeBookCover(key, Uint8List.fromList([1, 2]));
+      await store.writeFanficCover(key, Uint8List.fromList([3, 4]));
+      await store.save('owner-b:book', synthetic(22), filename: 'One.epub');
+      final header = (await store.header(key))!;
+      expect(header.byteCount, bytes.length);
+      expect(header.filename, 'One.epub');
+      expect(header.attachmentToken, isNotEmpty);
+      expect(
+        await store.deleteIfUnchanged(
+          key,
+          header.attachmentToken,
+          current: () async => true,
+        ),
+        isTrue,
+      );
+      expect(await store.header(key), isNull);
+      expect(await store.read(key), isNull);
+      expect(await store.readBookCover(key), orderedEquals([1, 2]));
+      expect(await store.readFanficCover(key), orderedEquals([3, 4]));
+      expect(await store.contains('owner-b:book'), isTrue);
+    },
+  );
+
+  test(
+    'replacement with same filename and size cannot be removed by old consent',
+    () async {
+      await store.save('book', synthetic(11), filename: 'One.epub');
+      final old = (await store.header('book'))!;
+      await store.save('book', synthetic(22), filename: 'One.epub');
+      await store.updateLocation('book', 'new');
+      final replacement = (await store.header('book'))!;
+      expect(replacement.byteCount, old.byteCount);
+      expect(replacement.attachmentToken, isNot(old.attachmentToken));
+      expect(
+        await store.deleteIfUnchanged(
+          'book',
+          old.attachmentToken,
+          current: () async => true,
+        ),
+        isFalse,
+      );
+      expect((await store.read('book'))!.bytes.last, 22);
+      expect(
+        await store.updateLocation(
+          'book',
+          'stale',
+          expectedAttachmentToken: old.attachmentToken,
+        ),
+        isFalse,
+      );
+      expect((await store.read('book'))!.location, 'new');
+    },
+  );
+
+  test('account change during deletion rolls back file and locator', () async {
+    await store.save('book', synthetic(11), filename: 'One.epub');
+    await store.updateLocation('book', 'old');
+    final header = (await store.header('book'))!;
+    var checks = 0;
+    expect(
+      await store.deleteIfUnchanged(
+        'book',
+        header.attachmentToken,
+        current: () async => ++checks == 1,
+      ),
+      isFalse,
+    );
+    expect(checks, 2);
+    expect((await store.read('book'))!.location, 'old');
+    expect(
+      await store.deleteIfUnchanged(
+        'book',
+        header.attachmentToken,
+        current: () async => false,
+      ),
+      isFalse,
+    );
+    expect(await store.contains('book'), isTrue);
+  });
+
+  test(
+    'legacy v5 file receives a migration token and remains removable',
+    () async {
+      await store.save('book', synthetic(11), filename: 'Old.epub');
+      await store.updateLocation('book', 'old');
+      await store.close();
+      final old = await databaseFactoryFfi.openDatabase('${temp.path}/epub.db');
+      await old.execute('DROP TRIGGER epub_attachment_identity_insert');
+      await old.execute(
+        'ALTER TABLE epub_documents DROP COLUMN attachment_token',
+      );
+      await old.setVersion(5);
+      await old.close();
+      final header = (await store.header('book'))!;
+      expect(header.attachmentToken, isNotEmpty);
+      expect((await store.read('book'))!.location, 'old');
+      expect(
+        await store.deleteIfUnchanged(
+          'book',
+          header.attachmentToken,
+          current: () async => true,
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'old writer without token cannot reuse a migrated attachment identity',
+    () async {
+      final bytes = Uint8List.fromList([0x50, 0x4b, 0x03, 0x04]);
+      await store.save('book', bytes, filename: 'One.epub');
+      final consent = (await store.header('book'))!;
+      await store.close();
+      final legacy = await databaseFactoryFfi.openDatabase(
+        '${temp.path}/epub.db',
+      );
+      await legacy.execute('PRAGMA foreign_keys = ON');
+      final id = (await legacy.query(
+        'epub_documents',
+        columns: ['id'],
+      )).single['id'];
+      await legacy.transaction((txn) async {
+        await txn.delete('epub_documents', where: 'id = ?', whereArgs: [id]);
+        await txn.insert('epub_documents', {
+          'id': id,
+          'filename': 'One.epub',
+          'byte_count': bytes.length,
+        });
+        await txn.insert('epub_chunks', {
+          'document_id': id,
+          'sequence': 0,
+          'data': bytes,
+        });
+      });
+      await legacy.close();
+      expect(
+        (await store.header('book'))!.attachmentToken,
+        isNot(consent.attachmentToken),
+      );
+      expect(
+        await store.deleteIfUnchanged(
+          'book',
+          consent.attachmentToken,
+          current: () async => true,
+        ),
+        isFalse,
+      );
+      expect(await store.contains('book'), isTrue);
+    },
+  );
+
   test('valid replacement clears location and delete is idempotent', () async {
     await store.save('book', synthetic(11), filename: 'One.epub');
     await store.updateLocation('book', 'chapter:1');
@@ -186,6 +345,10 @@ void main() {
       // Reproduce the v4 schema by dropping only the new table and restoring its version.
       final old = await databaseFactoryFfi.openDatabase('${temp.path}/epub.db');
       await old.execute('DROP TABLE local_book_covers');
+      await old.execute('DROP TRIGGER epub_attachment_identity_insert');
+      await old.execute(
+        'ALTER TABLE epub_documents DROP COLUMN attachment_token',
+      );
       await old.setVersion(4);
       await old.close();
       expect(await store.readFanficCover(key), orderedEquals(oldCover));

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -10,16 +11,34 @@ import 'local_epub_store_native.dart'
     if (dart.library.js_interop) 'local_epub_store_web.dart'
     as platform;
 
+class LocalEpubHeader {
+  const LocalEpubHeader({
+    required this.filename,
+    required this.byteCount,
+    required this.attachmentToken,
+  });
+
+  final String filename;
+  final int byteCount;
+  final String attachmentToken;
+}
+
+class _LocalRemovalCancelled implements Exception {
+  const _LocalRemovalCancelled();
+}
+
 class LocalEpubDocument {
   const LocalEpubDocument({
     required this.bytes,
     required this.filename,
     this.location,
+    this.attachmentToken = '',
   });
 
   final Uint8List bytes;
   final String filename;
   final String? location;
+  final String attachmentToken;
 }
 
 /// A device-local attachment database, deliberately separate from LibraryStore.
@@ -51,7 +70,7 @@ class LocalEpubStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: 6,
         onUpgrade: (database, oldVersion, _) async {
           if (oldVersion < 2) {
             await database.execute(
@@ -63,6 +82,15 @@ class LocalEpubStore {
           }
           if (oldVersion < 5) {
             await database.execute(_bookCoverTable);
+          }
+          if (oldVersion < 6) {
+            await database.execute(
+              "ALTER TABLE epub_documents ADD COLUMN attachment_token TEXT NOT NULL DEFAULT ''",
+            );
+            await database.execute(
+              "UPDATE epub_documents SET attachment_token = lower(hex(randomblob(24))) WHERE attachment_token = ''",
+            );
+            await database.execute(_attachmentIdentityTrigger);
           }
           if (oldVersion < 3) {
             await database.execute(
@@ -83,9 +111,11 @@ CREATE TABLE epub_documents (
   byte_count INTEGER NOT NULL CHECK (byte_count > 0 AND byte_count <= $maxFileBytes),
   location TEXT,
   numbered_pages INTEGER,
-  chosen_cover BLOB
+  chosen_cover BLOB,
+  attachment_token TEXT NOT NULL DEFAULT ''
 )
 ''');
+          await database.execute(_attachmentIdentityTrigger);
           await database.execute('''
 CREATE TABLE epub_chunks (
   document_id TEXT NOT NULL REFERENCES epub_documents(id) ON DELETE CASCADE,
@@ -98,6 +128,19 @@ CREATE TABLE epub_chunks (
       ),
     );
   }
+
+  // An older already-open reader can still insert without the new column.
+  // Give that replacement a fresh identity too, rather than reusing a legacy
+  // token or silently letting an old confirmation remove it.
+  static const _attachmentIdentityTrigger = '''
+CREATE TRIGGER epub_attachment_identity_insert
+AFTER INSERT ON epub_documents
+WHEN NEW.attachment_token = ''
+BEGIN
+  UPDATE epub_documents SET attachment_token = lower(hex(randomblob(24)))
+  WHERE id = NEW.id;
+END
+''';
 
   static const _fanficCoverTable =
       '''
@@ -260,6 +303,24 @@ CREATE TABLE local_book_covers (
     return rows.isNotEmpty;
   }
 
+  /// A cheap snapshot of the file, without reading its chunks or cover.
+  Future<LocalEpubHeader?> header(String bookId) async {
+    final rows = await (await _open()).query(
+      'epub_documents',
+      columns: ['filename', 'byte_count', 'attachment_token'],
+      where: 'id = ?',
+      whereArgs: [_key(bookId)],
+      limit: 1,
+    );
+    final row = rows.singleOrNull;
+    if (row == null) return null;
+    return LocalEpubHeader(
+      filename: row['filename'] as String,
+      byteCount: row['byte_count'] as int,
+      attachmentToken: row['attachment_token'] as String,
+    );
+  }
+
   /// Null means no attachment; a null value in the record is legacy metadata.
   Future<({int? numberedPages, bool exists, String filename})?> pagination(
     String bookId,
@@ -336,6 +397,7 @@ CREATE TABLE local_book_covers (
         bytes: bytes,
         filename: filename,
         location: row['location'] as String?,
+        attachmentToken: row['attachment_token'] as String,
       );
     });
   }
@@ -383,6 +445,10 @@ CREATE TABLE local_book_covers (
       throw const FormatException('Capa local inválida.');
     }
     final chosenCover = cover == null ? null : Uint8List.fromList(cover);
+    final random = Random.secure();
+    final attachmentToken = base64UrlEncode(
+      List<int>.generate(24, (_) => random.nextInt(256)),
+    );
     await (await _open()).transaction((txn) async {
       final total = await txn.rawQuery(
         'SELECT COALESCE(SUM(byte_count + COALESCE(length(chosen_cover), 0)), 0) AS total '
@@ -401,6 +467,7 @@ CREATE TABLE local_book_covers (
         'id': id,
         'filename': safeFilename,
         'byte_count': data.length,
+        'attachment_token': attachmentToken,
         'chosen_cover': ?chosenCover,
         if (numberedPages != null)
           'numbered_pages': numberedPages.clamp(0, 20000),
@@ -420,17 +487,48 @@ CREATE TABLE local_book_covers (
     });
   }
 
-  Future<void> updateLocation(String bookId, String location) async {
+  Future<bool> updateLocation(
+    String bookId,
+    String location, {
+    String? expectedAttachmentToken,
+  }) async {
     final id = _key(bookId);
     if (utf8.encode(location).length > maxLocationBytes) {
       throw ArgumentError('Posição de leitura grande demais.');
     }
-    await (await _open()).update(
+    final updated = await (await _open()).update(
       'epub_documents',
       {'location': location},
-      where: 'id = ?',
-      whereArgs: [id],
+      where: expectedAttachmentToken == null
+          ? 'id = ?'
+          : 'id = ? AND attachment_token = ?',
+      whereArgs: [id, ?expectedAttachmentToken],
     );
+    return updated == 1;
+  }
+
+  /// Compare-and-delete inside a transaction. A file replaced after the
+  /// confirmation is never deleted, even if its name and size are unchanged.
+  Future<bool> deleteIfUnchanged(
+    String bookId,
+    String attachmentToken, {
+    required Future<bool> Function() current,
+  }) async {
+    final id = _key(bookId);
+    try {
+      return await (await _open()).transaction((txn) async {
+        if (!await current()) return false;
+        final deleted = await txn.delete(
+          'epub_documents',
+          where: 'id = ? AND attachment_token = ?',
+          whereArgs: [id, attachmentToken],
+        );
+        if (!await current()) throw const _LocalRemovalCancelled();
+        return deleted == 1;
+      });
+    } on _LocalRemovalCancelled {
+      return false;
+    }
   }
 
   Future<void> delete(String bookId) async {

@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Ao marcar um livro como lido ou abandonado, ou excluir sua ficha, você pode escolher manter ou remover somente o EPUB local. O aviso informa o tamanho do arquivo e, ao remover só o arquivo, preserva o histórico e o progresso geral.
+
 - No leitor EPUB, as fontes usadas no início do trecho ganham prioridade sobre declarações de outras páginas. O orçamento de fontes comuns sobe para 4 MiB (até seis), mantendo os limites individuais e as permissões de incorporação.
 
 - Na busca manual de capa e sinopse de livros, os filtros de autor e ano agora começam desligados mantendo os valores conhecidos visíveis e editáveis, com busca explícita ao tocar em Pesquisar e campo de ano legível no celular.
