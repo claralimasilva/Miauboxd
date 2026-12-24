@@ -387,53 +387,52 @@ void main() {
   });
 
   group('BX-GUTENBERG — button replacement and guidance popup', () {
-    testWidgets(
-      'Gutenberg alias keeps original source attribution',
-      (tester) async {
-        tester.view
-          ..devicePixelRatio = 1
-          ..physicalSize = const Size(1280, 960);
-        addTearDown(tester.view.reset);
-        final prefs = await SharedPreferences.getInstance();
-        final entry = MediaEntry(
-          id: 'local-book',
-          title: 'Obra local com edição alternativa',
-          kind: MediaKind.book,
-          source: 'Open Library',
-          sourceUrl: 'https://openlibrary.org/works/OL123W',
-          externalIds: const ['gutenberg:21'],
-          status: MediaStatus.planned,
-        );
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: MiauboxdApp(prefs: prefs).theme(Brightness.light),
-            home: Scaffold(
-              body: EntryDialog(
-                kind: MediaKind.book,
-                entry: entry,
-                prefs: prefs,
-                isSaved: true,
-              ),
+    testWidgets('Gutenberg alias keeps original source attribution', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(1280, 960);
+      addTearDown(tester.view.reset);
+      final prefs = await SharedPreferences.getInstance();
+      final entry = MediaEntry(
+        id: 'local-book',
+        title: 'Obra local com edição alternativa',
+        kind: MediaKind.book,
+        source: 'Open Library',
+        sourceUrl: 'https://openlibrary.org/works/OL123W',
+        externalIds: const ['gutenberg:21'],
+        status: MediaStatus.planned,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MiauboxdApp(prefs: prefs).theme(Brightness.light),
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.book,
+              entry: entry,
+              prefs: prefs,
+              isSaved: true,
             ),
           ),
-        );
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('gutenberg-edition-button')),
+        findsOneWidget,
+      );
+      final details = find.text('Mais detalhes');
+      if (details.evaluate().isNotEmpty) {
+        await tester.ensureVisible(details);
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('gutenberg-edition-button')),
-          findsOneWidget,
-        );
-        final details = find.text('Mais detalhes');
-        if (details.evaluate().isNotEmpty) {
-          await tester.ensureVisible(details);
-          await tester.pumpAndSettle();
-          expect(details.hitTestable(), findsOneWidget);
-          await tester.tap(details.hitTestable());
-          await tester.pumpAndSettle();
-        }
-        expect(find.widgetWithText(TextButton, 'Open Library'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+        expect(details.hitTestable(), findsOneWidget);
+        await tester.tap(details.hitTestable());
+        await tester.pumpAndSettle();
+      }
+      expect(find.widgetWithText(TextButton, 'Open Library'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     for (final (label, width, textScale) in [
       ('320 dp 2x text', 320.0, 2.0),

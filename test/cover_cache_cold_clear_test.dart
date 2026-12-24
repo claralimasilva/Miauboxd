@@ -12,7 +12,9 @@ void main() {
   test(
     'clearAll removes persisted thumbnail and HD caches in a cold session',
     () async {
-      final dir = await Directory.systemTemp.createTemp('miau_cold_cover_cache');
+      final dir = await Directory.systemTemp.createTemp(
+        'miau_cold_cover_cache',
+      );
       const channel = MethodChannel('plugins.flutter.io/path_provider');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
