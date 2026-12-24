@@ -2147,7 +2147,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   Future<void> _accept(SocialNotice row) => _change(() async {
     await _connections.accept(row.actor, expectedUser: _user);
-    if (!_routeStillCurrent || _following.containsKey(row.actor)) return;
+    if (!mounted || !_routeStillCurrent || _following.containsKey(row.actor)) {
+      return;
+    }
     final followBack = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -2232,7 +2234,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     try {
       if (row.kind <= 2) {
         await _markRead(row);
-        if (!_routeStillCurrent) return;
+        if (!mounted || !_routeStillCurrent) return;
         if (row.kind == 0) {
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -2286,7 +2288,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             throw const CloudFailure('A publicação não está mais disponível.');
           }
           await _markRead(row);
-          if (!_routeStillCurrent) return;
+          if (!mounted || !_routeStillCurrent) return;
           revalidate = true;
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -2306,7 +2308,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           throw const CloudFailure('A publicação não está mais disponível.');
         }
         await _markRead(row);
-        if (!_routeStillCurrent) return;
+        if (!mounted || !_routeStillCurrent) return;
         revalidate = true;
         await showDialog<void>(
           context: context,
@@ -2323,7 +2325,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       }
     } catch (error) {
       revalidate = true;
-      if (_routeStillCurrent) {
+      if (mounted && _routeStillCurrent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(_message(error))));
       }
@@ -2465,7 +2467,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         _visitedActivities = true;
       });
     } catch (error) {
-      if (_routeStillCurrent) {
+      if (mounted && _routeStillCurrent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(_message(error))));
       }
