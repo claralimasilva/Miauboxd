@@ -587,12 +587,24 @@ void main() {
             expect(olderRect.left, closeTo(newerRect.left, 0.5));
 
             // Dismiss hides the inbox notice without deleting queue.updated.
-            await tester.tap(find.byTooltip('Dispensar Capas atualizadas'));
+            final dismissCover = find.byTooltip('Dispensar Capas atualizadas');
+            await tester.scrollUntilVisible(
+              dismissCover,
+              250,
+              scrollable: scrollable,
+            );
+            await tester.pumpAndSettle();
+            expect(dismissCover.hitTestable(), findsOneWidget);
+            await tester.tap(dismissCover.hitTestable());
             await tester.pumpAndSettle();
             expect(find.text('Capas atualizadas'), findsNothing);
+            expect(queue.isNoticeVisible(BookCoverNoticeKind.updated), isFalse);
             expect(queue.updated.single.id, 'U');
             expect(tester.takeException(), isNull);
-            await tester.tap(find.byTooltip('Marcar todas como lidas'));
+            // The mark-all button is in the fixed app bar.
+            final markAll = find.byTooltip('Marcar todas como lidas');
+            expect(markAll.hitTestable(), findsOneWidget);
+            await tester.tap(markAll.hitTestable());
             await tester.pump();
             expect(inbox.started, isTrue);
             MiauCloud.localAccountRevision.value++;
