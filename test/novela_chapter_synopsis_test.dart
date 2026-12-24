@@ -99,6 +99,91 @@ void main() {
     );
   });
 
+  test('known TVmaze soap placeholders do not infer a cached season', () async {
+    var requests = 0;
+    final catalog = Catalog(
+      MockClient((request) async {
+        requests++;
+        expect(request.url.path, '/shows/42/episodes');
+        return http.Response('[]', 200);
+      }),
+    );
+    final novela = MediaEntry(
+      id: 'tvmaze:42',
+      title: 'Obra',
+      kind: MediaKind.series,
+      genres: ['SOAP'],
+      total: 2,
+    );
+    final rows = await loadEpisodes(catalog, novela);
+    expect(rows.map((row) => row.isChapter), everyElement(isTrue));
+    expect(rows.map((row) => row.hasChapterIdentity), everyElement(isFalse));
+    expect(rows.map((row) => row.absolute), [1, 2]);
+    final preview = rows.first.chapterPreview(
+      const EpisodeInfo('T1 · E1', 'Cached title', 'Cached summary'),
+      source: 'TVmaze (CC BY-SA)',
+    );
+    expect(preview.label, 'Capítulo 1');
+    expect(preview.title, isEmpty);
+    expect(preview.synopsis, isEmpty);
+    expect(preview.synopsisSource, isEmpty);
+    expect(requests, 1);
+
+    final series = MediaEntry(
+      id: novela.id,
+      title: novela.title,
+      kind: MediaKind.series,
+      genres: ['Drama'],
+      total: 2,
+    );
+    final ordinary = await loadEpisodes(catalog, series);
+    expect(ordinary.map((row) => row.isChapter), everyElement(isFalse));
+    expect(ordinary.map((row) => row.absolute), [1, 2]);
+    expect(requests, 2);
+  });
+
+  test('TMDB soap genre survives a season without episode rows', () async {
+    final requests = <String>[];
+    final catalog = Catalog(
+      MockClient((request) async {
+        final url = request.url;
+        final language = url.queryParameters['language'];
+        requests.add('${url.path}:$language');
+        final Object data = switch ((url.path, language)) {
+          ('/3/tv/42', 'pt-BR') => {
+            'genres': [
+              {'id': 10766, 'name': 'Soap'},
+            ],
+            'seasons': [
+              {'season_number': 2},
+            ],
+          },
+          ('/3/tv/42/season/2', 'pt-BR') => {'episodes': []},
+          _ => throw StateError('Unexpected request: $url'),
+        };
+        return http.Response(jsonEncode(data), 200);
+      }),
+    );
+
+    final rows = await loadEpisodes(
+      catalog,
+      MediaEntry(
+        id: 'tmdb:tv:42',
+        title: 'Obra',
+        kind: MediaKind.series,
+        total: 2,
+      ),
+      tmdb: 'test',
+    );
+    expect(rows.map((row) => row.isChapter), everyElement(isTrue));
+    expect(rows.map((row) => row.hasChapterIdentity), everyElement(isFalse));
+    expect(
+      rows.first.chapterPreview(null, source: 'TMDB').synopsis,
+      isEmpty,
+    );
+    expect(requests, ['/3/tv/42:pt-BR', '/3/tv/42/season/2:pt-BR']);
+  });
+
   test('chapter preview reuses only matching cached episode metadata', () {
     const chapter = EpisodeRow(11, 2, 1, synopsis: 'Resumo em português');
     const cached = EpisodeInfo(

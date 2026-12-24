@@ -35,6 +35,7 @@ class EpisodeRow {
     this.minutes,
     this.image = '',
     this.isChapter = false,
+    this.hasChapterIdentity = true,
   });
 
   final int absolute;
@@ -46,8 +47,12 @@ class EpisodeRow {
   final int? minutes;
   final String image;
   final bool isChapter;
+  final bool hasChapterIdentity;
 
   EpisodeInfo chapterPreview(EpisodeInfo? cached, {required String source}) {
+    // A local tracking placeholder has no confirmed season/episode identity.
+    // Its synthetic T1/E number must never match cached provider metadata.
+    if (!hasChapterIdentity) return EpisodeInfo('Capítulo $absolute', '', '');
     final label = 'T$season · E$number';
     final matching = cached?.label == label ? cached : null;
     final catalogInfo = EpisodeInfo(
@@ -120,7 +125,7 @@ Future<List<EpisodeRow>> loadEpisodes(
     }
   }
   final rows = <EpisodeRow>[];
-  final hasSoapGenre = _hasSoapGenre(entry);
+  var isChapter = _hasSoapGenre(entry);
   if (entry.id.startsWith('tvmaze:')) {
     final data = await catalog.get(
       Uri.https('api.tvmaze.com', '/shows/$id/episodes'),
@@ -136,7 +141,7 @@ Future<List<EpisodeRow>> loadEpisodes(
           number,
           title: cleanEpisodeTitle(row['name']),
           synopsis: cleanText(row['summary']),
-          isChapter: hasSoapGenre,
+          isChapter: isChapter,
           date: cleanText(row['airdate']),
           minutes: row['runtime'] as int?,
           image: cleanText(
@@ -153,8 +158,8 @@ Future<List<EpisodeRow>> loadEpisodes(
         'language': 'pt-BR',
       }),
     ) as JsonMap;
-    final isChapter =
-        hasSoapGenre ||
+    isChapter =
+        isChapter ||
         (entry.kind == MediaKind.series &&
             (show['genres'] as List? ?? const []).whereType<JsonMap>().any(
               (genre) => genre['id'] == 10766,
@@ -283,7 +288,16 @@ Future<List<EpisodeRow>> loadEpisodes(
     ];
   }
   if (rows.isEmpty && entry.total > 0) {
-    return [for (var i = 1; i <= entry.total; i++) EpisodeRow(i, 1, i)];
+    return [
+      for (var i = 1; i <= entry.total; i++)
+        EpisodeRow(
+          i,
+          1,
+          i,
+          isChapter: isChapter,
+          hasChapterIdentity: false,
+        ),
+    ];
   }
   return rows;
 }
@@ -404,7 +418,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   final queue = <EpisodeRow>[];
 
   EpisodeInfo chapterPreview(EpisodeRow row) => row.chapterPreview(
-    EpisodeCache(widget.prefs).read(entry, row.absolute, stale: true),
+    row.hasChapterIdentity
+        ? EpisodeCache(widget.prefs).read(entry, row.absolute, stale: true)
+        : null,
     source: entry.id.startsWith('tvmaze:') ? 'TVmaze (CC BY-SA)' : 'TMDB',
   );
 
