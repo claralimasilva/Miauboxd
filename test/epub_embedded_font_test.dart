@@ -83,7 +83,7 @@ Uint8List _book({
 }
 
 void main() {
-  test('prioritizes used faces before unrelated declarations within 4 MiB', () {
+  test('shared chapter styles reserve the budget for used faces', () {
     final archive = Archive()
       ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
       ..addFile(ArchiveFile.string('META-INF/container.xml', container));
@@ -103,40 +103,54 @@ void main() {
         '@font-face { font-family: Face$i; src: url("Fonts/Face$i.ttf"); }',
       );
     }
-    css.write('p { font-family: Face5, serif; } h2 { font-family: Face6; }');
+    css
+      ..write('p { font-family: Face5, serif; } h2 { font-family: Face6; }')
+      ..write('p.preface { font-family: Face0; }')
+      ..write('p.extra { font-family: Face4; }');
     archive
       ..addFile(
         ArchiveFile.string('OPS/package.opf', '''
 <package><manifest>
+<item id="front" href="front.xhtml" media-type="application/xhtml+xml"/>
 <item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
 <item id="css" href="style.css" media-type="text/css"/>
 $manifest
-</manifest><spine><itemref idref="ch"/></spine></package>
+</manifest><spine><itemref idref="front"/><itemref idref="ch"/></spine></package>
 '''),
       )
       ..addFile(ArchiveFile.string('OPS/style.css', css.toString()))
       ..addFile(
         ArchiveFile.string(
+          'OPS/front.xhtml',
+          '<html><head><link rel="stylesheet" href="style.css"/></head>'
+              '<body><p class="preface">AAAA</p></body></html>',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
           'OPS/ch.xhtml',
           '<html><head><link rel="stylesheet" href="style.css"/></head>'
-              '<body><p>AAAA</p><h2>AAAA</h2></body></html>',
+              '<body><p>AAAA</p><h2>AAAA</h2>'
+              '<p class="extra">AAAA</p></body></html>',
         ),
       );
     final book = LocalEpub.parse(
       Uint8List.fromList(ZipEncoder().encode(archive)),
     );
-    final bodyAlias = 'miau-file-${sha256.convert(fonts[5])}';
-    final headingAlias = 'miau-file-${sha256.convert(fonts[6])}';
-    expect(book.chapters.single.css.first['font-family'], bodyAlias);
-    expect(book.chapters.single.css.last['font-family'], headingAlias);
-    expect(book.embeddedFonts.keys, containsAll([bodyAlias, headingAlias]));
+    String alias(int i) => 'miau-file-${sha256.convert(fonts[i])}';
+    expect(book.chapters.length, 2);
+    expect(book.chapters.first.css.single['font-family'], alias(0));
+    final chapter = book.chapters.last;
+    expect(chapter.css[0]['font-family'], alias(5));
+    expect(chapter.css[1]['font-family'], alias(6));
+    expect(chapter.css[2]['font-family'], alias(4));
+    expect(book.embeddedFonts.keys, unorderedEquals([0, 4, 5, 6].map(alias)));
     final loadedBytes = book.embeddedFonts.values.fold<int>(
       0,
       (sum, bytes) => sum + bytes.length,
     );
-    expect(loadedBytes, greaterThan(2 * 1024 * 1024));
+    expect(loadedBytes, 3600000);
     expect(loadedBytes, lessThanOrEqualTo(4 * 1024 * 1024));
-    expect(book.embeddedFonts.length, lessThanOrEqualTo(6));
   });
 
   test(

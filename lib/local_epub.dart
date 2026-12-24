@@ -750,7 +750,11 @@ LocalEpubChapter? _chapter(
       if (name == null || !names.containsKey(name)) continue;
       usage.update(name, (count) => count + 1, ifAbsent: () => 1);
     }
-    // Stable tie-breaker: preserve CSS order for unobserved families.
+    // Do not spend the book-wide budget on declarations that were not
+    // observed in this chapter. Later chapters may use those families.
+    // Beyond the bounded sample, an unseen face can use the CSS fallback.
+    ranked.removeWhere((candidate) => !usage.containsKey(candidate.$2.$2));
+    // Stable tie-breaker for equally frequent families.
     ranked.sort((a, b) {
       final priority = (usage[b.$2.$2] ?? 0).compareTo(usage[a.$2.$2] ?? 0);
       return priority == 0 ? a.$1.compareTo(b.$1) : priority;
