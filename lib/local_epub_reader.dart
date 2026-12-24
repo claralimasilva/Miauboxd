@@ -2710,11 +2710,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     };
     final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
     final requested = css['font-family'] as String?;
-    final fileFont =
+    // Temporary aliases belong exclusively to the isolated renderer. When
+    // the Android preview falls back, Flutter must never request those faces.
+    final temporary = requested?.startsWith('miau-temp-') == true;
+    final unavailableNative =
         requested?.startsWith('miau-file-') == true &&
-            !_availableBookFonts.contains(requested)
-        ? null
-        : requested;
+        !_availableBookFonts.contains(requested);
+    final fileFont = temporary || unavailableNative ? null : requested;
     final headingWeight = css['font-weight'] as int?;
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,

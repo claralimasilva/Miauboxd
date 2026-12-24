@@ -338,10 +338,12 @@ $manifest
         tester.widget<Text>(find.text('AAAA')).style?.fontFamily,
         bodyAlias,
       );
-      expect(
-        tester.widget<Text>(find.text('AAAA AAA')).style?.fontFamily,
-        isNot(startsWith('miau-temp-')),
-      );
+      for (final label in ['A', 'AAAA AAA']) {
+        expect(
+          tester.widget<Text>(find.text(label)).style?.fontFamily,
+          isNot(startsWith('miau-temp-')),
+        );
+      }
       await tester.pumpWidget(const SizedBox.shrink());
 
       final restricted = LocalEpub.parse(
