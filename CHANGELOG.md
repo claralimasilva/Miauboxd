@@ -1,6 +1,6 @@
 # Próxima versão
 
-- Na busca de capas de livros, falhas temporárias agora distinguem tempo esgotado, limite de requisições (429) e erro do servidor (5xx), sem confundir com ausência de correspondência, e sem novas chamadas.
+- A busca de capas de livros mostra os motivos das consultas pendentes: tempo esgotado, limite de consultas (429), resposta indisponível (5xx) ou fonte indisponível sem causa identificada. Uma consulta pode ter mais de um motivo; a ausência de correspondência continua separada, sem novas chamadas.
 
 - Ao marcar um livro como lido ou abandonado, ou excluir sua ficha, você pode escolher manter ou remover somente o EPUB local. O aviso informa o tamanho do arquivo e, ao remover só o arquivo, preserva o histórico e o progresso geral.
 

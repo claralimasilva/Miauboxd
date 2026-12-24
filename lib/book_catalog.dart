@@ -245,6 +245,7 @@ class BookCatalog {
     String publisher = '',
     String language = '',
     void Function()? onPartialAvailability,
+    void Function(Set<BookCoverFailureKind>)? onFailureKinds,
     void Function(List<BookEdition>)? onCandidates,
   }) async {
     final attempt = (
@@ -266,6 +267,13 @@ class BookCatalog {
       },
     );
     if (result.isEmpty && attempt.failed.isNotEmpty) {
+      onFailureKinds?.call(
+        Set<BookCoverFailureKind>.unmodifiable(
+          attempt.kinds.isEmpty
+              ? const {BookCoverFailureKind.other}
+              : attempt.kinds,
+        ),
+      );
       if (attempt.available.isEmpty) {
         throw BookCoverLookupUnavailable(_dominantFailure(attempt.kinds));
       }

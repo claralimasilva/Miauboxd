@@ -511,6 +511,7 @@ void main() {
         expect(find.textContaining('8 sem reconhecimento'), findsOneWidget);
         expect(find.textContaining('falha temporária'), findsNothing);
         expect(find.textContaining('falhas temporárias'), findsNothing);
+        expect(find.textContaining('Motivos:'), findsNothing);
 
         // Verify manual cover and fanfic were completely untouched.
         final finalEntries = decodeLibrary(prefs.getString('library_v1')!);
@@ -569,6 +570,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('5 falhas temporárias'), findsOneWidget);
+        expect(find.textContaining('Resposta indisponível (5xx): 5'), findsOneWidget);
         expect(find.textContaining('91 ainda não consultados'), findsOneWidget);
 
         // Stop auto-retry timer and verify manual tap while cooldown is active refuses to hammer APIs.
@@ -610,7 +612,7 @@ void main() {
               return http.Response('{}', 429);
             }
             if (request.url.host == 'openlibrary.org') {
-              return http.Response('{"docs":[]}', 200);
+              return http.Response('{}', 503);
             }
             return http.Response('{"resultCount":0,"results":[]}', 200);
           }),
@@ -642,6 +644,9 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('10 falhas temporárias'), findsOneWidget);
+        expect(find.textContaining('Limite de consultas (429): 10'), findsOneWidget);
+        expect(find.textContaining('Resposta indisponível (5xx): 10'), findsOneWidget);
+        expect(find.textContaining('Uma consulta pode ter mais de um motivo.'), findsOneWidget);
         expect(find.textContaining('86 ainda não consultados'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Pausar busca de capas'));
@@ -707,6 +712,8 @@ void main() {
           isNotNull,
         );
 
+        expect(find.textContaining('Limite de consultas (429): 2'), findsOneWidget);
+
         // Switch account while batch 2 is in flight.
         await prefs.setString(cloudLocalOwnerKey, 'owner-b');
         MiauCloud.localAccountRevision.value++;
@@ -717,6 +724,7 @@ void main() {
         // Persisted checkpoint & review queue were wiped on account change.
         expect(prefs.getString(BookCoverRecoveryCheckpoint.prefsKey), isNull);
         expect(prefs.getString(BookCoverReviewQueue.prefsKey), isNull);
+        expect(find.textContaining('Motivos:'), findsNothing);
       },
     );
 
@@ -786,6 +794,7 @@ void main() {
 
         expect(find.textContaining('25 de 96 consultados'), findsOneWidget);
         expect(find.textContaining('71 ainda não consultados'), findsOneWidget);
+        expect(find.textContaining('Fonte indisponível (causa não identificada): 7'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
