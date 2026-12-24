@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'cache_rules.dart' show isValidImdbId;
 import 'catalog.dart';
 import 'library.dart';
+import 'mal_catalog_api.dart';
 import 'shared_catalog.dart';
 import 'social_library.dart';
 
@@ -193,13 +194,11 @@ class SharedCatalogResolver {
       }
       if (!mal) return null;
       final row = _map(
-        _map(
-          await catalog.get(Uri.https('api.jikan.moe', '/v4/anime/$number')),
-        )['data'],
+        _map(await catalog.get(tenraiUri('/anime/$number')))['data'],
       );
       if (row['mal_id']?.toString() != number) return null;
       return entry(
-        'MAL',
+        tenraiApiSource,
         'https://myanimelist.net/anime/$number',
         _photo(_map(_map(row['images'])['jpg'])['image_url']),
         title: cleanText(row['title']),

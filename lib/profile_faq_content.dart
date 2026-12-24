@@ -570,7 +570,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Quais fontes são utilizadas?",
-        "Filmes e séries: TMDB, OMDb e TVmaze. Animes: AniList, Jikan/MyAnimeList e fontes complementares. Jogos: RAWG e IGDB, com GG.deals, IsThereAnyDeal e OpenCritic quando disponíveis.",
+        "Filmes e séries: TMDB, OMDb e TVmaze. Animes: AniList, Tenrai/MyAnimeList e fontes complementares. Livros e mangás: Open Library, Google Books, BrasilAPI, Apple Books, Project Gutenberg, AniList, Tenrai/MyAnimeList e Kitsu. Jogos: RAWG e IGDB, com GG.deals, IsThereAnyDeal e OpenCritic quando disponíveis.",
       ),
       ProfileFaqQuestion(
         "Como configuro chaves pessoais?",

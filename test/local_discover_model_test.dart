@@ -3,6 +3,7 @@ import 'package:miauboxd/discover_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/local_discover_model.dart';
 import 'package:miauboxd/artist_feature_cache.dart';
+import 'package:miauboxd/mal_catalog_api.dart';
 
 MediaEntry sample(String id, String genre, double rating) => MediaEntry(
   id: id,
@@ -13,6 +14,50 @@ MediaEntry sample(String id, String genre, double rating) => MediaEntry(
 );
 
 void main() {
+  test('restricted source labels exclude evidence, not MAL IDs', () {
+    for (final source in [
+      'MAL',
+      'mAl',
+      'Jikan / MyAnimeList',
+      'myanimelist',
+      'AniList · Tenrai / MyAnimeList',
+    ]) {
+      final entry = MediaEntry.fromJson(
+        sample('mal:124', 'Drama', 5).toJson()..['source'] = source,
+      );
+      expect(isRestrictedLearningSource(source), isTrue, reason: source);
+      expect(LocalDiscoverModel.feedback(entry), isNull, reason: source);
+    }
+    for (final source in ['AniList', 'Manual', 'Open Library']) {
+      final entry = MediaEntry.fromJson(
+        sample('mal:124', 'Drama', 5).toJson()..['source'] = source,
+      );
+      expect(isRestrictedLearningSource(source), isFalse, reason: source);
+      expect(LocalDiscoverModel.feedback(entry), isNotNull, reason: source);
+    }
+  });
+
+  test('selected metadata preserves real source only when changed', () {
+    String selected(String source, String candidate, bool changed) =>
+        withRestrictedSelectionAttribution(source, candidate, changed: changed);
+    expect(selected('Open Library', tenraiApiSource, false), 'Open Library');
+    final marked = selected('Open Library', tenraiApiSource, true);
+    expect(marked, 'Open Library · $tenraiApiSource');
+    expect(selected(marked, tenraiApiSource, true), marked);
+    expect(selected(marked, 'Google Books', true), marked);
+    final legacy = selected('Open Library', 'Jikan / MyAnimeList', true);
+    expect(legacy, 'Open Library · Jikan / MyAnimeList');
+    expect(isTenraiSource(legacy), isFalse);
+    expect(isRestrictedLearningSource(legacy), isTrue);
+    expect(selected(legacy, 'Jikan / MyAnimeList', true), legacy);
+    final saved = MediaEntry.fromJson(
+      sample('book-cover', 'Drama', 5).toJson()..['source'] = legacy,
+    );
+    final restored = MediaEntry.fromJson(saved.toJson());
+    expect(restored.source, legacy);
+    expect(LocalDiscoverModel.feedback(restored), isNull);
+  });
+
   test(
     'favorite artist improves cold start, removal and opt-out restore baseline',
     () {
@@ -86,6 +131,47 @@ void main() {
       expect(correct(baseline), 2);
     },
   );
+
+  test('Tenrai MAL credits do not become learned features', () {
+    final anime = MediaEntry(
+      id: 'anilist:987654321',
+      title: 'AniList anime',
+      kind: MediaKind.anime,
+      source: 'AniList',
+      rating: 5,
+    );
+    ArtistFeatureCache.remember(anime, [
+      'mal:person:98765',
+      'anilist:staff:98765',
+      'tmdb:person:98765',
+      'tvmaze:person:98765',
+    ]);
+
+    expect(LocalDiscoverModel.feedback(anime), isNotNull);
+    final features = LocalDiscoverModel.contentFeatures(anime, discoverGenre);
+    expect(features, isNot(contains('artist:mal:person:98765')));
+    expect(features, contains('artist:anilist:staff:98765'));
+    expect(features, contains('artist:tmdb:person:98765'));
+    expect(features, contains('artist:tvmaze:person:98765'));
+    expect(ArtistFeatureCache.read(anime), contains('mal:person:98765'));
+    expect(
+      LocalDiscoverModel.favoriteAffinity(anime, {'mal:person:98765'}),
+      greaterThan(0),
+    );
+  });
+
+  test('memo invalidates when metadata gains Tenrai attribution', () {
+    final evidence = [
+      for (var i = 0; i < 3; i++) sample('memo-positive$i', 'Romance', 5),
+      for (var i = 0; i < 3; i++) sample('memo-negative$i', 'Terror', 1),
+    ];
+    final memo = DiscoverModelMemo();
+    expect(memo.read(evidence), isNotNull);
+    final attributed = MediaEntry.fromJson(
+      evidence.first.toJson()..['source'] = 'AniList · Tenrai / MyAnimeList',
+    );
+    expect(memo.read([attributed, ...evidence.skip(1)]), isNull);
+  });
 
   test('cached artist credits contribute without fetching additional data', () {
     MediaEntry film(int id, double rating) => MediaEntry(

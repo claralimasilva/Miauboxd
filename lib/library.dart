@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'mal_catalog_api.dart';
+
 part 'library_records.dart';
 part 'library_codec.dart';
 part 'library_reminder.dart';

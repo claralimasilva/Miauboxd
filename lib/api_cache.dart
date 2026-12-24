@@ -115,6 +115,8 @@ class ApiCacheClient extends http.BaseClient {
 
   static Duration intervalFor(String host) => switch (host) {
     'api.jikan.moe' => const Duration(milliseconds: 1000),
+    // Tenrai public tier allows 4 req/s & 120 req/min; 500 ms caps at 2 req/s.
+    'api.tenrai.org' => const Duration(milliseconds: 500),
     'graphql.anilist.co' => const Duration(milliseconds: 1500),
     'api.themoviedb.org' => const Duration(milliseconds: 500),
     'api.tvmaze.com' => const Duration(milliseconds: 500),
@@ -359,6 +361,7 @@ class ApiCacheClient extends http.BaseClient {
   // Conta só o tempo de rede, nunca a espera na fila.
   static Duration _networkTimeout(String host) => switch (host) {
     'api.jikan.moe' => const Duration(seconds: 4),
+    'api.tenrai.org' ||
     'openlibrary.org' ||
     'www.googleapis.com' ||
     'itunes.apple.com' ||
@@ -594,6 +597,7 @@ class ApiCacheClient extends http.BaseClient {
             'cookie',
             'proxy-authorization',
             'x-api-key',
+            'x-server-key',
           }.contains(name.toLowerCase()),
         ) ||
         request.url.queryParameters.keys.any(

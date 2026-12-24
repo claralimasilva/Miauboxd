@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'library.dart';
 import 'artist_feature_cache.dart';
 import 'local_discover_model.dart';
+import 'mal_catalog_api.dart';
 import 'work_availability.dart';
 
 const discoverSubscriptionsKey = 'discover_subscriptions_v1';
@@ -85,6 +86,7 @@ class DiscoverModelMemo {
                 if (pair.key.startsWith('episode:') && pair.value.isFinite)
                   pair.key: pair.value,
             },
+          entry.source,
           entry.releaseYear,
           entry.runtimeMinutes,
           entry.genres,
@@ -122,7 +124,9 @@ List<MediaEntry> recommendDiscover(
   final weights = <String, double>{};
   final kinds = <MediaKind, double>{};
   for (final entry in model == null ? known : const <MediaEntry>[]) {
-    if (entry.isSoftware) continue;
+    if (entry.isSoftware || isRestrictedLearningSource(entry.source)) {
+      continue;
+    }
     if (entry.rating > 0 && entry.rating < 3) continue;
     final weight =
         (entry.rating >= 3 ? entry.rating : 0.0) +

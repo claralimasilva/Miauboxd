@@ -570,10 +570,17 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       );
       if (!mounted || selection == null) return;
+      final useCover = selection.cover && cover;
+      final useSummary = selection.summary && summary;
       next = MediaEntry.fromJson({
         ...base.toJson(),
-        if (selection.cover) 'poster': candidate.poster,
-        if (selection.summary) 'synopsis': cleanSummary,
+        'source': withRestrictedSelectionAttribution(
+          base.source,
+          candidate.source,
+          changed: useCover || useSummary,
+        ),
+        if (useCover) 'poster': candidate.poster,
+        if (useSummary) 'synopsis': cleanSummary,
       });
     }
     if (replaceBrokenPoster && next.poster == base.poster) {
@@ -1486,6 +1493,9 @@ class _EntryDialogState extends State<EntryDialog> {
       'public.kafka.com.br' => 'BAU',
       'uploads.mangadex.org' => 'MangaDex',
       'cdn.mangaupdates.com' => 'MangaUpdates',
+      's4.anilist.co' => 'AniList',
+      'cdn.myanimelist.net' => 'MyAnimeList',
+      'media.kitsu.app' || 'media.kitsu.io' => 'Kitsu',
       _ => null,
     };
     final secondaryDetails = <Widget>[
@@ -1588,10 +1598,12 @@ class _EntryDialogState extends State<EntryDialog> {
       if (book &&
           imported &&
           (currentEntry!.releaseYear.isNotEmpty ||
-              currentEntry!.bookIsbn.isNotEmpty)) ...[
+              currentEntry!.bookIsbn.isNotEmpty ||
+              currentEntry!.platforms.isNotEmpty)) ...[
         Text(
           [
             if (currentEntry!.releaseYear.isNotEmpty) currentEntry!.releaseYear,
+            ...currentEntry!.platforms.take(3),
             if (currentEntry!.bookIsbn.isNotEmpty)
               'ISBN ${currentEntry!.bookIsbn}',
           ].join(' · '),

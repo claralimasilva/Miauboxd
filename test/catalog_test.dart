@@ -138,13 +138,14 @@ void main() {
     expect(result.single.id, 'anilist:1');
   });
 
-  test('anime catalog uses Jikan only after AniList failure', () async {
+  test('anime catalog uses Tenrai only after AniList failure', () async {
     final hosts = <String>[];
     final client = MockClient((request) async {
       hosts.add(request.url.host);
       if (request.url.host == 'graphql.anilist.co') {
         return http.Response('', 503);
       }
+      expect(request.url.path, '/v1/anime');
       expect(request.url.queryParameters['q'], 'Anime');
       return http.Response(
         '{"data":[{"mal_id":42,"title":"Anime","episodes":12}]}',
@@ -153,7 +154,8 @@ void main() {
     });
     final result = await Catalog(client).search(MediaKind.anime, 'Anime');
     expect(result.single.id, 'mal:42');
-    expect(hosts, ['graphql.anilist.co', 'api.jikan.moe']);
+    expect(result.single.source, 'Tenrai / MyAnimeList');
+    expect(hosts, ['graphql.anilist.co', 'api.tenrai.org']);
   });
 
   test('OMDb film search preserves stable ID', () async {
@@ -197,7 +199,7 @@ void main() {
     () async {
       final catalog = Catalog(
         MockClient((request) async {
-          expect(request.url.path, '/v4/anime/42');
+          expect(request.url.path, '/v1/anime/42');
           return http.Response(
             '{"data":{"episodes":12,"year":2024,"genres":[{"name":"Drama"}]}}',
             200,

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'catalog.dart';
+import 'mal_catalog_api.dart';
 import 'miau_spacing.dart';
 import 'shared_catalog.dart';
 import 'catalog_screen.dart';
@@ -190,7 +191,7 @@ Future<List<EpisodeRow>> loadEpisodes(
       try {
         final info =
             await catalog
-                    .get(Uri.https('api.jikan.moe', '/v4/anime/$id'))
+                    .get(tenraiUri('/anime/$id'))
                     .timeout(const Duration(seconds: 5))
                 as JsonMap;
         knownTotal = (info['data'] as JsonMap?)?['episodes'] as int? ?? 0;
@@ -198,16 +199,12 @@ Future<List<EpisodeRow>> loadEpisodes(
         // Keep the available episode list.
       }
     }
-    // Keep any successful pages if Jikan rate limits or fails later.
+    // Keep any successful pages if Tenrai rate limits or fails later.
     for (var page = 1; page <= 20; page++) {
       try {
         final data =
             await catalog
-                    .get(
-                      Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {
-                        'page': '$page',
-                      }),
-                    )
+                    .get(tenraiUri('/anime/$id/episodes', {'page': '$page'}))
                     .timeout(const Duration(seconds: 5))
                 as JsonMap;
         final items = data['data'];

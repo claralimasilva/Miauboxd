@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'library.dart';
 import 'artist_feature_cache.dart';
+import 'mal_catalog_api.dart';
 
 /// A compact, local content model. No network, persistent training state,
 /// impression tracking, or cross-account data. Replaying the current library
@@ -54,7 +55,11 @@ class LocalDiscoverModel {
               .toSet()
               .toList()
         : const <String>[];
-    final artists = ArtistFeatureCache.read(entry).toList()..sort();
+    // MAL artist credits may come from Tenrai, even for an AniList work.
+    // Keep these IDs available for credits and explicit favorites, not ML.
+    final artists = ArtistFeatureCache.read(
+      entry,
+    ).where((id) => !id.startsWith('mal:person:')).toList()..sort();
     return {
       for (final artist in artists.take(12))
         'artist:$artist': .65 / math.sqrt(math.max(1, artists.take(12).length)),
@@ -79,7 +84,9 @@ class LocalDiscoverModel {
   /// Explicit ratings dominate. Completion alone is not proof of enjoyment.
   /// No activity or rating is missing evidence, not a negative example.
   static (double, double)? feedback(MediaEntry entry) {
-    if (entry.isSoftware) return null;
+    if (entry.isSoftware || isRestrictedLearningSource(entry.source)) {
+      return null;
+    }
     final rating = entry.rating;
     if (rating.isFinite && rating > 0 && rating <= 5) {
       if (rating >= 4) return (1.0, 1.0);

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'artist_catalog.dart';
 import 'catalog.dart';
 import 'library.dart';
+import 'mal_catalog_api.dart';
 import 'shared_catalog.dart';
 
 class ArtistWork {
@@ -237,9 +238,7 @@ class ArtistFilmography {
 
   Future<ArtistFilmographyPage> _mal(int id) async {
     final data = _map(
-      _map(
-        await catalog.get(Uri.https('api.jikan.moe', '/v4/people/$id/full')),
-      )['data'],
+      _map(await catalog.get(tenraiUri('/people/$id/full')))['data'],
     );
     final works = <ArtistWork>[];
     for (final (group, role) in [
@@ -264,7 +263,7 @@ class ArtistFilmography {
               poster: ArtistCatalog.photo(
                 _map(_map(anime['images'])['jpg'])['image_url'],
               ),
-              source: 'MAL',
+              source: tenraiApiSource,
               sourceUrl: 'https://myanimelist.net/anime/$workId',
             ),
             role,

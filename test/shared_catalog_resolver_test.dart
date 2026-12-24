@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/local_discover_model.dart';
+import 'package:miauboxd/mal_catalog_api.dart';
 import 'package:miauboxd/shared_catalog_resolver.dart';
 import 'package:miauboxd/social_library.dart';
 
@@ -18,6 +20,34 @@ SharedWork work(MediaKind kind, String id) => SharedWork(
 );
 
 void main() {
+  test('shared anime fallback identifies actual Tenrai source', () async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'graphql.anilist.co') {
+        return http.Response(
+          jsonEncode({
+            'data': {'Media': null},
+          }),
+          200,
+        );
+      }
+      expect(request.url.host, tenraiApiHost);
+      expect(request.url.path, '/v1/anime/78233');
+      return http.Response(
+        jsonEncode({
+          'data': {'mal_id': 78233, 'title': 'Anime'},
+        }),
+        200,
+      );
+    });
+    final entry = (await SharedCatalogResolver(client)
+        .resolve(work(MediaKind.anime, 'mal:78233')))!;
+    expect(entry.source, tenraiApiSource);
+    expect(entry.sourceUrl, 'https://myanimelist.net/anime/78233');
+    entry.rating = 5;
+    expect(LocalDiscoverModel.feedback(entry), isNull);
+    client.close();
+  });
+
   test(
     'Steam covers use the official app ID without a catalog search or key',
     () async {
