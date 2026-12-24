@@ -83,7 +83,7 @@ Uint8List _book({
 }
 
 void main() {
-  test('shared chapter styles reserve the budget for used faces', () {
+  test('shared chapter styles reserve fonts and preserve allowed fallback', () {
     final archive = Archive()
       ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
       ..addFile(ArchiveFile.string('META-INF/container.xml', container));
@@ -92,8 +92,19 @@ void main() {
     final fonts = <Uint8List>[];
     for (var i = 0; i < 7; i++) {
       // Padded synthetic SFNTs exercise byte budgeting, not engine rendering.
-      final bytes = Uint8List(900000)..setRange(0, _font.length, _font);
+      final bytes = Uint8List(i == 1 ? _font.length + 1 : 900000)
+        ..setRange(0, _font.length, _font);
       bytes[bytes.length - 1] = i;
+      if (i == 1) {
+        final data = ByteData.sublistView(bytes);
+        for (var table = 0; table < data.getUint16(4); table++) {
+          final entry = 12 + table * 16;
+          if (data.getUint32(entry) == 0x4f532f32) {
+            // Restricted primary must never be registered.
+            data.setUint16(data.getUint32(entry + 8) + 8, 2);
+          }
+        }
+      }
       fonts.add(bytes);
       archive.addFile(ArchiveFile.bytes('OPS/Fonts/Face$i.ttf', bytes));
       manifest.write(
@@ -104,7 +115,9 @@ void main() {
       );
     }
     css
-      ..write('p { font-family: Face5, serif; } h2 { font-family: Face6; }')
+      ..write(
+        'p { font-family: Face1, Face5, serif; } h2 { font-family: Face6; }',
+      )
       ..write('p.preface { font-family: Face0; }')
       ..write('p.extra { font-family: Face4; }');
     archive
@@ -144,6 +157,12 @@ $manifest
     expect(chapter.css[0]['font-family'], alias(5));
     expect(chapter.css[1]['font-family'], alias(6));
     expect(chapter.css[2]['font-family'], alias(4));
+    expect(
+      chapter.css.every(
+        (style) => !style.containsKey(LocalBookCss.fontFallbacksKey),
+      ),
+      isTrue,
+    );
     expect(book.embeddedFonts.keys, unorderedEquals([0, 4, 5, 6].map(alias)));
     final loadedBytes = book.embeddedFonts.values.fold<int>(
       0,

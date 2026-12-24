@@ -650,11 +650,16 @@ String _clean(String value) =>
 List<(String, int, Map<String, Object>)> _styleRules(
   Iterable<String> sheets, {
   Map<String, String> fonts = const {},
+  bool includeFontFallbacks = false,
 }) {
   final rules = <(String, int, Map<String, Object>)>[];
   for (final sheet in sheets.take(8)) {
     rules.addAll(
-      LocalBookCss.parse(sheet, fonts: fonts).take(160 - rules.length),
+      LocalBookCss.parse(
+        sheet,
+        fonts: fonts,
+        includeFontFallbacks: includeFontFallbacks,
+      ).take(160 - rules.length),
     );
     if (rules.length == 160) break;
   }
@@ -728,6 +733,7 @@ LocalEpubChapter? _chapter(
     final sampleRules = _styleRules(
       sheets.map((sheet) => sheet.$2),
       fonts: names,
+      includeFontFallbacks: true,
     ).where((rule) => rule.$3.containsKey('font-family')).toList();
     final usage = <String, int>{};
     final sampled = <XmlElement, Map<String, Object>>{};
@@ -744,11 +750,24 @@ LocalEpubChapter? _chapter(
         sampled[element.parent] ?? const {},
         fonts: names,
         ancestors: ancestors(element),
+        includeFontFallbacks: true,
       );
       final name = style['font-family'] as String?;
-      sampled[element] = name == null ? const {} : {'font-family': name};
+      final alternatives =
+          style[LocalBookCss.fontFallbacksKey] as List<String>? ??
+          const <String>[];
+      sampled[element] = name == null
+          ? const {}
+          : {
+              'font-family': name,
+              LocalBookCss.fontFallbacksKey: alternatives,
+            };
       if (name == null || !names.containsKey(name)) continue;
-      usage.update(name, (count) => count + 1, ifAbsent: () => 1);
+      usage.update(name, (count) => count + 2, ifAbsent: () => 2);
+      for (final alternative in alternatives) {
+        if (alternative == name) continue;
+        usage.update(alternative, (count) => count + 1, ifAbsent: () => 1);
+      }
     }
     // Do not spend the book-wide budget on declarations that were not
     // observed in this chapter. Later chapters may use those families.
