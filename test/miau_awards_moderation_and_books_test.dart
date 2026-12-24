@@ -579,7 +579,7 @@ void main() {
     }
 
     testWidgets(
-      'published open ballot disables Approve and Reject in moderation drawer',
+      'published open ballot blocks Approve while allowing safe Reject and disabling alias link without approved nominees',
       (tester) async {
         final client = MockClient((request) async {
           if (request.url.path.endsWith(
@@ -616,14 +616,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.textContaining(
-            'A cédula já está publicada ou com votação aberta',
-          ),
+          find.textContaining('A cédula já está publicada e congelada'),
           findsOneWidget,
         );
-        final approve = tester.widget<ButtonStyleButton>(
+        expect(find.text('Aprovar'), findsNothing);
+        final linkAlias = tester.widget<ButtonStyleButton>(
           find.ancestor(
-            of: find.text('Aprovar'),
+            of: find.text('Vincular alias'),
             matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
           ),
         );
@@ -633,8 +632,8 @@ void main() {
             matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
           ),
         );
-        expect(approve.onPressed, isNull);
-        expect(reject.onPressed, isNull);
+        expect(linkAlias.onPressed, isNull);
+        expect(reject.onPressed, isNotNull);
       },
     );
   });

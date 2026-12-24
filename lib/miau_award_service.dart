@@ -329,9 +329,41 @@ class MiauAwardService {
     final outcome = AwardModerationOutcome.fromJson(
       decode(response) as Map<String, dynamic>,
     );
-    if (decision == 'approved') {
+    if (decision == 'approved' || decision == 'link_alias') {
       clearPublicCache();
     }
     return outcome;
+  }
+
+  Future<void> startBooksSupplement(int year) async {
+    final user = await account();
+    if (user == null) {
+      throw const CloudFailure('Entre na Conta Miau para moderar indicações.');
+    }
+    final headers = await cloud.headers(expectedUser: user);
+    final response = await transport.post(
+      uri('rpc/miauboxd_award_start_books_supplement'),
+      headers: headers,
+      body: jsonEncode({'p_year': year}),
+    );
+    await cloud.requireAccount(expectedUser: user);
+    decode(response);
+    clearPublicCache();
+  }
+
+  Future<void> openBooksSupplement(int year) async {
+    final user = await account();
+    if (user == null) {
+      throw const CloudFailure('Entre na Conta Miau para moderar indicações.');
+    }
+    final headers = await cloud.headers(expectedUser: user);
+    final response = await transport.post(
+      uri('rpc/miauboxd_award_open_books_supplement'),
+      headers: headers,
+      body: jsonEncode({'p_year': year}),
+    );
+    await cloud.requireAccount(expectedUser: user);
+    decode(response);
+    clearPublicCache();
   }
 }

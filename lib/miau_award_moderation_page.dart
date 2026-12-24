@@ -38,6 +38,7 @@ class AwardModerationDrawer extends StatefulWidget {
 }
 
 class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
+  final ScrollController _scrollController = ScrollController();
   AwardModerationQueue? queue;
   bool loading = false;
   bool acting = false;
@@ -48,6 +49,19 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
   void initState() {
     super.initState();
     load();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _showFeedback(String message) {
+    setState(() => feedback = message);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
   }
 
   Future<void> load() async {
@@ -91,7 +105,9 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
 
   Future<void> _approve(AwardPendingSuggestion item) async {
     final currentQueue = queue;
-    if (acting || currentQueue == null || !currentQueue.canModerate) return;
+    if (acting || currentQueue == null || !currentQueue.canApproveItem(item)) {
+      return;
+    }
     final candidates = _sameKindWorks(item);
     final suggested = _suggestedDuplicate(item);
     final request = await showDialog<_ApprovalDraft>(
@@ -121,11 +137,13 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
         workId: request.workId,
       );
       if (!mounted) return;
-      setState(() {
-        feedback = outcome.deduplicated
+      _showFeedback(
+        outcome.deduplicated
             ? 'Indicação aprovada e vinculada à obra existente.'
-            : 'Indicação aprovada e adicionada à cédula.';
-      });
+            : (currentQueue.published
+                  ? 'Livro aprovado na fila do suplemento.'
+                  : 'Indicação aprovada e adicionada à cédula.'),
+      );
       widget.onChanged?.call();
       await load();
     } catch (_) {
@@ -139,16 +157,185 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
     }
   }
 
-  Future<void> _reject(AwardPendingSuggestion item) async {
+  Future<void> _linkAlias(AwardPendingSuggestion item) async {
     final currentQueue = queue;
-    if (acting || currentQueue == null || !currentQueue.canModerate) return;
+    if (acting || currentQueue == null) return;
+    final approvedInCategory = currentQueue.approvedWorksForCategory(
+      item.category,
+    );
+    if (approvedInCategory.isEmpty) return;
+    final suggested = _suggestedDuplicate(item);
+    final initialId =
+        approvedInCategory.any((w) => w.workId == item.matchedWorkId)
+        ? item.matchedWorkId
+        : (suggested != null &&
+                  approvedInCategory.any((w) => w.workId == suggested.workId)
+              ? suggested.workId
+              : approvedInCategory.first.workId);
+    final chosenWorkId = await showDialog<String>(
+      context: context,
+      builder: (_) => _LinkAliasDialog(
+        item: item,
+        approvedNominees: approvedInCategory,
+        initialWorkId: initialId!,
+      ),
+    );
+    if (!mounted || chosenWorkId == null || acting) return;
+    setState(() {
+      acting = true;
+      feedback = null;
+      error = null;
+    });
+    try {
+      await widget.service.moderateSuggestion(
+        year: item.year,
+        category: item.category,
+        catalogId: item.catalogId,
+        decision: 'link_alias',
+        workId: chosenWorkId,
+      );
+      if (!mounted) return;
+      _showFeedback(
+        'Alias vinculado à obra já aprovada, sem alterar a cédula nem os votos.',
+      );
+      widget.onChanged?.call();
+      await load();
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error = 'Não foi possível vincular o alias. Confirme se a obra já está aprovada nesta categoria.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => acting = false);
+    }
+  }
+
+  Future<void> _startBooksSupplement() async {
+    final currentQueue = queue;
+    if (acting ||
+        currentQueue == null ||
+        !currentQueue.canStartBooksSupplement) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Rejeitar indicação?'),
+        scrollable: true,
+        title: Text('Iniciar suplemento de livros ${currentQueue.year}?'),
+        content: const Text(
+          'A cédula já aberta das 8 categorias e todos os votos continuam congelados. '
+          'Será aberta apenas a coleta e aprovação de Melhor Livro e Pior Livro até haver pelo menos 2 livros aprovados em cada.',
+        ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Iniciar coleta'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || acting) return;
+    setState(() {
+      acting = true;
+      feedback = null;
+      error = null;
+    });
+    try {
+      await widget.service.startBooksSupplement(currentQueue.year);
+      if (!mounted) return;
+      _showFeedback(
+        'Coleta do suplemento de livros iniciada. Aprove ao menos 2 livros em Melhor Livro e 2 em Pior Livro antes de abrir a votação.',
+      );
+      widget.onChanged?.call();
+      await load();
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              error = 'Não foi possível iniciar o suplemento de livros agora.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => acting = false);
+    }
+  }
+
+  Future<void> _openBooksSupplement() async {
+    final currentQueue = queue;
+    if (acting ||
+        currentQueue == null ||
+        !currentQueue.canOpenBooksSupplement) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text('Abrir votação de livros ${currentQueue.year}?'),
+        content: Text(
+          'Melhor Livro (${currentQueue.bestBookApprovedCount} aprovados) e '
+          'Pior Livro (${currentQueue.worstBookApprovedCount} aprovados) entrarão em votação e ficarão congelados. '
+          'Os indicados e votos existentes das demais categorias permanecem intactos.',
+        ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Abrir votação de livros'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || acting) return;
+    setState(() {
+      acting = true;
+      feedback = null;
+      error = null;
+    });
+    try {
+      await widget.service.openBooksSupplement(currentQueue.year);
+      if (!mounted) return;
+      _showFeedback(
+        'Suplemento de Melhor Livro e Pior Livro aberto para votação.',
+      );
+      widget.onChanged?.call();
+      await load();
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error = 'Não foi possível abrir o suplemento. Verifique se há ao menos 2 livros aprovados em cada categoria.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => acting = false);
+    }
+  }
+
+  Future<void> _reject(AwardPendingSuggestion item) async {
+    final currentQueue = queue;
+    if (acting || currentQueue == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(
+          currentQueue.published
+              ? 'Rejeitar ou arquivar indicação?'
+              : 'Rejeitar indicação?',
+        ),
         content: Text(
           '${item.displayTitle} em ${item.category.label} (${item.catalogId}) não entrará na cédula. '
-          'Indicados já aprovados não serão alterados.',
+          'Indicados já aprovados e votos não serão alterados.',
         ),
         actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         actions: [
@@ -177,7 +364,11 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
         decision: 'rejected',
       );
       if (!mounted) return;
-      setState(() => feedback = 'Indicação rejeitada.');
+      _showFeedback(
+        currentQueue.published
+            ? 'Indicação arquivada/rejeitada sem alterar a cédula.'
+            : 'Indicação rejeitada.',
+      );
       await load();
     } catch (_) {
       if (mounted) {
@@ -236,26 +427,27 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
               ),
             ),
             if (loading || acting) const LinearProgressIndicator(),
-            if (feedback != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Card(
-                  color: theme.colorScheme.secondaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      feedback!,
-                      style: TextStyle(
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             Expanded(
               child: ListView(
+                controller: _scrollController,
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (feedback != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Card(
+                        color: theme.colorScheme.secondaryContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            feedback!,
+                            style: TextStyle(
+                              color: theme.colorScheme.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -282,11 +474,74 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Card(
                         color: theme.colorScheme.surfaceContainerHighest,
-                        child: const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Text(
-                            'A cédula já está publicada ou com votação aberta. '
-                            'A moderação fica somente leitura para preservar votos e indicados.',
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                currentQueue.canModerateBooksSupplement
+                                    ? 'A cédula principal está congelada (votos e indicados preservados). '
+                                          'Você pode aprovar livros para o suplemento, vincular aliases a obras já aprovadas ou rejeitar/arquivar indicações.'
+                                    : 'A cédula já está publicada e congelada para preservar votos e indicados. '
+                                          'Não é possível incluir novos indicados nas categorias abertas; você pode rejeitar/arquivar ou vincular alias a uma obra já aprovada.',
+                              ),
+                              if (currentQueue.published &&
+                                  (currentQueue.canStartBooksSupplement ||
+                                      currentQueue.booksSupplementState !=
+                                          'none')) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  currentQueue.booksSupplementState == 'open'
+                                      ? 'Suplemento de livros ${currentQueue.year}: aberto e congelado '
+                                            '(Melhor Livro: ${currentQueue.bestBookApprovedCount} · Pior Livro: ${currentQueue.worstBookApprovedCount}).'
+                                      : currentQueue.booksSupplementState ==
+                                            'collecting'
+                                      ? 'Suplemento de livros ${currentQueue.year} em coleta · '
+                                            'Melhor Livro: ${currentQueue.bestBookApprovedCount}/2 · '
+                                            'Pior Livro: ${currentQueue.worstBookApprovedCount}/2.'
+                                      : 'Suplemento de Melhor/Pior Livro ${currentQueue.year} disponível para coleta.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: MiauSpacing.buttonGap),
+                                Wrap(
+                                  spacing: MiauSpacing.buttonGap,
+                                  runSpacing: MiauSpacing.buttonGap,
+                                  children: [
+                                    if (currentQueue.canStartBooksSupplement)
+                                      FilledButton.tonalIcon(
+                                        onPressed: acting
+                                            ? null
+                                            : _startBooksSupplement,
+                                        icon: const Icon(
+                                          Icons.menu_book_outlined,
+                                        ),
+                                        label: const Text(
+                                          'Iniciar suplemento de livros',
+                                        ),
+                                      ),
+                                    if (currentQueue.booksSupplementState ==
+                                        'collecting')
+                                      FilledButton.icon(
+                                        onPressed:
+                                            acting ||
+                                                !currentQueue
+                                                    .canOpenBooksSupplement
+                                            ? null
+                                            : _openBooksSupplement,
+                                        icon: const Icon(
+                                          Icons.how_to_vote_outlined,
+                                        ),
+                                        label: const Text(
+                                          'Abrir votação de livros',
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -300,8 +555,19 @@ class _AwardModerationDrawerState extends State<AwardModerationDrawer> {
                       _PendingSuggestionCard(
                         item: item,
                         suggestedDuplicate: _suggestedDuplicate(item),
-                        canModerate: currentQueue.canModerate && !acting,
+                        published: currentQueue.published,
+                        canApprove:
+                            currentQueue.canApproveItem(item) && !acting,
+                        canLinkAlias:
+                            currentQueue.published &&
+                            !currentQueue.canApproveItem(item) &&
+                            currentQueue
+                                .approvedWorksForCategory(item.category)
+                                .isNotEmpty &&
+                            !acting,
+                        canReject: !acting,
                         onApprove: () => _approve(item),
+                        onLinkAlias: () => _linkAlias(item),
                         onReject: () => _reject(item),
                       ),
                 ],
@@ -318,15 +584,23 @@ class _PendingSuggestionCard extends StatelessWidget {
   const _PendingSuggestionCard({
     required this.item,
     required this.suggestedDuplicate,
-    required this.canModerate,
+    required this.published,
+    required this.canApprove,
+    required this.canLinkAlias,
+    required this.canReject,
     required this.onApprove,
+    required this.onLinkAlias,
     required this.onReject,
   });
 
   final AwardPendingSuggestion item;
   final AwardExistingWork? suggestedDuplicate;
-  final bool canModerate;
+  final bool published;
+  final bool canApprove;
+  final bool canLinkAlias;
+  final bool canReject;
   final VoidCallback onApprove;
+  final VoidCallback onLinkAlias;
   final VoidCallback onReject;
 
   @override
@@ -419,15 +693,22 @@ class _PendingSuggestionCard extends StatelessWidget {
               spacing: MiauSpacing.buttonGap,
               runSpacing: MiauSpacing.buttonGap,
               children: [
-                FilledButton.icon(
-                  onPressed: canModerate ? onApprove : null,
-                  icon: const Icon(Icons.check_rounded),
-                  label: const Text('Aprovar'),
-                ),
+                if (canApprove || !published)
+                  FilledButton.icon(
+                    onPressed: canApprove ? onApprove : null,
+                    icon: const Icon(Icons.check_rounded),
+                    label: const Text('Aprovar'),
+                  ),
+                if (published && !canApprove)
+                  FilledButton.tonalIcon(
+                    onPressed: canLinkAlias ? onLinkAlias : null,
+                    icon: const Icon(Icons.link_rounded),
+                    label: const Text('Vincular alias'),
+                  ),
                 OutlinedButton.icon(
-                  onPressed: canModerate ? onReject : null,
+                  onPressed: canReject ? onReject : null,
                   icon: const Icon(Icons.close_rounded),
-                  label: const Text('Rejeitar'),
+                  label: Text(published ? 'Rejeitar' : 'Rejeitar'),
                 ),
               ],
             ),
@@ -436,6 +717,75 @@ class _PendingSuggestionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LinkAliasDialog extends StatefulWidget {
+  const _LinkAliasDialog({
+    required this.item,
+    required this.approvedNominees,
+    required this.initialWorkId,
+  });
+
+  final AwardPendingSuggestion item;
+  final List<AwardExistingWork> approvedNominees;
+  final String initialWorkId;
+
+  @override
+  State<_LinkAliasDialog> createState() => _LinkAliasDialogState();
+}
+
+class _LinkAliasDialogState extends State<_LinkAliasDialog> {
+  late String selectedWorkId = widget.initialWorkId;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Vincular alias à obra aprovada'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Vincula ${widget.item.catalogId} a uma obra já aprovada em '
+            '${widget.item.category.label}, sem alterar a cédula publicada nem os votos.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: selectedWorkId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Obra já aprovada nesta categoria',
+            ),
+            items: [
+              for (final work in widget.approvedNominees)
+                DropdownMenuItem<String>(
+                  value: work.workId,
+                  child: Text(
+                    '${work.title} (${work.releaseYear})',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => selectedWorkId = value);
+            },
+          ),
+        ],
+      ),
+    ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, selectedWorkId),
+        child: const Text('Confirmar vínculo'),
+      ),
+    ],
+  );
 }
 
 class _ApprovalDraft {
