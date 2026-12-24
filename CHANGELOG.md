@@ -1,5 +1,7 @@
 # Próxima versão
 
+- O app está preparado para usar miniaturas proporcionais leves nos anexos de publicações e resenhas. A miniatura do GIF fica estática com selo **GIF**, e a animação aparece ao ampliar. A migração e o serviço de miniaturas precisam ser implantados separadamente; os anexos continuam disponíveis pelo serviço anterior.
+- Ao ampliar uma capa nos detalhes da obra, o app passa a buscar automaticamente a versão em maior resolução nos catálogos compatíveis mantendo a miniatura já em cache como transição instantânea, com limites econômicos separados de cache em disco e opção de limpar cache de capas nos Ajustes.
 - A busca em lote de capas de livros agora salva o progresso por conta a cada lote de cinco obras, diferenciando capas atualizadas, para revisar, sem reconhecimento, falhas temporárias e obras ainda não consultadas. Pausar, fechar ou reabrir o app retoma de onde parou sem reconsultar capas já resolvidas, e falhas generalizadas pausam a busca respeitando o intervalo antes de tentar novamente.
 - A renovação de sessão da Conta Miau agora evita conflitos entre abas abertas e se recupera de falhas temporárias após trocar o token, preservando o acesso ao backup e ao Juntos sem misturar contas diferentes.
 - Ao voltar para o app ou deixá-lo aberto sem mudanças locais, a sincronização automática consulta primeiro apenas a revisão da nuvem em ritmo mais leve, economizando bateria e chamadas de rede; no modo de alto contraste, os cartões ganharam contorno nítido em todas as paletas.
