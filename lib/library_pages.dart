@@ -146,7 +146,9 @@ extension _LibraryPages on _LibraryScreenState {
         // SocialProfileView validates its previously captured owner revision
         // synchronously before invoking this callback.
         onBatchWorks: (expected, selection) => applyBulkWorkChanges(
-          expected, selection.ids, selection.action,
+          expected,
+          selection.ids,
+          selection.action,
           expectedOwnerRevision: MiauCloud.localAccountRevision.value,
         ),
         onSocialChanged: () {

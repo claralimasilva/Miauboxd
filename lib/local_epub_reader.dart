@@ -432,7 +432,8 @@ class EpubShelf {
           location,
           expectedAttachmentToken: saved.attachmentToken,
         );
-        if (written && percent != null &&
+        if (written &&
+            percent != null &&
             ownerRevision == MiauCloud.localAccountRevision.value) {
           outcome = EpubReadOutcome(percent);
         }
@@ -445,7 +446,8 @@ class EpubShelf {
         : null;
     if (!context.mounted ||
         MiauCloud.localAccountRevision.value != ownerRevision ||
-        (await store.header(storageKey))?.attachmentToken != saved.attachmentToken ||
+        (await store.header(storageKey))?.attachmentToken !=
+            saved.attachmentToken ||
         !context.mounted ||
         MiauCloud.localAccountRevision.value != ownerRevision) {
       return null;
@@ -1442,7 +1444,9 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       stillEligible: () => mounted && widget.bookId == bookId,
     );
     if (!removed && mounted) {
-      setState(() => _notice = 'O arquivo ou a conta mudou. Nada foi removido.');
+      setState(
+        () => _notice = 'O arquivo ou a conta mudou. Nada foi removido.',
+      );
     }
   });
 

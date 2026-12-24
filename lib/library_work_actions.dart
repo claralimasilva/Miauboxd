@@ -10,8 +10,11 @@ extension _LibraryWorkActions on _LibraryScreenState {
         builder: (_) => BulkDeletePage(entries: snapshot, allowActions: true),
       ),
     );
-    if (!mounted || result == null ||
-        ownerRevision != MiauCloud.localAccountRevision.value) return;
+    if (!mounted ||
+        result == null ||
+        ownerRevision != MiauCloud.localAccountRevision.value) {
+      return;
+    }
     final action = result is BulkWorkSelection ? result.action : null;
     final selected = result is BulkWorkSelection
         ? result.ids
@@ -23,7 +26,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
         if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
     };
     await applyBulkWorkChanges(
-      expected, selected, action,
+      expected,
+      selected,
+      action,
       expectedOwnerRevision: ownerRevision,
     );
   }
@@ -36,7 +41,8 @@ extension _LibraryWorkActions on _LibraryScreenState {
     BulkWorkAction? action, {
     required int expectedOwnerRevision,
   }) async {
-    if (!mounted || selected.isEmpty ||
+    if (!mounted ||
+        selected.isEmpty ||
         expectedOwnerRevision != MiauCloud.localAccountRevision.value) {
       return false;
     }
@@ -83,14 +89,18 @@ extension _LibraryWorkActions on _LibraryScreenState {
       return saved;
     }
     final ownerRevision = expectedOwnerRevision;
-    final priorEntries = items.where((entry) => selected.contains(entry.id)).toList();
+    final priorEntries = items
+        .where((entry) => selected.contains(entry.id))
+        .toList();
     bool beforeCurrent() =>
         mounted &&
         !savingProgress &&
         ownerRevision == MiauCloud.localAccountRevision.value &&
-        items.where((entry) => selected.contains(entry.id)).length == expected.length &&
-        items.where((entry) => selected.contains(entry.id)).every(
-            (entry) => expected[entry.id] == encodeLibrary([entry]));
+        items.where((entry) => selected.contains(entry.id)).length ==
+            expected.length &&
+        items
+            .where((entry) => selected.contains(entry.id))
+            .every((entry) => expected[entry.id] == encodeLibrary([entry]));
     final deletionTargets = action == null
         ? await chooseLocalEpubCleanup(
             priorEntries,
@@ -135,10 +145,13 @@ extension _LibraryWorkActions on _LibraryScreenState {
               !items.any((entry) => entry.id == target.bookId),
         );
       } else if (action.status != null) {
-        final previousById = {for (final entry in priorEntries) entry.id: entry};
+        final previousById = {
+          for (final entry in priorEntries) entry.id: entry,
+        };
         final changed = next.where((entry) {
           final previous = previousById[entry.id];
-          return previous != null && bookStatusOffersLocalCleanup(previous, entry);
+          return previous != null &&
+              bookStatusOffersLocalCleanup(previous, entry);
         }).toList();
         final savedById = {
           for (final entry in changed) entry.id: encodeLibrary([entry]),
@@ -146,9 +159,13 @@ extension _LibraryWorkActions on _LibraryScreenState {
         bool allCurrent() =>
             mounted &&
             ownerRevision == MiauCloud.localAccountRevision.value &&
-            changed.every((entry) => items.any((item) =>
-                item.id == entry.id &&
-                encodeLibrary([item]) == savedById[item.id]));
+            changed.every(
+              (entry) => items.any(
+                (item) =>
+                    item.id == entry.id &&
+                    encodeLibrary([item]) == savedById[item.id],
+              ),
+            );
         final targets = await chooseLocalEpubCleanup(
           changed,
           removingWorks: false,
@@ -292,9 +309,11 @@ extension _LibraryWorkActions on _LibraryScreenState {
     if (!mounted) return;
     rebuild(() => revealedId = null);
     bool current() =>
-        mounted && !savingProgress &&
+        mounted &&
+        !savingProgress &&
         ownerRevision == MiauCloud.localAccountRevision.value &&
-        items.contains(item) && encodeLibrary([item]) == expected;
+        items.contains(item) &&
+        encodeLibrary([item]) == expected;
     if (confirmed != true || !current()) return;
     final targets = await chooseLocalEpubCleanup(
       [item],

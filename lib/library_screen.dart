@@ -1440,8 +1440,12 @@ class _LibraryScreenState extends State<LibraryScreen>
           return saved;
         },
         onQuickAdd: (planned) async {
-          if (!mounted || !routeOpen || savingProgress ||
-              ownerAtOpen != MiauCloud.localAccountRevision.value) return false;
+          if (!mounted ||
+              !routeOpen ||
+              savingProgress ||
+              ownerAtOpen != MiauCloud.localAccountRevision.value) {
+            return false;
+          }
           if (items.any((item) => sameCatalogWork(item, planned))) {
             return false;
           }
@@ -1459,8 +1463,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             offerSavedBookStatusCleanup(previous, next, ownerAtOpen),
         onNewFanficAttachment: (file) => newFanficFile = file,
         onSavePosterAction: (previous, next) async {
-          if (!mounted || !routeOpen || savingProgress ||
-              ownerAtOpen != MiauCloud.localAccountRevision.value) return false;
+          if (!mounted ||
+              !routeOpen ||
+              savingProgress ||
+              ownerAtOpen != MiauCloud.localAccountRevision.value) {
+            return false;
+          }
           final index = items.indexWhere((item) => item.id == previous.id);
           if (index < 0 ||
               encodeLibrary([items[index]]) != encodeLibrary([previous])) {
@@ -1617,8 +1625,11 @@ class _LibraryScreenState extends State<LibraryScreen>
           mounted &&
           !savingProgress &&
           ownerAtOpen == MiauCloud.localAccountRevision.value &&
-          items.any((item) => item.id == current.id &&
-              encodeLibrary([item]) == deletionSnapshot);
+          items.any(
+            (item) =>
+                item.id == current.id &&
+                encodeLibrary([item]) == deletionSnapshot,
+          );
       final targets = await chooseLocalEpubCleanup(
         [current],
         removingWorks: true,

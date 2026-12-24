@@ -24,36 +24,37 @@ Future<bool> confirmLocalEpubCleanup(
       ? 'O EPUB local tem $size.'
       : '${count} EPUBs locais somam $size.';
   return await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Remover arquivo local?'),
-      scrollable: true,
-      content: Text(
-        '$quantity '
-        'Isso remove somente a cópia neste dispositivo, a posição exata '
-        'no arquivo e a miniatura vinculada ao arquivo. '
-        '${removingWorks ? "A opção Manter deixa a cópia local sem a ficha. Desfazer a exclusão da obra não recupera o EPUB removido." : "O histórico, a ficha, o progresso geral e as resenhas continuam salvos."} '
-        'Arquivos na nuvem e capas independentes não serão apagados.',
-      ),
-      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
-      actions: [
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Manter'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: Theme.of(dialogContext).colorScheme.error,
-            foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Remover arquivo local?'),
+          scrollable: true,
+          content: Text(
+            '$quantity '
+            'Isso remove somente a cópia neste dispositivo, a posição exata '
+            'no arquivo e a miniatura vinculada ao arquivo. '
+            '${removingWorks ? "A opção Manter deixa a cópia local sem a ficha. Desfazer a exclusão da obra não recupera o EPUB removido." : "O histórico, a ficha, o progresso geral e as resenhas continuam salvos."} '
+            'Arquivos na nuvem e capas independentes não serão apagados.',
           ),
-          onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Remover'),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Manter'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Remover'),
+            ),
+          ],
         ),
-      ],
-    ),
-  ) == true;
+      ) ==
+      true;
 }
 
 extension _LibraryEpubActions on _LibraryScreenState {
@@ -118,8 +119,7 @@ extension _LibraryEpubActions on _LibraryScreenState {
         mounted &&
         ownerRevision == MiauCloud.localAccountRevision.value &&
         items.any(
-          (entry) => entry.id == next.id &&
-              encodeLibrary([entry]) == expected,
+          (entry) => entry.id == next.id && encodeLibrary([entry]) == expected,
         );
     final targets = await chooseLocalEpubCleanup(
       [next],

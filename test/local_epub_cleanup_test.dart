@@ -23,11 +23,22 @@ void main() {
     expect(bookStatusOffersLocalCleanup(previous, read), isTrue);
     expect(bookStatusOffersLocalCleanup(previous, abandoned), isTrue);
     expect(bookStatusOffersLocalCleanup(read, read), isFalse);
-    expect(bookStatusOffersLocalCleanup(previous, book(MediaStatus.paused)), isFalse);
-    expect(bookStatusOffersLocalCleanup(previous, MediaEntry(
-      id: 'another', title: 'Outro', kind: MediaKind.book,
-      status: MediaStatus.completed,
-    )), isFalse);
+    expect(
+      bookStatusOffersLocalCleanup(previous, book(MediaStatus.paused)),
+      isFalse,
+    );
+    expect(
+      bookStatusOffersLocalCleanup(
+        previous,
+        MediaEntry(
+          id: 'another',
+          title: 'Outro',
+          kind: MediaKind.book,
+          status: MediaStatus.completed,
+        ),
+      ),
+      isFalse,
+    );
     expect(encodeLibrary([previous, read, abandoned]), before);
   });
 
