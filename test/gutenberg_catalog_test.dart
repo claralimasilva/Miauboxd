@@ -81,7 +81,16 @@ void main() {
         gutenbergEditionPage(books.first.id).toString(),
         'https://www.gutenberg.org/ebooks/21',
       );
+      expect(
+        gutenbergEditionCover(books.first.id).toString(),
+        'https://www.gutenberg.org/cache/epub/21/pg21.cover.medium.jpg',
+      );
+      expect(books.map((b) => b.poster), [
+        'https://www.gutenberg.org/cache/epub/21/pg21.cover.medium.jpg',
+        'https://www.gutenberg.org/cache/epub/22/pg22.cover.medium.jpg',
+      ]);
       expect(gutenbergEditionPage('gutenberg:21/epub'), isNull);
+      expect(gutenbergEditionCover('gutenberg:21/epub'), isNull);
       expect(shelf.search('mare invalida'), isEmpty);
       expect(
         () => GutenbergLocalCatalog.parse(bytes('Title,ID\nExample,1')),

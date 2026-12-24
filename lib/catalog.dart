@@ -990,7 +990,18 @@ class Catalog {
     String tmdb = '',
   }) async {
     if (entry.kind == MediaKind.book) {
-      if (gutenbergEditionPage(entry.id) != null) return entry;
+      if (gutenbergEditionPage(entry.id) != null) {
+        final cover = gutenbergCoverForEdition(entry.id);
+        if (!validCatalogPoster(entry.poster) &&
+            cover != null &&
+            cover.isNotEmpty) {
+          return fillMissingWorkMetadata(
+            entry,
+            MediaEntry.fromJson({...entry.toJson(), 'poster': cover}),
+          );
+        }
+        return entry;
+      }
       if (isMangaCatalogId(entry.id)) {
         return _mangaCatalog.details(entry);
       }
