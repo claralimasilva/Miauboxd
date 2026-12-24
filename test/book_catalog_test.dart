@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -212,6 +213,51 @@ void main() {
   );
 
   test(
+    'cover lookup failure kind separates timeout, 429, 5xx and no match',
+    () async {
+      final reports = <Set<BookCoverFailureKind>>[];
+      Future<Object?> kindFor(MockClient client) async {
+        try {
+          await BookCatalog(
+            client,
+            timeout: const Duration(milliseconds: 20),
+          ).recoverCoverWithStatus(
+            title: 'A Maré',
+            author: 'Ana',
+            isbn: '',
+            onFailureKinds: reports.add,
+          );
+          return null;
+        } on BookCoverLookupUnavailable catch (e) {
+          return e.kind;
+        }
+      }
+
+      expect(
+        await kindFor(MockClient((_) async => json({}, 429))),
+        BookCoverFailureKind.rateLimited,
+      );
+      expect(
+        await kindFor(MockClient((_) async => json({}, 503))),
+        BookCoverFailureKind.serverError,
+      );
+      expect(
+        await kindFor(MockClient((_) => Completer<http.Response>().future)),
+        BookCoverFailureKind.timeout,
+      );
+      expect(reports, [
+        {BookCoverFailureKind.rateLimited},
+        {BookCoverFailureKind.serverError},
+        {BookCoverFailureKind.timeout},
+      ]);
+      expect(await kindFor(MockClient((_) async => json({}, 404))), isNull);
+      expect(await kindFor(MockClient((_) async => json({}))), isNull);
+      expect(reports, hasLength(3));
+      expect(classifyCoverHttpFailure(400), BookCoverFailureKind.other);
+    },
+  );
+
+  test(
     'cover lookup distinguishes provider outage from an empty result',
     () async {
       final failed = BookCatalog(MockClient((_) async => json({}, 503)));
@@ -234,6 +280,7 @@ void main() {
     'a timeout and an available empty catalog are partial success',
     () async {
       var partial = 0;
+      Set<BookCoverFailureKind>? reasons;
       final catalog = BookCatalog(
         MockClient((request) async {
           if (request.url.host == 'www.googleapis.com') {
@@ -253,10 +300,73 @@ void main() {
           isbn: '',
           language: 'pt',
           onPartialAvailability: () => partial++,
+          onFailureKinds: (value) => reasons = value,
         ),
         isEmpty,
       );
       expect(partial, 1);
+      expect(reasons, {BookCoverFailureKind.timeout});
+    },
+  );
+
+  test('mixed partial reports all reasons once', () async {
+    Set<BookCoverFailureKind>? reasons;
+    var partial = 0, reports = 0;
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') return json({}, 429);
+        if (request.url.host == 'openlibrary.org') return json({}, 503);
+        return json({'resultCount': 0, 'results': []});
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'A Maré',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        onPartialAvailability: () => partial++,
+        onFailureKinds: (value) {
+          reasons = value;
+          reports++;
+        },
+      ),
+      isEmpty,
+    );
+    expect(partial, 1);
+    expect(reports, 1);
+    expect(reasons, {
+      BookCoverFailureKind.rateLimited,
+      BookCoverFailureKind.serverError,
+    });
+  });
+
+  test(
+    'stale response has generic reason without guessing HTTP status',
+    () async {
+      Set<BookCoverFailureKind>? reasons;
+      final catalog = BookCatalog(
+        MockClient(
+          (_) async =>
+              http.Response('{}', 200, headers: {'x-miau-stale': 'true'}),
+        ),
+      );
+      await expectLater(
+        catalog.recoverCoverWithStatus(
+          title: 'A Maré',
+          author: 'Ana Silva',
+          isbn: '',
+          onFailureKinds: (value) => reasons = value,
+        ),
+        throwsA(
+          isA<BookCoverLookupUnavailable>().having(
+            (error) => error.kind,
+            'kind',
+            BookCoverFailureKind.other,
+          ),
+        ),
+      );
+      expect(reasons, {BookCoverFailureKind.other});
     },
   );
 
@@ -285,6 +395,7 @@ void main() {
         title: 'A Maré',
         author: 'Ana Silva',
         isbn: '',
+        onFailureKinds: (_) => fail('A cover resolved despite provider error'),
       ),
       'https://is1-ssl.mzstatic.com/image/thumb/a.jpg',
     );

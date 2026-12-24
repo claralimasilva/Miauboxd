@@ -1,5 +1,7 @@
 # Próxima versão
 
+- A busca de capas de livros mostra os motivos das consultas pendentes: tempo esgotado, limite de consultas (429), resposta indisponível (5xx) ou fonte indisponível sem causa identificada. Uma consulta pode ter mais de um motivo; a ausência de correspondência continua separada, sem novas chamadas.
+
 - Na ficha de novelas, a lista de capítulos mostra uma prévia da sinopse disponível no TMDB ou TVmaze. Toque no capítulo para ler o texto completo. A proteção contra spoilers também vale para essas prévias.
 
 - As edições do Project Gutenberg agora exibem suas capas oficiais quando disponíveis, usando o cache de capas e mantendo o ícone de livro quando uma edição não tem imagem, sem consultas extras a cada página. Na ficha da obra, o botão **Ver edição no Project Gutenberg** abre um aviso curto explicando como abrir a página oficial, baixar o EPUB e importá-lo no leitor do Miauboxd.
