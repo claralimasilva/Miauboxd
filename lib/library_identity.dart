@@ -294,6 +294,18 @@ MediaEntry fillMissingWorkMetadata(
   if (entry.source.isEmpty && entry.sourceUrl.isEmpty) {
     json['sourceUrl'] = candidate.sourceUrl;
   }
+  // The selected candidate can enrich a legacy entry without replacing its
+  // original source. Preserve attribution for any incorporated Tenrai data.
+  if (isTenraiSource(candidate.source) &&
+      (json['poster'] != entry.poster ||
+          json['synopsis'] != entry.synopsis ||
+          json['releaseYear'] != entry.releaseYear ||
+          json['externalRating'] != entry.externalRating ||
+          (entry.genres.isEmpty && candidate.genres.isNotEmpty) ||
+          json['runtimeMinutes'] != entry.runtimeMinutes ||
+          json['sourceUrl'] != entry.sourceUrl)) {
+    json['source'] = withTenraiAttribution(entry.source);
+  }
   final aliases = {...entry.externalIds, ...catalogIdentifiers(candidate)}
     ..remove(entry.id);
   json['externalIds'] = aliases.toList();

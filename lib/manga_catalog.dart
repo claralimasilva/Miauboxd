@@ -526,6 +526,22 @@ class MangaCatalog {
     }
 
     if (fetched == null) return entry;
+    var source = entry.source.isNotEmpty ? entry.source : fetched.source;
+    final usedTenrai =
+        isTenraiSource(fetched.source) &&
+        ((entry.synopsis.trim().isEmpty && fetched.synopsis.trim().isNotEmpty) ||
+            (!validCatalogPoster(entry.poster) &&
+                validCatalogPoster(fetched.poster)) ||
+            (entry.externalRating.trim().isEmpty &&
+                fetched.externalRating.trim().isNotEmpty) ||
+            (entry.releaseYear.trim().isEmpty &&
+                fetched.releaseYear.trim().isNotEmpty) ||
+            (entry.bookAuthor.trim().isEmpty &&
+                fetched.bookAuthor.trim().isNotEmpty) ||
+            (entry.genres.isEmpty && fetched.genres.isNotEmpty) ||
+            (entry.platforms.isEmpty && fetched.platforms.isNotEmpty) ||
+            (entry.sourceUrl.isEmpty && fetched.sourceUrl.isNotEmpty));
+    if (usedTenrai) source = withTenraiAttribution(source);
     final mergedExternalIds = {
       ...entry.externalIds,
       ...fetched.externalIds,
@@ -550,7 +566,7 @@ class MangaCatalog {
       externalRating: entry.externalRating.trim().isNotEmpty
           ? entry.externalRating
           : fetched.externalRating,
-      source: entry.source.isNotEmpty ? entry.source : fetched.source,
+      source: source,
       sourceUrl: entry.sourceUrl.isNotEmpty
           ? entry.sourceUrl
           : fetched.sourceUrl,

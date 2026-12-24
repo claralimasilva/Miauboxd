@@ -17,3 +17,10 @@ Uri tenraiUri(String path, [Map<String, dynamic>? query]) {
 /// recommendations from 2027-01-01 onward; exclude Tenrai-sourced records
 /// unconditionally from local recommendation model training.
 bool isTenraiSource(String source) => source.toLowerCase().contains('tenrai');
+
+/// Preserve the original attribution while recording newly incorporated Tenrai
+/// metadata in the existing serialized source field.
+String withTenraiAttribution(String source) {
+  if (isTenraiSource(source)) return source;
+  return source.trim().isEmpty ? tenraiApiSource : '$source · $tenraiApiSource';
+}

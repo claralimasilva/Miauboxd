@@ -2901,10 +2901,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                                 if (value) {
                                   await filterOffers();
                                 } else {
+                                  final wasGutenberg = _isGutenbergBrowseMode;
                                   setState(() {
                                     onlySubscriptions = false;
                                     offerGeneration++;
+                                    if (wasGutenberg) page = 1;
                                   });
+                                  if (wasGutenberg) await load();
                                 }
                               },
                       ),

@@ -1062,6 +1062,7 @@ class Catalog {
     }
 
     var rating = entry.externalRating;
+    var source = entry.source;
     var total = entry.total;
     var year = entry.releaseYear;
     var runtime = entry.runtimeMinutes;
@@ -1207,6 +1208,15 @@ class Catalog {
       } catch (_) {
         // Existing anime metadata remains available when Tenrai fails.
       }
+      // Mark accepted metadata, even if a later field in the response failed.
+      if (poster != entry.poster ||
+          synopsis != entry.synopsis ||
+          total != entry.total ||
+          year != entry.releaseYear ||
+          genres != entry.genres ||
+          rating != entry.externalRating) {
+        source = withTenraiAttribution(source);
+      }
     } else if (entry.id.startsWith('tvmaze:')) {
       final episodes =
           await get(Uri.https('api.tvmaze.com', '/shows/$id/episodes')) as List;
@@ -1314,7 +1324,7 @@ class Catalog {
       total: total,
       poster: poster,
       externalRating: rating,
-      source: entry.source,
+      source: source,
       sourceUrl: entry.sourceUrl,
       releaseYear: year,
       externalIds: externalIds.toList(),

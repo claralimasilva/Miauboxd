@@ -205,6 +205,23 @@ void main() {
         var remoteCalls = 0;
         final mockClient = MockClient((request) async {
           remoteCalls++;
+          if (request.url.host == 'www.googleapis.com' &&
+              request.url.queryParameters['q'] == 'Obra Gutenberg 15') {
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'id': 'remote15',
+                    'volumeInfo': {
+                      'title': 'Obra Gutenberg 15 Remota',
+                      'authors': ['Autor Remoto'],
+                    },
+                  },
+                ],
+              }),
+              200,
+            );
+          }
           if (request.url.host == 'graphql.anilist.co') {
             return http.Response('{"data":{"Page":{"media":[]}}}', 200);
           }
@@ -375,7 +392,36 @@ void main() {
         expect(find.textContaining('Obra Gutenberg 15 ·'), findsOneWidget);
         expect(remoteCalls, callsBeforeBrowse);
 
-        // Turning off "Nas minhas assinaturas" preserves other remote book sources.
+        // Submitting a new title during local browse must stay offline.
+        final mainSearch = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.labelText ==
+                  'Buscar obras, artistas ou @usuário',
+        );
+        await tester.scrollUntilVisible(
+          mainSearch,
+          -200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(mainSearch),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(mainSearch, 'Obra Gutenberg 15');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Project Gutenberg — 1 edição'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Project Gutenberg — 1 edição'), findsOneWidget);
+        expect(remoteCalls, callsBeforeBrowse);
+
+        // Leaving local browse must load the same submitted title once,
+        // rather than leaving an empty remote section until another search.
         await Scrollable.ensureVisible(
           tester.element(find.text('Nas minhas assinaturas')),
           alignment: 0.5,
@@ -384,11 +430,12 @@ void main() {
         await tester.tap(find.text('Nas minhas assinaturas'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
-          find.textContaining('Livro Remoto OpenLibrary').first,
+          find.textContaining('Obra Gutenberg 15 Remota').first,
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.textContaining('Livro Remoto OpenLibrary'), findsWidgets);
+        expect(find.textContaining('Obra Gutenberg 15 Remota'), findsWidgets);
+        expect(remoteCalls, callsBeforeBrowse + 1);
         expect(tester.takeException(), isNull);
       },
     );
