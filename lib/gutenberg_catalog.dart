@@ -43,6 +43,24 @@ Uri? gutenbergEditionCover(String id) {
         );
 }
 
+/// The installed CSV wins, including an explicit empty cover. A missing
+/// edition can use the official, deterministic URL without catalog I/O.
+String? gutenbergCoverForEdition(String id) =>
+    GutenbergLocalCatalog.installed?.posterForEdition(id) ??
+    gutenbergEditionCover(id)?.toString();
+
+/// Only a previously saved edition can gain a display-only legacy fallback.
+/// An unsaved CSV result that had no cover stays that way.
+String gutenbergSavedDisplayCover(MediaEntry entry, {required bool saved}) {
+  if (!saved ||
+      entry.kind != MediaKind.book ||
+      entry.isFanfic ||
+      entry.poster.trim().isNotEmpty) {
+    return entry.poster;
+  }
+  return gutenbergCoverForEdition(entry.id) ?? entry.poster;
+}
+
 Uri? gutenbergEditionPageFromUrl(String rawUrl) {
   final uri = Uri.tryParse(rawUrl.trim());
   if (uri == null ||
@@ -144,10 +162,10 @@ class GutenbergBrowsePage {
 
 class GutenbergLocalCatalog {
   GutenbergLocalCatalog._(this._editions)
-    : _byId = {for (final row in _editions) row.entry.id},
+    : _byId = {for (final row in _editions) row.entry.id: row.entry},
       _byTitle = _indexTitles(_editions);
 
-  final Set<String> _byId;
+  final Map<String, MediaEntry> _byId;
   final Map<String, List<MediaEntry>> _byTitle;
   List<String>? _availableLanguages;
 
@@ -162,6 +180,9 @@ class GutenbergLocalCatalog {
     return result;
   }
 
+  /// The empty string is an explicit missing cover; null means no edition.
+  String? posterForEdition(String id) => _byId[id]?.poster;
+
   /// Check the installed CSV only. An exact catalog ID is authoritative.
   /// Other records require an exact normalized title and author; an explicit
   /// language mismatch, fanfic or title-only match must never qualify.
@@ -172,7 +193,7 @@ class GutenbergLocalCatalog {
       ...book.externalIds,
     ].where((id) => gutenbergEditionPage(id) != null).toList();
     if (explicitIds.isNotEmpty) {
-      return explicitIds.any(_byId.contains);
+      return explicitIds.any(_byId.containsKey);
     }
     final title = _normalized(book.title);
     final author = _authorKey(book.bookAuthor);

@@ -1361,7 +1361,10 @@ class _EntryDialogState extends State<EntryDialog> {
             child: const SizedBox.shrink(),
             imageBuilder: (provider) {
               final poster = ExpandableWorkPoster(
-                url: currentEntry!.poster,
+                url: gutenbergSavedDisplayCover(
+                  currentEntry!,
+                  saved: widget.isSaved == true,
+                ),
                 height: wide ? 220 : 200,
                 kind: widget.kind,
                 title: currentEntry!.title,

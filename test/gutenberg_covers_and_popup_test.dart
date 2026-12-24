@@ -137,6 +137,16 @@ void main() {
       // Already-populated entries return identical instance immediately.
       expect(await catalog.details(enriched), same(enriched));
       expect(httpCalls, 0);
+
+      GutenbergLocalCatalog.installed = GutenbergLocalCatalog.parse(
+        _utf8Bytes(
+          'Text#,Type,Title,Language,Authors,Cover\r\n'
+          '1342,Text,Pride and Prejudice,en,"Austen, Jane",\r\n',
+        ),
+      );
+      expect(await catalog.details(legacy), same(legacy));
+      expect(legacy.poster, isEmpty);
+      expect(httpCalls, 0);
     });
 
     test('CoverImageCache remembers 404/410 missing covers for 6h and ignores transient errors', () async {
@@ -387,6 +397,89 @@ void main() {
   });
 
   group('BX-GUTENBERG — button replacement and guidance popup', () {
+    test(
+      'display fallback is saved-only and honors an explicit empty cover',
+      () {
+        final legacy = MediaEntry(
+          id: 'gutenberg:21',
+          title: 'Memórias Póstumas',
+          kind: MediaKind.book,
+          status: MediaStatus.planned,
+        );
+        const official =
+            'https://www.gutenberg.org/cache/epub/21/pg21.cover.medium.jpg';
+        expect(gutenbergSavedDisplayCover(legacy, saved: false), isEmpty);
+        expect(gutenbergSavedDisplayCover(legacy, saved: true), official);
+        expect(legacy.poster, isEmpty);
+
+        final manual = MediaEntry.fromJson({
+          ...legacy.toJson(),
+          'poster': 'https://example.org/my-cover.jpg',
+        });
+        expect(gutenbergSavedDisplayCover(manual, saved: true), manual.poster);
+        final alias = MediaEntry.fromJson({
+          ...legacy.toJson(),
+          'id': 'local-book',
+          'externalIds': ['gutenberg:21'],
+        });
+        expect(gutenbergSavedDisplayCover(alias, saved: true), isEmpty);
+
+        GutenbergLocalCatalog.installed = GutenbergLocalCatalog.parse(
+          _utf8Bytes(
+            'Text#,Type,Title,Language,Authors,Cover\r\n'
+            '21,Text,Memórias Póstumas,pt,Assis,\r\n',
+          ),
+        );
+        expect(gutenbergSavedDisplayCover(legacy, saved: true), isEmpty);
+        expect(gutenbergSavedDisplayCover(legacy, saved: false), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'EntryDialog displays a saved legacy cover without modifying the work',
+      (tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final legacy = MediaEntry(
+          id: 'gutenberg:21',
+          title: 'Memórias Póstumas',
+          kind: MediaKind.book,
+          status: MediaStatus.planned,
+        );
+        const official =
+            'https://www.gutenberg.org/cache/epub/21/pg21.cover.medium.jpg';
+        // The widget receives the URL, but a known missing cover prevents
+        // any real image request in this test.
+        CoverImageCache.rememberUnavailable(
+          official,
+          HttpExceptionWithStatus(404, 'Not Found', uri: Uri.parse(official)),
+        );
+        for (final saved in [false, true]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: MiauboxdApp(prefs: prefs).theme(Brightness.light),
+              home: Scaffold(
+                body: EntryDialog(
+                  key: ValueKey(saved),
+                  kind: MediaKind.book,
+                  entry: legacy,
+                  prefs: prefs,
+                  isSaved: saved,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final poster = tester.widget<ExpandableWorkPoster>(
+            find.byType(ExpandableWorkPoster),
+          );
+          expect(poster.url, saved ? official : '');
+          expect(legacy.poster, isEmpty);
+          expect(legacy.status, MediaStatus.planned);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
     testWidgets('Gutenberg alias keeps original source attribution', (
       tester,
     ) async {
