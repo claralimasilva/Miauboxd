@@ -88,7 +88,7 @@ begin
     raise exception 'Draft edition cannot use supplement state';
   end if;
   if new.published then
-    if clock_timestamp() >= new.opens_at then raise exception 'Publish before opening'; end if;
+    if clock_timestamp() >= new.opens_at and (new.year <> 2026 or clock_timestamp() >= new.closes_at) then raise exception 'Publication window closed'; end if;
     if not exists (select 1 from public.miauboxd_award_nominees n
       where n.year = new.year and n.moderation = 'approved') then
       raise exception 'No approved nominees';
@@ -269,6 +269,96 @@ begin
   return new;
 end $fn$;
 revoke all on function miauboxd_award_private.guard_vote() from public, anon, authenticated;
+
+-- Gate the public nominee policy at its common source: the existing public
+-- works and aliases policies both consult nominees and inherit this restriction.
+-- Admin moderation remains security-definer and can inspect collecting books.
+drop policy if exists awards_public_nominees on public.miauboxd_award_nominees;
+create policy awards_public_nominees on public.miauboxd_award_nominees
+ for select to anon, authenticated using (moderation = 'approved' and exists (
+   select 1 from public.miauboxd_award_editions e
+   where e.year = miauboxd_award_nominees.year
+     and (e.published or e.nominees_visible)
+     and (e.books_supplement_state <> 'collecting' or miauboxd_award_nominees.kind <> 'book')
+ ));
+
+-- Closing an edition without opening its book supplement must still permit
+-- the original eight categories to be tallied and published. A supplement
+-- left collecting is never part of the results; existing legacy books (none)
+-- and supplements explicitly opened (open) retain their previous behavior.
+create or replace function public.miauboxd_award_tally(p_year integer) returns jsonb
+language plpgsql security invoker set search_path = '' as $
+declare e public.miauboxd_award_editions%rowtype; result jsonb;
+begin
+  select * into e from public.miauboxd_award_editions where year = p_year for update;
+  if not found or not e.published or clock_timestamp() < e.closes_at then
+    raise exception 'Edition not closed';
+  end if;
+  select results into result from public.miauboxd_award_tallies where year = p_year;
+  if found then return result; end if;
+  with counts as (
+    select n.category_key, n.work_id, count(v.work_id) as votes
+    from public.miauboxd_award_nominees n left join public.miauboxd_award_votes v
+      on v.year = n.year and v.category_key = n.category_key and v.work_id = n.work_id
+    where n.year = p_year and n.moderation = 'approved'
+      and (e.books_supplement_state <> 'collecting' or n.kind <> 'book')
+    group by n.category_key,n.work_id
+  ), ranked as (
+    select *, sum(votes) over (partition by category_key) as total,
+      max(votes) over (partition by category_key) as highest from counts
+  )
+  select jsonb_agg(jsonb_build_object('category',c.key,'total',
+    coalesce((select max(r.total) from ranked r where r.category_key=c.key),0),
+    'nominees',coalesce((select jsonb_agg(jsonb_build_object(
+      'work_id',r.work_id,'votes',r.votes,
+      'percent',case when r.total > 0 then round(100.0*r.votes/r.total,2) else 0 end,
+      'winner',r.votes > 0 and r.votes=r.highest) order by r.votes desc,r.work_id)
+      from ranked r where r.category_key=c.key),'[]'::jsonb)) order by c.key)
+  into result from public.miauboxd_award_categories c
+  where e.books_supplement_state <> 'collecting' or c.kind <> 'book';
+  insert into public.miauboxd_award_tallies(year,results) values(p_year,result);
+  return result;
+end $;
+revoke all on function public.miauboxd_award_tally(integer) from public, anon, authenticated;
+grant execute on function public.miauboxd_award_tally(integer) to service_role;
+
+create or replace function miauboxd_award_private.prepare_publication() returns trigger
+language plpgsql security invoker set search_path = '' as $
+declare e public.miauboxd_award_editions%rowtype; tally jsonb; payload jsonb;
+begin
+  select * into e from public.miauboxd_award_editions where year=new.year for share;
+  if not found or not e.published or clock_timestamp() < e.closes_at then
+    raise exception 'Edition not closed';
+  end if;
+  select results into tally from public.miauboxd_award_tallies where year=new.year;
+  if not found then raise exception 'Tally not available'; end if;
+  select jsonb_agg(jsonb_build_object(
+    'category', cat->>'category', 'total', (cat->>'total')::bigint,
+    'nominees', coalesce((select jsonb_agg(jsonb_build_object(
+      'work_id', w.id, 'title', w.title, 'votes', (n->>'votes')::bigint,
+      'percent', (n->>'percent')::numeric, 'winner', (n->>'winner')::boolean)
+      order by (n->>'votes')::bigint desc, w.title, w.id)
+      from jsonb_array_elements(cat->'nominees') n
+      join public.miauboxd_award_works w on w.id=(n->>'work_id')::uuid and w.year=new.year),
+      '[]'::jsonb)) order by cat->>'category')
+    into payload from jsonb_array_elements(tally) cat;
+  select coalesce(jsonb_agg(x order by x->>'category'),'[]'::jsonb) into new.categories
+    from jsonb_array_elements(payload) x where x->>'category' not in ('best_book','worst_book');
+  select coalesce(jsonb_agg(x order by x->>'category'),'[]'::jsonb) into new.book_categories
+    from jsonb_array_elements(payload) x where x->>'category' in ('best_book','worst_book')
+    and e.books_supplement_state <> 'collecting'
+    and exists(select 1 from public.miauboxd_award_nominees n
+      where n.year=new.year and n.kind='book' and n.moderation='approved');
+  if jsonb_array_length(new.book_categories) not in (0,2) then
+    raise exception 'Incomplete book tally';
+  end if;
+  if new.categories is null or jsonb_array_length(new.categories) <> 8 then
+    raise exception 'Incomplete tally';
+  end if;
+  new.published_at := clock_timestamp();
+  return new;
+end $;
+revoke all on function miauboxd_award_private.prepare_publication() from public, anon, authenticated;
 
 -- Public slate v3: keeps books hidden while books_supplement_state = 'collecting'
 -- and exposes books_supplement_state / book_nominations_open additively.
