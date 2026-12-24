@@ -55,7 +55,13 @@ class LocalDiscoverModel {
               .toSet()
               .toList()
         : const <String>[];
-    final artists = ArtistFeatureCache.read(entry).toList()..sort();
+    // MAL artist credits may come from Tenrai, even for an AniList work.
+    // Keep these IDs available for credits and explicit favorites, not ML.
+    final artists =
+        ArtistFeatureCache.read(entry)
+            .where((id) => !id.startsWith('mal:person:'))
+            .toList()
+          ..sort();
     return {
       for (final artist in artists.take(12))
         'artist:$artist': .65 / math.sqrt(math.max(1, artists.take(12).length)),

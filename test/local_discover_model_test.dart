@@ -87,6 +87,47 @@ void main() {
     },
   );
 
+  test('Tenrai MAL credits do not become learned features', () {
+    final anime = MediaEntry(
+      id: 'anilist:987654321',
+      title: 'AniList anime',
+      kind: MediaKind.anime,
+      source: 'AniList',
+      rating: 5,
+    );
+    ArtistFeatureCache.remember(anime, [
+      'mal:person:98765',
+      'anilist:staff:98765',
+      'tmdb:person:98765',
+      'tvmaze:person:98765',
+    ]);
+
+    expect(LocalDiscoverModel.feedback(anime), isNotNull);
+    final features = LocalDiscoverModel.contentFeatures(anime, discoverGenre);
+    expect(features, isNot(contains('artist:mal:person:98765')));
+    expect(features, contains('artist:anilist:staff:98765'));
+    expect(features, contains('artist:tmdb:person:98765'));
+    expect(features, contains('artist:tvmaze:person:98765'));
+    expect(ArtistFeatureCache.read(anime), contains('mal:person:98765'));
+    expect(
+      LocalDiscoverModel.favoriteAffinity(anime, {'mal:person:98765'}),
+      greaterThan(0),
+    );
+  });
+
+  test('memo invalidates when metadata gains Tenrai attribution', () {
+    final evidence = [
+      for (var i = 0; i < 3; i++) sample('memo-positive$i', 'Romance', 5),
+      for (var i = 0; i < 3; i++) sample('memo-negative$i', 'Terror', 1),
+    ];
+    final memo = DiscoverModelMemo();
+    expect(memo.read(evidence), isNotNull);
+    final attributed = MediaEntry.fromJson(
+      evidence.first.toJson()..['source'] = 'AniList · Tenrai / MyAnimeList',
+    );
+    expect(memo.read([attributed, ...evidence.skip(1)]), isNull);
+  });
+
   test('cached artist credits contribute without fetching additional data', () {
     MediaEntry film(int id, double rating) => MediaEntry(
       id: 'tmdb:movie:$id',

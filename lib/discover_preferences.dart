@@ -85,6 +85,7 @@ class DiscoverModelMemo {
                 if (pair.key.startsWith('episode:') && pair.value.isFinite)
                   pair.key: pair.value,
             },
+          entry.source,
           entry.releaseYear,
           entry.runtimeMinutes,
           entry.genres,
