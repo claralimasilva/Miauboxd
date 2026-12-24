@@ -78,6 +78,8 @@ void main() {
           ),
           home: SocialFeedPage(
             user: 'owner',
+            embedded: width == 320,
+            hideActivityConversation: width == 320,
             clientFactory: () => MockClient(
               (_) async => http.Response.bytes(
                 utf8.encode(jsonEncode(events.values.toList())),
@@ -89,6 +91,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(
+        find.text('Curtidas e respostas'),
+        width == 320 ? findsNothing : findsWidgets,
+      );
       for (final MapEntry(key: label, value: event) in events.entries) {
         final title = 'O Corpo ${event['id']}';
         expect(find.textContaining(title), findsOneWidget, reason: label);

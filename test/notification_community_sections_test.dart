@@ -5,6 +5,58 @@ import 'package:miauboxd/social_notifications_page.dart';
 import 'package:miauboxd/social_remote_library.dart';
 
 void main() {
+  test('dated opening prefers unread recency and ties notices', () {
+    final a = DateTime.utc(2026, 12, 23, 10);
+    final b = a.add(const Duration(hours: 1));
+    final c = b.add(const Duration(hours: 1));
+    expect(selectUnreadInboxSection(), InboxOpeningSection.notices);
+    expect(
+      selectUnreadInboxSection(notices: [a, c], releases: [b], digest: b),
+      InboxOpeningSection.notices,
+    );
+    expect(
+      selectUnreadInboxSection(notices: [a], releases: [c], digest: b),
+      InboxOpeningSection.releases,
+    );
+    expect(
+      selectUnreadInboxSection(notices: [a], releases: [b], digest: c),
+      InboxOpeningSection.activities,
+    );
+    expect(
+      selectUnreadInboxSection(notices: [c], releases: [c], digest: c),
+      InboxOpeningSection.notices,
+    );
+  });
+
+  testWidgets('ordinary bell defaults to notices; explicit Juntos wins', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SocialNotificationsPage(user: null, selectUnreadOnOpen: true),
+      ),
+    );
+    expect(find.text('Avisos'), findsOneWidget);
+    await tester.tap(find.text('Lançamentos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Avisos'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SocialNotificationsPage(
+          user: null,
+          friendsGroup: 'explicit-group',
+          selectUnreadOnOpen: true,
+        ),
+      ),
+    );
+    expect(find.text('Entre na Conta Miau para usar Juntos.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'feed push invalidates friends position only; cache remains account scoped',
     () {

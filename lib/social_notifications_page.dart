@@ -1389,6 +1389,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                 MaterialPageRoute(
                   builder: (_) => SocialNotificationsPage(
                     user: widget.user,
+                    selectUnreadOnOpen: true,
                     onOpen: widget.onOpen,
                     onOpenEpisode: widget.onOpenEpisode,
                     badgeCache: widget.badgeCache,
@@ -1524,6 +1525,33 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
 
 enum _InboxTab { releases, community, together }
 
+enum InboxOpeningSection { notices, releases, activities }
+
+/// Only evidence of unread, dated events can select a section.
+InboxOpeningSection selectUnreadInboxSection({
+  Iterable<DateTime> notices = const [],
+  Iterable<DateTime> releases = const [],
+  DateTime? digest,
+}) {
+  var section = InboxOpeningSection.notices;
+  DateTime? newest;
+  void consider(DateTime at, InboxOpeningSection candidate) {
+    if (newest == null || at.isAfter(newest!)) {
+      newest = at;
+      section = candidate;
+    }
+  }
+
+  for (final at in notices) {
+    consider(at, InboxOpeningSection.notices);
+  }
+  for (final at in releases) {
+    consider(at, InboxOpeningSection.releases);
+  }
+  if (digest != null) consider(digest, InboxOpeningSection.activities);
+  return section;
+}
+
 class SocialNotificationsPage extends StatefulWidget {
   const SocialNotificationsPage({
     super.key,
@@ -1531,6 +1559,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.initialPromotions = false,
     this.initialFriends = false,
     this.initialActivities = false,
+    this.selectUnreadOnOpen = false,
     this.friendsFocus,
     this.friendsGroup,
     this.friendsService,
@@ -1555,6 +1584,7 @@ class SocialNotificationsPage extends StatefulWidget {
   final bool initialPromotions;
   final bool initialFriends;
   final bool initialActivities;
+  final bool selectUnreadOnOpen;
   final FriendsWorkReference? friendsFocus;
 
   /// Juntos group to open once loaded, from a tapped invitation.
@@ -1583,8 +1613,16 @@ class SocialNotificationsPage extends StatefulWidget {
 
 class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     with WidgetsBindingObserver {
-  String get _user => widget.user!;
+  String get _user => _routeUser!;
   late final String? _localScope;
+  late final String? _routeUser;
+  bool _routeInvalidated = false;
+  bool get _routeStillCurrent =>
+      mounted &&
+      !_routeInvalidated &&
+      widget.user == _routeUser &&
+      MiauCloud.localAccountRevision.value == _friendsRevision &&
+      widget.releaseInbox?.scope == _localScope;
   List<ReleaseNotice> get _local => widget.releaseInbox?.scope == _localScope
       ? widget.releaseInbox?.notices ?? const []
       : const [];
@@ -1603,9 +1641,20 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   final _scroll = ScrollController();
   bool _restorePosition = true;
   bool get _showPreferences => widget.settingsOnly;
-  late _InboxTab _tab = widget.initialFriends || widget.friendsFocus != null
+  late bool _selectOnOpen =
+      widget.selectUnreadOnOpen &&
+      !widget.settingsOnly &&
+      !widget.initialPromotions &&
+      !widget.initialFriends &&
+      !widget.initialActivities &&
+      widget.friendsFocus == null &&
+      widget.friendsGroup == null;
+  late _InboxTab _tab =
+      widget.initialFriends ||
+          widget.friendsFocus != null ||
+          widget.friendsGroup != null
       ? _InboxTab.together
-      : widget.initialPromotions || widget.user == null
+      : widget.initialPromotions || (widget.user == null && !_selectOnOpen)
       ? _InboxTab.releases
       : _InboxTab.community;
   bool get _communityTab => _tab == _InboxTab.community;
@@ -1650,8 +1699,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     WidgetsBinding.instance.addObserver(this);
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
+    _routeUser = widget.user;
     widget.releaseInbox?.addListener(_localChanged);
     widget.coverReviews?.addListener(_localChanged);
+    if (widget.user == null) _selectOpeningSection();
     if (widget.user != null) {
       if (widget.settingsOnly) {
         _load();
@@ -1663,12 +1714,50 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   void _startCommunity() {
-    if (_communityStarted || widget.user == null) return;
+    if (!_routeStillCurrent || _communityStarted || _routeUser == null) return;
     _communityStarted = true;
     _restoreInbox();
   }
 
+  void _selectOpeningSection() {
+    if (!_selectOnOpen) return;
+    _selectOnOpen = false;
+    if (!_routeStillCurrent) return;
+    final queue = widget.coverReviews;
+    final section = selectUnreadInboxSection(
+      notices: [
+        for (final row in _rows)
+          if (!row.seen) row.at,
+        if (queue != null)
+          for (final kind in BookCoverNoticeKind.values)
+            if (queue.isNoticeVisible(kind) && queue.noticeAt(kind) != null)
+              queue.noticeAt(kind)!,
+      ],
+      releases: [
+        for (final notice in _local)
+          if (!notice.seen) notice.release.at,
+      ],
+      digest: _digest?.seen == false ? _digest!.at : null,
+    );
+    _tab = section == InboxOpeningSection.releases
+        ? _InboxTab.releases
+        : _InboxTab.community;
+    _activities = section == InboxOpeningSection.activities;
+    if (_activities) _visitedActivities = true;
+    _restorePosition = false;
+  }
+
+  @override
+  void didUpdateWidget(covariant SocialNotificationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user != widget.user) {
+      _selectOnOpen = false;
+      _routeInvalidated = true;
+    }
+  }
+
   void _selectTab(_InboxTab tab) {
+    _selectOnOpen = false;
     setState(() {
       _tab = tab;
       _promotionsTab = false;
@@ -1727,6 +1816,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             selected: {_activities},
             showSelectedIcon: false,
             onSelectionChanged: (value) {
+              _selectOnOpen = false;
               setState(() {
                 _activities = value.single;
                 if (_activities) _visitedActivities = true;
@@ -1762,6 +1852,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           onOpenEpisode: widget.onOpenEpisode,
           library: widget.library,
           embedded: true,
+          hideActivityConversation: true,
           cache: widget.activitiesCache,
         );
       },
@@ -1805,9 +1896,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
+    if (_routeStillCurrent &&
+        state == AppLifecycleState.resumed &&
         !_pushBusy &&
-        widget.user != null) {
+        _routeUser != null) {
       _readPush();
     }
   }
@@ -1821,7 +1913,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     WidgetsBinding.instance.removeObserver(this);
     widget.releaseInbox?.removeListener(_localChanged);
     widget.coverReviews?.removeListener(_localChanged);
-    if (widget.user != null && _enabled != null && _scroll.hasClients) {
+    if (_routeStillCurrent &&
+        _routeUser != null &&
+        _enabled != null &&
+        _scroll.hasClients) {
       widget.badgeCache?.savePosition(_user, _scroll.offset);
     }
     _scroll.dispose();
@@ -1833,9 +1928,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       error is CloudFailure ? error.message : AppFailure.describe(error);
 
   Future<void> _restoreInbox() async {
+    if (!_routeStillCurrent) return;
     try {
       await MiauCloud(_client).requireAccount(expectedUser: _user);
-      if (!mounted) return;
+      if (!_routeStillCurrent) return;
       final cached = widget.badgeCache?.readInbox(_user);
       if (cached == null) {
         await _load();
@@ -1850,11 +1946,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         _following.addAll(following);
         _offset = rows.length;
         _more = rows.length == SocialNotifications.pageSize;
+        _selectOpeningSection();
       });
       _restoreScroll();
       await _loadFriendRequests();
     } catch (_) {
-      if (mounted) await _load();
+      if (_routeStillCurrent) await _load();
     }
   }
 
@@ -1864,16 +1961,19 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final position = widget.badgeCache?.position(_user) ?? 0.0;
     if (position <= 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
+      if (!_routeStillCurrent || !_scroll.hasClients) return;
       _scroll.jumpTo(
         position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
       );
     });
   }
 
-  void _invalidateInbox() => widget.badgeCache?.invalidateInbox();
+  void _invalidateInbox() {
+    if (_routeStillCurrent) widget.badgeCache?.invalidateInbox();
+  }
 
   Future<void> _loadFriendRequests({bool append = false}) async {
+    if (!_routeStillCurrent) return;
     if (_friendBusy || widget.user == null || _showPreferences) return;
     final user = _user;
     setState(() {
@@ -1885,7 +1985,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         user,
         offset: append ? _friendRequests.length : 0,
       );
-      if (!mounted || widget.user != user) return;
+      if (!_routeStillCurrent || widget.user != user) return;
       setState(() {
         if (!append) _friendRequests.clear();
         for (final row in rows) {
@@ -1896,36 +1996,41 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         _friendMore = rows.length == SocialNotifications.friendRequestPageSize;
       });
     } catch (error) {
-      if (!mounted || widget.user != user) return;
+      if (!_routeStillCurrent || widget.user != user) return;
       setState(() {
         _friendRequests.clear();
         _friendMore = false;
         _friendError = _message(error);
       });
     } finally {
-      if (mounted) setState(() => _friendBusy = false);
+      if (_routeStillCurrent) setState(() => _friendBusy = false);
     }
   }
 
   Future<void> _resolveFriend(FriendRequestNotice request, bool accept) async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     if (_friendBusy || _resolvingFriends.isNotEmpty) return;
     final user = _user;
     setState(() => _resolvingFriends.add(request.id));
     try {
       await _service.resolveFriendRequest(user, request, accept: accept);
-      if (!mounted || widget.user != user) return;
+      if (!_routeStillCurrent || widget.user != user) return;
       setState(() => _friendRequests.removeWhere((r) => r.id == request.id));
       _invalidateInbox();
       await _loadFriendRequests();
     } catch (error) {
-      if (!mounted || widget.user != user) return;
+      if (!_routeStillCurrent || widget.user != user) return;
       setState(() => _friendError = _message(error));
     } finally {
-      if (mounted) setState(() => _resolvingFriends.remove(request.id));
+      if (_routeStillCurrent) {
+        setState(() => _resolvingFriends.remove(request.id));
+      }
     }
   }
 
   Future<void> _load({bool append = false}) async {
+    if (!_routeStillCurrent) return;
     if (_busy || widget.user == null) return;
     setState(() {
       _busy = true;
@@ -1942,9 +2047,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               digest: _digest,
             )
           : await _service.inboxStatus(_user);
+      if (!_routeStillCurrent) return;
       final enabled = status.socialEnabled;
       if (widget.settingsOnly) {
-        if (mounted) {
+        if (_routeStillCurrent) {
           setState(() {
             _enabled = enabled;
             _weeklyEnabled = status.weeklyEnabled;
@@ -1955,11 +2061,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       final data = enabled
           ? await _service.list(_user, offset: append ? _offset : 0)
           : <SocialNotice>[];
+      if (!_routeStillCurrent) return;
       final following = await _connections.followingStatusForIds(
         data.where((row) => row.kind <= 1).map((row) => row.actor),
         expectedUser: _user,
       );
-      if (!mounted) return;
+      if (!_routeStillCurrent) return;
       setState(() {
         if (!append) {
           _rows.clear();
@@ -1975,6 +2082,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         for (final row in data) {
           if (!_rows.any((r) => r.id == row.id)) _rows.add(row);
         }
+        if (!append) _selectOpeningSection();
       });
       if (!append) {
         widget.badgeCache?.storeInbox(
@@ -1987,7 +2095,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       }
       _restoreScroll();
     } catch (error) {
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() {
           _invalidateInbox();
           _error = _message(error);
@@ -1996,25 +2104,28 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           _weeklyEnabled = null;
           _digest = null;
           _more = false;
+          _selectOpeningSection();
         });
       }
     } finally {
       await friends;
-      if (mounted) setState(() => _busy = false);
+      if (_routeStillCurrent) setState(() => _busy = false);
     }
   }
 
   Future<void> _change(Future<void> Function() action) async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();
       _invalidateInbox();
-      if (!mounted) return;
+      if (!_routeStillCurrent) return;
       setState(() => _busy = false);
       await _load();
     } catch (error) {
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() {
           _busy = false;
           _error = _message(error);
@@ -2024,9 +2135,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _followBack(SocialNotice row) async {
+    if (!_routeStillCurrent) return;
     final status = await _connections.followingStatusForIds([
       row.actor,
     ], expectedUser: _user);
+    if (!_routeStillCurrent) return;
     if (!status.containsKey(row.actor)) {
       await _connections.follow(row.actor, expectedUser: _user);
     }
@@ -2034,7 +2147,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   Future<void> _accept(SocialNotice row) => _change(() async {
     await _connections.accept(row.actor, expectedUser: _user);
-    if (!mounted || _following.containsKey(row.actor)) return;
+    if (!mounted || !_routeStillCurrent || _following.containsKey(row.actor)) {
+      return;
+    }
     final followBack = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -2053,7 +2168,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         ],
       ),
     );
-    if (mounted && followBack == true) await _followBack(row);
+    if (_routeStillCurrent && followBack == true) await _followBack(row);
   });
 
   Widget _followActions(SocialNotice row) {
@@ -2079,6 +2194,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               ? null
               : () => _change(() async {
                   await _followBack(row);
+                  if (!_routeStillCurrent) return;
                   await _service.mark(_user, row.id);
                   _invalidateInbox();
                 }),
@@ -2095,12 +2211,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _markRead(SocialNotice row) async {
+    if (!_routeStillCurrent) return;
     if (!row.seen) {
       await _service.mark(_user, row.id);
     } else {
       await MiauCloud(_client).requireAccount(expectedUser: _user);
     }
-    if (!mounted) return;
+    if (!_routeStillCurrent) return;
     setState(() {
       final index = _rows.indexWhere((notice) => notice.id == row.id);
       if (index >= 0) _rows[index] = _rows[index].asSeen();
@@ -2108,6 +2225,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _open(SocialNotice row) async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     if (_busy) return;
     setState(() => _busy = true);
     final revision = SocialConnections.revision;
@@ -2115,7 +2234,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     try {
       if (row.kind <= 2) {
         await _markRead(row);
-        if (!mounted) return;
+        if (!mounted || !_routeStillCurrent) return;
         if (row.kind == 0) {
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -2156,18 +2275,20 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             ],
           ),
         );
-        if (!mounted || allowed != true) return;
+        if (!_routeStillCurrent || allowed != true) return;
         if (row.post != null) {
           if (!await _service.visible(_user, row)) {
             throw const CloudFailure('A publicação não está mais disponível.');
           }
+          if (!_routeStillCurrent) return;
           final posts = CommunityPosts(MiauCloud(_client));
           final post = await posts.readById(row.post!, user: _user);
+          if (!_routeStillCurrent) return;
           if (post == null) {
             throw const CloudFailure('A publicação não está mais disponível.');
           }
           await _markRead(row);
-          if (!mounted) return;
+          if (!mounted || !_routeStillCurrent) return;
           revalidate = true;
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -2182,11 +2303,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           return;
         }
         final target = await _service.target(_user, row);
+        if (!_routeStillCurrent) return;
         if (target == null) {
           throw const CloudFailure('A publicação não está mais disponível.');
         }
         await _markRead(row);
-        if (!mounted) return;
+        if (!mounted || !_routeStillCurrent) return;
         revalidate = true;
         await showDialog<void>(
           context: context,
@@ -2203,12 +2325,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       }
     } catch (error) {
       revalidate = true;
-      if (mounted) {
+      if (mounted && _routeStillCurrent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(_message(error))));
       }
     } finally {
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() => _busy = false);
         if (revalidate || revision != SocialConnections.revision) {
           _invalidateInbox();
@@ -2219,14 +2341,15 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _readPush({AndroidPushResult? failure}) async {
+    if (!_routeStillCurrent) return;
     if (!isAndroidNative) return;
     final generation = ++_pushReadGeneration;
-    final state = await AndroidSocialPush.state(user: widget.user);
-    if (!mounted || generation != _pushReadGeneration) return;
+    final state = await AndroidSocialPush.state(user: _routeUser);
+    if (!_routeStillCurrent || generation != _pushReadGeneration) return;
     setState(() {
       _pushChecked = true;
       _pushConfigured = state.isEmpty || state['configured'] == true;
-      _pushActive = AndroidSocialPush.isRegistered(state, widget.user);
+      _pushActive = AndroidSocialPush.isRegistered(state, _routeUser);
       _pushWanted = state['wanted'] == true;
       _pushProblem =
           failure ??
@@ -2257,6 +2380,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _togglePush(bool enabled) async {
+    if (!_routeStillCurrent) return;
     if (_pushBusy || widget.user == null) return;
     setState(() => _pushBusy = true);
     AndroidPushResult? failure;
@@ -2264,7 +2388,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       if (enabled) {
         final result = await AndroidSocialPush.syncDetailed(
           enable: true,
-          expectedUser: widget.user,
+          expectedUser: _routeUser,
         );
         if (!result.success) {
           failure = result;
@@ -2277,25 +2401,27 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       failure = AndroidPushResult.binding;
     } finally {
       await _readPush(failure: failure);
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() => _pushBusy = false);
       }
     }
   }
 
   Future<void> _markAll() async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     final scope = _localScope;
     if (scope != null) {
       await widget.releaseInbox?.markAll(expectedScope: scope);
     }
-    if (mounted && (_enabled == true || _digest?.seen == false)) {
+    if (_routeStillCurrent && (_enabled == true || _digest?.seen == false)) {
       if (_busy) return;
       setState(() => _busy = true);
       try {
         if (_enabled == true) {
           await _service.markAll(_user);
           _invalidateInbox();
-          if (!mounted) return;
+          if (!_routeStillCurrent) return;
           setState(() {
             for (var i = 0; i < _rows.length; i++) {
               _rows[i] = _rows[i].asSeen();
@@ -2306,20 +2432,22 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         if (digest != null && !digest.seen) {
           await _service.markDigest(_user, id: digest.id);
           _invalidateInbox();
-          if (!mounted) return;
+          if (!_routeStillCurrent) return;
           setState(() {
             _digest = WeeklyDigestNotice(digest.id, digest.at, true);
           });
         }
       } catch (error) {
-        if (mounted) setState(() => _error = _message(error));
+        if (_routeStillCurrent) setState(() => _error = _message(error));
       } finally {
-        if (mounted) setState(() => _busy = false);
+        if (_routeStillCurrent) setState(() => _busy = false);
       }
     }
   }
 
   Future<void> _openDigest() async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     if (_busy || widget.user == null) return;
     final digest = _digest;
     if (digest == null) return;
@@ -2330,7 +2458,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       } else {
         await MiauCloud(_client).requireAccount(expectedUser: _user);
       }
-      if (!mounted) return;
+      if (!_routeStillCurrent) return;
       setState(() {
         _digest = WeeklyDigestNotice(digest.id, digest.at, true);
         _tab = _InboxTab.community;
@@ -2339,12 +2467,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         _visitedActivities = true;
       });
     } catch (error) {
-      if (mounted) {
+      if (mounted && _routeStillCurrent) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(_message(error))));
       }
     } finally {
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() => _busy = false);
       }
     }
@@ -2354,6 +2482,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   bool _refreshing = false;
 
   Future<void> _loadPrices() async {
+    if (!_routeStillCurrent) return;
     if (!priceAlertsEnabled || widget.user == null || _pricesBusy) return;
     setState(() {
       _pricesBusy = true;
@@ -2361,14 +2490,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     });
     try {
       final rows = await _priceAlerts.inbox(_user);
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() {
           _priceNotices = rows;
           _pricesLoaded = true;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() {
           _priceNotices = const [];
           _pricesLoaded = false;
@@ -2376,16 +2505,17 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         });
       }
     } finally {
-      if (mounted) setState(() => _pricesBusy = false);
+      if (_routeStillCurrent) setState(() => _pricesBusy = false);
     }
   }
 
   Future<void> _readPrices({PriceNotice? notice}) async {
+    if (!_routeStillCurrent) return;
     if (_pricesBusy || widget.user == null) return;
     setState(() => _pricesBusy = true);
     try {
       await _priceAlerts.mark(_user, id: notice?.id);
-      if (!mounted) return;
+      if (!_routeStillCurrent) return;
       setState(() {
         _priceNotices = [
           for (final row in _priceNotices)
@@ -2415,7 +2545,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         if (entry != null) await widget.onOpen?.call(entry);
       }
     } catch (_) {
-      if (mounted) {
+      if (_routeStillCurrent) {
         setState(() {
           _priceNotices = const [];
           _pricesLoaded = false;
@@ -2423,11 +2553,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         });
       }
     } finally {
-      if (mounted) setState(() => _pricesBusy = false);
+      if (_routeStillCurrent) setState(() => _pricesBusy = false);
     }
   }
 
   Future<void> _refreshAll() async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     if (_busy || _refreshing) return;
     final now = DateTime.now();
     final last = _lastGestureRefresh;
@@ -2442,17 +2574,19 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         return;
       }
       await widget.refreshLocal?.call();
-      if (mounted && widget.user != null) await _load();
+      if (_routeStillCurrent && _routeUser != null) await _load();
     } finally {
       _refreshing = false;
     }
   }
 
   Future<void> _openLocal(ReleaseNotice notice) async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     final scope = _localScope;
     if (scope == null || widget.releaseInbox?.scope != scope) return;
     await widget.releaseInbox?.mark(notice.id, expectedScope: scope);
-    if (mounted && widget.releaseInbox?.scope == scope) {
+    if (_routeStillCurrent && widget.releaseInbox?.scope == scope) {
       await widget.onOpenRelease?.call(notice.release.entryId);
     }
   }
@@ -2471,7 +2605,22 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: MiauCloud.localAccountRevision,
+    builder: (context, revision, _) {
+      if (!_routeStillCurrent || revision != _friendsRevision) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Notificações')),
+          body: const Center(
+            child: Text('A Conta Miau mudou. Reabra as notificações.'),
+          ),
+        );
+      }
+      return _buildInbox(context);
+    },
+  );
+
+  Widget _buildInbox(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
         widget.settingsOnly ? 'Ajustes de notificações' : 'Notificações',
@@ -2509,7 +2658,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             children: [
               ExcludeFocus(
                 excluding: _togetherTab || _activitiesVisible,
-                child: _notificationList(context),
+                child: Listener(
+                  onPointerDown: (_) => _selectOnOpen = false,
+                  child: _notificationList(context),
+                ),
               ),
               ExcludeFocus(
                 excluding: !_togetherTab,
@@ -2532,6 +2684,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     required bool updated,
     bool unrecognized = false,
   }) async {
+    if (!_routeStillCurrent) return;
+    _selectOnOpen = false;
     final queue = widget.coverReviews;
     if (queue == null) return;
     final revision = MiauCloud.localAccountRevision.value;
@@ -2579,7 +2733,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           trailing: IconButton(
             tooltip: 'Dispensar $title',
             icon: const Icon(Icons.close_rounded),
-            onPressed: () => queue.dismissNotice(kind),
+            onPressed: () {
+              if (!_routeStillCurrent) return;
+              _selectOnOpen = false;
+              queue.dismissNotice(kind);
+            },
           ),
           onTap: onTap,
         ),
@@ -2628,20 +2786,152 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     onTap: _busy ? null : () => _open(row),
   );
 
-  List<Widget> _chronologicalCommunityNotices() {
-    final merged = <({DateTime at, int order, Widget widget})>[];
+  Widget _friendRequestRow(FriendRequestNotice request) => MiauNotificationRow(
+    key: ValueKey('friend:${request.id}'),
+    leading: const Icon(Icons.person_add_alt_1_rounded),
+    title: Text('${request.name} quer ser seu amigo(a)'),
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_date(request.at)),
+        MiauAcceptDecline(
+          onAccept: _friendBusy || _resolvingFriends.isNotEmpty
+              ? null
+              : () => _resolveFriend(request, true),
+          onDecline: _friendBusy || _resolvingFriends.isNotEmpty
+              ? null
+              : () => _resolveFriend(request, false),
+        ),
+      ],
+    ),
+  );
+
+  Widget _digestRow(WeeklyDigestNotice digest) => MiauNotificationRow(
+    key: ValueKey('weekly:${digest.id}'),
+    leading: const Icon(Icons.dynamic_feed_rounded),
+    title: Text(
+      'Miau! Tem novidades de quem você segue.',
+      style: TextStyle(
+        fontWeight: digest.seen ? FontWeight.normal : FontWeight.bold,
+      ),
+    ),
+    subtitle: Text('Veja as atividades · ${_date(digest.at)}'),
+    unread: !digest.seen,
+    onTap: _busy ? null : _openDigest,
+  );
+
+  Widget _noticeGroupTitle(BuildContext context, String title, int count) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Text(
+          count == 0 ? title : '$title ($count)',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      );
+
+  List<Widget> _groupedCommunityNotices(BuildContext context) {
+    final friends = <({DateTime at, int order, Widget widget})>[];
+    final other = <({DateTime at, int order, Widget widget})>[];
     var seq = 0;
+    for (final request in _friendRequests) {
+      friends.add((
+        at: request.at,
+        order: seq++,
+        widget: _friendRequestRow(request),
+      ));
+    }
+    final digest = _digest;
+    if (digest != null) {
+      friends.add((at: digest.at, order: seq++, widget: _digestRow(digest)));
+    }
     for (final row in _rows) {
-      merged.add((at: row.at, order: seq++, widget: _socialNoticeRow(row)));
+      (row.kind <= 2 ? friends : other).add((
+        at: row.at,
+        order: seq++,
+        widget: _socialNoticeRow(row),
+      ));
     }
-    for (final cover in _coverNoticeItems()) {
-      merged.add((at: cover.at, order: seq++, widget: cover.widget));
+    void sort(List<({DateTime at, int order, Widget widget})> items) {
+      items.sort((a, b) {
+        final cmp = b.at.compareTo(a.at);
+        return cmp != 0 ? cmp : a.order.compareTo(b.order);
+      });
     }
-    merged.sort((a, b) {
-      final cmp = b.at.compareTo(a.at);
-      return cmp != 0 ? cmp : a.order.compareTo(b.order);
+
+    sort(friends);
+    sort(other);
+    final covers = _coverNoticeItems();
+    DateTime? newestCover;
+    final queue = widget.coverReviews;
+    if (queue != null) {
+      for (final kind in BookCoverNoticeKind.values) {
+        final at = queue.isNoticeVisible(kind) ? queue.noticeAt(kind) : null;
+        if (at != null && (newestCover == null || at.isAfter(newestCover))) {
+          newestCover = at;
+        }
+      }
+    }
+    final groups = <({DateTime? at, int order, List<Widget> rows})>[
+      if (covers.isNotEmpty)
+        (
+          at: newestCover,
+          order: 0,
+          rows: [
+            _noticeGroupTitle(
+              context,
+              'Busca de capas e correspondências',
+              covers.length,
+            ),
+            for (final cover in covers) cover.widget,
+          ],
+        ),
+      if (friends.isNotEmpty || _friendError != null || _friendMore)
+        (
+          at: friends.isEmpty ? null : friends.first.at,
+          order: 1,
+          rows: [
+            _noticeGroupTitle(context, 'Amigos', friends.length),
+            for (final item in friends) item.widget,
+            if (_friendError != null)
+              ListTile(
+                title: Text(_friendError!),
+                trailing: TextButton(
+                  onPressed: _friendBusy ? null : () => _loadFriendRequests(),
+                  child: const Text('Tentar novamente'),
+                ),
+              ),
+            if (_friendMore)
+              TextButton(
+                onPressed: _friendBusy || _resolvingFriends.isNotEmpty
+                    ? null
+                    : () => _loadFriendRequests(append: true),
+                child: const Text('Mais pedidos'),
+              ),
+          ],
+        ),
+      if (other.isNotEmpty)
+        (
+          at: other.first.at,
+          order: 2,
+          rows: [
+            _noticeGroupTitle(context, 'Outros avisos', other.length),
+            for (final item in other) item.widget,
+          ],
+        ),
+    ];
+    groups.sort((a, b) {
+      final left = a.at, right = b.at;
+      if (left != null && right != null) {
+        final cmp = right.compareTo(left);
+        if (cmp != 0) return cmp;
+      } else if (left != null) {
+        return -1;
+      } else if (right != null) {
+        return 1;
+      }
+      return a.order.compareTo(b.order);
     });
-    return [for (final item in merged) item.widget];
+    return [for (final group in groups) ...group.rows];
   }
 
   Widget _notificationList(BuildContext context) => RefreshIndicator(
@@ -2686,21 +2976,24 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   ? null
                   : (value) => _change(() async {
                       await _service.setEnabled(_user, value);
+                      if (!_routeStillCurrent) return;
                       if (isAndroidNative) {
                         // On disable clear the binding immediately, because
                         // a token already in the FCM queue must be ignored.
                         if (!value) {
                           final cloud = MiauCloud(_client);
                           await cloud.readSession();
-                          if (cloud.userId == widget.user) {
+                          if (!_routeStillCurrent) return;
+                          if (cloud.userId == _routeUser) {
                             await AndroidSocialPush.revoke(cloud);
                           }
                         }
                         // A deliberately enabled price watch may still
                         // request a device token when community is off.
+                        if (!_routeStillCurrent) return;
                         await AndroidSocialPush.syncDetailed(
                           force: true,
-                          expectedUser: widget.user,
+                          expectedUser: _routeUser,
                         );
                         await _readPush();
                       }
@@ -2782,6 +3075,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: () {
+                  _selectOnOpen = false;
                   setState(() => _promotionsTab = !_promotionsTab);
                   if (_promotionsTab && !_pricesLoaded) _loadPrices();
                 },
@@ -2873,7 +3167,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: widget.onOpenRelease == null
                       ? null
-                      : () => widget.onOpenRelease!(release.entryId),
+                      : () {
+                          if (!_routeStillCurrent) return;
+                          _selectOnOpen = false;
+                          widget.onOpenRelease!(release.entryId);
+                        },
                 ),
               const SizedBox(height: 12),
               Padding(
@@ -2920,57 +3218,6 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   'Entre na Conta Miau para ver as interações sociais.',
                 ),
               ),
-            for (final request in _friendRequests)
-              MiauNotificationRow(
-                key: ValueKey('friend:${request.id}'),
-                leading: const Icon(Icons.person_add_alt_1_rounded),
-                title: Text('${request.name} quer ser seu amigo(a)'),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_date(request.at)),
-                    MiauAcceptDecline(
-                      onAccept: _friendBusy || _resolvingFriends.isNotEmpty
-                          ? null
-                          : () => _resolveFriend(request, true),
-                      onDecline: _friendBusy || _resolvingFriends.isNotEmpty
-                          ? null
-                          : () => _resolveFriend(request, false),
-                    ),
-                  ],
-                ),
-              ),
-            if (_friendError != null)
-              ListTile(
-                title: Text(_friendError!),
-                trailing: TextButton(
-                  onPressed: _friendBusy ? null : () => _loadFriendRequests(),
-                  child: const Text('Tentar novamente'),
-                ),
-              ),
-            if (_friendMore)
-              TextButton(
-                onPressed: _friendBusy || _resolvingFriends.isNotEmpty
-                    ? null
-                    : () => _loadFriendRequests(append: true),
-                child: const Text('Mais pedidos'),
-              ),
-            if (_digest != null)
-              MiauNotificationRow(
-                key: ValueKey('weekly:${_digest!.id}'),
-                leading: const Icon(Icons.dynamic_feed_rounded),
-                title: Text(
-                  'Miau! Tem novidades de quem você segue.',
-                  style: TextStyle(
-                    fontWeight: _digest!.seen
-                        ? FontWeight.normal
-                        : FontWeight.bold,
-                  ),
-                ),
-                subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
-                unread: !_digest!.seen,
-                onTap: _busy ? null : _openDigest,
-              ),
             if (_busy && _enabled == null) const LinearProgressIndicator(),
             if (_error != null) ...[
               Text(_error!),
@@ -2991,7 +3238,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 !(widget.coverReviews?.hasVisibleNotices ?? false) &&
                 !_busy)
               const ListTile(title: Text('Nenhuma notificação recente.')),
-            ..._chronologicalCommunityNotices(),
+            ..._groupedCommunityNotices(context),
             if (_more)
               TextButton(
                 onPressed: _busy ? null : () => _load(append: true),
