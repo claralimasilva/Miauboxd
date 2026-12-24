@@ -290,13 +290,7 @@ Future<List<EpisodeRow>> loadEpisodes(
   if (rows.isEmpty && entry.total > 0) {
     return [
       for (var i = 1; i <= entry.total; i++)
-        EpisodeRow(
-          i,
-          1,
-          i,
-          isChapter: isChapter,
-          hasChapterIdentity: false,
-        ),
+        EpisodeRow(i, 1, i, isChapter: isChapter, hasChapterIdentity: false),
     ];
   }
   return rows;

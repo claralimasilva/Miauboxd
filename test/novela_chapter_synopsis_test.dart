@@ -177,10 +177,7 @@ void main() {
     );
     expect(rows.map((row) => row.isChapter), everyElement(isTrue));
     expect(rows.map((row) => row.hasChapterIdentity), everyElement(isFalse));
-    expect(
-      rows.first.chapterPreview(null, source: 'TMDB').synopsis,
-      isEmpty,
-    );
+    expect(rows.first.chapterPreview(null, source: 'TMDB').synopsis, isEmpty);
     expect(requests, ['/3/tv/42:pt-BR', '/3/tv/42/season/2:pt-BR']);
   });
 
