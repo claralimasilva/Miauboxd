@@ -119,7 +119,7 @@ $manifest
         ArchiveFile.string(
           'OPS/ch.xhtml',
           '<html><head><link rel="stylesheet" href="style.css"/></head>'
-          '<body><p>AAAA</p><h2>AAAA</h2></body></html>',
+              '<body><p>AAAA</p><h2>AAAA</h2></body></html>',
         ),
       );
     final book = LocalEpub.parse(
