@@ -198,7 +198,7 @@ class SharedCatalogResolver {
       );
       if (row['mal_id']?.toString() != number) return null;
       return entry(
-        'MAL',
+        tenraiApiSource,
         'https://myanimelist.net/anime/$number',
         _photo(_map(_map(row['images'])['jpg'])['image_url']),
         title: cleanText(row['title']),

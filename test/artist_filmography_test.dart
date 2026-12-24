@@ -9,8 +9,43 @@ import 'package:miauboxd/artist_catalog.dart';
 import 'package:miauboxd/artist_filmography.dart';
 import 'package:miauboxd/artist_page.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/local_discover_model.dart';
+import 'package:miauboxd/mal_catalog_api.dart';
 
 void main() {
+  test('Tenrai person filmography preserves source provenance', () async {
+    final client = MockClient((request) async {
+      expect(request.url.host, tenraiApiHost);
+      expect(request.url.path, '/v1/people/78231/full');
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'voices': [
+              {
+                'anime': {'mal_id': 78232, 'title': 'Anime'},
+                'character': {'name': 'Personagem'},
+              },
+            ],
+          },
+        }),
+        200,
+      );
+    });
+    final result = await ArtistFilmography(client).load(
+      const ArtistCredit(
+        id: 'mal:person:78231',
+        name: 'Dubladora',
+        role: ArtistRole.voiceActor,
+      ),
+    );
+    final entry = result.works.single.entry;
+    expect(entry.source, tenraiApiSource);
+    expect(entry.sourceUrl, 'https://myanimelist.net/anime/78232');
+    entry.rating = 5;
+    expect(LocalDiscoverModel.feedback(entry), isNull);
+    client.close();
+  });
+
   const person = ArtistCredit(
     id: 'tmdb:person:42',
     name: 'Artista',

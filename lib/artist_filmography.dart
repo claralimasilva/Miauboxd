@@ -263,7 +263,7 @@ class ArtistFilmography {
               poster: ArtistCatalog.photo(
                 _map(_map(anime['images'])['jpg'])['image_url'],
               ),
-              source: 'MAL',
+              source: tenraiApiSource,
               sourceUrl: 'https://myanimelist.net/anime/$workId',
             ),
             role,

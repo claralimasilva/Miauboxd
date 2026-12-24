@@ -109,6 +109,7 @@ import 'episode_preview.dart';
 import 'api_cache.dart';
 import 'book_catalog.dart';
 import 'catalog_synopsis.dart';
+import 'mal_catalog_api.dart' show withRestrictedSelectionAttribution;
 import 'catalog.dart';
 import 'episode_list.dart';
 import 'episode_confirmation.dart';

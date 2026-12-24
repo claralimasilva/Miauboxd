@@ -570,10 +570,17 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       );
       if (!mounted || selection == null) return;
+      final useCover = selection.cover && cover;
+      final useSummary = selection.summary && summary;
       next = MediaEntry.fromJson({
         ...base.toJson(),
-        if (selection.cover) 'poster': candidate.poster,
-        if (selection.summary) 'synopsis': cleanSummary,
+        'source': withRestrictedSelectionAttribution(
+          base.source,
+          candidate.source,
+          changed: useCover || useSummary,
+        ),
+        if (useCover) 'poster': candidate.poster,
+        if (useSummary) 'synopsis': cleanSummary,
       });
     }
     if (replaceBrokenPoster && next.poster == base.poster) {

@@ -84,7 +84,9 @@ class LocalDiscoverModel {
   /// Explicit ratings dominate. Completion alone is not proof of enjoyment.
   /// No activity or rating is missing evidence, not a negative example.
   static (double, double)? feedback(MediaEntry entry) {
-    if (entry.isSoftware || isTenraiSource(entry.source)) return null;
+    if (entry.isSoftware || isRestrictedLearningSource(entry.source)) {
+      return null;
+    }
     final rating = entry.rating;
     if (rating.isFinite && rating > 0 && rating <= 5) {
       if (rating >= 4) return (1.0, 1.0);
