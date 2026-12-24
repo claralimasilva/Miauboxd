@@ -323,10 +323,13 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
     }
   }
 
-  Future<SocialAttachmentDraft?> _fetch() async {
+  Future<SocialAttachmentDraft?> _fetchPreview() async {
     final reference = widget.reference;
     final id = reference.giphyId;
     if (id == null) {
+      if (widget.service case final SocialMediaThumbnailAccess thumbnails) {
+        return thumbnails.readThumbnail(widget.user, widget.target, reference);
+      }
       return widget.service.read(widget.user, widget.target, reference);
     }
     // The provider does not know who may see the post, so ask our server.
@@ -340,11 +343,21 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
     var status = _MediaStatus.unavailable;
     SocialAttachmentDraft? draft;
     try {
-      draft = await _cache.load(
-        reference.id,
-        _fetch,
-        wanted: () => mounted && reference == widget.reference && _near(),
-      );
+      final cachedFull = reference.giphyId == null
+          ? _cache.peek(SocialMediaCache.fullKey(reference.id))
+          : null;
+      if (cachedFull != null) {
+        draft = cachedFull;
+      } else {
+        final cacheKey = reference.giphyId == null
+            ? SocialMediaCache.thumbKey(reference.id)
+            : reference.id;
+        draft = await _cache.load(
+          cacheKey,
+          _fetchPreview,
+          wanted: () => mounted && reference == widget.reference && _near(),
+        );
+      }
       if (draft != null) status = _MediaStatus.shown;
     } on SocialMediaSkipped {
       status = _MediaStatus.idle;
@@ -376,10 +389,32 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
   void _open() {
     final draft = _draft;
     if (draft == null) return;
+    final needsFull = draft.giphyId == null && draft.isThumbnail;
+    // The feed can rebuild or remove this card while its dialog is open.
+    // Retrying must keep the exact attachment and account originally opened.
+    final reference = widget.reference;
+    final user = widget.user;
+    final target = widget.target;
+    final service = widget.service;
+    final cache = _cache;
+    final revision = _accountRevision;
+    bool stillAllowed() => revision == MiauCloud.localAccountRevision.value;
+    Future<SocialAttachmentDraft?> loadOriginal() async {
+      if (!stillAllowed() || reference.giphyId != null) return null;
+      return cache.load(
+        SocialMediaCache.fullKey(reference.id),
+        () => service.read(user, target, reference),
+        wanted: stillAllowed,
+      );
+    }
+
     showDialog<void>(
       context: context,
       useSafeArea: false,
-      builder: (_) => SocialMediaViewer(draft: draft),
+      builder: (_) => SocialMediaViewer(
+        draft: draft,
+        loadFull: needsFull ? loadOriginal : null,
+      ),
     );
   }
 
@@ -437,21 +472,58 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
       case _MediaStatus.shown when draft?.giphyId != null:
         return _tappable(SocialMediaImage(draft: draft!));
       case _MediaStatus.shown when provider != null && _pixels != null:
+        final showStaticGifBadge = _isGif && draft?.giphyId == null;
         return _box(
           context,
           child: _tappable(
-            TickerMode(
-              enabled: !MediaQuery.disableAnimationsOf(context),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image(
-                  image: provider,
-                  fit: BoxFit.contain,
-                  excludeFromSemantics: true,
-                  errorBuilder: (context, error, stack) =>
-                      const Icon(Icons.broken_image_outlined),
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                TickerMode(
+                  enabled:
+                      !showStaticGifBadge &&
+                      !MediaQuery.disableAnimationsOf(context),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image(
+                      image: provider,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                      errorBuilder: (context, error, stack) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
+                  ),
                 ),
-              ),
+                if (showStaticGifBadge)
+                  PositionedDirectional(
+                    end: 8,
+                    bottom: 8,
+                    child: ExcludeSemantics(
+                      child: DecoratedBox(
+                        key: const ValueKey('social-media-gif-badge'),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            'GIF',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         );
@@ -462,7 +534,7 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
 
   Widget _tappable(Widget child) => Semantics(
     button: true,
-    label: _isGif ? 'GIF. Ampliar' : 'Imagem. Ampliar',
+    label: _isGif ? 'GIF. Toque para ver animado e ampliar' : 'Imagem. Ampliar',
     child: InkWell(
       onTap: _open,
       borderRadius: BorderRadius.circular(12),
@@ -536,11 +608,14 @@ class _SocialMediaInlineState extends State<SocialMediaInline> {
   }
 }
 
-/// Full screen view of an attachment that is already on screen.
+/// Full screen view of an attachment. Displays the preview immediately and,
+/// when [loadFull] is provided for a lightweight thumbnail, loads the original
+/// full-resolution image or animated GIF on demand.
 class SocialMediaViewer extends StatefulWidget {
-  const SocialMediaViewer({super.key, required this.draft});
+  const SocialMediaViewer({super.key, required this.draft, this.loadFull});
 
   final SocialAttachmentDraft draft;
+  final Future<SocialAttachmentDraft?> Function()? loadFull;
 
   @override
   State<SocialMediaViewer> createState() => _SocialMediaViewerState();
@@ -548,9 +623,61 @@ class SocialMediaViewer extends StatefulWidget {
 
 class _SocialMediaViewerState extends State<SocialMediaViewer> {
   final _accountRevision = MiauCloud.localAccountRevision.value;
-  late final ImageProvider? _image = widget.draft.giphyId != null
+  late SocialAttachmentDraft _activeDraft = widget.draft;
+  ImageProvider? _image;
+  bool _loadingFull = false;
+  bool _fullFailed = false;
+
+  ImageProvider? _providerFor(SocialAttachmentDraft draft) =>
+      draft.giphyId != null
       ? null
-      : ResizeImage.resizeIfNeeded(2048, null, MemoryImage(widget.draft.bytes));
+      : ResizeImage.resizeIfNeeded(2048, null, MemoryImage(draft.bytes));
+
+  @override
+  void initState() {
+    super.initState();
+    _image = _providerFor(_activeDraft);
+    if (widget.loadFull != null) {
+      _loadFull();
+    }
+  }
+
+  Future<void> _loadFull() async {
+    final loader = widget.loadFull;
+    if (loader == null || _loadingFull) return;
+    setState(() {
+      _loadingFull = true;
+      _fullFailed = false;
+    });
+    try {
+      final full = await loader();
+      if (!mounted ||
+          _accountRevision != MiauCloud.localAccountRevision.value) {
+        return;
+      }
+      if (full != null) {
+        final next = _providerFor(full);
+        final previous = _image;
+        setState(() {
+          _activeDraft = full;
+          _image = next;
+          _loadingFull = false;
+        });
+        previous?.evict();
+      } else {
+        setState(() => _loadingFull = false);
+      }
+    } catch (_) {
+      if (!mounted ||
+          _accountRevision != MiauCloud.localAccountRevision.value) {
+        return;
+      }
+      setState(() {
+        _loadingFull = false;
+        _fullFailed = true;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -575,11 +702,11 @@ class _SocialMediaViewerState extends State<SocialMediaViewer> {
                 maxScale: 5,
                 child: Center(
                   child: _image == null
-                      ? SocialMediaImage(draft: widget.draft)
+                      ? SocialMediaImage(draft: _activeDraft)
                       : TickerMode(
                           enabled: !MediaQuery.disableAnimationsOf(context),
                           child: Image(
-                            image: _image,
+                            image: _image!,
                             fit: BoxFit.contain,
                             semanticLabel: 'Anexo ampliado',
                             errorBuilder: (context, error, stack) => const Icon(
@@ -592,6 +719,30 @@ class _SocialMediaViewerState extends State<SocialMediaViewer> {
               ),
             ),
           ),
+          if (_loadingFull)
+            const PositionedDirectional(
+              bottom: 16,
+              start: 16,
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          if (_fullFailed && !_loadingFull)
+            PositionedDirectional(
+              bottom: 12,
+              start: 16,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.black54,
+                ),
+                onPressed: _loadFull,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Carregar original'),
+              ),
+            ),
           PositionedDirectional(
             top: 8,
             end: 8,

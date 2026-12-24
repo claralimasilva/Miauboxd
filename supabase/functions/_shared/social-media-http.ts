@@ -1,5 +1,5 @@
 import { MAX_BYTES, socialMedia } from './social-media.ts'
-import type { MediaDependencies, MediaType, Target } from './social-media.ts'
+import type { MediaDependencies, MediaType, MediaVariant, Target } from './social-media.ts'
 
 interface HttpDependencies extends MediaDependencies {
   // Use signature-validated auth.getUser/token verification, not decoded JWT claims.
@@ -118,10 +118,13 @@ export function socialMediaHttp(deps: HttpDependencies, enabled = false) {
       if (!isUuid(params.attachmentId)) return wrap(400)
       if (operation === 'delete') return wrap(await deps.retire(actor,parsed,params.attachmentId) ? 204 : 404)
       if (deps.allowBinary === false) return wrap(404)
+      const rawVariant = params.variant
+      if (rawVariant !== undefined && rawVariant !== 'full' && rawVariant !== 'thumb') return wrap(400)
+      const variant: MediaVariant = rawVariant === 'thumb' ? 'thumb' : 'full'
       // RLS gate receives verified caller token, even though the storage adapter is privileged.
       const visible = await deps.presence(auth[1], [parsed])
       if (visible.length !== 1 || visible[0]?.id !== params.attachmentId || visible[0]?.giphyId) return wrap(404)
-      const res = await api.read(actor, parsed, params.attachmentId)
+      const res = await api.read(actor, parsed, params.attachmentId, variant)
       return res.ok ? res : wrap(res.status)
     } catch { return wrap(503) }
   }

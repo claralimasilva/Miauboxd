@@ -75,39 +75,82 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       item.poster.trim().isEmpty &&
       !GalleryBookCovers.hasKnown(item.id);
 
+  BookCoverRecoverySnapshot _coverRecoverySnapshot() =>
+      BookCoverRecoverySnapshot.compute(
+        library: items,
+        isMissingCover: _missingBookCover,
+        queue: coverReviewQueue,
+        checkpoint: coverRecoveryCheckpoint,
+      );
+
+  DateTime? _activeCoverCooldown() {
+    final now = DateTime.now();
+    final hostCooldown = ApiCacheClient.nextAvailableAt(
+      view.prefs,
+      BookCatalog.coverRecoveryHosts,
+      clock: () => now,
+    );
+    final checkpointCooldown = coverRecoveryCheckpoint.cooldownUntil;
+    DateTime? latest;
+    if (hostCooldown != null && hostCooldown.isAfter(now)) {
+      latest = hostCooldown;
+    }
+    if (checkpointCooldown != null &&
+        checkpointCooldown.isAfter(now) &&
+        (latest == null || checkpointCooldown.isAfter(latest))) {
+      latest = checkpointCooldown;
+    }
+    return latest;
+  }
+
   Widget _bookCoverRepairTile(BuildContext context) {
-    final missing = items.where(_missingBookCover).length;
-    final pending = items
-        .where(
-          (item) =>
-              _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
-        )
-        .length;
-    final reviewCount = coverReviewQueue.ambiguous.length;
-    final unrecognizedCount = coverReviewQueue.unrecognized.length;
-    final retry = pending == 0;
-    final failed = items
-        .where(
-          (item) =>
-              _missingBookCover(item) && retryableBookCovers.contains(item.id),
-        )
-        .length;
+    final snapshot = _coverRecoverySnapshot();
+    final missing = snapshot.missing;
+    final notConsulted = snapshot.notConsultedCount;
+    final failed = snapshot.temporaryFailureCount;
+    final retry = notConsulted == 0;
+    final outcomeBreakdown = snapshot.formatOutcomeCounts();
+    final fullBreakdown = snapshot.formatOutcomeCounts(
+      includeNotConsulted: true,
+    );
+    final pausedSystemic =
+        coverRecoveryCheckpoint.pausedBySystemicFailure && failed > 0;
+    final String subtitle;
+    if (repairingBookCovers) {
+      final progressLine = _coverRepairRetryingOnly
+          ? 'Repetindo falhas temporárias · $coverRepairDone de $coverRepairTotal…'
+          : 'Buscando capas de 5 em 5 · ${snapshot.attemptedCount} de ${snapshot.total} consultados…';
+      subtitle = outcomeBreakdown.isEmpty
+          ? progressLine
+          : '$progressLine\n$outcomeBreakdown';
+    } else if (pausedSystemic) {
+      final waitNote = _coverResumeRequested
+          ? 'retomada após intervalo.'
+          : 'aguarde o intervalo antes de tentar novamente.';
+      subtitle =
+          'Busca pausada por falha temporária · Consultas pendentes: $failed · $waitNote'
+          '${fullBreakdown.isEmpty ? '' : '\n$fullBreakdown'}';
+    } else if (_coverResumeRequested && failed > 0) {
+      subtitle =
+          'Consultas pendentes: $failed (${failed == 1 ? 'falha temporária' : 'falhas temporárias'}) · serão retomadas automaticamente.'
+          '${fullBreakdown.isEmpty ? '' : '\n$fullBreakdown'}';
+    } else if (missing == 0) {
+      subtitle = 'Todos os livros elegíveis já têm capa.';
+    } else if (retry) {
+      subtitle = outcomeBreakdown.isEmpty
+          ? '$missing sem capa.'
+          : '$missing sem capa · $outcomeBreakdown.';
+    } else if (snapshot.attemptedCount > 0) {
+      subtitle =
+          '${snapshot.attemptedCount} de ${snapshot.total} consultados · $fullBreakdown.';
+    } else {
+      subtitle =
+          '$notConsulted ainda não consultados. Uma busca em lotes de 5 sem trocar capas existentes.';
+    }
     return ListTile(
       leading: const Icon(Icons.image_search_rounded),
       title: Text(retry ? 'Tentar capas novamente' : 'Buscar capas de livros'),
-      subtitle: Text(
-        repairingBookCovers
-            ? 'Buscando capas de 5 em 5 · $coverRepairDone de $coverRepairTotal…'
-            : _coverResumeRequested && failed > 0
-            ? 'Consultas pendentes: $failed · serão retomadas automaticamente.'
-            : missing == 0
-            ? 'Todos os livros elegíveis já têm capa.'
-            : retry
-            ? '$missing sem capa. $unrecognizedCount sem reconhecimento; '
-                  '$reviewCount para revisar nas notificações.'
-                  '${failed > 0 ? ' $failed com consulta pendente.' : ''}'
-            : '$pending ainda sem busca. Uma busca em lotes de 5 sem trocar capas existentes.',
-      ),
+      subtitle: Text(subtitle),
       trailing: repairingBookCovers || _coverResumeRequested
           ? IconButton(
               tooltip: 'Pausar busca de capas',
@@ -146,25 +189,34 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         repairingBookCovers) {
       return;
     }
-    final pending = items.any(
-      (item) =>
-          _missingBookCover(item) &&
-          !attemptedBookCovers.contains(item.id) &&
-          !coverReviewQueue.hasChoices(item.id),
-    );
-    final failed = items.any(
-      (item) =>
-          _missingBookCover(item) &&
-          retryableBookCovers.contains(item.id) &&
-          !coverReviewQueue.hasChoices(item.id),
-    );
+    final snapshot = _coverRecoverySnapshot();
+    final pending = snapshot.hasNotConsulted;
+    final failed = snapshot.hasTemporaryFailures;
+    final pausedSystemic = coverRecoveryCheckpoint.pausedBySystemicFailure;
     const delays = [60, 120, 300];
-    if (!pending && (!failed || _coverRetryAttempts >= delays.length)) {
+    if (pausedSystemic) {
+      if (!failed || _coverRetryAttempts >= delays.length) {
+        _coverResumeRequested = false;
+        return;
+      }
+    } else if (!pending && (!failed || _coverRetryAttempts >= delays.length)) {
       _coverResumeRequested = false;
       return;
     }
-    final delay = pending ? 3 : delays[_coverRetryAttempts];
-    _coverRetryTimer = Timer(Duration(seconds: delay), () {
+    final baseDelay = (!pausedSystemic && pending)
+        ? 3
+        : delays[_coverRetryAttempts.clamp(0, delays.length - 1)];
+    var delayDuration = Duration(seconds: baseDelay);
+    if (pausedSystemic || !pending) {
+      final cooldownUntil = _activeCoverCooldown();
+      if (cooldownUntil != null) {
+        final remaining = cooldownUntil.difference(DateTime.now());
+        if (remaining > delayDuration) {
+          delayDuration = remaining + const Duration(seconds: 1);
+        }
+      }
+    }
+    _coverRetryTimer = Timer(delayDuration, () {
       if (!mounted || !_coverForeground || !_coverResumeRequested) return;
       if (savingProgress || repairingBookCovers) {
         _scheduleCoverResume();
@@ -229,6 +281,27 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         !_coverForeground) {
       return null;
     }
+    if (onlyIds == null &&
+        !automatic &&
+        coverRecoveryCheckpoint.pausedBySystemicFailure) {
+      final activeCooldown = _activeCoverCooldown();
+      if (activeCooldown != null) {
+        final waitSeconds = activeCooldown
+            .difference(DateTime.now())
+            .inSeconds
+            .clamp(1, 3600);
+        if (settingsContext.mounted) {
+          ScaffoldMessenger.of(settingsContext).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Fontes em pausa temporária. Aguarde ${waitSeconds}s antes de tentar novamente.',
+              ),
+            ),
+          );
+        }
+        return null;
+      }
+    }
     await _refreshGalleryCoverPresence();
     if (repairingBookCovers ||
         savingProgress ||
@@ -240,9 +313,16 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       _coverRetryTimer?.cancel();
       _coverRetryAttempts = 0;
     }
+    coverRecoveryCheckpoint.reconcile(
+      items,
+      isMissingCover: _missingBookCover,
+      queue: coverReviewQueue,
+    );
     final missing = items.where(_missingBookCover).toList();
     final List<MediaEntry> queue;
+    var retryOnly = false;
     if (onlyIds != null) {
+      retryOnly = true;
       queue = missing
           .where(
             (item) =>
@@ -251,41 +331,65 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           )
           .toList();
     } else {
-      final failed = [
-        for (final id in retryableBookCovers)
-          ...missing.where((item) => item.id == id),
-      ];
-      if (!automatic && retry && failed.isEmpty) {
-        attemptedBookCovers.removeWhere(
-          (id) => !coverReviewQueue.hasChoices(id),
-        );
+      final snapshot = _coverRecoverySnapshot();
+      final cooldownUntil = _activeCoverCooldown();
+      if (!automatic &&
+          coverRecoveryCheckpoint.pausedBySystemicFailure &&
+          cooldownUntil != null) {
+        final waitSeconds = cooldownUntil
+            .difference(DateTime.now())
+            .inSeconds
+            .clamp(1, 3600);
+        if (settingsContext.mounted) {
+          ScaffoldMessenger.of(settingsContext).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Fontes em pausa temporária. Aguarde ${waitSeconds}s antes de tentar novamente.',
+              ),
+            ),
+          );
+        }
+        return null;
       }
-      final pending = missing
-          .where(
-            (item) =>
-                !attemptedBookCovers.contains(item.id) &&
-                !coverReviewQueue.hasChoices(item.id),
-          )
-          .toList();
-      final retryOnly = automatic
-          ? pending.isEmpty
-          : retry && failed.isNotEmpty;
-      if (automatic && retryOnly && _coverRetryAttempts >= 3) return null;
-      queue = (retryOnly ? failed : pending)
-          .where((item) => !coverReviewQueue.hasChoices(item.id))
-          .toList();
-      if (automatic && retryOnly) _coverRetryAttempts++;
+      if (coverRecoveryCheckpoint.pausedBySystemicFailure &&
+          cooldownUntil == null) {
+        coverRecoveryCheckpoint.clearPause();
+      }
+      final failed = snapshot.temporaryFailures;
+      final pending = snapshot.notConsulted;
+      if (!automatic && retry && failed.isEmpty && pending.isEmpty) {
+        final manualTargets = missing
+            .where((item) => !coverReviewQueue.hasChoices(item.id))
+            .toList();
+        coverRecoveryCheckpoint.prepareFullRetry(manualTargets);
+        retryOnly = true;
+        queue = manualTargets;
+      } else {
+        retryOnly = automatic
+            ? (pending.isEmpty ||
+                  coverRecoveryCheckpoint.pausedBySystemicFailure)
+            : (retry && failed.isNotEmpty);
+        if (automatic && retryOnly && _coverRetryAttempts >= 3) return null;
+        queue = (retryOnly ? failed : pending)
+            .where((item) => !coverReviewQueue.hasChoices(item.id))
+            .toList();
+        if (automatic && retryOnly) _coverRetryAttempts++;
+      }
     }
     if (queue.isEmpty) {
       if (onlyIds == null) _coverResumeRequested = false;
       return (checked: 0, updated: 0, ambiguous: 0, unrecognized: 0, failed: 0);
     }
     if (onlyIds == null) _coverResumeRequested = true;
+    final initialSnapshot = _coverRecoverySnapshot();
+    final initialDone = retryOnly ? 0 : initialSnapshot.attemptedCount;
+    final initialTotal = retryOnly ? queue.length : initialSnapshot.total;
     rebuild(() {
       repairingBookCovers = true;
+      _coverRepairRetryingOnly = retryOnly;
       cancelCoverRepair = false;
-      coverRepairDone = 0;
-      coverRepairTotal = queue.length;
+      coverRepairDone = initialDone;
+      coverRepairTotal = initialTotal;
     });
     final client = ApiCacheClient(
       http.Client(),
@@ -308,9 +412,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     var unrecognizedTotal = 0;
     var failedTotal = 0;
     var storageFailed = false;
+    var pausedBySystemic = false;
+    var consecutiveAllFailedBatches = 0;
     await _coverProgressNotification.updateProgress(
-      done: 0,
-      total: queue.length,
+      done: initialDone,
+      total: initialTotal,
       force: true,
     );
     try {
@@ -330,9 +436,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       for (var offset = 0; offset < queue.length; offset += _coverBatchSize) {
         if (!stillCurrent() || savingProgress) break;
         final batch = queue.skip(offset).take(_coverBatchSize).toList();
+        final processed = <MediaEntry>[];
         final covers = <String, (MediaEntry, String)>{};
         final reviews = <BookCoverReview>[];
-        final retryIds = <String>{};
+        final retryItems = <MediaEntry>[];
+        var hardFailedCount = 0;
         for (final item in batch) {
           if (!stillCurrent()) break;
           final live = items.where((row) => row.id == item.id).firstOrNull;
@@ -376,22 +484,28 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               );
             }
           }();
-          if ((result.failed || result.partial) && result.options.isEmpty) {
-            // A failed source is not proof that a matching edition is absent.
-            retryIds.add(item.id);
-          }
-          // A provider failure does not invalidate plausible choices from
-          // another available catalog. Only unresolved empty failures retry.
-          if (result.cover.isEmpty &&
-              ((!result.failed && !result.partial) ||
-                  result.options.isNotEmpty)) {
-            reviews.add(BookCoverReview(item, result.options));
-          }
+          if (accountRevision != MiauCloud.localAccountRevision.value) break;
+          processed.add(live);
           if (!result.failed && result.cover.isNotEmpty) {
             covers[item.id] = (item, result.cover);
+          } else if (result.options.isNotEmpty) {
+            // A provider failure does not invalidate plausible choices from
+            // another available catalog.
+            reviews.add(BookCoverReview(item, result.options));
+          } else if (result.failed || result.partial) {
+            // A failed source is not proof that a matching edition is absent.
+            retryItems.add(live);
+            if (result.failed) hardFailedCount++;
+          } else {
+            reviews.add(BookCoverReview(item, const []));
           }
         }
-        if (!stillCurrent() || savingProgress) break;
+        if (processed.isEmpty ||
+            !mounted ||
+            savingProgress ||
+            accountRevision != MiauCloud.localAccountRevision.value) {
+          break;
+        }
         final next = items.map((item) {
           final match = covers[item.id];
           if (match == null || !_missingBookCover(item)) return item;
@@ -419,44 +533,104 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           }
           return null;
         }
-        if (mounted &&
-            accountRevision == MiauCloud.localAccountRevision.value) {
-          rebuild(() {
-            for (final id in retryIds) {
-              // A former no-match card must not mislabel a new transient failure.
-              if (!coverReviewQueue.hasChoices(id)) coverReviewQueue.remove(id);
+        if (!mounted ||
+            accountRevision != MiauCloud.localAccountRevision.value) {
+          break;
+        }
+        final batchResolved = changed.length + reviews.length;
+        if (batchResolved == 0 && retryItems.length == processed.length) {
+          consecutiveAllFailedBatches++;
+        } else if (batchResolved > 0) {
+          consecutiveAllFailedBatches = 0;
+        }
+        final systemicPause =
+            BookCoverRecoveryCheckpoint.isSystemicBatchFailure(
+              processed: processed.length,
+              hardFailed: hardFailedCount,
+              temporaryFailed: retryItems.length,
+              consecutiveAllFailedBatches: consecutiveAllFailedBatches,
+            );
+        DateTime? pauseCooldown;
+        if (systemicPause) {
+          final now = DateTime.now();
+          final hostCooldown = ApiCacheClient.nextAvailableAt(
+            view.prefs,
+            BookCatalog.coverRecoveryHosts,
+            clock: () => now,
+          );
+          final backoffSeconds = const [
+            60,
+            120,
+            300,
+          ][_coverRetryAttempts.clamp(0, 2)];
+          final backoffUntil = now.add(Duration(seconds: backoffSeconds));
+          pauseCooldown =
+              hostCooldown != null && hostCooldown.isAfter(backoffUntil)
+              ? hostCooldown
+              : backoffUntil;
+        }
+        late BookCoverRecoverySnapshot afterBatch;
+        rebuild(() {
+          for (final failedItem in retryItems) {
+            // A former no-match card must not mislabel a new transient failure.
+            if (!coverReviewQueue.hasChoices(failedItem.id)) {
+              coverReviewQueue.remove(failedItem.id);
             }
-            for (final review in reviews) {
-              final current = items
-                  .where((item) => item.id == review.book.id)
-                  .firstOrNull;
-              if (current != null &&
-                  _missingBookCover(current) &&
-                  review.matches(current)) {
-                coverReviewQueue.add(review);
-                if (review.options.length > 1) {
-                  ambiguousTotal++;
-                } else {
-                  unrecognizedTotal++;
-                }
+          }
+          final reviewedBooks = <MediaEntry>[];
+          for (final review in reviews) {
+            final current = items
+                .where((item) => item.id == review.book.id)
+                .firstOrNull;
+            if (current != null &&
+                _missingBookCover(current) &&
+                review.matches(current)) {
+              coverReviewQueue.add(review);
+              reviewedBooks.add(current);
+              if (review.options.length > 1) {
+                ambiguousTotal++;
+              } else {
+                unrecognizedTotal++;
               }
             }
-            for (final book in changed) {
-              coverReviewQueue.recordUpdated(book);
-              updatedTotal++;
-            }
-            failedTotal += retryIds.length;
-            checkedTotal += batch.length;
+          }
+          for (final book in changed) {
+            coverReviewQueue.recordUpdated(book);
+            updatedTotal++;
+          }
+          coverRecoveryCheckpoint.recordBatchOutcome(
+            updated: changed,
+            reviewed: reviewedBooks,
+            temporaryFailures: retryItems,
+            systemicPause: systemicPause,
+            cooldownUntil: pauseCooldown,
+          );
+          afterBatch = _coverRecoverySnapshot();
+          failedTotal += retryItems.length;
+          checkedTotal += processed.length;
+          if (retryOnly) {
             coverRepairDone = checkedTotal;
-            attemptedBookCovers.addAll(batch.map((item) => item.id));
-            retryableBookCovers.removeAll(batch.map((item) => item.id));
-            retryableBookCovers.addAll(retryIds);
-          });
+            coverRepairTotal = queue.length;
+          } else {
+            coverRepairDone = afterBatch.attemptedCount;
+            coverRepairTotal = afterBatch.total;
+          }
+        });
+        if (!systemicPause) {
+          final detail = afterBatch.formatOutcomeCounts();
           await _coverProgressNotification.updateProgress(
-            done: checkedTotal,
-            total: queue.length,
+            done: coverRepairDone,
+            total: coverRepairTotal,
+            detail: detail.isEmpty
+                ? null
+                : '$coverRepairDone de $coverRepairTotal · $detail',
           );
         }
+        if (systemicPause) {
+          pausedBySystemic = true;
+          break;
+        }
+        if (!stillCurrent()) break;
         if (offset + _coverBatchSize < queue.length && stillCurrent()) {
           await Future<void>.delayed(const Duration(milliseconds: 900));
         }
@@ -477,15 +651,27 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           cancelCoverRepair ||
           accountRevision != MiauCloud.localAccountRevision.value ||
           (!isAndroidNative && !_coverForeground);
+      final finalSnapshot = _coverRecoverySnapshot();
       await _coverProgressNotification.finish(
-        updated: updatedTotal,
-        ambiguous: ambiguousTotal,
-        unrecognized: unrecognizedTotal,
-        failed: failedTotal,
-        canceled: aborted,
+        updated: pausedBySystemic ? finalSnapshot.updatedCount : updatedTotal,
+        ambiguous: pausedBySystemic
+            ? finalSnapshot.ambiguousCount
+            : ambiguousTotal,
+        unrecognized: pausedBySystemic
+            ? finalSnapshot.unrecognizedCount
+            : unrecognizedTotal,
+        failed: pausedBySystemic
+            ? finalSnapshot.temporaryFailureCount
+            : failedTotal,
+        notConsulted: pausedBySystemic ? finalSnapshot.notConsultedCount : 0,
+        paused: pausedBySystemic,
+        canceled: aborted && !pausedBySystemic,
       );
       if (mounted) {
-        rebuild(() => repairingBookCovers = false);
+        rebuild(() {
+          repairingBookCovers = false;
+          _coverRepairRetryingOnly = false;
+        });
         _scheduleCoverResume();
       }
     }
@@ -507,6 +693,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return;
     }
     coverReviewQueue.reconcileLocalCovers(present, items);
+    coverRecoveryCheckpoint.reconcile(
+      items,
+      isMissingCover: _missingBookCover,
+      queue: coverReviewQueue,
+    );
     rebuild(() {});
   }
 
@@ -533,6 +724,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     }
     if (previousPoster.isNotEmpty || previousLocal) {
       coverReviewQueue.recordUpdated(current, local: previousLocal);
+      coverRecoveryCheckpoint.recordUpdated(current);
       return false;
     }
     await edit(current);
@@ -549,6 +741,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (hasLocal && !previousLocal) {
       if (coverReviewQueue.containsReview(review)) {
         coverReviewQueue.recordUpdated(now, local: true);
+        coverRecoveryCheckpoint.recordUpdated(now);
       }
       return coverReviewQueue.isLocalUpdated(now.id);
     }
@@ -558,6 +751,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return false;
     }
     coverReviewQueue.recordUpdated(now);
+    coverRecoveryCheckpoint.recordUpdated(now);
     return true;
   }
 
@@ -586,7 +780,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     final existing = await GalleryBookCovers.hasStored(review.book.id);
     if (!origin.mounted || !active()) return false;
     if (existing) {
-      coverReviewQueue.recordUpdated(live()!, local: true);
+      final current = live()!;
+      coverReviewQueue.recordUpdated(current, local: true);
+      coverRecoveryCheckpoint.recordUpdated(current);
       return false;
     }
     final saved = await GalleryBookCovers.edit(
@@ -601,6 +797,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (now == null || !review.matches(now)) return false;
     if (coverReviewQueue.containsReview(review)) {
       coverReviewQueue.recordUpdated(now, local: true);
+      coverRecoveryCheckpoint.recordUpdated(now);
     }
     return coverReviewQueue.isLocalUpdated(now.id);
   }
@@ -752,6 +949,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         updated.poster == candidate.poster &&
         coverReviewQueue.containsReview(review)) {
       coverReviewQueue.recordUpdated(updated);
+      coverRecoveryCheckpoint.recordUpdated(updated);
       return true;
     }
     // Saving just a synopsis must not mark a missing cover as resolved or
@@ -770,6 +968,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return false;
     }
     if (edition == null) {
+      coverRecoveryCheckpoint.recordIgnored(review.book);
       coverReviewQueue.remove(review.book.id);
       return true;
     }
@@ -811,6 +1010,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (live == null || !review.matches(live)) return false;
     if (local) {
       coverReviewQueue.recordUpdated(live, local: true);
+      coverRecoveryCheckpoint.recordUpdated(live);
       return false;
     }
     if (!_missingBookCover(live)) {
@@ -833,7 +1033,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       final updated = items
           .where((item) => item.id == review.book.id)
           .firstOrNull;
-      if (updated != null) coverReviewQueue.recordUpdated(updated);
+      if (updated != null) {
+        coverReviewQueue.recordUpdated(updated);
+        coverRecoveryCheckpoint.recordUpdated(updated);
+      }
       return true;
     }
     return false;
@@ -1636,6 +1839,42 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Cache de episódios limpo.')),
+                );
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Limpar cache de capas'),
+            subtitle: const Text(
+              'Remove miniaturas e capas em alta resolução temporárias sem apagar sua biblioteca',
+            ),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Limpar cache de capas?'),
+                  content: const Text(
+                    'As capas serão baixadas novamente quando aparecerem na tela. Sua biblioteca e suas capas salvas da galeria serão preservadas.',
+                  ),
+                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              await CoverImageCache.clearAll();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cache de capas limpo.')),
                 );
               }
             },

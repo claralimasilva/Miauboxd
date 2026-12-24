@@ -47,16 +47,41 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
     let actor
     const rpc=async(name,args)=>(await pool.query(
       'select public.miauboxd_social_attachment_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args)).rows[0].result
-    const lookup=async(t,id)=>(await pool.query(`select a.id,a.version,a.mime as type,a.owner_id from
-      ${targets} join ${table} a on ${match} where a.id=$2 and a.state='ready'
-      and (not $3::boolean or a.giphy_id is not null)`,[JSON.stringify([t]),id,giphyOnly])).rows[0]
+    const lookup=async(t,id)=>{
+      try {
+        return (await pool.query(`select a.id,a.version,a.thumb_version as "thumbVersion",
+          a.thumb_mime as "thumbType",a.width,a.height,a.mime as type,a.owner_id from
+          ${targets} join ${table} a on ${match} where a.id=$2 and a.state='ready'
+          and (not $3::boolean or a.giphy_id is not null)`,[JSON.stringify([t]),id,giphyOnly])).rows[0]
+      } catch(e) {
+        if(e?.code!=='42703') throw e
+        return (await pool.query(`select a.id,a.version,a.mime as type,a.owner_id from
+          ${targets} join ${table} a on ${match} where a.id=$2 and a.state='ready'
+          and (not $3::boolean or a.giphy_id is not null)`,[JSON.stringify([t]),id,giphyOnly])).rows[0]
+      }
+    }
+    let thumbSupport
+    const hasThumbSupport=async()=>{
+      if(thumbSupport!==undefined) return thumbSupport
+      const {rows}=await pool.query(
+        "select to_regprocedure('public.miauboxd_social_attachment_finish_v2(uuid,uuid,text,text,text,integer,integer)') is not null as ok"
+      )
+      return thumbSupport=Boolean(rows[0]?.ok)
+    }
+    const baseStorage=giphyOnly ? null : storage(s3,bucket,expectedOwner)
     const handler=socialMediaHttp({
       ...(giphyOnly ? {
         allowBinary:false,
         async sanitize(){throw Error('binary disabled')},
         async putPrivate(){throw Error('binary disabled')},
         async getPrivate(){throw Error('binary disabled')},
-      } : storage(s3,bucket,expectedOwner)),
+      } : {
+        ...baseStorage,
+        async makeThumbnail(bytes,mime) {
+          if(!await hasThumbSupport()) return null
+          return baseStorage.makeThumbnail(bytes,mime)
+        },
+      }),
       async authenticate(token) {
         const user=verifiedAuth ? await verifiedAuth(token) : await verifyMediaUser({token,authUrl,apiKey,allowedUserIds,request})
         // Preserve defense in depth in every route, including direct handler callers.
@@ -80,8 +105,21 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
         const id=await rpc('reserve',[user,...fields(t),mime])
         return id?{id,key:keyOf(id)}:null
       },
-      finalize:(user,_,item)=>rpc('finish',[user,item.id,item.version]),
-      abort:(user,item,version)=>rpc('retire',[user,item.id,version??null,false]),
+      async finalize(user,_,item) {
+        if(!item.thumbVersion) return rpc('finish',[user,item.id,item.version])
+        // Once a thumb was written, never finalize it through the old RPC:
+        // the thumbnail version would be lost and could not be read/retired.
+        return rpc('finish_v2',[user,item.id,item.version,item.thumbVersion,item.thumbType??null,item.width??null,item.height??null])
+      },
+      async abort(user,item,version,thumbVersion) {
+        if(!thumbVersion) return rpc('retire',[user,item.id,version??null,false])
+        try {
+          return await rpc('retire_v2',[user,item.id,version??null,thumbVersion,false])
+        } catch(e) {
+          if(e?.code!=='42883') throw e
+          return rpc('retire',[user,item.id,version??null,false])
+        }
+      },
       linkGif:giphy?(user,t,id)=>rpc('link_giphy',[user,...fields(t),id]):undefined,
       async retire(user,t,id) {
         const item=await lookup(t,id)
@@ -99,6 +137,7 @@ export function createMediaHandler({enabled=false,origin,authUrl,apiKey,pool,s3,
     if(source) {
       res.headers.set('Access-Control-Allow-Origin',origin)
       res.headers.set('Access-Control-Allow-Headers','authorization, apikey, content-type, x-client-info, prefer')
+      res.headers.set('Access-Control-Expose-Headers','X-Miau-Media-Variant')
       res.headers.set('Access-Control-Allow-Methods','GET, POST, DELETE, OPTIONS')
     }
     return res

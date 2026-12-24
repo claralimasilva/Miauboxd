@@ -30,7 +30,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'book_credits_panel.dart';
+import 'book_cover_recovery.dart';
 import 'book_gallery_cover.dart';
+import 'cover_image_cache.dart';
 import 'cover_repair_notification.dart';
 import 'kosync_settings_tile.dart';
 import 'local_epub.dart' show LocalBookFileMetadata;
