@@ -328,10 +328,10 @@ void main() {
         await tester.tap(find.text('Carregar original'));
         await _settle(tester);
         expect(find.text('Carregar original'), findsOneWidget);
-        expect(
-          original.calls.where((call) => call.startsWith('full:')),
-          ['full:${_idOf(1)}', 'full:${_idOf(1)}'],
-        );
+        expect(original.calls.where((call) => call.startsWith('full:')), [
+          'full:${_idOf(1)}',
+          'full:${_idOf(1)}',
+        ]);
         expect(
           replacement.calls.where((call) => call.startsWith('full:')),
           isEmpty,
@@ -343,10 +343,11 @@ void main() {
         await tester.tap(find.text('Carregar original'));
         await _settle(tester);
         expect(find.text('Carregar original'), findsNothing);
-        expect(
-          original.calls.where((call) => call.startsWith('full:')),
-          ['full:${_idOf(1)}', 'full:${_idOf(1)}', 'full:${_idOf(1)}'],
-        );
+        expect(original.calls.where((call) => call.startsWith('full:')), [
+          'full:${_idOf(1)}',
+          'full:${_idOf(1)}',
+          'full:${_idOf(1)}',
+        ]);
         expect(
           replacement.calls.where((call) => call.startsWith('full:')),
           isEmpty,
