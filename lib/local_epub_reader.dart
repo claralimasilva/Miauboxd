@@ -3020,7 +3020,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       // renderer (or no measurable viewport), ask before moving instead.
       if (!manual) return;
       final nativeContext = _selectionKeys[_page]?.currentContext;
-      final scroll = nativeContext == null
+      final scroll = nativeContext == null || !nativeContext.mounted
           ? null
           : Scrollable.maybeOf(nativeContext, axis: Axis.vertical)?.position;
       if (scroll != null &&
