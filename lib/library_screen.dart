@@ -745,8 +745,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         final current = items
             .where((entry) => entry.id == selected.id)
             .firstOrNull;
-        if (current != null && sameCatalogWork(current, selected))
+        if (current != null && sameCatalogWork(current, selected)) {
           await edit(current);
+        }
         return;
       } else {
         final selected = await showDialog<MediaEntry>(
