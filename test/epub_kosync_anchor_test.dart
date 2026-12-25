@@ -222,6 +222,135 @@ void main() {
     expect(writes, isEmpty);
     expect(find.text('Segunda parte'), findsNothing);
   });
+  testWidgets('menu A requests a fresh KOSync position after opening', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = LocalEpub.parse(epub());
+    final writes = <String>[];
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Leitura',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (location, _) async => writes.add(location),
+          lookupPosition: () async {
+            calls++;
+            if (calls == 1) return null;
+            return (
+              anchor: (chapter: 1, paragraph: 0, offset: 2),
+              fraction: .72,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    await showEpubControls(tester);
+    await tester.tap(find.byTooltip('Aparência da leitura'));
+    await tester.pumpAndSettle();
+    final action = find.text('Buscar posição no KOSync');
+    await tester.ensureVisible(action);
+    await tester.tap(action.hitTestable());
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.textContaining('72,0%'), findsOneWidget);
+    expect(writes, isEmpty);
+    await tester.tap(find.text('Ir para a posição'));
+    await tester.pumpAndSettle();
+    expect(writes, ['epub-v1:1']);
+  });
+
+  testWidgets(
+    'failed lookup, changed account and reopening never send automatically',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final book = LocalEpub.parse(epub());
+      final pending = Completer<KoSyncDestination?>();
+      var calls = 0;
+      var prepared = 0;
+      var valid = true;
+      final writes = <String>[];
+
+      Widget reader() => EpubReadingPage(
+        title: 'Leitura',
+        book: book,
+        initialLocation: 'epub-v1:0',
+        onChange: (location, _) async => writes.add(location),
+        positionStillValid: () => valid,
+        lookupPosition: () async {
+          calls++;
+          if (calls == 1) throw StateError('offline');
+          if (calls == 2) return pending.future;
+          return null;
+        },
+        prepareSendPosition: (_, _, _) async {
+          prepared++;
+          return null;
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => reader()),
+                ),
+                child: const Text('Abrir leitura'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> openReader() async {
+        await tester.tap(find.text('Abrir leitura'));
+        await tester.pumpAndSettle();
+      }
+
+      await openReader();
+      expect(calls, 1);
+      expect(prepared, 0);
+      await showEpubControls(tester);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+      final action = find.text('Buscar posição no KOSync');
+      await tester.ensureVisible(action);
+      await tester.tap(action.hitTestable());
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+      // Exercise the actual navigator exit rather than disposing the widget
+      // directly. The pending GET must not show a dialog outside the reader.
+      valid = false;
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Abrir leitura'), findsOneWidget);
+      pending.complete((
+        anchor: (chapter: 1, paragraph: 0, offset: 2),
+        fraction: .72,
+      ));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      expect(prepared, 0);
+      expect(tester.takeException(), isNull);
+
+      valid = true;
+      await openReader();
+      expect(calls, 3);
+      expect(prepared, 0);
+      expect(find.text('Continuar de onde parou?'), findsNothing);
+      expect(writes, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Abrir leitura'), findsOneWidget);
+      expect(prepared, 0);
+    },
+  );
+
   for (final exact in [true, false]) {
     testWidgets('manual KOSync send requires consent (exact=$exact)', (
       tester,
