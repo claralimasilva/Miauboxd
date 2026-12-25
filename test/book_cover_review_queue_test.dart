@@ -370,7 +370,11 @@ void main() {
         120,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Ignorar sugestão'));
+      final ignore = find.text('Ignorar sugestão');
+      await tester.ensureVisible(ignore);
+      await tester.pumpAndSettle();
+      expect(ignore.hitTestable(), findsOneWidget);
+      await tester.tap(ignore.hitTestable());
       await tester.pumpAndSettle();
       expect(queue.rows, isEmpty);
       expect(find.text('Sugestões ignoradas.'), findsOneWidget);
