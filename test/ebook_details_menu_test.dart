@@ -32,7 +32,7 @@ void main() {
       personalBookCatalogKey: 'https://catalogo.example/',
     });
     FlutterSecureStorage.setMockInitialValues({});
-    final key = await EpubShelf.key('attached-book');
+    final key = await EpubShelf.key('isbn:9780143127741');
     await EpubShelf.store.save(
       key,
       epub(),
@@ -58,7 +58,7 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final entry = MediaEntry(
-        id: 'attached-book',
+        id: 'isbn:9780143127741',
         title: 'Livro fictício',
         synopsis: 'Sinopse deste livro',
         kind: MediaKind.book,
@@ -67,6 +67,7 @@ void main() {
         bookPercent: 50,
       );
       var deletedWorks = 0;
+      var friendOpens = 0;
       final prefs = await SharedPreferences.getInstance();
       Future<void> waitFor(Finder target) async {
         await tester.runAsync(() async {
@@ -90,7 +91,9 @@ void main() {
                 prefs: prefs,
                 isSaved: true,
                 onDelete: () => deletedWorks++,
-                onOpenFriendsWork: (_, _) async {},
+                onOpenFriendsWork: (_, _) async {
+                  friendOpens++;
+                },
               ),
             ),
           ),
@@ -123,6 +126,11 @@ void main() {
         expect(find.text(label), findsOneWidget);
       }
       expect(find.byTooltip('Copiar título para pesquisar'), findsOneWidget);
+      final friends = find.text('Ler com amigos');
+      await tester.ensureVisible(friends);
+      await tester.tap(friends);
+      await tester.pumpAndSettle();
+      expect(friendOpens, 1);
       final remove = find.text('Remover ebook local');
       await tester.ensureVisible(remove);
       await tester.runAsync(() async {

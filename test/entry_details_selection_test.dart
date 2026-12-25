@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -973,10 +974,25 @@ void main() {
             expect(tester.widget<ListTile>(action).enabled, isTrue);
             await tester.ensureVisible(action);
             await tester.tap(action);
-            await tester.pump();
-            await tester.pump(const Duration(milliseconds: 200));
+            // ArchiveEpub consumes the streamed catalog response before its
+            // second request. Pump bounded frames while the fake metadata
+            // future stays deliberately unresolved; never settle a busy bar.
+            for (var frame = 0; frame < 20 && lookups == 0; frame++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
             expect(searches, 1);
-            expect(lookups, 1);
+            final feedbackTexts = tester.widgetList<Text>(
+              find.descendant(
+                of: find.byKey(const ValueKey('archive-details-feedback')),
+                matching: find.byType(Text),
+              ),
+            );
+            expect(
+              lookups,
+              1,
+              reason: 'Catalog match must reach the metadata lookup; '
+                  'feedback: ${feedbackTexts.map((text) => text.data).join(', ')}',
+            );
             expect(tester.widget<ListTile>(action).enabled, isFalse);
             expect(tester.widget<ListTile>(action).onTap, isNull);
             final feedback = find.byKey(
@@ -1025,8 +1041,20 @@ void main() {
             }
             if (request.url.path == '/advancedsearch.php') {
               searches++;
-              return http.Response(
-                '{"response":{"docs":[{"identifier":"fixture","title":"Livro fictício","creator":"Autora fictícia"}]}}',
+              return http.Response.bytes(
+                utf8.encode(
+                  jsonEncode({
+                    'response': {
+                      'docs': [
+                        {
+                          'identifier': 'fixture',
+                          'title': 'Livro fictício',
+                          'creator': 'Autora fictícia',
+                        },
+                      ],
+                    },
+                  }),
+                ),
                 200,
                 headers: {'content-type': 'application/json; charset=utf-8'},
               );
