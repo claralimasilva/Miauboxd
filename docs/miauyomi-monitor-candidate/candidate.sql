@@ -1,0 +1,214 @@
+-- CANDIDATE ONLY: disposable PG17, not an automatic/hosted migration.
+-- Requires the existing OAuth registry/guard and the v60 books sidecar.
+begin;
+create role miauboxd_match_reader nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+create role miauboxd_match_consent_writer nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+
+create table miauboxd_private.miauyomi_match_consent (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  enabled boolean not null default false,
+  changed_at timestamptz not null default now()
+);
+alter table miauboxd_private.miauyomi_match_consent enable row level security;
+revoke all on miauboxd_private.miauyomi_match_consent from public, anon, authenticated, service_role;
+
+grant usage on schema auth, miau_oauth_private, miauboxd_private to
+  miauboxd_match_reader, miauboxd_match_consent_writer;
+grant execute on function auth.uid(), auth.jwt(),
+  miau_oauth_private.app_allowed(text) to
+  miauboxd_match_reader, miauboxd_match_consent_writer;
+
+-- Reader is neither table owner nor a member of authenticated/service_role.
+-- It cannot access public.miau_backups or credential backups. Existing
+-- authenticated policies and grants are left untouched.
+grant select (user_id, app_id, entries) on miauboxd_private.backup_books
+  to miauboxd_match_reader;
+create policy miauyomi_match_read_own on miauboxd_private.backup_books
+  for select to miauboxd_match_reader
+  using (user_id = auth.uid() and app_id = 'miauboxd'
+    and auth.jwt()->>'client_id' is not null
+    and miau_oauth_private.app_allowed('miauyomi'));
+grant select on miauboxd_private.miauyomi_match_consent to miauboxd_match_reader;
+create policy miauyomi_match_consent_read on miauboxd_private.miauyomi_match_consent
+  for select to miauboxd_match_reader
+  using (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
+    and miau_oauth_private.app_allowed('miauyomi'));
+
+grant select, insert, update on miauboxd_private.miauyomi_match_consent
+  to miauboxd_match_consent_writer;
+create policy miauyomi_match_consent_writer on miauboxd_private.miauyomi_match_consent
+  for all to miauboxd_match_consent_writer
+  using (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
+    and miau_oauth_private.app_allowed('miauboxd'))
+  with check (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
+    and miau_oauth_private.app_allowed('miauboxd'));
+
+-- Explicit per-owner application consent; not inferred from an OAuth email
+-- scope. Only the Miauboxd account settings may enable/revoke it.
+create function public.miauboxd_miauyomi_match_consent_v1(p_enabled boolean)
+returns boolean language plpgsql volatile security definer set search_path = ''
+as $fn$
+begin
+  if auth.uid() is null or auth.jwt()->>'client_id' is null
+     or coalesce(miau_oauth_private.app_allowed('miauboxd'), false) is not true
+     or current_setting('request.path', true) is distinct from '/rpc/miauboxd_miauyomi_match_consent_v1'
+     or current_setting('request.method', true) is distinct from 'POST' then
+    raise insufficient_privilege using message = 'Monitor permission denied';
+  end if;
+  if p_enabled is null then raise invalid_parameter_value; end if;
+  insert into miauboxd_private.miauyomi_match_consent(user_id, enabled)
+  values (auth.uid(), p_enabled)
+  on conflict (user_id) do update set enabled=excluded.enabled, changed_at=now();
+  return p_enabled;
+end
+$fn$;
+
+-- One opened work per call: up to three known catalog identifiers, or one
+-- exact title with optional exact author/source. No broad browse or paging.
+create function public.miauboxd_miauyomi_match_v1(
+  p_ids text[] default null,
+  p_title text default null,
+  p_author text default null,
+  p_source text default null,
+  p_limit integer default 5
+)
+returns table(
+  record_id text,
+  title text,
+  author text,
+  source text,
+  publisher text,
+  language text,
+  release_year text,
+  external_ids text[],
+  more_candidates boolean
+)
+language plpgsql stable security definer set search_path = ''
+as $fn$
+declare
+  docs jsonb;
+  ids text[] := coalesce(p_ids, array[]::text[]);
+  wanted_title text := nullif(btrim(p_title), '');
+  wanted_author text := nullif(btrim(p_author), '');
+  wanted_source text := nullif(btrim(p_source), '');
+  identity_pattern constant text := '^(anilist:manga|mal:manga|kitsu:manga):[1-9][0-9]{0,11}$';
+begin
+  if auth.uid() is null or auth.jwt()->>'client_id' is null
+     or coalesce(miau_oauth_private.app_allowed('miauyomi'), false) is not true
+     or current_setting('request.path', true) is distinct from '/rpc/miauboxd_miauyomi_match_v1'
+     or current_setting('request.method', true) is distinct from 'POST' then
+    raise insufficient_privilege using message = 'Monitor permission denied';
+  end if;
+  if not exists (
+    select 1 from miauboxd_private.miauyomi_match_consent c
+    where c.user_id=auth.uid() and c.enabled
+  ) then raise insufficient_privilege using message = 'Monitor consent required'; end if;
+  if p_limit is null or p_limit not between 1 and 5
+     or cardinality(ids) > 3 or coalesce(array_ndims(ids),1) <> 1
+     or exists (select 1 from unnest(ids) i where i is null or i !~ identity_pattern)
+     or (cardinality(ids) = 0 and (wanted_title is null or length(wanted_title) < 3))
+     or (cardinality(ids) > 0 and (wanted_title is not null or wanted_author is not null or wanted_source is not null))
+     or coalesce(length(p_title),0) > 200
+     or coalesce(length(p_author),0) > 160
+     or coalesce(length(p_source),0) > 80 then
+    raise invalid_parameter_value using message = 'Specify one work';
+  end if;
+  -- Exact indexed owner/app lookup; no access to the general snapshot.
+  select b.entries into docs from miauboxd_private.backup_books b
+  where b.user_id=auth.uid() and b.app_id='miauboxd';
+  if not found then return; end if;
+  -- Existing v60 upload caps the parent snapshot at 10 MiB. Refuse oversized
+  -- or malformed sidecars, don't guess/recover their contents.
+  if jsonb_typeof(docs) is distinct from 'array'
+     or octet_length(docs::text) > 11534336
+     or jsonb_array_length(docs) > 20000 then
+    raise invalid_parameter_value using message = 'Monitor snapshot unavailable';
+  end if;
+  return query
+    with entries as (
+      select item->'entry' as e
+      from jsonb_array_elements(docs) item
+      where jsonb_typeof(item->'entry')='object'
+        and item->'entry'->>'kind'='book'
+        and item->'entry'->>'bookFanfic' is distinct from 'true'
+    ), candidates as (
+      select e, array(
+        select distinct candidate
+        from unnest(array[e->>'id'] || array(
+          select val #>> '{}'
+          from jsonb_array_elements(case
+            when jsonb_typeof(e->'externalIds')='array'
+              then e->'externalIds' else '[]'::jsonb end) val
+          where jsonb_typeof(val)='string'
+        )) candidate
+        where candidate ~ identity_pattern
+        order by candidate
+      ) as known_ids
+      from entries
+      where length(e->>'id') between 1 and 256
+        and length(e->>'title') between 1 and 200
+    ), matches as (
+      select e,known_ids from candidates
+      where
+        (cardinality(ids)>0 and known_ids && ids)
+        or (cardinality(ids)=0 and lower(btrim(e->>'title'))=lower(wanted_title)
+            and (wanted_author is null or lower(btrim(e->>'bookAuthor'))=lower(wanted_author))
+            and (wanted_source is null or lower(btrim(e->>'source'))=lower(wanted_source))
+            and (cardinality(known_ids)>0 or
+              (jsonb_typeof(e->'platforms')='array' and e->'platforms' ?| array['Mangá','Manhwa','Manhua','Webtoon','HQ','Quadrinhos'])))
+      order by e->>'id'
+      limit p_limit+1
+    )
+    select e->>'id', e->>'title', nullif(left(e->>'bookAuthor',160),''),
+      nullif(left(e->>'source',80),''), nullif(left(e->>'bookPublisher',160),''),
+      nullif(left(e->>'bookLanguage',32),''),
+      case when e->>'releaseYear' ~ '^[0-9]{4}$' then e->>'releaseYear' end,
+      known_ids, (select count(*) from matches)>p_limit
+    from matches
+    order by e->>'id'
+    limit p_limit;
+end
+$fn$;
+
+-- No role membership is granted to login roles. Temporarily grant schema
+-- CREATE only to transfer ownership, then remove it before COMMIT.
+grant usage, create on schema public to miauboxd_match_reader, miauboxd_match_consent_writer;
+alter function public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer)
+  owner to miauboxd_match_reader;
+alter function public.miauboxd_miauyomi_match_consent_v1(boolean)
+  owner to miauboxd_match_consent_writer;
+revoke create on schema public from miauboxd_match_reader, miauboxd_match_consent_writer;
+revoke all on function public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer),
+  public.miauboxd_miauyomi_match_consent_v1(boolean) from public, anon, service_role;
+grant execute on function public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer),
+  public.miauboxd_miauyomi_match_consent_v1(boolean) to authenticated;
+
+-- Exact guard addition before the legacy no-client bypass. Abort on unknown
+-- guard; do not replace the live allowlist or grant access to backup tables.
+do $guard$
+declare
+  body text := pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure);
+  anchor constant text := 'if auth.jwt()->>''client_id'' is null then return; end if;';
+  extra constant text := $routes$
+  -- MIAUBOXD_MIAUYOMI_MATCH_CANDIDATE_V1
+  if route in ('/rpc/miauboxd_miauyomi_match_v1','/rpc/miauboxd_miauyomi_match_consent_v1') then
+    if auth.uid() is not null and auth.jwt()->>'client_id' is not null
+       and current_setting('request.method', true) = 'POST'
+       and ((route='/rpc/miauboxd_miauyomi_match_v1' and miau_oauth_private.app_allowed('miauyomi'))
+         or (route='/rpc/miauboxd_miauyomi_match_consent_v1' and miau_oauth_private.app_allowed('miauboxd'))) then
+      return;
+    end if;
+    raise insufficient_privilege using message = 'Monitor permission denied';
+  end if;
+$routes$;
+begin
+  if body is null or strpos(body,'MIAUBOXD_MIAUYOMI_MATCH_CANDIDATE_V1')>0
+     or (length(body)-length(replace(body,anchor,'')))<>length(anchor)
+     or strpos(body,'app_allowed(''miauyomi'')')=0
+     or strpos(body,'app_allowed(''miauboxd'')')=0 then
+    raise exception 'Unexpected OAuth guard; review manually';
+  end if;
+  execute replace(body,anchor,extra||anchor);
+end
+$guard$;
+commit;
