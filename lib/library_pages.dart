@@ -188,9 +188,11 @@ extension _LibraryPages on _LibraryScreenState {
     }
     // A library refresh while the chooser was open may remove or invalidate
     // the association. Revalidate locally; never retry the network lookup.
-    final target = discoverGameRecords(work, items, storeLinks: urls)
-        .where((entry) => entry.id == id)
-        .firstOrNull;
+    final target = discoverGameRecords(
+      work,
+      items,
+      storeLinks: urls,
+    ).where((entry) => entry.id == id).firstOrNull;
     if (target != null) await edit(target, null, null, true);
   }
 

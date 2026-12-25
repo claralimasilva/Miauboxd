@@ -262,20 +262,37 @@ void main() {
       expect(result.urls, [_steamUrl]);
       expect(result.complete, isFalse, reason: 'One missing row is ambiguous');
       expect(
-        discoverGameRecords(
-          _catalog(),
-          [_steam()],
-          storeLinks: result.complete ? result.urls : const [],
-        ),
+        discoverGameRecords(_catalog(), [
+          _steam(),
+        ], storeLinks: result.complete ? result.urls : const []),
         isEmpty,
       );
     }
     for (final invalid in <Map<String, Object?>>[
       {'next': null, 'results': null},
-      {'next': null, 'results': {'url': _steamUrl}},
-      {'results': [{'url': _steamUrl}]},
-      {'next': null, 'count': 2, 'results': [{'url': _steamUrl}]},
-      {'next': null, 'count': '1', 'results': [{'url': _steamUrl}]},
+      {
+        'next': null,
+        'results': {'url': _steamUrl},
+      },
+      {
+        'results': [
+          {'url': _steamUrl},
+        ],
+      },
+      {
+        'next': null,
+        'count': 2,
+        'results': [
+          {'url': _steamUrl},
+        ],
+      },
+      {
+        'next': null,
+        'count': '1',
+        'results': [
+          {'url': _steamUrl},
+        ],
+      },
     ]) {
       payload = invalid;
       final result = await catalog.rawgGameStores('rawg:3328', 'test');

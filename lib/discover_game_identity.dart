@@ -31,9 +31,11 @@ String? _rawgGameId(MediaEntry entry) {
 // IDs for one provider may describe different editions or an old bad link.
 bool _unambiguousGameIdentity(MediaEntry entry) {
   final ids = catalogIdentifiers(entry);
-  return const ['rawg:', 'igdb:', 'steam:'].every(
-    (provider) => ids.where((id) => id.startsWith(provider)).length <= 1,
-  );
+  return const [
+    'rawg:',
+    'igdb:',
+    'steam:',
+  ].every((provider) => ids.where((id) => id.startsWith(provider)).length <= 1);
 }
 
 bool _eligibleForStoreMatch(MediaEntry work, MediaEntry saved) =>
