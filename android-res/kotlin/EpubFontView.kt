@@ -287,7 +287,7 @@ private class EpubFontView(
         val rightMargin = requireNotNull(validScalar(style["rightMargin"], 0.0, 48.0))
         val bottomMargin = requireNotNull(validScalar(style["bottomMargin"], 0.0, 96.0))
         val leftMargin = requireNotNull(validScalar(style["leftMargin"], 0.0, 48.0))
-        val lineHeight = style["lineHeight"]?.let { requireNotNull(validScalar(it, 1.2, 2.2)) }
+        val lineHeight = style["lineHeight"]?.let { requireNotNull(validScalar(it, 1.0, 2.2)) }
         val ink = style["ink"]?.let { requireNotNull(validArgb(it)) }
         val paper = style["paper"]?.let { requireNotNull(validArgb(it)) }
         return JSONObject()
@@ -346,6 +346,13 @@ private class EpubFontView(
             val genericFamily = part["genericFamily"] as? String
             val weight = part["weight"] as Int
             val style = prepareBlockStyle(part["style"])
+            val size = part["effectiveSize"]?.let {
+                requireNotNull(validScalar(it, 8.0, 160.0))
+            }
+            if (size != null) {
+                val sizes = payload["theme"] as? Map<*, *>
+                require(sizes != null && sizes["effectiveBodySize"] != null && sizes["effectiveHeadingSize"] != null)
+            }
             require(text.length in 1..20000 && text.length <= textBudget &&
                 tag in setOf("p", "h2", "blockquote") && validAlias(alias) &&
                 weight in setOf(400, 700))
@@ -359,6 +366,7 @@ private class EpubFontView(
                 run.put("genericFamily", genericFamily)
             }
             if (style != null) run.put("style", style)
+            if (size != null) run.put("effectiveSize", size)
             runs.put(run)
         }
         var fontBudget = 3 * 1024 * 1024

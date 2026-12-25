@@ -152,6 +152,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
               'alias': run.alias,
               'genericFamily': run.genericFamily,
               'weight': run.weight,
+              if (run.effectiveSize != null) 'effectiveSize': run.effectiveSize,
               if (run.style case final style?)
                 'style': {
                   'align': style.align,

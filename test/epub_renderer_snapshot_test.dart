@@ -44,6 +44,19 @@ void main() {
       EpubRendererSnapshot.build(parts, assets, textSizes: nonlinear),
       isNull,
     );
+    expect(EpubRendererSnapshot.build(parts, assets, theme: theme,
+      textSizes: nonlinear, blockSizes: {0: 85.5})?.runs.single.effectiveSize, 85.5);
+    for (final sizes in [
+      {-1: 45.0},
+      {1: 45.0},
+      {0: 161.0},
+      {0: double.nan},
+    ]) {
+      expect(EpubRendererSnapshot.build(parts, assets, theme: theme,
+        textSizes: nonlinear, blockSizes: sizes), isNull);
+    }
+    expect(EpubRendererSnapshot.build(parts, assets, theme: theme,
+      blockSizes: {0: 45.0}), isNull);
     for (final sizes in [
       (body: 97.0, heading: 80.0),
       (body: 30.0, heading: 121.0),

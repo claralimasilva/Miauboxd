@@ -1777,6 +1777,7 @@ class EpubReadingPage extends StatefulWidget {
     bool strictFontAssets = false,
     EpubSnapshotTheme? theme,
     EpubSnapshotTextSizes? textSizes,
+    double Function(LocalEpubBlock, Map<String, Object>)? sizeForBlock,
     EpubSnapshotBlockStyle Function(
       LocalEpubBlock block,
       Map<String, Object> css,
@@ -1785,6 +1786,7 @@ class EpubReadingPage extends StatefulWidget {
   }) {
     final parts = <EpubSanitizedPart>[];
     final genericFamilies = <int, String>{};
+    final blockSizes = <int, double>{};
     for (final (text, block, css) in page.parts) {
       final role = switch (block) {
         LocalEpubBlock.prose => EpubSnapshotRole.prose,
@@ -1811,6 +1813,8 @@ class EpubReadingPage extends StatefulWidget {
               .where(EpubRendererSnapshot.genericFamilies.contains)
               .firstOrNull;
       if (generic != null) genericFamilies[parts.length] = generic;
+      final size = sizeForBlock?.call(block, css);
+      if (size != null) blockSizes[parts.length] = size;
       parts.add((
         text: text,
         role: role,
@@ -1826,6 +1830,7 @@ class EpubReadingPage extends StatefulWidget {
       target: target,
       theme: theme,
       textSizes: textSizes,
+      blockSizes: blockSizes,
     );
   }
 
@@ -3168,7 +3173,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
   }
 
-  Widget _pageText(BuildContext context, int index) {
+  Widget _pageText(BuildContext context, int index, double contentWidth) {
     final page = _pages[index];
     final theme = Theme.of(context);
     final style = theme.textTheme.bodyLarge?.copyWith(
@@ -3204,6 +3209,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       style,
                       theme.colorScheme,
                       allowColors,
+                      contentWidth,
+                      MediaQuery.textScalerOf(context),
                       _syncTarget?.$1 == index && _syncTarget?.$2 == part
                           ? _syncText
                           : null,
@@ -3214,6 +3221,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
   }
 
+  double _rawBlockSize(LocalEpubBlock role, Map<String, Object> css) =>
+      _font * ((css['font-size'] as double?) ??
+          (role == LocalEpubBlock.heading ? 1.25 : 1.0));
+
   Widget _styledBlock(
     String text,
     LocalEpubBlock role,
@@ -3221,6 +3232,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     TextStyle? style,
     ColorScheme scheme,
     bool allowColors,
+    double contentWidth,
+    TextScaler scaler,
     Key? syncKey,
   ) {
     final ink = css['color'] as int?;
@@ -3259,7 +3272,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         (role == LocalEpubBlock.heading ? 700 : null);
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,
-      fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
+      fontSize: _rawBlockSize(role, css),
       fontWeight: weight == null
           ? null
           : FontWeight.values[(weight ~/ 100) - 1],
@@ -3274,7 +3287,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           : (css['line-height'] as num?)?.toDouble() ?? _spacing,
     );
     double margin(String edge, [double fallback = 0]) =>
-        (css['margin-$edge'] as num?)?.toDouble() ?? fallback;
+        LocalBookCss.resolveMargin(
+          css['margin-$edge'],
+          fontSize: scaler.scale(_rawBlockSize(role, css)),
+          contentWidth: contentWidth,
+          limit: 96,
+          fallback: fallback,
+        );
     final displayed = role == LocalEpubBlock.listItem ? '• $text' : text;
     final isProse = role == LocalEpubBlock.prose;
     final continuation = css['miau-continuation'] == true;
@@ -3456,6 +3475,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final side = _sideMargin
             .clamp(0.0, constraints.maxWidth / 6)
             .toDouble();
+        final contentWidth = math.min(680.0,
+            math.max(0.0, constraints.maxWidth - 2 * side));
         final fallback = EpubReadingViewport(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notice) {
@@ -3478,7 +3499,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   constraints: const BoxConstraints(maxWidth: 680),
                   child: Align(
                     alignment: Alignment.topLeft,
-                    child: _pageText(context, index),
+                    child: _pageText(context, index, contentWidth),
                   ),
                 ),
               ),
@@ -3546,7 +3567,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               ? 0.0
               : rawIndent.clamp(0.0, maxIndent).toDouble();
           double edgeMargin(String edge, [double defaultValue = 0]) =>
-              (css['margin-$edge'] as num?)?.toDouble() ?? defaultValue;
+              LocalBookCss.resolveMargin(
+                css['margin-$edge'],
+                fontSize: scaler.scale(_rawBlockSize(role, css)),
+                contentWidth: contentWidth,
+                limit: 96,
+                fallback: defaultValue,
+              );
           final isProse = role == LocalEpubBlock.prose;
           final continuation = css['miau-continuation'] == true;
           final blockBottom = edgeMargin('bottom', _font * 0.65);
@@ -3569,7 +3596,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             leftMargin: isProse
                 ? 0.0
                 : edgeMargin('left').clamp(0.0, 12.0).toDouble(),
-            lineHeight: lineHeight?.clamp(1.2, 2.2).toDouble(),
+            lineHeight: lineHeight?.clamp(1.0, 2.2).toDouble(),
             ink: honorsColor ? candidateInk.toARGB32() : null,
             paper: honorsColor && paper != null
                 ? candidatePaper.toARGB32()
@@ -3604,6 +3631,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 )
               : null,
           textSizes: textSizes,
+          sizeForBlock: androidPreviewActive
+              ? (role, css) => scaler.scale(_rawBlockSize(role, css))
+              : null,
           styleForBlock: androidPreviewActive ? blockStyle : null,
         );
         if (section == null) {

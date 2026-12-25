@@ -143,10 +143,11 @@ test('section document applies sanitized theme and block styles and rejects inva
       {
         tag: 'p',
         text: 'Capítulo 1',
+        effectiveSize: 77.5,
         alias: 'MiauFace1',
         genericFamily: 'monospace',
         weight: 700,
-        style: {align: 'center', indent: 0, topMargin: 12, rightMargin: 0, bottomMargin: 10, leftMargin: 0},
+        style: {align: 'center', indent: 0, topMargin: 12, rightMargin: 0, bottomMargin: 10, leftMargin: 0, lineHeight: 1},
       },
       {
         tag: 'p',
@@ -168,6 +169,9 @@ test('section document applies sanitized theme and block styles and rejects inva
   assert.equal(column.children[0].dataset.face, 'MiauFace1');
   assert.equal(column.children[0].style.fontFamily, 'MiauFace1, monospace');
   assert.equal(column.children[0].style.textAlign, 'center');
+  assert.equal(column.children[0].style.fontSize, '77.5px');
+  assert.equal(column.children[0].style.lineHeight, '1');
+  assert.equal(column.children[0].style.margin, '12px 0px 10px 0px');
   assert.equal(column.children[1].dataset.face, 'MiauFace2');
   assert.equal(column.children[1].style.textIndent, '20px');
 
@@ -192,6 +196,17 @@ test('section document applies sanitized theme and block styles and rejects inva
       parts: [{tag: 'p', text: 'A', alias: 'MiauFace1', weight: 400}],
     });
     assert.equal(invalidScale.sent.at(-1).type, 'miau:failed');
+  }
+
+  for (const size of [0, 161, NaN, Infinity, '52px']) {
+    const rejected = await runChild({
+      type: 'miau:section',
+      theme: {fontSize: 22, lineHeight: 1.8, sideMargin: 18, topMargin: 8,
+        effectiveBodySize: 44, effectiveHeadingSize: 50, ink: 0, paper: 0, dark: false},
+      fonts: [{alias: 'MiauFace1', permission: 4, weight: 400, bytes: makeFace(4)}],
+      parts: [{tag: 'p', text: 'A', alias: 'MiauFace1', weight: 400, effectiveSize: size}],
+    });
+    assert.equal(rejected.sent.at(-1).type, 'miau:failed');
   }
 
   const web = await runChild({

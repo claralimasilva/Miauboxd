@@ -54,6 +54,7 @@ final class EpubRendererSnapshot {
       String tag,
       String? alias,
       String? genericFamily,
+      double? effectiveSize,
       int weight,
       EpubSnapshotBlockStyle? style,
     })
@@ -84,7 +85,7 @@ final class EpubRendererSnapshot {
         _validScalar(style.rightMargin, 0, 48) &&
         _validScalar(style.bottomMargin, 0, 96) &&
         _validScalar(style.leftMargin, 0, 48) &&
-        (lineHeight == null || _validScalar(lineHeight, 1.2, 2.2)) &&
+        (lineHeight == null || _validScalar(lineHeight, 1.0, 2.2)) &&
         (ink == null || _validArgb(ink)) &&
         (paper == null || _validArgb(paper));
   }
@@ -109,10 +110,20 @@ final class EpubRendererSnapshot {
     EpubSnapshotTheme? theme,
     EpubSnapshotTextSizes? textSizes,
     Map<int, String> fallbackFamilies = const {},
+    Map<int, double> blockSizes = const {},
   }) {
     if (parts.isEmpty || parts.length > 500) return null;
     if (theme != null && !_validTheme(theme)) return null;
     if (textSizes != null && (theme == null || !validTextSizes(textSizes))) {
+      return null;
+    }
+    if (blockSizes.isNotEmpty &&
+        (theme == null ||
+            textSizes == null ||
+            blockSizes.entries.any((entry) =>
+                entry.key < 0 ||
+                entry.key >= parts.length ||
+                !_validScalar(entry.value, 8, 160)))) {
       return null;
     }
     var textBudget = 24000;
@@ -135,6 +146,7 @@ final class EpubRendererSnapshot {
             String tag,
             String? alias,
             String? genericFamily,
+            double? effectiveSize,
             int weight,
             EpubSnapshotBlockStyle? style,
           })
@@ -183,6 +195,7 @@ final class EpubRendererSnapshot {
             ? fallbackFamilies[index]
             : null,
         weight: part.weight,
+        effectiveSize: blockSizes[index],
         style: part.style,
       ));
     }

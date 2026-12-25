@@ -129,7 +129,8 @@ Uint8List _book({
 @font-face { font-family: "TitleFace"; font-weight: 700;
   src: url("../Fonts/Missing.ttf"), url("../Fonts/Heading.ttf"); }
 p { font-family: "BodyFace", serif; text-align: justify; text-indent: 20px; }
-p.titcap { text-align: center; text-indent: 0; }
+p.titcap { text-align: center; text-indent: 0; font-size: 2.25em;
+  margin-top: 17%; margin-bottom: 2em; line-height: 1; }
 p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
 '''),
     )
@@ -970,6 +971,10 @@ $manifest
       );
       expect(snapshots.last.textSizes, (body: 48.0, heading: 60.0));
       expect(snapshots.last.runs[0].tag, 'p');
+      expect(snapshots.last.runs[0].effectiveSize, 108.0);
+      expect(snapshots.last.runs[1].effectiveSize, 48.0);
+      expect(snapshots.last.runs[0].style?.topMargin, closeTo(44.88, .01));
+      expect(snapshots.last.runs[0].style?.bottomMargin, 96.0);
       expect(snapshots.last.runs[0].alias, isNotNull);
       expect(snapshots.last.faces.map((f) => f.permission), [4, 0]);
 
@@ -980,6 +985,8 @@ $manifest
         findsOneWidget,
       );
       expect(snapshots.last.textSizes, (body: 48.0, heading: 55.5));
+      expect(snapshots.last.runs[0].effectiveSize, 85.5);
+      expect(snapshots.last.runs[1].effectiveSize, 48.0);
       expect(snapshots.last.target, (block: 1, utf16: 0));
 
       scaler.value = TextScaler.noScaling;

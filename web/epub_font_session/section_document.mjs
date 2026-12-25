@@ -40,7 +40,7 @@ const validBlockStyle = (style) =>
     validScalar(style.rightMargin, 0, 48) &&
     validScalar(style.bottomMargin, 0, 96) &&
     validScalar(style.leftMargin, 0, 48) &&
-    (style.lineHeight == null || validScalar(style.lineHeight, 1.2, 2.2)) &&
+    (style.lineHeight == null || validScalar(style.lineHeight, 1.0, 2.2)) &&
     (style.ink == null || validArgb(style.ink)) &&
     (style.paper == null || validArgb(style.paper)));
 
@@ -59,6 +59,7 @@ addEventListener('message', async (event) => {
       !validTheme(theme) ||
       parts.some((part) => !part || typeof part.text !== 'string' ||
         part.text.length > 20000 || !['p', 'h2', 'blockquote'].includes(part.tag) ||
+        (part.effectiveSize != null && (!theme || theme.effectiveBodySize == null || !validScalar(part.effectiveSize, 8, 160))) ||
         !validBlockStyle(part.style)) ||
       parts.reduce((sum, item) => sum + item.text.length, 0) > 24000) {
     send('miau:failed');
@@ -94,6 +95,7 @@ addEventListener('message', async (event) => {
         ? `${part.alias}, ${part.genericFamily}` : part.genericFamily;
     }
     if (part.weight === 700) node.classList.add('bold');
+    if (theme && part.effectiveSize != null) node.style.fontSize = `${part.effectiveSize}px`;
     if (theme && part.style) {
       const s = part.style;
       if (s.align) node.style.textAlign = s.align;
