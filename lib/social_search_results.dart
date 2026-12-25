@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'discover_section_heading.dart';
 import 'library.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
@@ -482,8 +483,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.preview)
-          Text('Usuários', style: Theme.of(context).textTheme.titleLarge),
+        if (widget.preview) const DiscoverSectionHeading('Usuários'),
         if (!canSearchPeople(widget.query))
           const Padding(
             padding: EdgeInsets.all(16),
@@ -505,9 +505,9 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
             !_needsAccount &&
             _error == null &&
             _people.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Nenhum usuário encontrado.'),
+          Padding(
+            padding: widget.preview ? EdgeInsets.zero : const EdgeInsets.all(12),
+            child: const Text('Nenhum usuário encontrado.'),
           ),
         for (final person in widget.preview ? _people.take(3) : _people)
           Card(

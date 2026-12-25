@@ -11,6 +11,7 @@ import 'artist_collection_plan.dart';
 import 'artist_favorite_widgets.dart';
 import 'artist_page.dart';
 import 'catalog.dart';
+import 'discover_section_heading.dart';
 import 'library.dart';
 import 'catalog_screen.dart' show storage;
 import 'shared_catalog.dart';
@@ -269,8 +270,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.preview)
-          Text('Artistas', style: Theme.of(context).textTheme.titleLarge),
+        if (widget.preview) const DiscoverSectionHeading('Artistas'),
         if (busy) const LinearProgressIndicator(),
         if (failed || partial)
           TextButton(

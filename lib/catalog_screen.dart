@@ -33,6 +33,7 @@ import 'igdb_panel.dart';
 import 'igdb.dart';
 import 'discover_community.dart';
 import 'discover_comics.dart';
+import 'discover_section_heading.dart';
 import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
@@ -2633,10 +2634,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 16),
-        Text(
+        DiscoverSectionHeading(
           '${comics ? 'Quadrinhos' : searchCategories[workSearchCategory(kind)]} — $label',
-          style: Theme.of(context).textTheme.titleMedium,
         ),
         if (problem != null)
           Padding(
