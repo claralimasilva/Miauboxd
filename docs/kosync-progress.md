@@ -6,7 +6,9 @@ Estante usa a mesma sincronização nativa. No celular, anexe o EPUB à ficha
 e configure o KOSync nos Ajustes.
 
 Com a conexão salva, o leitor consulta o marcador uma vez ao abrir o EPUB.
-Também dá para tocar em **Buscar progresso no KOSync** na ficha. Quando o
+Também dá para tocar em **Buscar posição no KOSync** no menu **A** durante a
+leitura, ou em **Buscar progresso no KOSync** na ficha. Cada consulta manual
+confere o marcador atual, sem reaproveitar o resultado da abertura. Quando o
 marcador aponta para outro trecho, confira o percentual e o trecho de destino.
 **Ficar aqui** e dispensar a pergunta preservam o marcador. **Ir para a posição**
 abre o texto correspondente, inclusive se ele estiver antes da posição local.
@@ -37,9 +39,13 @@ dois aparelhos ao mesmo tempo.
 
 Quando o ponteiro estrutural não puder ser validado, o app oferece apenas
 o percentual aproximado, com confirmação separada. A rolagem dentro do
-trecho não é enviada. Não há envio automático nem repetição silenciosa
-em caso de falha. Se o resultado não for confirmado, consulte o marcador
-antes de tentar novamente.
+trecho não é enviada. O envio automático ao fechar permanece desativado.
+Mesmo uma consulta antes do PUT não impede que outro aparelho atualize o marcador entre as
+requisições. Para habilitar o envio automático com segurança, o servidor
+precisa oferecer uma atualização condicional e atômica do marcador. Até lá,
+a leitura salva localmente ao sair e o envio exige confirmação explícita.
+Não há repetição silenciosa em caso de falha. Se o resultado não for
+confirmado, consulte o marcador antes de tentar novamente.
 
 O celular envia apenas o identificador por conteúdo, a posição e o
 percentual, com a autenticação local e um identificador aleatório de

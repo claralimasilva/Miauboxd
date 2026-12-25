@@ -2,6 +2,8 @@
 
 - Em Descobrir, a seção de quadrinhos populares usa o catálogo próprio do AniList. Assuntos de um registro de livro que podem se referir a outra edição não bastam para colocá-lo nessa seção; outros quadrinhos continuam disponíveis na pesquisa.
 
+- No menu A do leitor EPUB, **Buscar posição no KOSync** consulta o marcador atual e permite escolher se deseja retomá-lo. O envio continua manual para não substituir a posição de outro aparelho sem confirmação.
+
 - Em **Descobrir**, jogos identificados na sua biblioteca abrem a ficha da Steam ou do PlayStation. Se houver mais de uma ficha confirmada, você escolhe qual abrir. Cada plataforma mantém suas horas, conquistas e histórico.
 
 - Em **Lista**, **Quadrinhos** separa mangás, manhwas, manhuas, webtoons e HQs dos livros textuais (inclusive nos favoritos), com filtro por subtipo e mantendo ordenação, filtros, progresso e identificadores das obras.
