@@ -196,10 +196,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Future<void> choose<T>(String label) async {
-        await tester.tap(find.byType(PopupMenuButton<T>));
+      Future<void> choose(String tooltip, String label) async {
+        final selector = find.byTooltip(tooltip);
+        await tester.ensureVisible(selector);
+        await tester.pumpAndSettle();
+        await tester.tap(selector);
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text(label).last);
+        await tester.pumpAndSettle();
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
       }
@@ -208,14 +212,14 @@ void main() {
       Iterable<String> visibleIds() => tester
           .widgetList<DiscoverPosterCard>(cards)
           .map((card) => card.entry.id);
-      await choose<int>('Quadrinhos');
+      await choose('Escolher categoria', 'Quadrinhos');
       expect(visibleIds(), containsAll(['hq', 'webtoon', 'generic']));
       expect(visibleIds(), isNot(contains('novel')));
       expect(visibleIds(), isNot(contains('unknown')));
       expect(catalog.comicLoads, 1);
 
       final readingLoads = catalog.readingLoads;
-      await choose<String>('Webtoons');
+      await choose('Escolher subtipo', 'Webtoons');
       expect(visibleIds(), ['webtoon']);
       expect(catalog.comicLoads, 1);
       expect(catalog.readingLoads, readingLoads);
@@ -224,7 +228,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(opened, same(_DiscoverCatalog.webtoon));
       expect(tester.takeException(), isNull);
-      await choose<int>('Livros');
+      await choose('Escolher categoria', 'Livros');
       expect(visibleIds(), containsAll(['novel', 'unknown']));
       expect(visibleIds(), isNot(contains('hq')));
       expect(visibleIds(), isNot(contains('webtoon')));
