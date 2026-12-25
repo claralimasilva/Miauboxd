@@ -192,7 +192,7 @@ declare actual jsonb;
 begin
  select to_jsonb(c) into strict actual from public.miauboxd_miauyomi_match_v1(array['mal:manga:42']) c;
  if actual->>'record_id' <> 'mal:manga:42'
-    or actual->'external_ids' <> '["anilist:manga:70","mal:manga:42"]'::jsonb
+    or actual->'external_ids' <> '["mal:manga:42","anilist:manga:70"]'::jsonb
     or actual ?| array['progress','history','review','payload','user_id']
     or actual::text like '%private%' then raise exception 'bad projection %',actual; end if;
  if (select count(*) from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title'))<>2 then
