@@ -10,6 +10,49 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'local_epub_test.dart' show epub;
 
 void main() {
+  test('encodes old and new KOReader paths with exact round trip', () {
+    final bytes = epub(
+      firstChapter:
+          '<html><body><h2>Título</h2>'
+          '<p>Oi   <em>🌙mar</em></p><p hidden="">segredo</p>'
+          '<p>Fim</p></body></html>',
+    );
+    final book = LocalEpub.parse(bytes);
+    const target = (chapter: 0, paragraph: 1, offset: 4);
+    const expected =
+        '/body[1]/DocFragment[1]/body[1]/p[1]/em[1]/text()[1].1';
+    expect(encodeKoSyncAnchor((bytes, book.spine, target)), expected);
+    expect(resolveKoSyncAnchor((bytes, book.spine, expected)), target);
+    expect(
+      resolveKoSyncAnchor((bytes, book.spine,
+          '/body/DocFragment[1]/body/p[1]/em/text().1')),
+      target,
+    );
+    expect(
+      resolveKoSyncAnchor((bytes, book.spine,
+          '/body[2]/DocFragment[1]/body[1]/p[1]/em[1]/text()[1].1')),
+      isNull,
+    );
+    expect(
+      encodeKoSyncAnchor((bytes, book.spine,
+          (chapter: 0, paragraph: 1, offset: 1000))),
+      isNull,
+    );
+  });
+
+  test('encoder respects unreadable spine occurrence and rejects ambiguity', () {
+    final bytes = epub(
+      firstChapter: '<html><body><img src="a"/></body></html>',
+    );
+    final book = LocalEpub.parse(bytes);
+    const target = (chapter: 0, paragraph: 0, offset: 3);
+    final pointer = encodeKoSyncAnchor((bytes, book.spine, target));
+    expect(pointer, startsWith('/body[1]/DocFragment[2]/body[1]/'));
+    expect(resolveKoSyncAnchor((bytes, book.spine, pointer!)), target);
+    expect(encodeKoSyncAnchor((bytes, [...book.spine, book.spine.last], target)),
+        isNull);
+  });
+
   test('maps inline text through normalization and rejects unsafe paths', () {
     final bytes = epub(
       firstChapter:

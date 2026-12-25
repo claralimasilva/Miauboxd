@@ -968,7 +968,7 @@ LocalEpubChapter? _semanticChapter<T>(
       }
       documentStyles.add(css.isEmpty ? const {} : Map.unmodifiable(css));
     }
-    trace?.pending = null;
+    trace?.reset();
     buffer = StringBuffer();
     inlineTitleFont = null;
     mixedTitleFonts = false;
@@ -1012,8 +1012,10 @@ LocalEpubChapter? _semanticChapter<T>(
     final text = textOf(node);
     final name = nameOf(node);
     if (text != null) {
-      if (trace != null && identical(node, trace.node)) {
-        trace.record(buffer.toString(), text);
+      if (trace != null &&
+          node is XmlNode &&
+          trace.observes(node, paragraphs.length)) {
+        trace.observe(node, buffer.toString(), text, paragraphs.length);
       }
       buffer.write(text);
       if (inherited == LocalEpubBlock.heading && text.trim().isNotEmpty) {

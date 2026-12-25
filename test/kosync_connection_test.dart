@@ -96,4 +96,12 @@ void main() {
       expect(await first.read(), isNull);
     },
   );
+  test('device id is random, stable and scoped to the local owner', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final first = await KoSyncLocalSettings('first').deviceId();
+    expect(first, matches(RegExp(r'^[a-f0-9]{32}$')));
+    expect(await KoSyncLocalSettings('first').deviceId(), first);
+    expect(await KoSyncLocalSettings('second').deviceId(), isNot(first));
+  });
+
 }
