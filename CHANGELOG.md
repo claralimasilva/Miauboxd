@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em Descobrir, a seção de quadrinhos populares usa o catálogo próprio do AniList. Assuntos de um registro de livro que podem se referir a outra edição não bastam para colocá-lo nessa seção; outros quadrinhos continuam disponíveis na pesquisa.
+
 - Em **Lista**, **Quadrinhos** separa mangás, manhwas, manhuas, webtoons e HQs dos livros textuais (inclusive nos favoritos), com filtro por subtipo e mantendo ordenação, filtros, progresso e identificadores das obras.
 
 - O leitor EPUB aplica as fontes originais compatíveis aos títulos e ao corpo do texto. Com **Estilo do livro** ligado, a opção **Fonte original do EPUB** vem ativada e pode ser desligada no menu **A**.
