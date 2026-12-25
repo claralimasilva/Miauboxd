@@ -27,7 +27,9 @@ create policy miauyomi_match_read_own on miauboxd_private.backup_books
   for select to miauboxd_match_reader
   using (user_id = auth.uid() and app_id = 'miauboxd'
     and auth.jwt()->>'client_id' is not null
-    and miau_oauth_private.app_allowed('miauyomi'));
+    and miau_oauth_private.app_allowed('miauyomi')
+    and exists (select 1 from miauboxd_private.miauyomi_match_consent c
+      where c.user_id=auth.uid() and c.enabled));
 grant select on miauboxd_private.miauyomi_match_consent to miauboxd_match_reader;
 create policy miauyomi_match_consent_read on miauboxd_private.miauyomi_match_consent
   for select to miauboxd_match_reader
@@ -63,7 +65,7 @@ begin
 end
 $fn$;
 
--- One opened work per call: up to three known catalog identifiers, or one
+-- One opened work per call: a single known catalog identifier, or one
 -- exact title with optional exact author/source. No broad browse or paging.
 create function public.miauboxd_miauyomi_match_v1(
   p_ids text[] default null,
@@ -104,7 +106,7 @@ begin
     where c.user_id=auth.uid() and c.enabled
   ) then raise insufficient_privilege using message = 'Monitor consent required'; end if;
   if p_limit is null or p_limit not between 1 and 5
-     or cardinality(ids) > 3 or coalesce(array_ndims(ids),1) <> 1
+     or cardinality(ids) > 1 or coalesce(array_ndims(ids),1) <> 1
      or exists (select 1 from unnest(ids) i where i is null or i !~ identity_pattern)
      or (cardinality(ids) = 0 and (wanted_title is null or length(wanted_title) < 3))
      or (cardinality(ids) > 0 and (wanted_title is not null or wanted_author is not null or wanted_source is not null))
@@ -133,36 +135,48 @@ begin
         and item->'entry'->>'bookFanfic' is distinct from 'true'
     ), candidates as (
       select e, array(
-        select distinct candidate
-        from unnest(array[e->>'id'] || array(
+        select distinct_id.candidate from (
+          select distinct candidate
+          from unnest(array[e->>'id'] || array(
           select val #>> '{}'
           from jsonb_array_elements(case
             when jsonb_typeof(e->'externalIds')='array'
-              then e->'externalIds' else '[]'::jsonb end) val
+              then case when jsonb_array_length(e->'externalIds')<=64
+                then e->'externalIds' else '[]'::jsonb end
+              else '[]'::jsonb end) val
           where jsonb_typeof(val)='string'
         )) candidate
-        where candidate ~ identity_pattern
-        order by candidate
+          where candidate ~ identity_pattern
+        ) distinct_id
+        order by (distinct_id.candidate=any(ids)) desc, distinct_id.candidate
+        limit 12
       ) as known_ids
       from entries
-      where length(e->>'id') between 1 and 256
+      where jsonb_typeof(e->'id')='string'
+        and jsonb_typeof(e->'title')='string'
+        and length(e->>'id') between 1 and 256
         and length(e->>'title') between 1 and 200
+        and (case when jsonb_typeof(e->'externalIds')='array'
+              then jsonb_array_length(e->'externalIds')<=64
+              else true end)
     ), matches as (
       select e,known_ids from candidates
       where
         (cardinality(ids)>0 and known_ids && ids)
         or (cardinality(ids)=0 and lower(btrim(e->>'title'))=lower(wanted_title)
-            and (wanted_author is null or lower(btrim(e->>'bookAuthor'))=lower(wanted_author))
-            and (wanted_source is null or lower(btrim(e->>'source'))=lower(wanted_source))
+            and (wanted_author is null or (jsonb_typeof(e->'bookAuthor')='string' and lower(btrim(e->>'bookAuthor'))=lower(wanted_author)))
+            and (wanted_source is null or (jsonb_typeof(e->'source')='string' and lower(btrim(e->>'source'))=lower(wanted_source)))
             and (cardinality(known_ids)>0 or
               (jsonb_typeof(e->'platforms')='array' and e->'platforms' ?| array['Mangá','Manhwa','Manhua','Webtoon','HQ','Quadrinhos'])))
       order by e->>'id'
       limit p_limit+1
     )
-    select e->>'id', e->>'title', nullif(left(e->>'bookAuthor',160),''),
-      nullif(left(e->>'source',80),''), nullif(left(e->>'bookPublisher',160),''),
-      nullif(left(e->>'bookLanguage',32),''),
-      case when e->>'releaseYear' ~ '^[0-9]{4}$' then e->>'releaseYear' end,
+    select e->>'id', e->>'title',
+      case when jsonb_typeof(e->'bookAuthor')='string' and length(e->>'bookAuthor') between 1 and 160 then e->>'bookAuthor' end,
+      case when jsonb_typeof(e->'source')='string' and length(e->>'source') between 1 and 80 then e->>'source' end,
+      case when jsonb_typeof(e->'bookPublisher')='string' and length(e->>'bookPublisher') between 1 and 160 then e->>'bookPublisher' end,
+      case when jsonb_typeof(e->'bookLanguage')='string' and length(e->>'bookLanguage') between 1 and 32 then e->>'bookLanguage' end,
+      case when jsonb_typeof(e->'releaseYear')='string' and e->>'releaseYear' ~ '^[0-9]{4}$' then e->>'releaseYear' end,
       known_ids, (select count(*) from matches)>p_limit
     from matches
     order by e->>'id'

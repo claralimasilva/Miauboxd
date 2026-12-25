@@ -74,7 +74,8 @@ insert into auth.sessions values
  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001',now()+interval '1 day'),
  ('20000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001',now()+interval '1 day'),
  ('20000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',now()+interval '1 day'),
- ('20000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',now()-interval '1 day');
+ ('20000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',now()-interval '1 day'),
+ ('20000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002',now()+interval '1 day');
 insert into auth.oauth_consents select distinct oauth_client_id,user_id,null::timestamptz from auth.sessions;
 
 insert into public.miau_backups values
@@ -89,6 +90,25 @@ insert into miauboxd_private.backup_books values
    {"position":3,"entry":{"id":"own-comic","kind":"book","title":"Unknown Catalog","platforms":["HQ"]}},
    {"position":4,"entry":{"id":"fanfic","kind":"book","title":"Unknown Catalog","bookFanfic":true,"platforms":["HQ"]}}]'),
  ('00000000-0000-4000-8000-000000000002','miauboxd','[{"position":0,"entry":{"id":"other-owner","kind":"book","title":"Same Title","externalIds":["mal:manga:42"]}}]');
+
+update miauboxd_private.backup_books
+set entries = entries || jsonb_build_array(
+ jsonb_build_object('position',5,'entry',jsonb_build_object(
+   'id','bounded','kind','book','title','Bounded aliases',
+   'bookAuthor',jsonb_build_object('secret','not a scalar'),
+   'source',jsonb_build_array('not a scalar'),
+   'bookPublisher',repeat('x',161),
+   'bookLanguage',jsonb_build_array('pt'),
+   'releaseYear',2020,
+   'externalIds',(select jsonb_agg('anilist:manga:'||n::text) from generate_series(101,120) n))),
+ jsonb_build_object('position',6,'entry',jsonb_build_object(
+   'id','too-many','kind','book','title','Too many aliases',
+   'externalIds',(select jsonb_agg('kitsu:manga:'||n::text) from generate_series(101,165) n))),
+ jsonb_build_object('position',7,'entry',jsonb_build_object(
+   'id',jsonb_build_array('bad-id'),'kind','book','title','Bad scalar','externalIds',jsonb_build_array('mal:manga:777'))),
+ jsonb_build_object('position',8,'entry',jsonb_build_object(
+   'id','mal:manga:778','kind','book','title',jsonb_build_object('bad','title'))))
+where user_id='00000000-0000-4000-8000-000000000001';
 
 \ir candidate.sql
 
@@ -107,7 +127,9 @@ begin
     or has_table_privilege('miauboxd_match_reader','miauboxd_private.backup_books','UPDATE')
     or has_table_privilege('miauboxd_match_consent_writer','miauboxd_private.backup_books','SELECT')
     or has_table_privilege('authenticated','miauboxd_private.miauyomi_match_consent','SELECT')
-    or has_function_privilege('anon','public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer)','EXECUTE') then
+    or has_function_privilege('anon','public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer)','EXECUTE')
+    or has_function_privilege('service_role','public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer)','EXECUTE')
+    or has_function_privilege('service_role','public.miauboxd_miauyomi_match_consent_v1(boolean)','EXECUTE') then
    raise exception 'unsafe permissions';
  end if;
  if not has_column_privilege('miauboxd_match_reader','miauboxd_private.backup_books','entries','SELECT') then
@@ -153,6 +175,15 @@ select pg_temp.denied('select public.miauboxd_miauyomi_match_consent_v1(true)');
 select pg_temp.claims(1,2,2);
 select miau_oauth_private.pre_request();
 select public.miauboxd_miauyomi_match_consent_v1(true);
+select pg_temp.invalid('select public.miauboxd_miauyomi_match_consent_v1(null)');
+reset role;
+do $$
+begin
+ if (select enabled from miauboxd_private.miauyomi_match_consent where user_id='00000000-0000-4000-8000-000000000001') is distinct from true then
+   raise exception 'opt-in not persisted';
+ end if;
+end $$;
+set role authenticated;
 select pg_temp.claims(1,1,1);
 select set_config('request.path','/rpc/miauboxd_miauyomi_match_v1',false);
 select miau_oauth_private.pre_request();
@@ -177,12 +208,33 @@ begin
     or (select more_candidates from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title',p_limit=>1)) is distinct from true then
    raise exception 'limit failed';
  end if;
+ select to_jsonb(c) into strict actual from public.miauboxd_miauyomi_match_v1(array['anilist:manga:120']) c;
+ if actual->>'record_id' <> 'bounded' or jsonb_array_length(actual->'external_ids')<>12
+    or not (actual->'external_ids' ? 'anilist:manga:120')
+    or actual->'author' is distinct from 'null'::jsonb
+    or actual->'source' is distinct from 'null'::jsonb
+    or actual->'publisher' is distinct from 'null'::jsonb
+    or actual->'language' is distinct from 'null'::jsonb
+    or actual->'release_year' is distinct from 'null'::jsonb then
+   raise exception 'alias/metadata bounds failed %',actual;
+ end if;
+ if exists(select from public.miauboxd_miauyomi_match_v1(array['kitsu:manga:165']))
+    or exists(select from public.miauboxd_miauyomi_match_v1(array['mal:manga:777']))
+    or exists(select from public.miauboxd_miauyomi_match_v1(array['mal:manga:778'])) then
+   raise exception 'malformed or oversized candidate accepted';
+ end if;
 end $$;
 select pg_temp.invalid('select * from public.miauboxd_miauyomi_match_v1()');
-select pg_temp.invalid($select * from public.miauboxd_miauyomi_match_v1(p_title=>'%')$);
+select pg_temp.invalid($stmt$select * from public.miauboxd_miauyomi_match_v1(p_title=>'%')$stmt$);
 select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(array['mal:42'])$$);
 select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'],p_title=>'Same Title')$$);
 select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title',p_limit=>6)$$);
+select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title',p_limit=>null)$$);
+select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(array[null]::text[])$$);
+select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(array[['mal:manga:42']])$$);
+select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42','kitsu:manga:42'])$$);
+select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(p_title=>repeat('a',201))$$);
+select pg_temp.invalid($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:'||repeat('3',13)])$$);
 select set_config('request.method','GET',false);
 select pg_temp.denied('select miau_oauth_private.pre_request()');
 select pg_temp.denied($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$$);
@@ -199,7 +251,7 @@ select pg_temp.denied('select miau_oauth_private.pre_request()');
 select pg_temp.denied($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$$);
 select pg_temp.claims(1,9,1);
 select pg_temp.denied('select miau_oauth_private.pre_request()');
-select pg_temp.denied($select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$);
+select pg_temp.denied($stmt$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$stmt$);
 select pg_temp.claims(2,1,1);
 select pg_temp.denied('select miau_oauth_private.pre_request()');
 select pg_temp.claims(1,3,3);
@@ -210,6 +262,12 @@ select pg_temp.denied('select miau_oauth_private.pre_request()');
 select pg_temp.denied($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$$);
 select pg_temp.claims(1,1,1);
 reset role;
+update miau_oauth_private.clients set enabled=false where app_id='miauyomi';
+set role authenticated;
+select pg_temp.denied('select miau_oauth_private.pre_request()');
+select pg_temp.denied($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$$);
+reset role;
+update miau_oauth_private.clients set enabled=true where app_id='miauyomi';
 update auth.oauth_consents set revoked_at=now() where user_id='00000000-0000-4000-8000-000000000001' and client_id='10000000-0000-4000-8000-000000000001';
 set role authenticated;
 select pg_temp.denied('select miau_oauth_private.pre_request()');
@@ -219,9 +277,65 @@ update auth.oauth_consents set revoked_at=null;
 set role authenticated;
 select pg_temp.claims(1,2,2);
 select set_config('request.path','/rpc/miauboxd_miauyomi_match_consent_v1',false);
+select set_config('request.method','GET',false);
+select pg_temp.denied('select miau_oauth_private.pre_request()');
+select pg_temp.denied('select public.miauboxd_miauyomi_match_consent_v1(false)');
+select set_config('request.method','POST',false);
 select public.miauboxd_miauyomi_match_consent_v1(false);
 select pg_temp.claims(1,1,1);
 select set_config('request.path','/rpc/miauboxd_miauyomi_match_v1',false);
 select pg_temp.denied($$select * from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])$$);
+reset role;
+do $$
+begin
+ if (select enabled from miauboxd_private.miauyomi_match_consent where user_id='00000000-0000-4000-8000-000000000001') is distinct from false then
+   raise exception 'revocation not persisted';
+ end if;
+end $$;
+-- Exercise dedicated roles as administrator impersonating the synthetic owner B,
+-- as well as the public RPC path. No membership is granted to authenticated.
+select pg_temp.claims(2,1,4);
+set role miauboxd_match_reader;
+do $$
+begin
+ if exists(select from miauboxd_private.backup_books) then raise exception 'reader bypassed absent consent'; end if;
+end $$;
+reset role;
+select pg_temp.claims(2,2,6);
+set role miauboxd_match_consent_writer;
+do $$
+begin
+ if exists(select from miauboxd_private.miauyomi_match_consent where user_id='00000000-0000-4000-8000-000000000001') then
+   raise exception 'writer read owner A';
+ end if;
+ update miauboxd_private.miauyomi_match_consent set enabled=true where user_id='00000000-0000-4000-8000-000000000001';
+ if found then raise exception 'writer updated owner A'; end if;
+ begin
+   insert into miauboxd_private.miauyomi_match_consent(user_id,enabled) values ('00000000-0000-4000-8000-000000000001',true);
+   raise exception 'writer inserted owner A';
+ exception when insufficient_privilege then null;
+ end;
+ insert into miauboxd_private.miauyomi_match_consent(user_id,enabled) values ('00000000-0000-4000-8000-000000000002',true);
+end $$;
+reset role;
+select pg_temp.claims(2,1,4);
+set role miauboxd_match_reader;
+do $$
+begin
+ if (select count(*) from miauboxd_private.backup_books)<>1
+    or (select user_id from miauboxd_private.backup_books)<>'00000000-0000-4000-8000-000000000002'::uuid then
+   raise exception 'reader did not isolate owner B';
+ end if;
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.path','/rpc/miauboxd_miauyomi_match_v1',false);
+select miau_oauth_private.pre_request();
+do $$
+begin
+ if (select record_id from public.miauboxd_miauyomi_match_v1(array['mal:manga:42'])) is distinct from 'other-owner' then
+   raise exception 'owner B RPC did not isolate A';
+ end if;
+end $$;
 reset role;
 select 'monitor candidate fixture passed' as result;
