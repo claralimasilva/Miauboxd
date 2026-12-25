@@ -208,8 +208,11 @@ class _AndroidSectionState extends State<_AndroidSection> {
       // Unknown acknowledgment is not proof. Never replace this view with
       // an unanchored one; the next request re-measures the actual child.
     }
-    if (!mounted || generation != _generation || !identical(_channel, channel))
+    if (!mounted ||
+        generation != _generation ||
+        !identical(_channel, channel)) {
       return;
+    }
     _reflowPending = false;
     if (!_allowed) {
       _appearanceUnknown = true;
