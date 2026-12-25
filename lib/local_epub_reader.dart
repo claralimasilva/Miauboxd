@@ -928,6 +928,7 @@ class EpubDetailsActions extends StatefulWidget {
     this.estantePairing = false,
     this.estanteAuthor,
     this.actionLayout,
+    this.archiveActionEnabled = true,
   });
 
   final String bookId;
@@ -947,6 +948,7 @@ class EpubDetailsActions extends StatefulWidget {
   final String? estanteAuthor;
   final Widget Function(Widget primary, List<Widget> options, bool hasFile)?
   actionLayout;
+  final bool archiveActionEnabled;
 
   @override
   State<EpubDetailsActions> createState() => EpubDetailsActionsState();
@@ -959,6 +961,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       ? EpubShelf.fanficAo3Link(widget.bookId)
       : null;
   bool _busy = false;
+  bool _archiveFeedback = false;
   String? _notice;
 
   @override
@@ -1001,10 +1004,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(
+    Future<void> Function() action, {
+    bool archiveFeedback = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _archiveFeedback = archiveFeedback;
       _notice = null;
     });
     try {
@@ -1051,7 +1058,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
 
   /// Shared entry point for the visible button and the work's actions menu.
   Future<void> verifyInternetArchive() async {
-    if (widget.fanfic || _busy) return;
+    if (widget.fanfic || _busy || !widget.archiveActionEnabled) return;
     await _fromArchive();
   }
 
@@ -1140,7 +1147,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-  });
+  }, archiveFeedback: true);
 
   Future<void> _downloadArchive() => _run(() async {
     final offer = _archiveOffer;
@@ -1239,7 +1246,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-  });
+  }, archiveFeedback: true);
 
   Future<void> _choose({required bool replacing}) => _run(() async {
     final bookId = widget.bookId;
@@ -1548,10 +1555,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
             child: const Text('Vincular leitor'),
           ),
       ];
-      final additionalActions = <Widget>[
-        if (!widget.fanfic && widget.showArchiveAction)
+      final archiveActions = <Widget>[
+        if (!widget.fanfic &&
+            widget.showArchiveAction &&
+            widget.actionLayout == null)
           TextButton.icon(
-            onPressed: _busy ? null : verifyInternetArchive,
+            onPressed: _busy || !widget.archiveActionEnabled
+                ? null
+                : verifyInternetArchive,
             icon: const Icon(Icons.local_library_outlined),
             label: const Text('Verificar no Internet Archive'),
           ),
@@ -1564,7 +1575,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
                       _archiveLink!,
                       mode: LaunchMode.externalApplication,
                     );
-                  }),
+                  }, archiveFeedback: true),
             child: const Text('Abrir edição oficial'),
           ),
         if (widget.saved &&
@@ -1576,6 +1587,8 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
             icon: const Icon(Icons.download_rounded),
             label: const Text('Baixar EPUB aberto'),
           ),
+      ];
+      final additionalActions = <Widget>[
         if (hasFile && snapshot.data?.isEpub == true)
           OutlinedButton.icon(
             onPressed: _busy ? null : _lookupKoSync,
@@ -1636,6 +1649,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
         runSpacing: 8,
         children: items,
       );
+      final feedback = <Widget>[
+        if (_busy) const LinearProgressIndicator(),
+        if (_notice case final notice?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(notice, style: Theme.of(context).textTheme.bodySmall),
+          ),
+      ];
       return Column(
         crossAxisAlignment: widget.centered
             ? CrossAxisAlignment.stretch
@@ -1643,6 +1664,26 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
         children: [
           if (layout != null)
             layout(actions([hasFile ? read : attach]), [
+              if (!widget.fanfic) ...[
+                ListTile(
+                  leading: const Icon(Icons.local_library_outlined),
+                  title: const Text('Verificar no Internet Archive'),
+                  enabled: !_busy && widget.archiveActionEnabled,
+                  onTap: _busy || !widget.archiveActionEnabled
+                      ? null
+                      : verifyInternetArchive,
+                ),
+                if (_archiveFeedback)
+                  Padding(
+                    key: const ValueKey('archive-details-feedback'),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: feedback,
+                    ),
+                  ),
+                ...archiveActions,
+              ],
               actions([
                 ...deviceActions,
                 if (hasFile) attach,
@@ -1666,6 +1707,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
               if (hasFile) read,
               ...deviceActions,
               attach,
+              ...archiveActions,
               ...additionalActions,
               if (hasFile)
                 IconButton(
@@ -1677,12 +1719,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
                   icon: const Icon(Icons.delete_outline_rounded),
                 ),
             ]),
-          if (_busy) const LinearProgressIndicator(),
-          if (_notice case final notice?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(notice, style: Theme.of(context).textTheme.bodySmall),
-            ),
+          if (layout == null || !_archiveFeedback) ...feedback,
           if (layout == null && hasFile) information,
         ],
       );

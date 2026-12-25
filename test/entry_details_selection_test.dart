@@ -1,8 +1,12 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -924,6 +928,111 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final width in [320.0, 1100.0]) {
+    testWidgets('Archive feedback remains next to its work menu action ($width)', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = Size(width, 712);
+      tester.platformDispatcher.textScaleFactorTestValue = width == 320 ? 2 : 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final metadata = Completer<http.Response>();
+      var searches = 0;
+      var lookups = 0;
+
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: EntryDialog(
+                  kind: MediaKind.book,
+                  entry: MediaEntry(
+                    id: 'archive-menu-book',
+                    title: 'Livro fictício',
+                    bookAuthor: 'Autora fictícia',
+                    kind: MediaKind.book,
+                    status: MediaStatus.planned,
+                  ),
+                  isSaved: true,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final action = menuTile('Verificar no Internet Archive');
+          expect(action, findsNothing);
+          await openPosterMenu(tester);
+          expect(tester.widget<ListTile>(action).enabled, isTrue);
+          await tester.ensureVisible(action);
+          await tester.tap(action);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(searches, 1);
+          expect(lookups, 1);
+          expect(tester.widget<ListTile>(action).enabled, isFalse);
+          expect(tester.widget<ListTile>(action).onTap, isNull);
+          final feedback = find.byKey(
+            const ValueKey('archive-details-feedback'),
+          );
+          expect(
+            find.descendant(
+              of: feedback,
+              matching: find.byType(LinearProgressIndicator),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(action);
+          await tester.pump();
+          expect(searches, 1);
+          expect(lookups, 1);
+
+          metadata.complete(http.Response('{}', 404));
+          await tester.pumpAndSettle();
+          final notice = find.textContaining(
+            'Edição encontrada, mas sem EPUB de acesso aberto confirmado',
+          );
+          expect(find.descendant(of: feedback, matching: notice), findsOneWidget);
+          expect(
+            tester.getTopLeft(feedback).dy - tester.getBottomLeft(action).dy,
+            closeTo(0, 1),
+          );
+          expect(find.text('Abrir edição oficial'), findsOneWidget);
+          expect(find.text('Baixar EPUB aberto'), findsNothing);
+          expect(tester.widget<ListTile>(action).enabled, isTrue);
+          await closePosterMenu(tester);
+          expect(notice, findsNothing);
+          await openPosterMenu(tester);
+          expect(notice, findsOneWidget);
+          expect(searches, 1);
+          expect(lookups, 1);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((request) async {
+          if (request.url.host != 'archive.org') {
+            return http.Response('{}', 404);
+          }
+          if (request.url.path == '/advancedsearch.php') {
+            searches++;
+            return http.Response(
+              '{"response":{"docs":[{"identifier":"fixture","title":"Livro fictício","creator":"Autora fictícia"}]}}',
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          expect(request.url.path, '/metadata/fixture');
+          lookups++;
+          return metadata.future;
+        }),
+      );
+    });
+  }
 
   testWidgets(
     'book details group actions and hide editable metadata and inactive progress',

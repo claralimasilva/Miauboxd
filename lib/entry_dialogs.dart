@@ -1134,18 +1134,6 @@ class _EntryDialogState extends State<EntryDialog> {
                       enabled: !_adding,
                       onTap: _adding ? null : _addToCollection,
                     ),
-                  if (book && !bookFanfic)
-                    ListTile(
-                      leading: const Icon(Icons.local_library_outlined),
-                      title: const Text('Verificar no Internet Archive'),
-                      enabled: !_adding,
-                      onTap: _adding
-                          ? null
-                          : () async {
-                              await _epubActionsKey.currentState
-                                  ?.verifyInternetArchive();
-                            },
-                    ),
                   ...bookActions,
                   ListTile(
                     leading: const Icon(Icons.share_outlined),
@@ -1403,6 +1391,7 @@ class _EntryDialogState extends State<EntryDialog> {
             archiveSource: currentEntry!.sourceUrl,
             archiveAuthor: bookAuthor.text.trim(),
             showArchiveAction: false,
+            archiveActionEnabled: !_adding,
             centered: true,
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
