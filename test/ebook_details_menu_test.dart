@@ -69,15 +69,24 @@ void main() {
       var deletedWorks = 0;
       var friendOpens = 0;
       final prefs = await SharedPreferences.getInstance();
-      Future<void> waitFor(Finder target) async {
+      Future<void> waitFor(
+        Finder target, {
+        Future<void> Function()? start,
+        bool gone = false,
+      }) async {
         await tester.runAsync(() async {
-          for (var i = 0; i < 100 && target.evaluate().isEmpty; i++) {
+          if (start != null) await start();
+          bool reached() => target.evaluate().isEmpty == gone;
+          for (var i = 0; i < 100 && !reached(); i++) {
             await Future<void>.delayed(const Duration(milliseconds: 30));
             await tester.pump(const Duration(milliseconds: 30));
           }
+          // A busy progress animation remains active underneath the remove
+          // confirmation until it is answered. Wait for the route transition,
+          // not for all animations to stop.
+          await tester.pump(const Duration(milliseconds: 350));
         });
-        await tester.pumpAndSettle();
-        expect(target, findsOneWidget);
+        expect(target, gone ? findsNothing : findsOneWidget);
       }
 
       await tester.runAsync(() async {
@@ -133,17 +142,18 @@ void main() {
       expect(friendOpens, 1);
       final remove = find.text('Remover ebook local');
       await tester.ensureVisible(remove);
-      await tester.runAsync(() async {
-        await tester.tap(remove);
-        await tester.pump();
-      });
-      await waitFor(find.text('Remover ebook?'));
+      final removeDialog = find.text('Remover ebook?');
+      await waitFor(removeDialog, start: () => tester.tap(remove));
       expect(
         find.textContaining('A obra continua na estante.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Cancelar').last);
-      await tester.pumpAndSettle();
+      await waitFor(
+        removeDialog,
+        start: () => tester.tap(find.text('Cancelar').last),
+        gone: true,
+      );
+      await waitFor(find.byType(LinearProgressIndicator), gone: true);
       expect(deletedWorks, 0);
       final attached = await tester.runAsync(
         () => EpubShelf.contains(entry.id),
