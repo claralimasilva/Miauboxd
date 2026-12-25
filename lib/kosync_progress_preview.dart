@@ -202,3 +202,83 @@ class KoSyncProgressPush {
     }
   }
 }
+
+typedef KoSyncSendDraft = ({
+  bool exact,
+  KoSyncPreview remote,
+  Future<KoSyncPushStatus> Function(bool allowApproximate) submit,
+});
+
+/// Shared orchestration for EpubShelf and tests. The injected readers retain
+/// ownership of local state; no network is performed until eligibility has
+/// been checked. A draft represents one explicit confirmation only.
+Future<KoSyncSendDraft?> prepareKoSyncProgressSend({
+  required KoSyncCredentials credentials,
+  required String document,
+  required String? pointer,
+  required double fraction,
+  required bool Function() stillValid,
+  required Future<bool> Function() attachmentValid,
+  required Future<KoSyncCredentials?> Function() readCredentials,
+  required Future<String> Function() readDeviceId,
+  required http.Client Function() openClient,
+}) async {
+  Future<bool> eligible() async {
+    if (!stillValid() || !await attachmentValid() || !stillValid()) {
+      return false;
+    }
+    final fresh = await readCredentials();
+    return fresh != null &&
+        fresh.server == credentials.server &&
+        fresh.user == credentials.user &&
+        fresh.key == credentials.key &&
+        stillValid();
+  }
+
+  if (!await eligible()) return null;
+  final client = openClient();
+  final KoSyncPreview remote;
+  try {
+    remote = await KoSyncProgressPreview(client).fetch(credentials, document);
+  } finally {
+    client.close();
+  }
+  if (!await eligible()) return null;
+  if (remote.status != KoSyncPreviewStatus.found &&
+      remote.status != KoSyncPreviewStatus.empty) {
+    return null;
+  }
+  var submitted = false;
+  return (
+    exact: pointer != null,
+    remote: remote,
+    submit: (bool allowApproximate) async {
+      if (submitted) return KoSyncPushStatus.stale;
+      submitted = true;
+      if (!await eligible()) return KoSyncPushStatus.stale;
+      final deviceId = await readDeviceId();
+      if (!await eligible()) return KoSyncPushStatus.stale;
+      final client = openClient();
+      try {
+        // The server has no CAS: re-read the remote snapshot just before
+        // the confirmed write. Never knowingly replace a changed marker.
+        final fresh = await KoSyncProgressPreview(client)
+            .fetch(credentials, document);
+        if (fresh != remote || !await eligible()) {
+          return KoSyncPushStatus.stale;
+        }
+        return await KoSyncProgressPush(client).send(
+          credentials,
+          document,
+          pointer: pointer ?? '',
+          fraction: fraction,
+          deviceId: deviceId,
+          allowApproximate: allowApproximate,
+          stillValid: stillValid,
+        );
+      } finally {
+        client.close();
+      }
+    },
+  );
+}

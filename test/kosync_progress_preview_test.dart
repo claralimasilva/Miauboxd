@@ -167,4 +167,123 @@ void main() {
     expect(calls, 1);
   });
 
+  group('EpubShelf confirmed send orchestration', () {
+    for (final failure in [
+      'remote changed',
+      'credentials removed before confirm',
+      'credentials changed during re-read',
+      'attachment replaced before confirm',
+      'attachment replaced during re-read',
+    ]) {
+      test('$failure prevents PUT', () async {
+        var getCalls = 0;
+        var putCalls = 0;
+        const capturedToken = 'attachment-original';
+        var attachmentToken = capturedToken;
+        KoSyncCredentials? liveCredentials = config;
+        http.Client openClient() => MockClient((request) async {
+          if (request.method == 'GET') {
+            getCalls++;
+            if (getCalls == 2) {
+              if (failure == 'credentials changed during re-read') {
+                liveCredentials = KoSyncCredentials(
+                  server: config.server,
+                  user: config.user,
+                  key: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                );
+              }
+              if (failure == 'attachment replaced during re-read') {
+                attachmentToken = 'attachment-replaced';
+              }
+            }
+            return http.Response(
+              jsonEncode({
+                'document': document,
+                'percentage': failure == 'remote changed' && getCalls == 2
+                    ? .81
+                    : .75,
+                'timestamp': getCalls == 2 && failure == 'remote changed'
+                    ? 1780000001
+                    : 1780000000,
+                'progress': pointer,
+              }),
+              200,
+            );
+          }
+          putCalls++;
+          return http.Response('{}', 200);
+        });
+
+        final draft = await prepareKoSyncProgressSend(
+          credentials: config,
+          document: document,
+          pointer: pointer,
+          fraction: .25,
+          stillValid: () => true,
+          attachmentValid: () async => attachmentToken == capturedToken,
+          readCredentials: () async => liveCredentials,
+          readDeviceId: () async => deviceId,
+          openClient: openClient,
+        );
+        expect(draft, isNotNull);
+        expect(getCalls, 1);
+        expect(putCalls, 0);
+        if (failure == 'credentials removed before confirm') {
+          liveCredentials = null;
+        }
+        if (failure == 'attachment replaced before confirm') {
+          attachmentToken = 'attachment-replaced';
+        }
+        expect(await draft!.submit(false), KoSyncPushStatus.stale);
+        expect(putCalls, 0);
+        expect(getCalls, failure.endsWith('before confirm') ? 1 : 2);
+      });
+    }
+
+    for (final ambiguous in [false, true]) {
+      test('one confirmation produces at most one PUT (ambiguous=$ambiguous)', () async {
+        var getCalls = 0;
+        var putCalls = 0;
+        http.Client openClient() => MockClient((request) async {
+          if (request.method == 'GET') {
+            getCalls++;
+            return http.Response('{}', 200);
+          }
+          putCalls++;
+          expect(jsonDecode(request.body)['progress'], pointer);
+          return http.Response(
+            ambiguous
+                ? '{}'
+                : jsonEncode({'document': document, 'timestamp': 1}),
+            200,
+          );
+        });
+        final draft = await prepareKoSyncProgressSend(
+          credentials: config,
+          document: document,
+          pointer: pointer,
+          fraction: .25,
+          stillValid: () => true,
+          attachmentValid: () async => true,
+          readCredentials: () async => config,
+          readDeviceId: () async => deviceId,
+          openClient: openClient,
+        );
+        expect(draft, isNotNull);
+        final confirmed = draft!;
+        final results = await Future.wait([
+          confirmed.submit(false),
+          confirmed.submit(false),
+        ]);
+        expect(results, [
+          ambiguous ? KoSyncPushStatus.unconfirmed : KoSyncPushStatus.sent,
+          KoSyncPushStatus.stale,
+        ]);
+        expect(await confirmed.submit(false), KoSyncPushStatus.stale);
+        expect(getCalls, 2);
+        expect(putCalls, 1);
+      });
+    }
+  });
+
 }

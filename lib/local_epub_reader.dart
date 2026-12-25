@@ -425,74 +425,22 @@ class EpubShelf {
           contextValid();
       final credentials = await settings.read();
       if (credentials == null || !await attachmentValid()) return null;
-      Future<bool> credentialsValid() async {
-        if (!contextValid()) return false;
-        final fresh = await settings.read();
-        return fresh != null &&
-            fresh.server == credentials.server &&
-            fresh.user == credentials.user &&
-            fresh.key == credentials.key &&
-            contextValid();
-      }
-
       final document = await compute(koSyncDocumentId, saved.bytes);
       final pointer = await compute(encodeKoSyncAnchor, (
         saved.bytes,
         epub.spine,
         anchor,
       ));
-      if (!await attachmentValid() || !await credentialsValid()) return null;
-      final client = http.Client();
-      final KoSyncPreview remote;
-      try {
-        remote = await KoSyncProgressPreview(client)
-            .fetch(credentials, document);
-      } finally {
-        client.close();
-      }
-      if (!await attachmentValid() || !await credentialsValid()) return null;
-      if (remote.status != KoSyncPreviewStatus.found &&
-          remote.status != KoSyncPreviewStatus.empty) {
-        return null;
-      }
-      var submitted = false;
-      return (
-        exact: pointer != null,
-        remote: remote,
-        submit: (bool allowApproximate) async {
-          if (submitted) return KoSyncPushStatus.stale;
-          submitted = true;
-          if (!await attachmentValid() || !await credentialsValid()) {
-            return KoSyncPushStatus.stale;
-          }
-          final deviceId = await settings.deviceId();
-          if (!await attachmentValid() || !await credentialsValid()) {
-            return KoSyncPushStatus.stale;
-          }
-          final client = http.Client();
-          try {
-            // The server has no CAS: re-read the remote snapshot just before
-            // the confirmed write. Never knowingly replace a changed marker.
-            final fresh = await KoSyncProgressPreview(client)
-                .fetch(credentials, document);
-            if (fresh != remote ||
-                !await attachmentValid() ||
-                !await credentialsValid()) {
-              return KoSyncPushStatus.stale;
-            }
-            return await KoSyncProgressPush(client).send(
-              credentials,
-              document,
-              pointer: pointer ?? '',
-              fraction: fraction,
-              deviceId: deviceId,
-              allowApproximate: allowApproximate,
-              stillValid: contextValid,
-            );
-          } finally {
-            client.close();
-          }
-        },
+      return prepareKoSyncProgressSend(
+        credentials: credentials,
+        document: document,
+        pointer: pointer,
+        fraction: fraction,
+        stillValid: contextValid,
+        attachmentValid: attachmentValid,
+        readCredentials: settings.read,
+        readDeviceId: settings.deviceId,
+        openClient: () => http.Client(),
       );
     }
 
@@ -1716,11 +1664,6 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
 
 typedef KoSyncDestination = ({EpubAnchor? anchor, double fraction});
 
-typedef KoSyncSendDraft = ({
-  bool exact,
-  KoSyncPreview remote,
-  Future<KoSyncPushStatus> Function(bool allowApproximate) submit,
-});
 typedef KoSyncPrepareSend = Future<KoSyncSendDraft?> Function(
   EpubAnchor anchor,
   double fraction,
