@@ -2657,7 +2657,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               : 'em alta na semana')
         : 'populares';
     return Column(
-      key: comics ? ValueKey('discover-comics-section:$comicKey') : null,
+      key: comics ? ValueKey('discover-comics-section:$key') : null,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
@@ -3255,8 +3255,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                       chart == 'recent') ...[
                     if (chart == 'comics')
                       section(kind, 'popular', comics: true)
-                    else
+                    else ...[
                       section(kind, chart),
+                      if (category == null &&
+                          kind == MediaKind.book &&
+                          chart != 'popular')
+                        section(kind, chart, comics: true),
+                    ],
                   ],
             if (!_isGutenbergBrowseMode &&
                 (_showComics

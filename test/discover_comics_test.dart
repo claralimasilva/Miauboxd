@@ -297,6 +297,50 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('general charts retain comics from their own book chart', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 1000);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _DiscoverCatalog();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DiscoverPage(
+      savedIds: const {},
+      deferDetails: true,
+      catalogOverride: catalog,
+      onSelect: (_) async {},
+    ))));
+    await tester.pumpAndSettle();
+    final scroll = find.descendant(of: find.byKey(const PageStorageKey('discover')),
+      matching: find.byType(Scrollable)).first;
+    await tester.tap(find.byTooltip('Filtros').hitTestable());
+    await tester.pumpAndSettle();
+    var current = 'Populares';
+    for (final (mode, label, chartKey, id) in [
+      ('Em alta', 'Quadrinhos — em alta na semana', 'book:false:trend:', 'trend-hq'),
+      ('Lançamentos', 'Quadrinhos — publicações recentes', 'book:true:', 'recent-hq'),
+    ]) {
+      final chooser = find.widgetWithText(PopupMenuButton<String>, current);
+      await tester.scrollUntilVisible(chooser, -300, scrollable: scroll);
+      await tester.ensureVisible(chooser);
+      await tester.tap(chooser.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(mode).last);
+      await tester.pumpAndSettle();
+      current = mode;
+      await tester.scrollUntilVisible(find.text(label), 300, scrollable: scroll);
+      await tester.pumpAndSettle();
+      final shelf = find.byKey(ValueKey('discover-comics-section:$chartKey'));
+      final ids = tester.widgetList<DiscoverPosterCard>(
+        find.descendant(of: shelf, matching: find.byType(DiscoverPosterCard)),
+      ).map((card) => card.entry.id);
+      expect(ids, [id]);
+      expect(catalog.comicLoads, 1);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 class _DiscoverCatalog extends Catalog {
@@ -327,7 +371,12 @@ class _DiscoverCatalog extends Catalog {
     if (kind != MediaKind.book) return [];
     readingLoads++;
     return [
-      MediaEntry(
+      if (recent) MediaEntry(
+        id: 'recent-hq',
+        title: 'Publicação recente fictícia',
+        kind: kind,
+        platforms: ['HQ'],
+      ) else MediaEntry(
         id: 'alchemist',
         title: 'O Alquimista',
         kind: kind,
@@ -349,7 +398,12 @@ class _DiscoverCatalog extends Catalog {
     String tmdb = '',
     String rawg = '',
     int page = 1,
-  }) async => [];
+  }) async => kind == MediaKind.book ? [MediaEntry(
+    id: 'trend-hq',
+    title: 'Quadrinho em alta fictício',
+    kind: kind,
+    platforms: ['HQ'],
+  )] : [];
 
   @override
   Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
