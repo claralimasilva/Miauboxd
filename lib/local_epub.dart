@@ -861,10 +861,11 @@ LocalEpubChapter? _chapter(
       font = loadFont(path, href, weight == 700);
       if (font != null) break;
     }
-    if (font == null) continue;
+    final alias = font;
+    if (alias == null) continue;
     final key = (name, weight);
-    final other = faces.putIfAbsent(key, () => font);
-    if (other != font) ambiguous.add(key);
+    final other = faces.putIfAbsent(key, () => alias);
+    if (other != alias) ambiguous.add(key);
   }
   for (final key in ambiguous) {
     faces.remove(key);
