@@ -23,6 +23,7 @@ const searchCategories = [
 const usersSearchCategory = 5;
 const artistsSearchCategory = 6;
 const booksSearchCategory = 7;
+const comicsSearchCategory = 8;
 
 int workSearchCategory(MediaKind kind) =>
     kind == MediaKind.book ? booksSearchCategory : kind.index + 1;
@@ -52,11 +53,13 @@ class MiauCategorySelect<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.icons = const {},
+    this.tooltip = 'Escolher categoria',
   });
   final T selected;
   final Map<T, String> options;
   final ValueChanged<T> onChanged;
   final Map<T, IconData> icons;
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +73,7 @@ class MiauCategorySelect<T> extends StatelessWidget {
             ? constraints.maxWidth
             : 240.0;
         return PopupMenuButton<T>(
-          tooltip: 'Escolher categoria',
+          tooltip: tooltip,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -228,12 +231,14 @@ class SearchCategoryBar extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.order,
+    this.includeComics = false,
     this.onFilter,
     this.filtersActive = false,
   });
   final int selected;
   final ValueChanged<int> onChanged;
   final List<int>? order;
+  final bool includeComics;
   final VoidCallback? onFilter;
   final bool filtersActive;
 
@@ -244,8 +249,22 @@ class SearchCategoryBar extends StatelessWidget {
         child: MiauCategorySelect<int>(
           selected: selected,
           options: {
-            for (final i in <int>{0, ...?order, 1, 2, 3, 4, 7, 5, 6})
-              if (i >= 0 && i < searchCategories.length) i: searchCategories[i],
+            for (final i in <int>{
+              0,
+              ...?order,
+              1,
+              2,
+              3,
+              4,
+              booksSearchCategory,
+              if (includeComics) comicsSearchCategory,
+              usersSearchCategory,
+              artistsSearchCategory,
+            })
+              if (i >= 0 && i < searchCategories.length)
+                i: searchCategories[i]
+              else if (includeComics && i == comicsSearchCategory)
+                i: 'Quadrinhos',
           },
           icons: const {
             0: Icons.apps_rounded,
@@ -256,6 +275,7 @@ class SearchCategoryBar extends StatelessWidget {
             5: Icons.people_outline_rounded,
             6: Icons.person_outline_rounded,
             7: Icons.menu_book_outlined,
+            comicsSearchCategory: Icons.auto_stories_outlined,
           },
           onChanged: onChanged,
         ),

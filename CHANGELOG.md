@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em **Descobrir**, **Quadrinhos** reúne mangás, manhwas, manhuas, webtoons e HQs identificados pelos catálogos. Use o seletor de subtipo para filtrar os resultados. Livros continua reunindo obras textuais, incluindo light novels.
+
 - No Android, livros EPUB têm a opção **Prévia de fontes do EPUB (teste)** para abrir a leitura com as fontes incorporadas dos títulos e do corpo do texto. A leitura normal continua disponível; a prévia usa o leitor anterior quando não consegue renderizar as fontes com segurança.
 
 - A busca de capas de livros mostra os motivos das consultas pendentes: tempo esgotado, limite de consultas (429), resposta indisponível (5xx) ou fonte indisponível sem causa identificada. Uma consulta pode ter mais de um motivo; a ausência de correspondência continua separada, sem novas chamadas.

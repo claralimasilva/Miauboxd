@@ -57,7 +57,9 @@ List<String> classifyMangaPlatforms({
     add('Manhwa');
   } else if (normCountry == 'CN' || normCountry == 'TW') {
     add('Manhua');
-  } else {
+  } else if (normMal == 'manga' ||
+      normKitsu == 'manga' ||
+      (normFormat == 'MANGA' && normCountry == 'JP')) {
     add('Mangá');
   }
 
@@ -73,6 +75,7 @@ List<String> classifyMangaPlatforms({
             tag == 'vertical scroll',
       );
   if (hasExplicitWebtoon) add('Webtoon');
+  if (labels.contains('One-shot') && normCountry == 'JP') add('Mangá');
 
   if (chapters != null && chapters > 0) add('$chapters cap.');
   if (volumes != null && volumes > 0) add('$volumes vol.');
@@ -207,14 +210,24 @@ class MangaCatalog {
     return result;
   }
 
+  Future<List<MediaEntry>> popular({int page = 1}) {
+    if (page < 1 || page > 5) return Future.value(const []);
+    return _searchAniList('', page: page);
+  }
+
   Future<List<MediaEntry>> _searchAniList(String q, {int page = 1}) async {
+    final declarations = q.isEmpty ? '' : r',$search:String';
+    final scope = q.isEmpty
+        ? 'sort:POPULARITY_DESC,format_not:NOVEL'
+        : r'search:$search';
     final response = await _client
         .post(
           Uri.https('graphql.anilist.co', '/'),
           headers: const {'Content-Type': 'application/json'},
           body: jsonEncode({
-            'query': 'query(\$page:Int,\$search:String){Page(page:\$page,perPage:10){media(search:\$search,type:MANGA,isAdult:false){id idMal title{romaji english native} description format countryOfOrigin chapters volumes startDate{year} genres tags{name isMediaSpoiler} averageScore siteUrl coverImage{large} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}}}}}',
-            'variables': {'page': page, 'search': q},
+            'query':
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:10){media($scope,type:MANGA,isAdult:false){id idMal title{romaji english native} description format countryOfOrigin chapters volumes startDate{year} genres tags{name isMediaSpoiler} averageScore siteUrl coverImage{large} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}}}}}',
+            'variables': {'page': page, if (q.isNotEmpty) 'search': q},
           }),
         )
         .timeout(timeout);
@@ -222,10 +235,11 @@ class MangaCatalog {
       throw const FormatException('AniList manga unavailable');
     }
     final decoded = jsonDecode(catalogJsonBody(response));
-    if (decoded is! _JsonMap) return const [];
+    if (decoded is! _JsonMap)
+      throw const FormatException('Invalid AniList page');
     final rows =
         ((decoded['data'] as _JsonMap?)?['Page'] as _JsonMap?)?['media'];
-    if (rows is! List) return const [];
+    if (rows is! List) throw const FormatException('Invalid AniList page');
     return rows
         .whereType<_JsonMap>()
         .map(_parseAniListManga)

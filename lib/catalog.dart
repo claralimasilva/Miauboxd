@@ -212,6 +212,7 @@ class Catalog {
           bookPublisher: book.publisher,
           bookIsbn: book.isbn,
           bookLanguage: book.language,
+          genres: book.subjects,
           synopsis: cleanCatalogSynopsis(book.description),
           total: book.pageCount ?? 0,
           poster: book.coverUrl,
@@ -228,6 +229,11 @@ class Catalog {
         ),
       )
       .toList();
+
+  Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) =>
+      query.isEmpty
+      ? _mangaCatalog.popular(page: page)
+      : _mangaCatalog.search(query, page: page);
 
   Future<List<MediaEntry>> _discoverBooks(BookDiscovery chart, int page) async {
     try {
