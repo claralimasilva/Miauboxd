@@ -1832,6 +1832,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   ApiCacheClient? searchClient;
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
+  final comicBrowseHasNext = <String, bool>{};
   final _visibleShelfIds = <String, Set<String>>{};
   final _beforeAppendIds = <String, Set<String>>{};
   final _presentedShelves = <String>{};
@@ -1842,6 +1843,13 @@ class _DiscoverPageState extends State<DiscoverPage>
   MediaKind? category;
   bool _showComics = false;
   DiscoverComicSubtype? _comicSubtype;
+
+  List<String> get _comicOrigins => switch (_comicSubtype) {
+    DiscoverComicSubtype.manga => const ['JP'],
+    DiscoverComicSubtype.manhwa => const ['KR'],
+    DiscoverComicSubtype.manhua => const ['CN', 'TW'],
+    _ => const [],
+  };
   bool busy = true;
   final loading = <String>{};
   DateTime? _lastManualRefresh;
@@ -2307,7 +2315,9 @@ class _DiscoverPageState extends State<DiscoverPage>
       return '${kind.name}:true:premieres:$search';
     }
     return switch (chart) {
-      'comics' => 'book:comics:$search',
+      'comics' => _showComics && search.isEmpty && _comicOrigins.isNotEmpty
+          ? 'book:comics:$search:${_comicOrigins.join(",")}'
+          : 'book:comics:$search',
       'seasons' => '${kind.name}:true:seasons:$search',
       'trending' => '${kind.name}:false:trend:$search',
       'recent' => '${kind.name}:true:$search',
@@ -2317,7 +2327,7 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Future<void> _refreshCatalog() async {
     if (busy || usersOnly || artistsOnly) return;
-    final scope = '$selectedSearchCategory:$mode:$submitted';
+    final scope = '$selectedSearchCategory:$mode:$submitted:${_comicOrigins.join(",")}';
     final now = DateTime.now();
     final last = _lastManualRefresh;
     if (_lastManualScope == scope &&
@@ -2421,13 +2431,27 @@ class _DiscoverPageState extends State<DiscoverPage>
       }
       try {
         final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
-        if (chart == 'comics' && sectionPage > 5) {
+        final dedicatedComicBrowse =
+            chart == 'comics' && showComics && search.isEmpty;
+        if (chart == 'comics' &&
+            ((!dedicatedComicBrowse && sectionPage > 5) ||
+                (dedicatedComicBrowse &&
+                    append &&
+                    comicBrowseHasNext[key] == false))) {
           if (mounted && request == generation) {
             setState(() => loading.remove(key));
           }
           return;
         }
-        final entries = chart == 'comics'
+        final comicPage = dedicatedComicBrowse
+            ? await requestCatalog.discoverComicBrowsePage(
+                page: sectionPage,
+                origins: _comicOrigins,
+              )
+            : null;
+        final entries = comicPage != null
+            ? comicPage.entries
+            : chart == 'comics'
             ? await requestCatalog.discoverComics(search, page: sectionPage)
             : search.isNotEmpty &&
                   (kind == MediaKind.film || kind == MediaKind.series)
@@ -2467,10 +2491,13 @@ class _DiscoverPageState extends State<DiscoverPage>
           cache.remove(key);
           cache[key] = uniqueCatalogWorks(combined);
           cachedPages[key] = sectionPage;
+          if (comicPage != null) comicBrowseHasNext[key] = comicPage.hasNext;
+          if (comicPage == null && !append) comicBrowseHasNext.remove(key);
           while (cache.length > maxCachedSections) {
             final oldest = cache.keys.first;
             cache.remove(oldest);
             cachedPages.remove(oldest);
+            comicBrowseHasNext.remove(oldest);
             errors.remove(oldest);
           }
           errors.remove(key);
@@ -2686,11 +2713,14 @@ class _DiscoverPageState extends State<DiscoverPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DiscoverSectionHeading(
-          '${comics ? 'Quadrinhos' : searchCategories[workSearchCategory(kind)]} — $label',
+          '${comics ? (_showComics ? _comicSubtype?.label ?? 'Quadrinhos' : 'Quadrinhos') : searchCategories[workSearchCategory(kind)]} — $label',
         ),
         if (dedicatedBrowse)
-          const Text(
-            'Fonte: AniList. Outros quadrinhos podem aparecer na busca.',
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Fonte: AniList. Outros quadrinhos podem aparecer na busca.',
+            ),
           ),
         if (problem != null)
           Padding(
@@ -3142,11 +3172,19 @@ class _DiscoverPageState extends State<DiscoverPage>
                     for (final subtype in DiscoverComicSubtype.values)
                       subtype.name: subtype.label,
                   },
-                  onChanged: (value) => setState(() {
-                    _comicSubtype = DiscoverComicSubtype.values
-                        .where((subtype) => subtype.name == value)
-                        .firstOrNull;
-                  }),
+                  onChanged: (value) {
+                    final previousOrigins = _comicOrigins.join(',');
+                    setState(() {
+                      _comicSubtype = DiscoverComicSubtype.values
+                          .where((subtype) => subtype.name == value)
+                          .firstOrNull;
+                      page = 1;
+                    });
+                    if (submitted.isEmpty &&
+                        previousOrigins != _comicOrigins.join(',')) {
+                      load();
+                    }
+                  },
                 ),
               ),
             if (advancedFilters && !_showComics)
@@ -3292,14 +3330,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                   ],
             if (!_isGutenbergBrowseMode &&
                 (_showComics
-                    ? (cachedPages[_chartKey(
-                                MediaKind.book,
-                                'comics',
-                                category,
-                                submitted,
-                              )] ??
-                              0) <
-                          5
+                    ? (submitted.isEmpty
+                          ? comicBrowseHasNext[_chartKey(
+                                MediaKind.book, 'comics', category, submitted,
+                              )] != false
+                          : (cachedPages[_chartKey(
+                                MediaKind.book, 'comics', category, submitted,
+                              )] ?? 0) < 5)
                     : category != MediaKind.book || submitted.isEmpty))
               TextButton(
                 onPressed: busy
@@ -3320,8 +3357,19 @@ class _DiscoverPageState extends State<DiscoverPage>
                       },
                 child: Text(busy ? 'Carregando…' : 'Carregar mais'),
               ),
-            const Text(
-              'Dados: TMDB, AniList, Tenrai / MyAnimeList, Kitsu, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+            if (_showComics && submitted.isEmpty &&
+                comicBrowseHasNext[_chartKey(
+                  MediaKind.book, 'comics', category, submitted,
+                )] == false)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: Text('Fim dos resultados disponíveis nesta fonte.'),
+              ),
+            const Padding(
+              padding: EdgeInsets.only(top: 20),
+              child: Text(
+                'Dados: TMDB, AniList, Tenrai / MyAnimeList, Kitsu, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+              ),
             ),
           ],
         ],

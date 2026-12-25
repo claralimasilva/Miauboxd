@@ -513,6 +513,80 @@ void main() {
     },
   );
 
+  testWidgets('Manhwas use their own pages past the former five-page limit', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(430, 1200);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _DiscoverCatalog();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: DiscoverPage(
+        savedIds: const {},
+        deferDetails: true,
+        catalogOverride: catalog,
+        onSelect: (_) async {},
+      )),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> choose(String tooltip, String label) async {
+      await tester.ensureVisible(find.byTooltip(tooltip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(tooltip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+    await choose('Escolher categoria', 'Quadrinhos');
+    await choose('Escolher subtipo', 'Manhwas');
+    expect(catalog.originRequests.length, 1);
+    expect(catalog.originRequests.single.$1, 1);
+    expect(catalog.originRequests.single.$2, ['KR']);
+    expect(find.text('Manhwas — populares'), findsOneWidget);
+    for (var page = 2; page <= 6; page++) {
+      final more = find.text('Carregar mais');
+      final scrollable = find.descendant(
+        of: find.byKey(const PageStorageKey('discover')),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(more, 250, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(catalog.originRequests.last.$1, page);
+      expect(catalog.originRequests.last.$2, ['KR']);
+    }
+    expect(catalog.originRequests.length, 6);
+    expect(find.text('Carregar mais'), findsNothing);
+    expect(find.text('Fim dos resultados disponíveis nesta fonte.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('country-scoped AniList browse uses one request and source pageInfo', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['query'], contains('countryOfOrigin_in:'));
+      expect(body['variables'], {'page': 6, 'origins': ['KR']});
+      return http.Response(
+        '{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[{"id":9,"title":{"romaji":"Fictitious"},"format":"MANGA","countryOfOrigin":"KR"}]}}}',
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final page = await Catalog(client).discoverComicBrowsePage(
+      page: 6, origins: ['KR'],
+    );
+    expect(calls, 1);
+    expect(page.hasNext, isFalse);
+    expect(discoverComicSubtypes(page.entries.single), {DiscoverComicSubtype.manhwa});
+  });
+
   testWidgets('general charts retain comics from their own book chart', (
     tester,
   ) async {
@@ -602,6 +676,29 @@ class _DiscoverCatalog extends Catalog {
   );
 
   int comicLoads = 0;
+  final originRequests = <(int, List<String>)>[];
+
+  @override
+  Future<({List<MediaEntry> entries, bool hasNext})> discoverComicBrowsePage({
+    required int page,
+    List<String> origins = const [],
+  }) async {
+    originRequests.add((page, origins));
+    if (origins.isNotEmpty) {
+      return (
+        entries: [
+          MediaEntry(
+            id: 'korean-page-$page',
+            title: 'Manhwa fictício $page',
+            kind: MediaKind.book,
+            platforms: ['Manhwa'],
+          ),
+        ],
+        hasNext: page < 6,
+      );
+    }
+    return (entries: await discoverComics('', page: page), hasNext: true);
+  }
   int readingLoads = 0;
 
   @override

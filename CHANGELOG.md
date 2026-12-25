@@ -1,6 +1,6 @@
 # Próxima versão
 
-- Em **Descobrir**, ao escolher uma categoria de obra, os resultados aparecem em uma grade vertical e Carregar mais acrescenta novas linhas embaixo. Na visão Todos, as prateleiras continuam compactas no celular e deslizam até as novidades ao carregar mais.
+- Em **Descobrir**, ao escolher uma categoria de obra, os resultados aparecem em uma grade vertical e Carregar mais acrescenta novas linhas embaixo. Na visão Todos, as prateleiras continuam compactas no celular e deslizam até as novidades ao carregar mais. Mangás, manhwas e manhuas consultam o país de origem no AniList com paginação própria; ao navegar em Quadrinhos, Carregar mais acompanha a disponibilidade da fonte, sem parar na quinta página. O texto de créditos fica separado das capas.
 
 - Em Início, Filmes e Livros podem ser ordenados pela inclusão na biblioteca. Toque novamente em **Ordem de inclusão** para inverter. O menu Livros também usa os nomes de atividade de leitura.
 
