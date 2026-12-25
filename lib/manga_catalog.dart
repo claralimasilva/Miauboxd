@@ -235,8 +235,9 @@ class MangaCatalog {
       throw const FormatException('AniList manga unavailable');
     }
     final decoded = jsonDecode(catalogJsonBody(response));
-    if (decoded is! _JsonMap)
+    if (decoded is! _JsonMap) {
       throw const FormatException('Invalid AniList page');
+    }
     final rows =
         ((decoded['data'] as _JsonMap?)?['Page'] as _JsonMap?)?['media'];
     if (rows is! List) throw const FormatException('Invalid AniList page');
