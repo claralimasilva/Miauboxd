@@ -134,6 +134,68 @@ extension _LibraryPages on _LibraryScreenState {
     }
   }
 
+  Future<void> _openDiscoverGame(MediaEntry work) async {
+    final owner = MiauCloud.localAccountRevision.value;
+    final lookup = discoverGameStoreLookup(work, items);
+    var urls = const <String>[];
+    if (lookup != null) {
+      final client = ApiCacheClient(http.Client(), view.prefs);
+      try {
+        final stores = await Catalog(client)
+            .rawgGameStores(lookup, await storage.read(key: 'rawg') ?? '');
+        if (stores.complete) urls = stores.urls;
+      } catch (_) {
+        // The library can still resolve saved catalog IDs offline.
+      } finally {
+        client.close();
+      }
+    }
+    if (!mounted || tab != 1 || owner != MiauCloud.localAccountRevision.value) {
+      return;
+    }
+
+    final matches = discoverGameRecords(work, items, storeLinks: urls);
+    if (matches.length <= 1) {
+      await edit(matches.firstOrNull ?? work, null, null, true);
+      return;
+    }
+
+    final id = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Qual ficha você quer abrir?'),
+        children: [
+          for (final entry in matches)
+            ListTile(
+              title: Text(entry.title),
+              subtitle: Text(
+                matchesGamePlatform(entry, GamePlatformFilter.steam)
+                    ? 'Steam'
+                    : matchesGamePlatform(entry, GamePlatformFilter.playstation)
+                    ? 'PlayStation'
+                    : 'Minha lista',
+              ),
+              onTap: () => Navigator.pop(dialogContext, entry.id),
+            ),
+        ],
+      ),
+    );
+    if (id == null ||
+        !mounted ||
+        tab != 1 ||
+        owner != MiauCloud.localAccountRevision.value) {
+      return;
+    }
+    // A library refresh while the chooser was open may remove or invalidate
+    // the association. Revalidate locally; never retry the network lookup.
+    final target = discoverGameRecords(
+      work,
+      items,
+      storeLinks: urls,
+    ).where((entry) => entry.id == id).firstOrNull;
+    if (target != null) await edit(target, null, null, true);
+  }
+
   Widget buildPage(BuildContext context, int tab) {
     if (tab == 4) {
       return MySocialProfileTab(
@@ -183,6 +245,10 @@ extension _LibraryPages on _LibraryScreenState {
         onOpenEpisode: openActivityEpisode,
         library: List.of(items),
         onSelect: (entry) async {
+          if (entry.kind == MediaKind.game) {
+            await _openDiscoverGame(entry);
+            return;
+          }
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(
             existing.isEmpty ? entry : existing.first,
