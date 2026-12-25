@@ -148,6 +148,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
               'text': run.text,
               'tag': run.tag,
               'alias': run.alias,
+              'genericFamily': run.genericFamily,
               'weight': run.weight,
               if (run.style case final style?)
                 'style': {

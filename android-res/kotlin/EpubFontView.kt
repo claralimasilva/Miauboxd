@@ -331,6 +331,7 @@ private class EpubFontView(
             val text = part["text"] as String
             val tag = part["tag"] as String
             val alias = part["alias"] as? String
+            val genericFamily = part["genericFamily"] as? String
             val weight = part["weight"] as Int
             val style = prepareBlockStyle(part["style"])
             require(text.length in 1..20000 && text.length <= textBudget &&
@@ -342,6 +343,9 @@ private class EpubFontView(
                 .put("tag", tag)
                 .put("alias", alias)
                 .put("weight", weight)
+            if (genericFamily in setOf("serif", "sans-serif", "monospace")) {
+                run.put("genericFamily", genericFamily)
+            }
             if (style != null) run.put("style", style)
             runs.put(run)
         }

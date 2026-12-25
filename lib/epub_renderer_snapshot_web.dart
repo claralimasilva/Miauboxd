@@ -14,6 +14,7 @@ extension type _WebPart._(JSObject _) implements JSObject {
     required String text,
     required String tag,
     String? alias,
+    String? genericFamily,
     required int weight,
   });
 }
@@ -53,6 +54,7 @@ JSObject epubSnapshotForWeb(EpubRendererSnapshot snapshot) {
           text: run.text,
           tag: run.tag,
           alias: run.alias,
+          genericFamily: run.genericFamily,
           weight: run.weight,
         ),
     ].toJS,
