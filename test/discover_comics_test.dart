@@ -76,6 +76,34 @@ void main() {
     );
   });
 
+  test('popular browse rejects ambiguous work-level comic subjects', () {
+    final alchemist = MediaEntry(
+      id: 'openlibrary:/works/example',
+      title: 'O Alquimista',
+      kind: MediaKind.book,
+      genres: ['Graphic novels', 'Fiction'],
+    );
+    // A work subject may actually describe an adaptation, not this edition.
+    expect(isDiscoverComic(alchemist), isTrue);
+    expect(
+      discoverComicClassification(
+        alchemist,
+        allowSubjectEvidence: false,
+      ).isComic,
+      isFalse,
+    );
+    final comic = MediaEntry(
+      id: 'anilist:manga:42',
+      title: 'Quadrinho fictício',
+      kind: MediaKind.book,
+      platforms: ['Manhwa', 'Webtoon'],
+    );
+    expect(
+      discoverComicClassification(comic, allowSubjectEvidence: false).isComic,
+      isTrue,
+    );
+  });
+
   test('keeps confirmed comics with no subtype in all comics only', () {
     MediaEntry entry(String format, String country) => MediaEntry(
       id: 'anilist:manga:42',
@@ -212,8 +240,43 @@ void main() {
       Iterable<String> visibleIds() => tester
           .widgetList<DiscoverPosterCard>(cards)
           .map((card) => card.entry.id);
+      // The initial general Popular shelf must already request the distinct
+      // comic catalog once; subject-only O Alquimista stays in book results.
+      expect(catalog.comicLoads, 1);
+      final generalScroll = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discover')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final comicHeader = find.text('Quadrinhos — populares');
+      await tester.scrollUntilVisible(
+        comicHeader,
+        300,
+        scrollable: generalScroll,
+      );
+      await tester.pumpAndSettle();
+      final comicShelf = find.byKey(
+        const ValueKey('discover-comics-section:book:comics:'),
+      );
+      final generalComics = tester
+          .widgetList<DiscoverPosterCard>(
+            find.descendant(of: comicShelf, matching: cards),
+          )
+          .map((card) => card.entry.id);
+      expect(generalComics, containsAll(['webtoon', 'generic']));
+      expect(generalComics, isNot(contains('alchemist')));
+      await tester.scrollUntilVisible(
+        find.byTooltip('Escolher categoria'),
+        -300,
+        scrollable: generalScroll,
+      );
+      await tester.pumpAndSettle();
+      final initialReadingLoads = catalog.readingLoads;
       await choose('Escolher categoria', 'Quadrinhos');
+      expect(catalog.readingLoads, initialReadingLoads);
       expect(visibleIds(), containsAll(['hq', 'webtoon', 'generic']));
+      expect(visibleIds(), isNot(contains('alchemist')));
       expect(visibleIds(), isNot(contains('novel')));
       expect(visibleIds(), isNot(contains('unknown')));
       expect(catalog.comicLoads, 1);
@@ -243,7 +306,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await choose('Escolher categoria', 'Livros');
-      expect(visibleIds(), containsAll(['novel', 'unknown']));
+      expect(visibleIds(), containsAll(['novel', 'unknown', 'alchemist']));
       expect(visibleIds(), isNot(contains('hq')));
       expect(visibleIds(), isNot(contains('webtoon')));
       expect(visibleIds(), isNot(contains('generic')));
@@ -251,6 +314,81 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('general charts retain comics from their own book chart', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1100, 1000);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _DiscoverCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('discover')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.tap(find.byTooltip('Filtros').hitTestable());
+    await tester.pumpAndSettle();
+    var current = 'Populares';
+    for (final (mode, label, chartKey, id) in [
+      (
+        'Em alta',
+        'Quadrinhos — em alta na semana',
+        'book:false:trend:',
+        'trend-hq',
+      ),
+      (
+        'Lançamentos',
+        'Quadrinhos — publicações recentes',
+        'book:true:',
+        'recent-hq',
+      ),
+    ]) {
+      final chooser = find.widgetWithText(PopupMenuButton<String>, current);
+      await tester.scrollUntilVisible(chooser, -300, scrollable: scroll);
+      await tester.ensureVisible(chooser);
+      await tester.tap(chooser.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(mode).last);
+      await tester.pumpAndSettle();
+      current = mode;
+      await tester.scrollUntilVisible(
+        find.text(label),
+        300,
+        scrollable: scroll,
+      );
+      await tester.pumpAndSettle();
+      final shelf = find.byKey(ValueKey('discover-comics-section:$chartKey'));
+      final ids = tester
+          .widgetList<DiscoverPosterCard>(
+            find.descendant(
+              of: shelf,
+              matching: find.byType(DiscoverPosterCard),
+            ),
+          )
+          .map((card) => card.entry.id);
+      expect(ids, [id]);
+      expect(catalog.comicLoads, 1);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 class _DiscoverCatalog extends Catalog {
@@ -281,12 +419,20 @@ class _DiscoverCatalog extends Catalog {
     if (kind != MediaKind.book) return [];
     readingLoads++;
     return [
-      MediaEntry(
-        id: 'hq',
-        title: 'HQ fictícia',
-        kind: kind,
-        genres: ['Graphic novels'],
-      ),
+      if (recent)
+        MediaEntry(
+          id: 'recent-hq',
+          title: 'Publicação recente fictícia',
+          kind: kind,
+          platforms: ['HQ'],
+        )
+      else
+        MediaEntry(
+          id: 'alchemist',
+          title: 'O Alquimista',
+          kind: kind,
+          genres: ['Graphic novels', 'Fiction'],
+        ),
       MediaEntry(
         id: 'novel',
         title: 'Novel fictícia',
@@ -303,13 +449,28 @@ class _DiscoverCatalog extends Catalog {
     String tmdb = '',
     String rawg = '',
     int page = 1,
-  }) async => [];
+  }) async => kind == MediaKind.book
+      ? [
+          MediaEntry(
+            id: 'trend-hq',
+            title: 'Quadrinho em alta fictício',
+            kind: kind,
+            platforms: ['HQ'],
+          ),
+        ]
+      : [];
 
   @override
   Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
     comicLoads++;
     return [
       webtoon,
+      MediaEntry(
+        id: 'hq',
+        title: 'HQ fictícia',
+        kind: MediaKind.book,
+        platforms: ['Comics & Graphic Novels'],
+      ),
       MediaEntry(
         id: 'generic',
         title: 'Quadrinho sem origem',
