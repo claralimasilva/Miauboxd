@@ -506,7 +506,9 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
             _error == null &&
             _people.isEmpty)
           Padding(
-            padding: widget.preview ? EdgeInsets.zero : const EdgeInsets.all(12),
+            padding: widget.preview
+                ? EdgeInsets.zero
+                : const EdgeInsets.all(12),
             child: const Text('Nenhum usuário encontrado.'),
           ),
         for (final person in widget.preview ? _people.take(3) : _people)
