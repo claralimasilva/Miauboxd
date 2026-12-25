@@ -23,6 +23,9 @@ const cssColor = (argb) => {
 const validTheme = (theme) =>
   theme == null || (typeof theme === 'object' &&
     validScalar(theme.fontSize, 14, 34) &&
+    ((theme.effectiveBodySize == null && theme.effectiveHeadingSize == null) ||
+      (validScalar(theme.effectiveBodySize, 8, 96) &&
+        validScalar(theme.effectiveHeadingSize, 8, 120))) &&
     validScalar(theme.lineHeight, 1.2, 2.2) &&
     validScalar(theme.sideMargin, 0, 240) &&
     validScalar(theme.topMargin, 0, 72) &&
@@ -69,7 +72,10 @@ addEventListener('message', async (event) => {
     rootStyle.setProperty('--miau-scheme', theme.dark ? 'dark' : 'light');
     rootStyle.setProperty('--miau-paper', cssColor(theme.paper));
     rootStyle.setProperty('--miau-ink', cssColor(theme.ink));
-    rootStyle.setProperty('--miau-font-size', `${theme.fontSize}px`);
+    rootStyle.setProperty('--miau-font-size', `${theme.effectiveBodySize ?? theme.fontSize}px`);
+    if (theme.effectiveHeadingSize != null) {
+      rootStyle.setProperty('--miau-heading-size', `${theme.effectiveHeadingSize}px`);
+    }
     rootStyle.setProperty('--miau-line-height', String(theme.lineHeight));
     rootStyle.setProperty('--miau-side-margin', `${theme.sideMargin}px`);
     rootStyle.setProperty('--miau-top-margin', `${theme.topMargin}px`);

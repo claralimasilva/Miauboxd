@@ -24,6 +24,9 @@ typedef EpubSnapshotTheme = ({
   bool dark,
 });
 
+// TextScaler can be nonlinear; the native reader uses distinct body and heading sizes.
+typedef EpubSnapshotTextSizes = ({double body, double heading});
+
 typedef EpubSanitizedPart = ({
   String text,
   EpubSnapshotRole role,
@@ -37,7 +40,13 @@ typedef EpubSectionTarget = ({int block, int utf16});
 /// Local data only. This contract never contains paths, document title, URLs,
 /// EPUB markup or credentials. A renderer may decline to display it.
 final class EpubRendererSnapshot {
-  EpubRendererSnapshot._(this.runs, this.faces, this.target, this.theme);
+  EpubRendererSnapshot._(
+    this.runs,
+    this.faces,
+    this.target,
+    this.theme,
+    this.textSizes,
+  );
 
   final List<
     ({
@@ -54,6 +63,7 @@ final class EpubRendererSnapshot {
   faces;
   final EpubSectionTarget? target;
   final EpubSnapshotTheme? theme;
+  final EpubSnapshotTextSizes? textSizes;
 
   static const genericFamilies = {'serif', 'sans-serif', 'monospace'};
 
@@ -87,15 +97,24 @@ final class EpubRendererSnapshot {
       _validArgb(theme.ink) &&
       _validArgb(theme.paper);
 
+  // Bounds cover Android accessibility scaling at supported reader sizes.
+  static bool validTextSizes(EpubSnapshotTextSizes sizes) =>
+      _validScalar(sizes.body, 8, 96) &&
+      _validScalar(sizes.heading, 8, 120);
+
   static EpubRendererSnapshot? build(
     List<EpubSanitizedPart> parts,
     Map<String, EpubTemporaryAsset> localAssets, {
     EpubSectionTarget? target,
     EpubSnapshotTheme? theme,
+    EpubSnapshotTextSizes? textSizes,
     Map<int, String> fallbackFamilies = const {},
   }) {
     if (parts.isEmpty || parts.length > 500) return null;
     if (theme != null && !_validTheme(theme)) return null;
+    if (textSizes != null && (theme == null || !validTextSizes(textSizes))) {
+      return null;
+    }
     var textBudget = 24000;
     for (final part in parts) {
       if (part.text.isEmpty ||
@@ -186,6 +205,7 @@ final class EpubRendererSnapshot {
       List.unmodifiable(faces),
       target,
       theme,
+      textSizes,
     );
   }
 }

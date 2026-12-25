@@ -1,5 +1,7 @@
 # Próxima versão
 
+- No leitor EPUB para Android, as fontes originais compatíveis também são oferecidas quando o tamanho do texto de acessibilidade está aumentado, sem mudar a preferência do aparelho.
+
 - O leitor EPUB aplica as fontes originais compatíveis aos títulos e ao corpo do texto. Com **Estilo do livro** ligado, a opção **Fonte original do EPUB** vem ativada e pode ser desligada no menu **A**.
 
 - Em **Descobrir**, **Quadrinhos** reúne mangás, manhwas, manhuas, webtoons e HQs identificados pelos catálogos. Use o seletor de subtipo para filtrar os resultados. Livros continua reunindo obras textuais, incluindo light novels.

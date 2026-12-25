@@ -19,7 +19,7 @@ const androidStyle = Array.from({length: 6}, (_, i) => {
   'body{font-size:var(--miau-font-size,18px);line-height:var(--miau-line-height,1.65);font-family:serif;'+
   'margin:0;padding:var(--miau-top-margin,8px) var(--miau-side-margin,18px) 0;box-sizing:border-box}'+
   '.miau-column{max-width:680px;margin:0 auto}'+
-  'p{margin:.45em 0}h2{font-size:1.25em;font-weight:400}blockquote{margin:1em;font-style:italic}.bold{font-weight:700}';
+  'p{margin:.45em 0}h2{font-size:var(--miau-heading-size,1.25em);font-weight:400}blockquote{margin:1em;font-style:italic}.bold{font-weight:700}';
 
 const webStyle = Array.from({length: 6}, (_, i) => {
   const alias = 'MiauFace' + (i + 1);

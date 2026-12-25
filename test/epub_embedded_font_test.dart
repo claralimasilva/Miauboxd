@@ -161,6 +161,19 @@ p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
   return (normalBook, previewBook, bodyAlias);
 }
 
+// A synthetic nonlinear scale: larger headings grow by a smaller factor,
+// just as Android accessibility scaling can do. The legacy scalar is not used.
+class _NonlinearReaderScaler extends TextScaler {
+  const _NonlinearReaderScaler();
+
+  @override
+  double scale(double fontSize) =>
+      fontSize <= 24 ? fontSize * 2 : 48 + (fontSize - 24) * 1.25;
+
+  @override
+  double get textScaleFactor => 2;
+}
+
 void main() {
   test('shared chapter styles preserve inheritance and allowed fallback', () {
     final archive = Archive()
@@ -952,13 +965,23 @@ $manifest
       scaler.value = const TextScaler.linear(2);
       await tester.pumpAndSettle();
       expect(
-        find.text('Escala de acessibilidade ativa; leitura normal mantida.'),
+        find.byKey(const ValueKey('isolated-preview-active')),
         findsOneWidget,
       );
+      expect(snapshots.last.textSizes, (body: 48.0, heading: 60.0));
+      expect(snapshots.last.runs[0].tag, 'p');
+      expect(snapshots.last.runs[0].alias, isNotNull);
+      expect(snapshots.last.faces.map((f) => f.permission), [4, 0]);
+
+      scaler.value = const _NonlinearReaderScaler();
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('isolated-preview-active')),
-        findsNothing,
+        findsOneWidget,
       );
+      expect(snapshots.last.textSizes, (body: 48.0, heading: 55.5));
+      expect(snapshots.last.target, (block: 1, utf16: 0));
+
       scaler.value = TextScaler.noScaling;
       await tester.pumpAndSettle();
       expect(

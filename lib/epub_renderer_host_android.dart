@@ -73,6 +73,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
     final b = widget.snapshot;
     if (a.target != b.target ||
         a.theme != b.theme ||
+        a.textSizes != b.textSizes ||
         !listEquals(a.runs, b.runs) ||
         a.faces.length != b.faces.length ||
         a.faces.asMap().entries.any((entry) {
@@ -140,6 +141,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
     final data = widget.snapshot;
     final target = data.target;
     final theme = data.theme;
+    final textSizes = data.textSizes;
     try {
       final accepted = await channel.invokeMethod<bool>('open', {
         'parts': [
@@ -178,6 +180,10 @@ class _AndroidSectionState extends State<_AndroidSection> {
         if (theme != null)
           'theme': {
             'fontSize': theme.fontSize,
+            if (textSizes != null) ...{
+              'effectiveBodySize': textSizes.body,
+              'effectiveHeadingSize': textSizes.heading,
+            },
             'lineHeight': theme.lineHeight,
             'sideMargin': theme.sideMargin,
             'topMargin': theme.topMargin,

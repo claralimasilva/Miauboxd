@@ -64,6 +64,9 @@ private class EpubFontView(
     init {
         web.settings.apply {
             javaScriptEnabled = true // Fixed app-generated isolated HTML only.
+            // Flutter already incorporates the user's TextScaler in the snapshot.
+            // Don't let WebView multiply effective sizes a second time.
+            textZoom = 100
             blockNetworkLoads = true
             allowFileAccess = false
             allowContentAccess = false
@@ -309,6 +312,9 @@ private class EpubFontView(
         val ink = requireNotNull(validArgb(theme["ink"]))
         val paper = requireNotNull(validArgb(theme["paper"]))
         val dark = theme["dark"] as Boolean
+        val bodySize = theme["effectiveBodySize"]
+        val headingSize = theme["effectiveHeadingSize"]
+        require((bodySize == null) == (headingSize == null))
         return JSONObject()
             .put("fontSize", fontSize)
             .put("lineHeight", lineHeight)
@@ -317,6 +323,12 @@ private class EpubFontView(
             .put("ink", ink)
             .put("paper", paper)
             .put("dark", dark)
+            .apply {
+                if (bodySize != null && headingSize != null) {
+                    put("effectiveBodySize", requireNotNull(validScalar(bodySize, 8.0, 96.0)))
+                    put("effectiveHeadingSize", requireNotNull(validScalar(headingSize, 8.0, 120.0)))
+                }
+            }
     }
 
     private fun prepare(input: Any?): String {

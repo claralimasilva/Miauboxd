@@ -1776,6 +1776,7 @@ class EpubReadingPage extends StatefulWidget {
     EpubSectionTarget? target, {
     bool strictFontAssets = false,
     EpubSnapshotTheme? theme,
+    EpubSnapshotTextSizes? textSizes,
     EpubSnapshotBlockStyle Function(
       LocalEpubBlock block,
       Map<String, Object> css,
@@ -1824,6 +1825,7 @@ class EpubReadingPage extends StatefulWidget {
       fallbackFamilies: genericFamilies,
       target: target,
       theme: theme,
+      textSizes: textSizes,
     );
   }
 
@@ -3468,12 +3470,18 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 _bottomMargin != _defaultBottomMargin)) {
           return fallback;
         }
-        if (androidPreviewActive &&
-            MediaQuery.textScalerOf(context).scale(_font) != _font) {
+        // Flutter's TextScaler can be nonlinear on Android. Measure both
+        // native sizes independently; never force the user's scale to 1.
+        final scaler = MediaQuery.textScalerOf(context);
+        final textSizes = androidPreviewActive
+            ? (body: scaler.scale(_font), heading: scaler.scale(_font * 1.25))
+            : null;
+        if (textSizes != null &&
+            !EpubRendererSnapshot.validTextSizes(textSizes)) {
           _reportPreview(
             index,
             generation,
-            'Escala de acessibilidade ativa; leitura normal mantida.',
+            'Escala fora dos limites do renderizador; leitura normal mantida.',
           );
           return fallback;
         }
@@ -3562,6 +3570,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   dark: theme.brightness == Brightness.dark,
                 )
               : null,
+          textSizes: textSizes,
           styleForBlock: androidPreviewActive ? blockStyle : null,
         );
         if (section == null) {
