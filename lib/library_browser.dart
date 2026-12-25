@@ -241,7 +241,9 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
     children: [
       Icon(icon, size: 16),
       const SizedBox(width: 4),
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
+      Flexible(
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ),
     ],
   );
 
@@ -437,8 +439,9 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
                 runSpacing: MiauSpacing.buttonGap,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  // Keeps its natural width, but shrinks with enlarged text.
-                  IntrinsicWidth(
+                  // Constrain the expanded dropdown even with 200% text.
+                  SizedBox(
+                    width: min(220.0, MediaQuery.sizeOf(context).width - 40),
                     child: DropdownButton<LibrarySort>(
                       isExpanded: true,
                       value: sort,

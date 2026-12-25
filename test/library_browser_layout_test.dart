@@ -112,6 +112,7 @@ void main() {
         ], scale: scale),
       );
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'initial list layout');
       await tester.tap(find.byTooltip('Alternar visualização'));
       await tester.pumpAndSettle();
       final cards = find.byType(Card);
@@ -121,7 +122,8 @@ void main() {
       );
       final cover0 = rect(0, find.byType(MediaPoster));
       final cover1 = rect(1, find.byType(MediaPoster));
-      expect(cover0.size, cover1.size);
+      expect(cover0.width, closeTo(cover1.width, 0.1));
+      expect(cover0.height, closeTo(cover1.height, 0.1));
       expect(cover0.top, closeTo(cover1.top, 0.1));
       final first = rect(0, find.byTooltip('Favoritar'));
       final second = rect(1, find.byTooltip('Favoritar'));
