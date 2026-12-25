@@ -952,25 +952,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      Finder action(String label) => find
-          .ancestor(
-            of: find.text(label),
-            matching: find.byWidgetPredicate(
-              (widget) => widget is OutlinedButton,
-            ),
-          )
-          .first;
-      final together = action('Ler com amigos');
-      final evaluation = action('Minha avaliação');
-      await tester.ensureVisible(together);
-      await tester.pumpAndSettle();
-      expect(together, findsOneWidget);
-      expect(evaluation, findsOneWidget);
-      expect(tester.getSize(together).width, tester.getSize(evaluation).width);
-      expect(
-        tester.getTopLeft(evaluation).dy - tester.getBottomLeft(together).dy,
-        greaterThanOrEqualTo(8),
-      );
+      final together = menuTile('Ler com amigos');
+      final evaluation = menuTile('Minha avaliação');
+      expect(together, findsNothing);
+      expect(evaluation, findsNothing);
+      expect(find.text('Anexar ebook'), findsOneWidget);
       expect(find.byType(RatingStars), findsNothing);
       expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
       expect(find.text('Sinopse completa, somente leitura'), findsOneWidget);
@@ -980,6 +966,8 @@ void main() {
       expect(find.text('Verificar no Internet Archive'), findsNothing);
       await openPosterMenu(tester);
       expect(menuTile('Verificar no Internet Archive'), findsOneWidget);
+      expect(together, findsOneWidget);
+      expect(evaluation, findsOneWidget);
       final share = menuTile('Compartilhar obra');
       await tester.ensureVisible(share);
       await tester.tap(share);
@@ -988,13 +976,16 @@ void main() {
       expect(find.text('Compartilhar card'), findsOneWidget);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
-      await closePosterMenu(tester);
+      await openPosterMenu(tester);
       await tester.ensureVisible(evaluation);
       await tester.tap(evaluation);
       await tester.pumpAndSettle();
       expect(find.byType(RatingStars), findsOneWidget);
       await tester.tap(find.text('Cancelar').last);
       await tester.pumpAndSettle();
+      await closePosterMenu(tester);
+      expect(together, findsNothing);
+      expect(evaluation, findsNothing);
       final details = find.text('Mais detalhes');
       await tester.ensureVisible(details);
       await tester.tap(details);

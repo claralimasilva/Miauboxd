@@ -971,7 +971,10 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Widget _posterActions(ColorScheme colors) {
+  Widget _posterActions(
+    ColorScheme colors, {
+    List<Widget> bookActions = const [],
+  }) {
     final entry = currentEntry!;
     const buttonSize = 40.0;
     final actionStyle = IconButton.styleFrom(
@@ -1139,11 +1142,11 @@ class _EntryDialogState extends State<EntryDialog> {
                       onTap: _adding
                           ? null
                           : () async {
-                              setState(() => _posterActionsExpanded = false);
                               await _epubActionsKey.currentState
                                   ?.verifyInternetArchive();
                             },
                     ),
+                  ...bookActions,
                   ListTile(
                     leading: const Icon(Icons.share_outlined),
                     title: const Text('Compartilhar obra'),
@@ -1324,6 +1327,10 @@ class _EntryDialogState extends State<EntryDialog> {
     final desktop = useDesktopWorkDetails(width);
     final wide = desktop && width >= 1000;
     final colors = Theme.of(context).colorScheme;
+    final friendsWork =
+        currentEntry == null || bookFanfic || status == MediaStatus.notGame
+        ? null
+        : FriendsWorkReference.fromEntry(currentEntry!);
     final cover = <Widget>[
       if (currentEntry != null) ...[
         if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) ==
@@ -1387,14 +1394,6 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
         const SizedBox(height: 8),
-        _posterActions(colors),
-        const SizedBox(height: 8),
-        if (book && !bookFanfic)
-          GutenbergEditionLink(
-            id: currentEntry!.id,
-            externalIds: currentEntry!.externalIds,
-            sourceUrl: currentEntry!.sourceUrl,
-          ),
         if (book)
           EpubDetailsActions(
             key: _epubActionsKey,
@@ -1409,18 +1408,65 @@ class _EntryDialogState extends State<EntryDialog> {
             onRead: _onEpubRead,
             onMetadata: bookFanfic ? _useFanficMetadata : null,
             fanfic: bookFanfic,
-          ),
-        if (book && !bookFanfic)
-          PersonalBookCatalogActions(
-            prefs: widget.prefs,
-            title: title.text.trim(),
-          ),
+            actionLayout: (primary, options, hasFile) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _posterActions(
+                  colors,
+                  bookActions: [
+                    ...options,
+                    if (!bookFanfic) ...[
+                      if (hasFile)
+                        GutenbergEditionLink(
+                          id: currentEntry!.id,
+                          externalIds: currentEntry!.externalIds,
+                          sourceUrl: currentEntry!.sourceUrl,
+                        ),
+                      PersonalBookCatalogActions(
+                        prefs: widget.prefs,
+                        title: title.text.trim(),
+                      ),
+                    ],
+                    if (friendsWork != null &&
+                        widget.onOpenFriendsWork != null)
+                      ListTile(
+                        leading: const Icon(Icons.group_outlined),
+                        title: const Text('Ler com amigos'),
+                        enabled: !_adding,
+                        onTap: _adding
+                            ? null
+                            : () => widget.onOpenFriendsWork!(
+                                context,
+                                friendsWork,
+                              ),
+                      ),
+                    if (status != MediaStatus.notGame)
+                      ListTile(
+                        leading: const Icon(Icons.star_outline_rounded),
+                        title: const Text('Minha avaliação'),
+                        enabled: !_adding,
+                        onTap: _adding ? null : _openOwnRating,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (!bookFanfic && !hasFile) ...[
+                  GutenbergEditionLink(
+                    id: currentEntry!.id,
+                    externalIds: currentEntry!.externalIds,
+                    sourceUrl: currentEntry!.sourceUrl,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                primary,
+              ],
+            ),
+          )
+        else
+          _posterActions(colors),
+        const SizedBox(height: 8),
       ],
     ];
-    final friendsWork =
-        currentEntry == null || bookFanfic || status == MediaStatus.notGame
-        ? null
-        : FriendsWorkReference.fromEntry(currentEntry!);
     final secondaryMetadata = <Widget>[
       if (currentEntry != null) ...[
         if (currentEntry!.externalRating.isNotEmpty ||
@@ -1475,7 +1521,7 @@ class _EntryDialogState extends State<EntryDialog> {
     );
     final metadata = <Widget>[
       if (desktop) ...secondaryMetadata,
-      if (friendsWork != null && widget.onOpenFriendsWork != null) ...[
+      if (!book && friendsWork != null && widget.onOpenFriendsWork != null) ...[
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _adding
@@ -1489,7 +1535,8 @@ class _EntryDialogState extends State<EntryDialog> {
           }),
         ),
       ],
-      if (status != MediaStatus.notGame &&
+      if (!book &&
+          status != MediaStatus.notGame &&
           (status != null || currentEntry != null)) ...[
         const SizedBox(height: 8),
         ratingAction,
