@@ -130,8 +130,9 @@ class LocalBookCss {
             .split(RegExp(r'\s+'));
         if (pieces.where((piece) => piece != '>').length > 3 ||
             pieces.first == '>' ||
-            pieces.last == '>')
+            pieces.last == '>') {
           continue;
+        }
         final selectors = <String>[];
         var weight = 0;
         for (final piece in pieces) {
