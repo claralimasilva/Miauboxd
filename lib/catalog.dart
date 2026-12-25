@@ -247,6 +247,50 @@ class Catalog {
     }
   }
 
+  Future<({List<String> urls, bool complete})> rawgGameStores(
+    String catalogId,
+    String rawg,
+  ) async {
+    final key = catalogAccessKey(rawg);
+    if (!RegExp(r'^rawg:[1-9][0-9]*$').hasMatch(catalogId) || key.isEmpty) {
+      return (urls: const <String>[], complete: false);
+    }
+    final id = catalogId.substring(5);
+    final data = await get(
+      Uri.https('api.rawg.io', '/api/games/$id/stores', {
+        'key': key,
+        'page_size': '20',
+      }),
+    ) as JsonMap;
+    final rows = data['results'];
+    final urls = <String>[];
+    if (rows is! List) return (urls: urls, complete: false);
+    for (final row in rows) {
+      if (row is! JsonMap || row['url'] is! String) continue;
+      final url = cleanText(row['url']);
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          !const {'http', 'https'}.contains(uri.scheme) ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty) {
+        continue;
+      }
+      // Other stores are allowed: completeness is independent of whether
+      // a valid product URL can establish a Steam or PlayStation identity.
+      urls.add(url);
+    }
+    final count = data['count'];
+    return (
+      urls: urls,
+      complete:
+          data.containsKey('next') &&
+          data['next'] == null &&
+          urls.length == rows.length &&
+          (!data.containsKey('count') ||
+              (count is int && count == rows.length)),
+    );
+  }
+
   Future<List<MediaEntry>> trending(
     MediaKind kind, {
     String tmdb = '',
