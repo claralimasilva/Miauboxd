@@ -928,6 +928,8 @@ class EpubDetailsActions extends StatefulWidget {
     this.estanteDelivery,
     this.estantePairing = false,
     this.estanteAuthor,
+    this.actionLayout,
+    this.archiveActionEnabled = true,
   });
 
   final String bookId;
@@ -945,6 +947,9 @@ class EpubDetailsActions extends StatefulWidget {
   final MiauEstanteDelivery? estanteDelivery;
   final bool estantePairing;
   final String? estanteAuthor;
+  final Widget Function(Widget primary, List<Widget> options, bool hasFile)?
+  actionLayout;
+  final bool archiveActionEnabled;
 
   @override
   State<EpubDetailsActions> createState() => EpubDetailsActionsState();
@@ -957,6 +962,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       ? EpubShelf.fanficAo3Link(widget.bookId)
       : null;
   bool _busy = false;
+  bool _archiveFeedback = false;
   String? _notice;
 
   @override
@@ -999,10 +1005,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(
+    Future<void> Function() action, {
+    bool archiveFeedback = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _archiveFeedback = archiveFeedback;
       _notice = null;
     });
     try {
@@ -1049,7 +1059,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
 
   /// Shared entry point for the visible button and the work's actions menu.
   Future<void> verifyInternetArchive() async {
-    if (widget.fanfic || _busy) return;
+    if (widget.fanfic || _busy || !widget.archiveActionEnabled) return;
     await _fromArchive();
   }
 
@@ -1138,7 +1148,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-  });
+  }, archiveFeedback: true);
 
   Future<void> _downloadArchive() => _run(() async {
     final offer = _archiveOffer;
@@ -1237,7 +1247,7 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-  });
+  }, archiveFeedback: true);
 
   Future<void> _choose({required bool replacing}) => _run(() async {
     final bookId = widget.bookId;
@@ -1514,113 +1524,192 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
           snapshot.connectionState == ConnectionState.done &&
           snapshot.data?.hasFile == true;
       final pages = hasFile ? snapshot.data?.pages : null;
+      final read = FilledButton.tonalIcon(
+        onPressed: _busy ? null : _read,
+        icon: const Icon(Icons.menu_book_rounded),
+        label: const Text('Ler ebook'),
+      );
+      final attach = OutlinedButton.icon(
+        onPressed: _busy || (!widget.saved && widget.ensureSaved == null)
+            ? null
+            : () => _choose(replacing: hasFile),
+        icon: const Icon(Icons.attach_file_rounded),
+        label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
+      );
+      final deviceActions = <Widget>[
+        if (widget.saved && !widget.fanfic && widget.estanteDelivery != null)
+          MiauEstanteActions(
+            delivery: widget.estanteDelivery!,
+            workId: widget.bookId,
+            readEpub: _readEstanteEpub,
+            scopeRevision: MiauCloud.localAccountRevision,
+            attachmentRevision: EpubShelf.revision,
+            canSend: hasFile && snapshot.data?.isEpub == true,
+            disabled: _busy,
+          ),
+        if (widget.saved &&
+            !widget.fanfic &&
+            widget.estanteDelivery != null &&
+            widget.estantePairing)
+          TextButton(
+            onPressed: _busy ? null : _pairEstante,
+            child: const Text('Vincular leitor'),
+          ),
+      ];
+      final archiveActions = <Widget>[
+        if (!widget.fanfic &&
+            widget.showArchiveAction &&
+            widget.actionLayout == null)
+          TextButton.icon(
+            onPressed: _busy || !widget.archiveActionEnabled
+                ? null
+                : verifyInternetArchive,
+            icon: const Icon(Icons.local_library_outlined),
+            label: const Text('Verificar no Internet Archive'),
+          ),
+        if (!widget.fanfic && _archiveLink != null)
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _run(() async {
+                    await launchUrl(
+                      _archiveLink!,
+                      mode: LaunchMode.externalApplication,
+                    );
+                  }, archiveFeedback: true),
+            child: const Text('Abrir edição oficial'),
+          ),
+        if (widget.saved &&
+            !widget.fanfic &&
+            _archiveDownloadSupported &&
+            _archiveOffer != null)
+          TextButton.icon(
+            onPressed: _busy ? null : _downloadArchive,
+            icon: const Icon(Icons.download_rounded),
+            label: const Text('Baixar EPUB aberto'),
+          ),
+      ];
+      final additionalActions = <Widget>[
+        if (hasFile && snapshot.data?.isEpub == true)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _lookupKoSync,
+            icon: const Icon(Icons.sync_rounded),
+            label: const Text('Buscar progresso no KOSync'),
+          ),
+        if (hasFile && widget.fanfic && _ao3Link != null)
+          FutureBuilder<Uri?>(
+            future: _ao3Link,
+            builder: (context, snapshot) {
+              final url = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
+              return url == null
+                  ? const SizedBox.shrink()
+                  : TextButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() async {
+                              if (!await launchUrl(
+                                url,
+                                mode: LaunchMode.externalApplication,
+                              )) {
+                                throw const FormatException(
+                                  'Não foi possível abrir o AO3.',
+                                );
+                              }
+                            }),
+                      icon: const Icon(Icons.open_in_new_rounded),
+                      label: const Text('Abrir no AO3'),
+                    );
+            },
+          ),
+      ];
+      final information = ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        dense: true,
+        title: const Text('Informações do ebook'),
+        children: [
+          if (snapshot.data?.isEpub == true)
+            Text(
+              pages == null
+                  ? 'EPUB sem páginas numeradas fixas.'
+                  : 'EPUB: $pages páginas numeradas.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          Text(
+            'A cópia fica neste dispositivo, fora do backup da Conta Miau.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      );
+      final layout = widget.actionLayout;
+      Widget actions(List<Widget> items) => Wrap(
+        alignment: widget.centered ? WrapAlignment.center : WrapAlignment.start,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: items,
+      );
+      final feedback = <Widget>[
+        if (_busy) const LinearProgressIndicator(),
+        if (_notice case final notice?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(notice, style: Theme.of(context).textTheme.bodySmall),
+          ),
+      ];
       return Column(
         crossAxisAlignment: widget.centered
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: widget.centered
-                ? WrapAlignment.center
-                : WrapAlignment.start,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (hasFile)
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _read,
-                  icon: const Icon(Icons.menu_book_rounded),
-                  label: const Text('Ler ebook'),
-                ),
-              if (widget.saved &&
-                  !widget.fanfic &&
-                  widget.estanteDelivery != null)
-                MiauEstanteActions(
-                  delivery: widget.estanteDelivery!,
-                  workId: widget.bookId,
-                  readEpub: _readEstanteEpub,
-                  scopeRevision: MiauCloud.localAccountRevision,
-                  attachmentRevision: EpubShelf.revision,
-                  canSend: hasFile && snapshot.data?.isEpub == true,
-                  disabled: _busy,
-                ),
-              if (widget.saved &&
-                  !widget.fanfic &&
-                  widget.estanteDelivery != null &&
-                  widget.estantePairing)
-                TextButton(
-                  onPressed: _busy ? null : _pairEstante,
-                  child: const Text('Vincular leitor'),
-                ),
-              OutlinedButton.icon(
-                onPressed:
-                    _busy || (!widget.saved && widget.ensureSaved == null)
-                    ? null
-                    : () => _choose(replacing: hasFile),
-                icon: const Icon(Icons.attach_file_rounded),
-                label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
-              ),
-              if (!widget.fanfic && widget.showArchiveAction)
-                TextButton.icon(
-                  onPressed: _busy ? null : verifyInternetArchive,
-                  icon: const Icon(Icons.local_library_outlined),
-                  label: const Text('Verificar no Internet Archive'),
-                ),
-              if (!widget.fanfic && _archiveLink != null)
-                TextButton(
-                  onPressed: _busy
+          if (layout != null)
+            layout(actions([hasFile ? read : attach]), [
+              if (!widget.fanfic) ...[
+                ListTile(
+                  leading: const Icon(Icons.local_library_outlined),
+                  title: const Text('Verificar no Internet Archive'),
+                  enabled: !_busy && widget.archiveActionEnabled,
+                  onTap: _busy || !widget.archiveActionEnabled
                       ? null
-                      : () => _run(() async {
-                          await launchUrl(
-                            _archiveLink!,
-                            mode: LaunchMode.externalApplication,
-                          );
-                        }),
-                  child: const Text('Abrir edição oficial'),
+                      : verifyInternetArchive,
                 ),
-              if (widget.saved &&
-                  !widget.fanfic &&
-                  _archiveDownloadSupported &&
-                  _archiveOffer != null)
-                TextButton.icon(
-                  onPressed: _busy ? null : _downloadArchive,
-                  icon: const Icon(Icons.download_rounded),
-                  label: const Text('Baixar EPUB aberto'),
+                if (_archiveFeedback)
+                  Padding(
+                    key: const ValueKey('archive-details-feedback'),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: feedback,
+                    ),
+                  ),
+                ...archiveActions,
+              ],
+              actions([
+                ...deviceActions,
+                if (hasFile) attach,
+                ...additionalActions,
+              ]),
+              if (hasFile)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: const Text('Remover ebook local'),
+                  subtitle: const Text('A obra permanece na biblioteca'),
+                  enabled: !_busy,
+                  onTap: _busy ? null : _remove,
                 ),
-              if (hasFile && snapshot.data?.isEpub == true)
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _lookupKoSync,
-                  icon: const Icon(Icons.sync_rounded),
-                  label: const Text('Buscar progresso no KOSync'),
-                ),
-              if (hasFile && widget.fanfic && _ao3Link != null)
-                FutureBuilder<Uri?>(
-                  future: _ao3Link,
-                  builder: (context, snapshot) {
-                    final url = snapshot.connectionState == ConnectionState.done
-                        ? snapshot.data
-                        : null;
-                    return url == null
-                        ? const SizedBox.shrink()
-                        : TextButton.icon(
-                            onPressed: _busy
-                                ? null
-                                : () => _run(() async {
-                                    if (!await launchUrl(
-                                      url,
-                                      mode: LaunchMode.externalApplication,
-                                    )) {
-                                      throw const FormatException(
-                                        'Não foi possível abrir o AO3.',
-                                      );
-                                    }
-                                  }),
-                            icon: const Icon(Icons.open_in_new_rounded),
-                            label: const Text('Abrir no AO3'),
-                          );
-                  },
-                ),
+              if (hasFile) information,
+            ], hasFile)
+          else
+            actions([
+              if (hasFile) read,
+              ...deviceActions,
+              attach,
+              ...archiveActions,
+              ...additionalActions,
               if (hasFile)
                 IconButton(
                   tooltip: 'Remover ebook deste dispositivo',
@@ -1630,33 +1719,9 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
                   ),
                   icon: const Icon(Icons.delete_outline_rounded),
                 ),
-            ],
-          ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_notice case final notice?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(notice, style: Theme.of(context).textTheme.bodySmall),
-            ),
-          if (hasFile)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Informações do ebook'),
-              children: [
-                if (snapshot.data?.isEpub == true)
-                  Text(
-                    pages == null
-                        ? 'EPUB sem páginas numeradas fixas.'
-                        : 'EPUB: $pages páginas numeradas.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                Text(
-                  'A cópia fica neste dispositivo, fora do backup da Conta Miau.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
+            ]),
+          if (layout == null || !_archiveFeedback) ...feedback,
+          if (layout == null && hasFile) information,
         ],
       );
     },

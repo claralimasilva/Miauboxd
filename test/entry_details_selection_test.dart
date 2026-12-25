@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -925,6 +930,176 @@ void main() {
     },
   );
 
+  for (final width in [320.0, 1100.0]) {
+    testWidgets(
+      'Archive feedback remains next to its work menu action ($width)',
+      (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = Size(width, 712);
+        tester.platformDispatcher.textScaleFactorTestValue = width == 320
+            ? 2
+            : 1;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        SharedPreferences.setMockInitialValues({});
+        FlutterSecureStorage.setMockInitialValues({});
+        // HTTP streamed responses and their timeout timers must share the
+        // real asynchronous zone with the user gesture and mock completion.
+        await tester.runAsync(() async {
+          final metadata = Completer<http.Response>();
+          final metadataRequested = Completer<void>();
+          var searches = 0;
+          var lookups = 0;
+
+          await http.runWithClient(
+            () async {
+              await tester.pumpWidget(
+                MaterialApp(
+                  home: Scaffold(
+                    body: EntryDialog(
+                      kind: MediaKind.book,
+                      entry: MediaEntry(
+                        id: 'archive-menu-book',
+                        title: 'Livro fictício',
+                        bookAuthor: 'Autora fictícia',
+                        kind: MediaKind.book,
+                        status: MediaStatus.planned,
+                      ),
+                      isSaved: true,
+                    ),
+                  ),
+                ),
+              );
+              await tester.pumpAndSettle();
+              final action = menuTile('Verificar no Internet Archive');
+              expect(action, findsNothing);
+              await openPosterMenu(tester);
+              expect(tester.widget<ListTile>(action).enabled, isTrue);
+              await tester.ensureVisible(action);
+              await tester.tap(action);
+              try {
+                await metadataRequested.future.timeout(
+                  const Duration(seconds: 5),
+                );
+              } on TimeoutException {
+                await tester.pump();
+                final texts = tester.widgetList<Text>(
+                  find.descendant(
+                    of: find.byKey(const ValueKey('archive-details-feedback')),
+                    matching: find.byType(Text),
+                  ),
+                );
+                fail(
+                  'Archive metadata request missing: searches=$searches; '
+                  'busy=${!tester.widget<ListTile>(action).enabled}; '
+                  'feedback=${texts.map((text) => text.data).join(', ')}',
+                );
+              }
+              await tester.pump(const Duration(milliseconds: 100));
+              expect(searches, 1);
+              final feedbackTexts = tester.widgetList<Text>(
+                find.descendant(
+                  of: find.byKey(const ValueKey('archive-details-feedback')),
+                  matching: find.byType(Text),
+                ),
+              );
+              expect(
+                lookups,
+                1,
+                reason:
+                    'Catalog match must reach the metadata lookup; '
+                    'feedback: ${feedbackTexts.map((text) => text.data).join(', ')}',
+              );
+              expect(tester.widget<ListTile>(action).enabled, isFalse);
+              expect(tester.widget<ListTile>(action).onTap, isNull);
+              final feedback = find.byKey(
+                const ValueKey('archive-details-feedback'),
+              );
+              expect(
+                find.descendant(
+                  of: feedback,
+                  matching: find.byType(LinearProgressIndicator),
+                ),
+                findsOneWidget,
+              );
+              await tester.tap(action);
+              await tester.pump();
+              expect(searches, 1);
+              expect(lookups, 1);
+
+              metadata.complete(http.Response('{}', 404));
+              final notice = find.textContaining(
+                'Edição encontrada, mas sem EPUB de acesso aberto confirmado',
+              );
+              // The progress indicator animates until the mocked stream has
+              // actually completed. Let real async callbacks finish first.
+              for (
+                var frame = 0;
+                frame < 100 && notice.evaluate().isEmpty;
+                frame++
+              ) {
+                await Future<void>.delayed(const Duration(milliseconds: 30));
+                await tester.pump(const Duration(milliseconds: 30));
+              }
+              expect(notice, findsOneWidget);
+              await tester.pumpAndSettle();
+              expect(
+                find.descendant(of: feedback, matching: notice),
+                findsOneWidget,
+              );
+              expect(
+                tester.getTopLeft(feedback).dy -
+                    tester.getBottomLeft(action).dy,
+                closeTo(0, 1),
+              );
+              expect(find.text('Abrir edição oficial'), findsOneWidget);
+              expect(find.text('Baixar EPUB aberto'), findsNothing);
+              expect(tester.widget<ListTile>(action).enabled, isTrue);
+              await closePosterMenu(tester);
+              expect(notice, findsNothing);
+              await openPosterMenu(tester);
+              expect(notice, findsOneWidget);
+              expect(searches, 1);
+              expect(lookups, 1);
+              expect(tester.takeException(), isNull);
+              await tester.pumpWidget(const SizedBox.shrink());
+            },
+            () => MockClient((request) async {
+              if (request.url.host != 'archive.org') {
+                return http.Response('{}', 404);
+              }
+              if (request.url.path == '/advancedsearch.php') {
+                searches++;
+                return http.Response.bytes(
+                  utf8.encode(
+                    jsonEncode({
+                      'response': {
+                        'docs': [
+                          {
+                            'identifier': 'fixture',
+                            'title': 'Livro fictício',
+                            'creator': 'Autora fictícia',
+                          },
+                        ],
+                      },
+                    }),
+                  ),
+                  200,
+                  headers: {'content-type': 'application/json; charset=utf-8'},
+                );
+              }
+              expect(request.url.path, '/metadata/fixture');
+              lookups++;
+              if (!metadataRequested.isCompleted) metadataRequested.complete();
+              return metadata.future;
+            }),
+          );
+        });
+      },
+    );
+  }
+
   testWidgets(
     'book details group actions and hide editable metadata and inactive progress',
     (tester) async {
@@ -952,25 +1127,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      Finder action(String label) => find
-          .ancestor(
-            of: find.text(label),
-            matching: find.byWidgetPredicate(
-              (widget) => widget is OutlinedButton,
-            ),
-          )
-          .first;
-      final together = action('Ler com amigos');
-      final evaluation = action('Minha avaliação');
-      await tester.ensureVisible(together);
-      await tester.pumpAndSettle();
-      expect(together, findsOneWidget);
-      expect(evaluation, findsOneWidget);
-      expect(tester.getSize(together).width, tester.getSize(evaluation).width);
-      expect(
-        tester.getTopLeft(evaluation).dy - tester.getBottomLeft(together).dy,
-        greaterThanOrEqualTo(8),
-      );
+      final together = menuTile('Ler com amigos');
+      final evaluation = menuTile('Minha avaliação');
+      expect(together, findsNothing);
+      expect(evaluation, findsNothing);
+      expect(find.text('Anexar ebook'), findsOneWidget);
       expect(find.byType(RatingStars), findsNothing);
       expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
       expect(find.text('Sinopse completa, somente leitura'), findsOneWidget);
@@ -980,6 +1141,8 @@ void main() {
       expect(find.text('Verificar no Internet Archive'), findsNothing);
       await openPosterMenu(tester);
       expect(menuTile('Verificar no Internet Archive'), findsOneWidget);
+      expect(together, findsOneWidget);
+      expect(evaluation, findsOneWidget);
       final share = menuTile('Compartilhar obra');
       await tester.ensureVisible(share);
       await tester.tap(share);
@@ -988,13 +1151,16 @@ void main() {
       expect(find.text('Compartilhar card'), findsOneWidget);
       await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
-      await closePosterMenu(tester);
+      await openPosterMenu(tester);
       await tester.ensureVisible(evaluation);
       await tester.tap(evaluation);
       await tester.pumpAndSettle();
       expect(find.byType(RatingStars), findsOneWidget);
       await tester.tap(find.text('Cancelar').last);
       await tester.pumpAndSettle();
+      await closePosterMenu(tester);
+      expect(together, findsNothing);
+      expect(evaluation, findsNothing);
       final details = find.text('Mais detalhes');
       await tester.ensureVisible(details);
       await tester.tap(details);
