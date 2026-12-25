@@ -1,5 +1,7 @@
 # Próxima versão
 
+- O leitor EPUB aplica as fontes originais compatíveis aos títulos e ao corpo do texto. Com **Estilo do livro** ligado, a opção **Fonte original do EPUB** vem ativada e pode ser desligada no menu **A**.
+
 - Em **Descobrir**, **Quadrinhos** reúne mangás, manhwas, manhuas, webtoons e HQs identificados pelos catálogos. Use o seletor de subtipo para filtrar os resultados. Livros continua reunindo obras textuais, incluindo light novels.
 
 - No leitor EPUB, abra o menu A e escolha **Enviar posição ao KOSync** para sincronizar o início do trecho atual após conferir e confirmar a posição remota. A sincronização não é automática.

@@ -81,7 +81,12 @@ addEventListener('message', async (event) => {
     const node = document.createElement(part.tag);
     node.textContent = part.text;
     // Use only loaded aliases and fixed weights, never ebook CSS or URLs.
-    if (available.has(part.alias)) node.dataset.face = part.alias;
+    const loadedFace = available.has(part.alias);
+    if (loadedFace) node.dataset.face = part.alias;
+    if (['serif', 'sans-serif', 'monospace'].includes(part.genericFamily)) {
+      node.style.fontFamily = loadedFace
+        ? `${part.alias}, ${part.genericFamily}` : part.genericFamily;
+    }
     if (part.weight === 700) node.classList.add('bold');
     if (theme && part.style) {
       const s = part.style;

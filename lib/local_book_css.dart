@@ -1,7 +1,7 @@
 /// Parses a bounded CSS subset into inert, typed values. No browser or URLs.
 class LocalBookCss {
   static const maxSheetBytes = 24 * 1024;
-  // Used only by the bounded EPUB priority probe, not rendered styles.
+  // Ordered compatible alternatives for EPUB font selection.
   static const fontFallbacksKey = 'miau-font-fallbacks';
   static final _comments = RegExp(r'/\*.*?\*/', dotAll: true);
   static final _rules = RegExp(r'\s*(?:@[^{};]*;|([^{}]+)\{)');
@@ -44,9 +44,11 @@ class LocalBookCss {
     return value.toLowerCase();
   }
 
-  // Only one bundled face per family and supported weight; no src lists/local()/data: URLs,
-  // stretch, ranges, overrides or embedded browser behavior.
-  static Iterable<(String, String, int)> embeddedFaces(String sheet) sync* {
+  // Only bundled SFNT candidates are returned. Local names and other source
+  // formats are ignored, leaving the next source in the same rule available.
+  static Iterable<(String, List<String>, int)> embeddedFaces(
+    String sheet,
+  ) sync* {
     for (final (selector, body) in _blocks(sheet).take(96)) {
       if (selector.toLowerCase() != '@font-face' ||
           body.length > 1024 ||
@@ -90,12 +92,20 @@ class LocalBookCss {
       }
       final name = _faceName(fields['font-family'] ?? '');
       if (name == null || _genericFamilies.contains(name)) continue;
-      final match = RegExp(
+      final source = RegExp(
         r"""^url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)(?:\s+format\(\s*(?:"(truetype|opentype)"|'(truetype|opentype)'|(truetype|opentype))\s*\))?$""",
         caseSensitive: false,
-      ).firstMatch(fields['src'] ?? '');
-      final href = match?[1] ?? match?[2] ?? match?[3];
-      if (href != null && href.length <= 220) yield (name, href, weight);
+      );
+      final hrefs = <String>[];
+      for (final item
+          in (fields['src'] ?? '')
+              .split(RegExp(r',\s*(?=(?:url|local)\()', caseSensitive: false))
+              .take(8)) {
+        final match = source.firstMatch(item.trim());
+        final href = match?[1] ?? match?[2] ?? match?[3];
+        if (href != null && href.length <= 220) hrefs.add(href);
+      }
+      if (hrefs.isNotEmpty) yield (name, hrefs, weight);
     }
   }
 
@@ -114,11 +124,23 @@ class LocalBookCss {
       if (rules.length == 96) break;
       if (value.isEmpty) continue;
       for (final component in prelude.split(',').take(16)) {
-        final pieces = component.trim().split(RegExp(r'\s+'));
-        if (pieces.isEmpty || pieces.length > 3) continue;
+        final pieces = component
+            .replaceAll('>', ' > ')
+            .trim()
+            .split(RegExp(r'\s+'));
+        if (pieces.where((piece) => piece != '>').length > 3 ||
+            pieces.first == '>' ||
+            pieces.last == '>') {
+          continue;
+        }
         final selectors = <String>[];
         var weight = 0;
         for (final piece in pieces) {
+          if (piece == '>') {
+            if (selectors.lastOrNull == '>') break;
+            selectors.add(piece);
+            continue;
+          }
           final selector = piece.split('.');
           if (selector.length > 2) break;
           final hasTag = selector.first.isNotEmpty;
@@ -162,16 +184,24 @@ class LocalBookCss {
       if (!names.contains(selectors.last)) continue;
       var ancestor = 0;
       var matches = true;
+      var direct = false;
       for (final wanted in selectors.reversed.skip(1)) {
-        while (ancestor < ancestors.length &&
+        if (wanted == '>') {
+          direct = true;
+          continue;
+        }
+        while (!direct &&
+            ancestor < ancestors.length &&
             !ancestors[ancestor].contains(wanted)) {
           ancestor++;
         }
-        if (ancestor == ancestors.length) {
+        if (ancestor == ancestors.length ||
+            !ancestors[ancestor].contains(wanted)) {
           matches = false;
           break;
         }
         ancestor++;
+        direct = false;
       }
       if (!matches) continue;
       for (final entry in value.entries) {
@@ -274,11 +304,13 @@ class LocalBookCss {
         result[key] = value;
         if (includeFontFallbacks && key == 'font-family') {
           final alternatives = <String>[];
-          // Generic families provide a terminal fallback. Preserve declared
-          // compatible choices before it in case the first font is rejected.
+          // Keep the generic terminal fallback after any bundled choices.
           for (final family
               in raw.split(',').map(_faceName).whereType<String>()) {
-            if (_genericFamilies.contains(family)) break;
+            if (_genericFamilies.contains(family)) {
+              alternatives.add(family);
+              break;
+            }
             final alias = fonts[family];
             if (alias != null && !alternatives.contains(alias)) {
               alternatives.add(alias);

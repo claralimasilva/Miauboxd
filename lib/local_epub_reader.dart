@@ -29,6 +29,7 @@ import 'cloud_backup.dart';
 import 'epub_reading_viewport.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
+import 'local_book_css.dart';
 import 'local_epub.dart';
 import 'local_epub_store.dart';
 import 'local_pdf_format.dart';
@@ -1782,6 +1783,7 @@ class EpubReadingPage extends StatefulWidget {
     styleForBlock,
   }) {
     final parts = <EpubSanitizedPart>[];
+    final genericFamilies = <int, String>{};
     for (final (text, block, css) in page.parts) {
       final role = switch (block) {
         LocalEpubBlock.prose => EpubSnapshotRole.prose,
@@ -1802,6 +1804,12 @@ class EpubReadingPage extends StatefulWidget {
           !temporaryAssets.containsKey(assetKey)) {
         return null;
       }
+      final generic =
+          [assetKey, ...?css[LocalBookCss.fontFallbacksKey] as List<String>?]
+              .whereType<String>()
+              .where(EpubRendererSnapshot.genericFamilies.contains)
+              .firstOrNull;
+      if (generic != null) genericFamilies[parts.length] = generic;
       parts.add((
         text: text,
         role: role,
@@ -1813,6 +1821,7 @@ class EpubReadingPage extends StatefulWidget {
     return EpubRendererSnapshot.build(
       parts,
       temporaryAssets,
+      fallbackFamilies: genericFamilies,
       target: target,
       theme: theme,
     );
@@ -1964,7 +1973,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   LocalEpub? _previewBook;
   List<_EpubPage>? _previewPages;
   bool _androidFontPreview = false;
-  bool _loadingAndroidFontPreview = false;
   int _previewGeneration = 0;
   int? _previewAnchorRevision;
   (int, int, int)? _previewEntryAnchor;
@@ -1979,6 +1987,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       _nativeKeysPage = index;
     }
     return _nativeBlockKeys.putIfAbsent(part, GlobalKey.new);
+  }
+
+  bool _nativeViewportScrolling() {
+    if (_nativeKeysPage != _page) return false;
+    for (final key in _nativeBlockKeys.values) {
+      final ctx = key.currentContext;
+      if (ctx == null) continue;
+      final scroll = Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position;
+      if (scroll?.isScrollingNotifier.value == true) return true;
+    }
+    return false;
   }
 
   (int, int, int)? _visibleNativeBlock() {
@@ -2019,7 +2038,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   void _clearPreview() {
     _previewGeneration++;
     _androidFontPreview = false;
-    _loadingAndroidFontPreview = false;
     _previewBook = null;
     _previewPages = null;
     _previewEntryAnchor = null;
@@ -2054,6 +2072,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   double _spacing = 1.65;
   String _appearance = 'app';
   bool _bookStyle = true;
+  bool _originalFonts = true;
+  bool _previewAttempted = false;
+  bool get _usesOriginalFonts =>
+      _bookStyle &&
+      (_originalFonts || widget.book.spine.isEmpty) &&
+      _family == 'auto';
   bool _fileColors = true;
   bool _spacingOverride = false;
   bool _leftAlign = false;
@@ -2121,15 +2145,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       refreshSheet();
       return;
     }
-    if (_loadingAndroidFontPreview) return;
+    if (_previewAttempted || widget.positionStillValid?.call() == false) return;
+    _previewAttempted = true;
     final generation = ++_previewGeneration;
-    _previewEntryAnchor = _visibleNativeBlock();
-    _previewEntryRevision = _verticalPositionRevision;
+    final loadingTurns = _turns;
+    final loadingVerticalRevision = _verticalPositionRevision;
     _previewStatus.value = 'Carregando fontes incorporadas…';
-    setState(() {
-      _androidFontPreview = true;
-      _loadingAndroidFontPreview = true;
-    });
+    setState(() => _androidFontPreview = true);
     refreshSheet();
     LocalEpub? loaded;
     try {
@@ -2138,6 +2160,23 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       loaded = null;
     }
     if (!mounted || generation != _previewGeneration) return;
+    // Never replace the native viewport with a delayed renderer while the
+    // reader is moving. _turns also catches a turn away and back.
+    if (loadingTurns != _turns ||
+        loadingVerticalRevision != _verticalPositionRevision ||
+        (_touchPointer != null && _touchMoved) ||
+        _nativeViewportScrolling() ||
+        (_controller.hasClients &&
+            _controller.position.isScrollingNotifier.value)) {
+      setState(_clearPreview);
+      _previewStatus.value = 'Você mudou de posição. Leitura normal mantida; reative a fonte original para tentar novamente.';
+      refreshSheet();
+      return;
+    }
+    // The native layout may not have been available when the async load began.
+    // Capture the current anchor only at the safe swap point.
+    _previewEntryAnchor = _visibleNativeBlock();
+    _previewEntryRevision = _verticalPositionRevision;
     final nextPages = loaded == null ? null : _paginate(loaded);
     final compatible =
         loaded != null &&
@@ -2150,7 +2189,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         ) &&
         (widget.positionStillValid?.call() ?? true);
     setState(() {
-      _loadingAndroidFontPreview = false;
       if (compatible) {
         _previewBook = loaded;
         _previewPages = nextPages;
@@ -2166,7 +2204,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   void _loadBookFonts() {
-    if (!mounted || !_bookStyle || _family != 'auto') return;
+    if (!mounted || !_usesOriginalFonts) return;
     final book = _activeBook;
     final registerForTest = widget.registerFontForTesting;
     for (final entry in book.embeddedFonts.entries) {
@@ -2174,8 +2212,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       void apply(bool loaded) {
         if (!loaded ||
             !mounted ||
-            !_bookStyle ||
-            _family != 'auto' ||
+            !_usesOriginalFonts ||
             (!identical(book, widget.book) && !identical(book, _previewBook)) ||
             _availableBookFonts.contains(entry.key)) {
           return;
@@ -2363,6 +2400,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
         }
         _bookStyle = value['bookStyle'] != false;
+        _originalFonts = value['originalFonts'] != false;
         _fileColors = value['fileColors'] != false;
         _leftAlign = value['leftAlign'] == true;
         _edgeTurns = value['edgeTurns'] != false;
@@ -2406,6 +2444,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'font': _font,
           'spacing': _spacing,
           'bookStyle': _bookStyle,
+          'originalFonts': _originalFonts,
           'fileColors': _fileColors,
           'leftAlign': _leftAlign,
           'edgeTurns': _edgeTurns,
@@ -2425,7 +2464,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _appearanceTouched = true;
     setState(edit);
     unawaited(_saveAppearance());
+    _refreshOriginalFonts();
+  }
+
+  void _refreshOriginalFonts([VoidCallback? refreshSheet]) {
+    if (!mounted) return;
     _loadBookFonts();
+    if (_usesOriginalFonts && !_previewAttempted) {
+      unawaited(_setAndroidFontPreview(true, refreshSheet ?? () {}));
+    }
   }
 
   Future<void> _chooseAppearance() async {
@@ -2514,25 +2561,30 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     value: _bookStyle,
                     onChanged: (value) => change(() => _bookStyle = value),
                   ),
-                  if (_bookStyle && widget.loadAndroidPreviewBook != null)
+                  if (_bookStyle && widget.book.spine.isNotEmpty)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Prévia de fontes do EPUB (teste)'),
-                      subtitle: Text(
-                        _loadingAndroidFontPreview
-                            ? 'Carregando fontes incorporadas desta leitura…'
-                            : 'Só nesta leitura. Mantém o trecho; a posição interna pode variar.',
+                      title: const Text('Fonte original do EPUB'),
+                      subtitle: const Text(
+                        'Usa as fontes compatíveis de títulos e corpo do livro.',
                       ),
-                      value: _androidFontPreview,
-                      onChanged: _loadingAndroidFontPreview
-                          ? null
-                          : (value) => unawaited(
-                              _setAndroidFontPreview(value, () {
-                                if (context.mounted) refresh(() {});
-                              }),
-                            ),
+                      value: _originalFonts,
+                      onChanged: (value) {
+                        if (!value) {
+                          _previewAttempted = false;
+                          unawaited(_setAndroidFontPreview(false, () {}));
+                        }
+                        _appearanceTouched = true;
+                        setState(() => _originalFonts = value);
+                        unawaited(_saveAppearance());
+                        _refreshOriginalFonts(() {
+                          if (context.mounted) refresh(() {});
+                        });
+                        refresh(() {});
+                      },
                     ),
-                  if (widget.loadAndroidPreviewBook != null)
+                  if (_usesOriginalFonts &&
+                      widget.loadAndroidPreviewBook != null)
                     ValueListenableBuilder<String>(
                       valueListenable: _previewStatus,
                       builder: (context, status, _) => status.isEmpty
@@ -2595,7 +2647,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     value: _edgeTurns,
                     onChanged: (value) => change(() => _edgeTurns = value),
                   ),
-                  if (_bookStyle && !_androidFontPreview)
+                  if (_bookStyle && _originalFonts && !_androidFontPreview)
                     Text(
                       _family != 'auto'
                           ? 'Sua fonte manual substitui a fonte do livro.'
@@ -2689,7 +2741,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     WidgetsBinding.instance.addObserver(this);
     MiauCloud.localAccountRevision.addListener(_invalidatePreview);
     EpubShelf.revision.addListener(_invalidatePreview);
-    unawaited(_loadAppearance().whenComplete(_loadBookFonts));
+    unawaited(_loadAppearance().whenComplete(_refreshOriginalFonts));
     if (widget.lookupPosition != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_offerPosition());
@@ -3154,25 +3206,34 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       _ => TextAlign.start,
     };
     final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
-    final requested = css['font-family'] as String?;
-    // Temporary aliases belong exclusively to the isolated renderer. When
-    // the Android preview falls back, Flutter must never request those faces.
-    final temporary = requested?.startsWith('miau-temp-') == true;
-    final unavailableNative =
-        requested?.startsWith('miau-file-') == true &&
-        !_availableBookFonts.contains(requested);
-    final fileFont = temporary || unavailableNative ? null : requested;
-    final headingWeight = css['font-weight'] as int?;
+    final families = _usesOriginalFonts
+        ? [
+                css['font-family'] as String?,
+                ...?css[LocalBookCss.fontFallbacksKey] as List<String>?,
+              ]
+              .whereType<String>()
+              .where(
+                (family) =>
+                    EpubRendererSnapshot.genericFamilies.contains(family) ||
+                    _availableBookFonts.contains(family),
+              )
+              .toList()
+        : const <String>[];
+    final weight =
+        css['font-weight'] as int? ??
+        (role == LocalEpubBlock.heading ? 700 : null);
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,
       fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
-      fontWeight: role == LocalEpubBlock.heading
-          ? FontWeight.values[((headingWeight ?? 700) ~/ 100) - 1]
-          : null,
+      fontWeight: weight == null
+          ? null
+          : FontWeight.values[(weight ~/ 100) - 1],
       fontStyle: role == LocalEpubBlock.quotation ? FontStyle.italic : null,
       fontFamily: _family == 'auto'
-          ? fileFont ?? (role == LocalEpubBlock.verse ? 'monospace' : null)
+          ? families.firstOrNull ??
+                (role == LocalEpubBlock.verse ? 'monospace' : null)
           : _family,
+      fontFamilyFallback: families.length > 1 ? families.sublist(1) : null,
       height: _spacingOverride
           ? _spacing
           : (css['line-height'] as num?)?.toDouble() ?? _spacing,
@@ -3390,15 +3451,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           ),
         );
         final androidPreviewActive =
-            _androidFontPreview && _previewBook != null;
+            _usesOriginalFonts && _androidFontPreview && _previewBook != null;
         final host = widget.experimentalIsolatedHost;
         final generation = _previewGeneration;
         if (index != _page) return fallback;
         if (!androidPreviewActive &&
             (host == null ||
-                !_bookStyle ||
+                !_usesOriginalFonts ||
                 !_fileColors ||
-                _family != 'auto' ||
                 _appearance != 'app' ||
                 _font != 18 ||
                 _spacingOverride ||
@@ -3406,16 +3466,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 _sideMargin != _defaultSideMargin ||
                 _topMargin != _defaultTopMargin ||
                 _bottomMargin != _defaultBottomMargin)) {
-          return fallback;
-        }
-        if (!_bookStyle || _family != 'auto') {
-          if (androidPreviewActive) {
-            _reportPreview(
-              index,
-              generation,
-              'Fonte manual ou estilo do app ativo; leitura normal mantida.',
-            );
-          }
           return fallback;
         }
         if (androidPreviewActive &&
