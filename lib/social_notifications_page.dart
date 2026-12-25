@@ -866,6 +866,9 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
     final resolved = _resolved[review];
     final pending = widget.queue.containsReview(review);
     final actionsEnabled = !_busy && pending && _sameAccount;
+    final actionStyle = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 48),
+    );
     return ListView(
       key: PageStorageKey(review.book.id),
       padding: const EdgeInsets.all(16),
@@ -973,41 +976,50 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
               ),
             ),
           const SizedBox(height: MiauSpacing.buttonGap),
-          Wrap(
-            spacing: MiauSpacing.buttonGap,
-            runSpacing: MiauSpacing.buttonGap,
-            children: [
-              if (widget.search != null)
-                OutlinedButton.icon(
-                  onPressed: actionsEnabled
-                      ? () => _apply(review, search: true)
-                      : null,
-                  icon: const Icon(Icons.manage_search_rounded),
-                  label: const Text('Buscar capa e sinopse'),
-                ),
-              if (widget.pickGallery != null)
-                OutlinedButton.icon(
-                  onPressed: actionsEnabled
-                      ? () => _apply(review, gallery: true)
-                      : null,
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Adicionar imagem'),
-                ),
-              if (widget.openManual != null)
-                OutlinedButton.icon(
-                  onPressed: actionsEnabled
-                      ? () => _apply(review, manual: true)
-                      : null,
-                  icon: const Icon(Icons.image_search_rounded),
-                  label: const Text('Abrir ficha do livro'),
-                ),
-              if (widget.choose != null)
-                TextButton.icon(
-                  onPressed: actionsEnabled ? () => _apply(review) : null,
-                  icon: const Icon(Icons.hide_image_outlined),
-                  label: const Text('Ignorar sugestão'),
-                ),
-            ],
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: MiauSpacing.buttonGap,
+                children: [
+                  if (widget.search != null)
+                    OutlinedButton.icon(
+                      style: actionStyle,
+                      onPressed: actionsEnabled
+                          ? () => _apply(review, search: true)
+                          : null,
+                      icon: const Icon(Icons.manage_search_rounded),
+                      label: const Text('Buscar capa e sinopse'),
+                    ),
+                  if (widget.pickGallery != null)
+                    OutlinedButton.icon(
+                      style: actionStyle,
+                      onPressed: actionsEnabled
+                          ? () => _apply(review, gallery: true)
+                          : null,
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Adicionar imagem'),
+                    ),
+                  if (widget.openManual != null)
+                    OutlinedButton.icon(
+                      style: actionStyle,
+                      onPressed: actionsEnabled
+                          ? () => _apply(review, manual: true)
+                          : null,
+                      icon: const Icon(Icons.image_search_rounded),
+                      label: const Text('Abrir ficha do livro'),
+                    ),
+                  if (widget.choose != null)
+                    OutlinedButton.icon(
+                      style: actionStyle,
+                      onPressed: actionsEnabled ? () => _apply(review) : null,
+                      icon: const Icon(Icons.hide_image_outlined),
+                      label: const Text('Ignorar sugestão'),
+                    ),
+                ],
+              ),
+            ),
           ),
         ],
       ],

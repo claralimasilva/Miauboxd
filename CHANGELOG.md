@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em **Revisar capa**, os quatro botões ficam alinhados ao centro, um por linha, com a mesma largura e borda também em Ignorar sugestão.
+
 - Em Início, Filmes e Livros podem ser ordenados pela inclusão na biblioteca. Toque novamente em **Ordem de inclusão** para inverter. O menu Livros também usa os nomes de atividade de leitura.
 
 - Em Descobrir, a seção de quadrinhos populares usa o catálogo próprio do AniList. Assuntos de um registro de livro que podem se referir a outra edição não bastam para colocá-lo nessa seção; outros quadrinhos continuam disponíveis na pesquisa.
