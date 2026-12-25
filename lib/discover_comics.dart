@@ -78,7 +78,10 @@ bool _isTextualSubject(String label) {
 /// A comic may have an explicit format but an unknown geographic subtype.
 /// Keep it in Quadrinhos / Todos, not in Livros or a guessed subtype.
 ({bool isComic, Set<DiscoverComicSubtype> subtypes})
-discoverComicClassification(MediaEntry entry) {
+discoverComicClassification(
+  MediaEntry entry, {
+  bool allowSubjectEvidence = true,
+}) {
   if (entry.kind != MediaKind.book) return _notComic;
   final platforms = _normalize(entry.platforms);
   if (platforms.any(_textFormats.contains)) return _notComic;
@@ -92,6 +95,9 @@ discoverComicClassification(MediaEntry entry) {
   }
   if (platforms.any(_genericComicFormats.contains)) return _unspecifiedComic;
 
+  // Work-level library subjects can mix editions, including adaptations.
+  // Popular charts require a provider's structured type instead.
+  if (!allowSubjectEvidence) return _notComic;
   final subjects = _normalize(entry.genres);
   if (subjects.any(_isTextualSubject)) return _notComic;
 
