@@ -2734,6 +2734,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 'O envio substitui esse marcador, mesmo que esteja mais adiante.'
           : 'Ainda não há posição para este EPUB no KOSync.';
       _centerToggle?.cancel();
+      if (!mounted || !valid()) return;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -3507,7 +3508,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             }
 
             if (androidPreviewActive) {
-              final onStatus = (String status) =>
+              void onStatus(String status) =>
                   _reportPreview(index, generation, status);
               final testHost = widget.androidPreviewHostForTesting;
               if (testHost != null) {
