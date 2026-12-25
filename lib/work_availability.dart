@@ -82,17 +82,10 @@ class WorkAvailability {
       }
       final raw = ids.where((id) => id.startsWith('rawg:')).firstOrNull;
       if (raw != null && rawg.isNotEmpty) {
-        final data = await catalog.get(
-          Uri.https('api.rawg.io', '/api/games/${raw.split(':').last}/stores', {
-            'key': rawg,
-            'page_size': '20',
-          }),
-        ) as JsonMap;
-        for (final row
-            in (data['results'] as List? ?? []).whereType<JsonMap>()) {
+        final stores = await catalog.rawgGameStores(raw, rawg);
+        for (final rawUrl in stores.urls) {
           // Prefer product links over generic store links. Preserve distinct
           // Steam product IDs so an ambiguous edition is never priced.
-          final rawUrl = cleanText(row['url']);
           final appId = steamAppIdFromStoreUrl(rawUrl);
           final url = appId == null
               ? rawUrl
