@@ -89,6 +89,78 @@ Uint8List _book({
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
+(LocalEpub, LocalEpub, String) _previewBooks() {
+  Uint8List permit(Uint8List source, int permission) {
+    final bytes = Uint8List.fromList(source);
+    final data = ByteData.sublistView(bytes);
+    for (var i = 0; i < data.getUint16(4); i++) {
+      final entry = 12 + i * 16;
+      if (data.getUint32(entry) == 0x4f532f32) {
+        data.setUint16(data.getUint32(entry + 8) + 8, permission);
+        return bytes;
+      }
+    }
+    throw StateError('Missing synthetic OS/2');
+  }
+
+  // Include two chapters so initialLocation epub-v1:1 verifies section
+  // retention when enabling and disabling preview inside menu A.
+  final bodyBytes = permit(_font, 0);
+  final titleBytes = permit(_titleFont, 4);
+  final shortProse = List.filled(20, 'AAAA').join(' ');
+  final longProse = List.filled(150, 'AAAA').join(' ');
+  final archive = Archive()
+    ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+    ..addFile(ArchiveFile.string('META-INF/container.xml', container))
+    ..addFile(
+      ArchiveFile.string('OPS/package.opf', '''
+<package><manifest>
+  <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+  <item id="css" href="styles/ch.css" media-type="text/css"/>
+  <item id="body-font" href="Fonts/Body.ttf" media-type="font/ttf"/>
+  <item id="title-font" href="Fonts/Heading.ttf" media-type="font/ttf"/>
+</manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/></spine></package>
+'''),
+    )
+    ..addFile(
+      ArchiveFile.string('OPS/styles/ch.css', '''
+@font-face { font-family: "BodyFace"; src: url("../Fonts/Body.ttf"); }
+@font-face { font-family: "TitleFace"; font-weight: 700;
+  src: url("../Fonts/Missing.ttf"), url("../Fonts/Heading.ttf"); }
+p { font-family: "BodyFace", serif; text-align: justify; text-indent: 20px; }
+p.titcap { text-align: center; text-indent: 0; }
+p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
+'''),
+    )
+    ..addFile(
+      ArchiveFile.string(
+        'OPS/ch1.xhtml',
+        '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
+            '<body><p>$shortProse</p></body></html>',
+      ),
+    )
+    ..addFile(
+      ArchiveFile.string(
+        'OPS/ch2.xhtml',
+        '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
+            '<body><p class="titcap"><span>AAAA AAA</span></p><p>$longProse</p></body></html>',
+      ),
+    )
+    ..addFile(ArchiveFile.bytes('OPS/Fonts/Body.ttf', bodyBytes))
+    ..addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', titleBytes));
+  final epubBytes = Uint8List.fromList(ZipEncoder().encode(archive));
+  final normalBook = LocalEpub.parse(epubBytes);
+  final previewBook = LocalEpub.parseAttachmentForAndroidPreview((
+    'book.epub',
+    epubBytes,
+  ));
+  // FS0 body bytes are shared, never duplicated, and FS4 title face stays
+  // out of native embeddedFonts.
+  final bodyAlias = 'miau-file-${sha256.convert(bodyBytes)}';
+  return (normalBook, previewBook, bodyAlias);
+}
+
 void main() {
   test('shared chapter styles preserve inheritance and allowed fallback', () {
     final archive = Archive()
@@ -742,74 +814,7 @@ $manifest
   testWidgets(
     'enabling and disabling original fonts in menu A persists the preference and preserves custom appearance and position',
     (tester) async {
-      Uint8List permit(Uint8List source, int permission) {
-        final bytes = Uint8List.fromList(source);
-        final data = ByteData.sublistView(bytes);
-        for (var i = 0; i < data.getUint16(4); i++) {
-          final entry = 12 + i * 16;
-          if (data.getUint32(entry) == 0x4f532f32) {
-            data.setUint16(data.getUint32(entry + 8) + 8, permission);
-            return bytes;
-          }
-        }
-        throw StateError('Missing synthetic OS/2');
-      }
-
-      // Include two chapters so initialLocation epub-v1:1 verifies section
-      // retention when enabling and disabling preview inside menu A.
-      final bodyBytes = permit(_font, 0);
-      final titleBytes = permit(_titleFont, 4);
-      final shortProse = List.filled(20, 'AAAA').join(' ');
-      final longProse = List.filled(150, 'AAAA').join(' ');
-      final archive = Archive()
-        ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
-        ..addFile(ArchiveFile.string('META-INF/container.xml', container))
-        ..addFile(
-          ArchiveFile.string('OPS/package.opf', '''
-<package><manifest>
-  <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
-  <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
-  <item id="css" href="styles/ch.css" media-type="text/css"/>
-  <item id="body-font" href="Fonts/Body.ttf" media-type="font/ttf"/>
-  <item id="title-font" href="Fonts/Heading.ttf" media-type="font/ttf"/>
-</manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/></spine></package>
-'''),
-        )
-        ..addFile(
-          ArchiveFile.string('OPS/styles/ch.css', '''
-@font-face { font-family: "BodyFace"; src: url("../Fonts/Body.ttf"); }
-@font-face { font-family: "TitleFace"; font-weight: 700;
-  src: url("../Fonts/Missing.ttf"), url("../Fonts/Heading.ttf"); }
-p { font-family: "BodyFace", serif; text-align: justify; text-indent: 20px; }
-p.titcap { text-align: center; text-indent: 0; }
-p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
-'''),
-        )
-        ..addFile(
-          ArchiveFile.string(
-            'OPS/ch1.xhtml',
-            '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
-                '<body><p>$shortProse</p></body></html>',
-          ),
-        )
-        ..addFile(
-          ArchiveFile.string(
-            'OPS/ch2.xhtml',
-            '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
-                '<body><p class="titcap"><span>AAAA AAA</span></p><p>$longProse</p></body></html>',
-          ),
-        )
-        ..addFile(ArchiveFile.bytes('OPS/Fonts/Body.ttf', bodyBytes))
-        ..addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', titleBytes));
-      final epubBytes = Uint8List.fromList(ZipEncoder().encode(archive));
-      final normalBook = LocalEpub.parse(epubBytes);
-      final previewBook = LocalEpub.parseAttachmentForAndroidPreview((
-        'book.epub',
-        epubBytes,
-      ));
-      // FS0 body bytes are shared, never duplicated, and FS4 title face stays
-      // out of native embeddedFonts.
-      final bodyAlias = 'miau-file-${sha256.convert(bodyBytes)}';
+      final (normalBook, previewBook, bodyAlias) = _previewBooks();
       expect(previewBook.embeddedFonts.keys, [bodyAlias]);
       expect(
         identical(
@@ -1029,4 +1034,73 @@ p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
       expect(previewLoads, 2);
     },
   );
+
+  for (final move in ['scroll', 'turn']) {
+    testWidgets('delayed original fonts do not replace a moved reader ($move)', (
+      tester,
+    ) async {
+      final (normalBook, previewBook, _) = _previewBooks();
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': '{"font":24,"spacing":1.8}',
+      });
+      final pending = Completer<LocalEpub>();
+      var previewLoads = 0;
+      var hostMounts = 0;
+      final written = <String>[];
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: normalBook,
+            initialLocation: 'epub-v1:1',
+            onChange: (location, _) async => written.add(location),
+            loadAndroidPreviewBook: () {
+              previewLoads++;
+              return pending.future;
+            },
+            androidPreviewHostForTesting: (_, _, _, _, _, _) {
+              hostMounts++;
+              return const SizedBox(key: ValueKey('delayed-font-host'));
+            },
+            registerFontForTesting: (_, _) async => true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(previewLoads, 1);
+      expect(hostMounts, 0);
+      final nativePage = find.byKey(const PageStorageKey('epub-text-1'));
+      final readingScroll = find
+          .descendant(of: nativePage, matching: find.byType(Scrollable))
+          .first;
+      double? offset;
+      if (move == 'scroll') {
+        await tester.drag(nativePage, const Offset(0, -350));
+        await tester.pumpAndSettle();
+        offset = tester.state<ScrollableState>(readingScroll).position.pixels;
+        expect(offset, greaterThan(0));
+      } else {
+        await showEpubControls(tester);
+        await tester.tap(find.byTooltip('Página anterior'));
+        await tester.pumpAndSettle();
+        expect(written, contains('epub-v1:0'));
+      }
+      pending.complete(previewBook);
+      await tester.pumpAndSettle();
+      expect(hostMounts, 0);
+      expect(find.byKey(const ValueKey('delayed-font-host')), findsNothing);
+      if (offset != null) {
+        expect(
+          tester.state<ScrollableState>(readingScroll).position.pixels,
+          closeTo(offset, 1),
+        );
+        expect(written, isEmpty);
+      } else {
+        expect(find.text('Trecho 1 de 2'), findsOneWidget);
+        expect(written.last, 'epub-v1:0');
+      }
+    });
+  }
 }

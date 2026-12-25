@@ -1924,6 +1924,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     return _nativeBlockKeys.putIfAbsent(part, GlobalKey.new);
   }
 
+  bool _nativeViewportScrolling() {
+    if (_nativeKeysPage != _page) return false;
+    for (final key in _nativeBlockKeys.values) {
+      final ctx = key.currentContext;
+      if (ctx == null) continue;
+      final scroll = Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position;
+      if (scroll?.isScrollingNotifier.value == true) return true;
+    }
+    return false;
+  }
+
   (int, int, int)? _visibleNativeBlock() {
     if (_nativeKeysPage != _page) return null;
     int? block;
@@ -2072,8 +2083,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (_previewAttempted || widget.positionStillValid?.call() == false) return;
     _previewAttempted = true;
     final generation = ++_previewGeneration;
-    _previewEntryAnchor = _visibleNativeBlock();
-    _previewEntryRevision = _verticalPositionRevision;
+    final loadingTurns = _turns;
+    final loadingVerticalRevision = _verticalPositionRevision;
     _previewStatus.value = 'Carregando fontes incorporadas…';
     setState(() => _androidFontPreview = true);
     refreshSheet();
@@ -2084,6 +2095,24 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       loaded = null;
     }
     if (!mounted || generation != _previewGeneration) return;
+    // Never replace the native viewport with a delayed renderer while the
+    // reader is moving. _turns also catches a turn away and back.
+    if (loadingTurns != _turns ||
+        loadingVerticalRevision != _verticalPositionRevision ||
+        (_touchPointer != null && _touchMoved) ||
+        _nativeViewportScrolling() ||
+        (_controller.hasClients &&
+            _controller.position.isScrollingNotifier.value)) {
+      setState(_clearPreview);
+      _previewStatus.value =
+          'Você mudou de posição. Leitura normal mantida; reative a fonte original para tentar novamente.';
+      refreshSheet();
+      return;
+    }
+    // The native layout may not have been available when the async load began.
+    // Capture the current anchor only at the safe swap point.
+    _previewEntryAnchor = _visibleNativeBlock();
+    _previewEntryRevision = _verticalPositionRevision;
     final nextPages = loaded == null ? null : _paginate(loaded);
     final compatible =
         loaded != null &&
