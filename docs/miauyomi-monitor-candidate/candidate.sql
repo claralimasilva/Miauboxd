@@ -45,6 +45,26 @@ create policy miauyomi_match_consent_writer on miauboxd_private.miauyomi_match_c
   with check (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauboxd'));
 
+-- One durable quota row per verified owner, shared by all registered Miauyomi
+-- clients. No query strings or client-controlled keys are stored. Revoking and
+-- re-enabling consent cannot reset counters; deleting the account cascades.
+create table miauboxd_private.miauyomi_match_quota (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  minute_start timestamptz not null,
+  minute_count integer not null check (minute_count between 1 and 20),
+  day_start timestamptz not null,
+  day_count integer not null check (day_count between 1 and 100)
+);
+alter table miauboxd_private.miauyomi_match_quota enable row level security;
+revoke all on miauboxd_private.miauyomi_match_quota from public, anon, authenticated, service_role;
+grant select, insert, update on miauboxd_private.miauyomi_match_quota to miauboxd_match_reader;
+create policy miauyomi_match_quota_own on miauboxd_private.miauyomi_match_quota
+  for all to miauboxd_match_reader
+  using (user_id=auth.uid() and auth.jwt()->>'client_id' is not null
+    and miau_oauth_private.app_allowed('miauyomi'))
+  with check (user_id=auth.uid() and auth.jwt()->>'client_id' is not null
+    and miau_oauth_private.app_allowed('miauyomi'));
+
 -- Explicit per-owner application consent; not inferred from an OAuth email
 -- scope. Only the Miauboxd account settings may enable/revoke it.
 create function public.miauboxd_miauyomi_match_consent_v1(p_enabled boolean)
@@ -85,10 +105,11 @@ returns table(
   external_ids text[],
   more_candidates boolean
 )
-language plpgsql stable security definer set search_path = ''
+language plpgsql volatile security definer set search_path = ''
 as $fn$
 declare
   docs jsonb;
+  request_time timestamptz := statement_timestamp();
   ids text[] := coalesce(p_ids, array[]::text[]);
   wanted_title text := nullif(btrim(p_title), '');
   wanted_author text := nullif(btrim(p_author), '');
@@ -114,6 +135,24 @@ begin
      or coalesce(length(p_author),0) > 160
      or coalesce(length(p_source),0) > 80 then
     raise invalid_parameter_value using message = 'Specify one work';
+  end if;
+  -- Atomically consume quota before any sidecar read, including zero matches.
+  -- Fixed UTC windows, twenty successful calls/minute and one hundred/day.
+  -- Old queued statements never rewind a window. UPSERT serializes concurrent
+  -- requests on the same row; rejected requests do not alter quota.
+  insert into miauboxd_private.miauyomi_match_quota as q
+    (user_id, minute_start, minute_count, day_start, day_count)
+  values (auth.uid(), date_trunc('minute',request_time,'UTC'), 1,
+    date_trunc('day',request_time,'UTC'), 1)
+  on conflict (user_id) do update set
+    minute_start=greatest(q.minute_start,excluded.minute_start),
+    minute_count=case when excluded.minute_start>q.minute_start then 1 else q.minute_count+1 end,
+    day_start=greatest(q.day_start,excluded.day_start),
+    day_count=case when excluded.day_start>q.day_start then 1 else q.day_count+1 end
+  where (excluded.minute_start>q.minute_start or q.minute_count<20)
+    and (excluded.day_start>q.day_start or q.day_count<100);
+  if not found then
+    raise sqlstate 'PT429' using message = 'Monitor lookup quota reached';
   end if;
   -- Exact indexed owner/app lookup; no access to the general snapshot.
   select b.entries into docs from miauboxd_private.backup_books b

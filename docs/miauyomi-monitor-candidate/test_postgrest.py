@@ -1,5 +1,6 @@
 """Synthetic CI only: signed loopback HTTP against disposable PG17/PostgREST."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import http.client
@@ -88,7 +89,8 @@ def success(result, record):
 # Only synthetic data created by fixture.sql. Revoke the fixture's previous
 # opt-ins before running independent HTTP scenarios.
 assert int(sql('show server_version_num')) // 10000 == 17
-sql("delete from miauboxd_private.miauyomi_match_consent; "
+sql("delete from miauboxd_private.miauyomi_match_quota; "
+    "delete from miauboxd_private.miauyomi_match_consent; "
     "create role authenticator noinherit login password 'fixture-rest-only'; "
     "grant authenticated, anon, service_role to authenticator; "
     "grant usage on schema miau_oauth_private to authenticated, anon, service_role")
@@ -125,6 +127,11 @@ try:
     assert code == 200, code
     row = success(call('POST', MATCH, a_yomi, BODY), 'mal:manga:42')
     assert row['external_ids'] == ['mal:manga:42', 'anilist:manga:70']
+    exact = {'p_title': 'Same Title', 'p_author': 'A'}
+    assert call('POST', MATCH, a_yomi, dict(exact, p_source='Synthetic Extension')) == (200, [])
+    success(call('POST', MATCH, a_yomi, exact), 'mal:manga:42')
+    assert call('POST', MATCH, a_yomi, {'p_title': 'Rooted Comic'}) == (200, [])
+    assert sql("select day_count from miauboxd_private.miauyomi_match_quota where user_id='" + owner(1) + "'") == '4'
     assert call('POST', MATCH, jwt(1, 1, 1, key=secrets.token_hex(32)), BODY)[0] == 401
     denied(call('GET', MATCH + '?p_ids=%7Bmal%3Amanga%3A42%7D', a_yomi))
     denied(call('GET', '/miau_backups?select=payload', a_yomi))
@@ -140,6 +147,34 @@ try:
     assert code == 200, code
     denied(call('POST', MATCH, a_yomi, BODY))
     success(call('POST', MATCH, b_yomi, BODY), 'other-owner')
+    # Seed future synthetic windows to exercise concurrency without timing
+    # flakiness at minute/day boundaries. Older requests cannot rewind them.
+    sql("update miauboxd_private.miauyomi_match_quota set minute_start=now()+interval '1 hour', "
+        "minute_count=19, day_start=now()+interval '1 day', day_count=19 where user_id='"
+        + owner(1) + "'")
+    assert call('POST', CONSENT, a_boxd, {'p_enabled': True})[0] == 200
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: call('POST', MATCH, a_yomi, BODY), range(2)))
+    assert sorted(r[0] for r in results) == [200, 429], results
+    assert sql("select minute_count || ':' || day_count from miauboxd_private.miauyomi_match_quota where user_id='"
+               + owner(1) + "'") == '20:20'
+    assert call('POST', MATCH, a_yomi, BODY)[0] == 429
+    assert call('POST', MATCH, jwt(1, 4, 7), BODY)[0] == 429  # same owner, different verified client
+    success(call('POST', MATCH, b_yomi, BODY), 'other-owner')
+    assert call('POST', CONSENT, a_boxd, {'p_enabled': False})[0] == 200
+    denied(call('POST', MATCH, a_yomi, BODY))
+    assert call('POST', CONSENT, a_boxd, {'p_enabled': True})[0] == 200
+    assert call('POST', MATCH, a_yomi, BODY)[0] == 429
+    # Advance only the minute window; daily quota remains exhausted.
+    sql("update miauboxd_private.miauyomi_match_quota set minute_start=now()-interval '2 minutes', "
+        "minute_count=20, day_count=100 where user_id='" + owner(1) + "'")
+    assert call('POST', MATCH, a_yomi, BODY)[0] == 429
+    # Expired windows reset on the next accepted lookup.
+    sql("update miauboxd_private.miauyomi_match_quota set day_start=now()-interval '2 days' where user_id='"
+        + owner(1) + "'")
+    success(call('POST', MATCH, a_yomi, BODY), 'mal:manga:42')
+    assert sql("select minute_count || ':' || day_count from miauboxd_private.miauyomi_match_quota where user_id='"
+               + owner(1) + "'") == '1:1'
     sql("update auth.oauth_consents set revoked_at=now() where user_id='"
         + owner(2) + "' and client_id='" + client(1) + "'")
     denied(call('POST', MATCH, b_yomi, BODY))

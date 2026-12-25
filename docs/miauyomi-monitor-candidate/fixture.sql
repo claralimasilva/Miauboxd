@@ -64,18 +64,20 @@ insert into auth.users values
  ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
 insert into auth.oauth_clients values
  ('10000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002'),
- ('10000000-0000-4000-8000-000000000003');
+ ('10000000-0000-4000-8000-000000000003'),('10000000-0000-4000-8000-000000000004');
 insert into miau_oauth_private.clients values
  ('10000000-0000-4000-8000-000000000001','miauyomi',true),
  ('10000000-0000-4000-8000-000000000002','miauboxd',true),
- ('10000000-0000-4000-8000-000000000003','miaugic',true);
+ ('10000000-0000-4000-8000-000000000003','miaugic',true),
+ ('10000000-0000-4000-8000-000000000004','miauyomi',true);
 insert into auth.sessions values
  ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',now()+interval '1 day'),
  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001',now()+interval '1 day'),
  ('20000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001',now()+interval '1 day'),
  ('20000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',now()+interval '1 day'),
  ('20000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',now()-interval '1 day'),
- ('20000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002',now()+interval '1 day');
+ ('20000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002',now()+interval '1 day'),
+ ('20000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001',now()+interval '1 day');
 insert into auth.oauth_consents select distinct oauth_client_id,user_id,null::timestamptz from auth.sessions;
 
 insert into public.miau_backups values
@@ -88,7 +90,8 @@ insert into miauboxd_private.backup_books values
    {"position":1,"entry":{"id":"own-other","kind":"book","title":"Same Title","bookAuthor":"B","source":"Kitsu","externalIds":["kitsu:manga:42"]}},
    {"position":2,"entry":{"id":"own-text","kind":"book","title":"Same Title","bookAuthor":"A"}},
    {"position":3,"entry":{"id":"own-comic","kind":"book","title":"Unknown Catalog","platforms":["HQ"]}},
-   {"position":4,"entry":{"id":"fanfic","kind":"book","title":"Unknown Catalog","bookFanfic":true,"platforms":["HQ"]}}]'),
+   {"position":4,"entry":{"id":"fanfic","kind":"book","title":"Unknown Catalog","bookFanfic":true,"platforms":["HQ"]}},
+   {"position":9,"entry":{"id":"rooted-subject","kind":"book","title":"Rooted Comic","genres":["Comics & Graphic Novels / Manga / General"]}}]'),
  ('00000000-0000-4000-8000-000000000002','miauboxd','[{"position":0,"entry":{"id":"other-owner","kind":"book","title":"Same Title","externalIds":["mal:manga:42"]}}]');
 
 update miauboxd_private.backup_books
@@ -126,6 +129,10 @@ begin
     or has_table_privilege('miauboxd_match_reader','public.miau_backups','SELECT')
     or has_table_privilege('miauboxd_match_reader','miauboxd_private.backup_books','UPDATE')
     or has_table_privilege('miauboxd_match_consent_writer','miauboxd_private.backup_books','SELECT')
+    or has_table_privilege('authenticated','miauboxd_private.miauyomi_match_quota','SELECT')
+    or has_table_privilege('authenticated','miauboxd_private.miauyomi_match_quota','UPDATE')
+    or has_table_privilege('miauboxd_match_consent_writer','miauboxd_private.miauyomi_match_quota','SELECT')
+    or has_table_privilege('miauboxd_match_reader','miauboxd_private.miauyomi_match_quota','DELETE')
     or has_table_privilege('authenticated','miauboxd_private.miauyomi_match_consent','SELECT')
     or has_function_privilege('anon','public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer)','EXECUTE')
     or has_function_privilege('service_role','public.miauboxd_miauyomi_match_v1(text[],text,text,text,integer)','EXECUTE')
@@ -200,6 +207,15 @@ begin
  end if;
  if (select record_id from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title',p_author=>'B')) <> 'own-other' then
    raise exception 'metadata filter failed';
+ end if;
+ if exists(select from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title',p_author=>'A',p_source=>'Synthetic Extension'))
+    or (select record_id from public.miauboxd_miauyomi_match_v1(p_title=>'Same Title',p_author=>'A')) is distinct from 'mal:manga:42' then
+   raise exception 'extension is not catalog source';
+ end if;
+ -- Discover recognizes this rooted subject, but lookup deliberately requires
+ -- stored platform or catalog ID. An empty result is not proof of absence.
+ if exists(select from public.miauboxd_miauyomi_match_v1(p_title=>'Rooted Comic')) then
+   raise exception 'lookup widened to subject-only record';
  end if;
  if (select count(*) from public.miauboxd_miauyomi_match_v1(p_title=>'Unknown Catalog'))<>1 then
    raise exception 'explicit comic metadata fallback failed';

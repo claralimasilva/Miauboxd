@@ -11,7 +11,17 @@ const localSource = async (name) => {
   if (source.length > 64000) throw Error('Unexpected renderer asset size');
   return source;
 };
-const style = Array.from({length: 6}, (_, i) => {
+const androidStyle = Array.from({length: 6}, (_, i) => {
+  const alias = 'MiauFace' + (i + 1);
+  return '[data-face="' + alias + '"]{font-family:' + alias + ',serif}';
+}).join('') +
+  ':root{color-scheme:var(--miau-scheme,light dark);background:var(--miau-paper,transparent);color:var(--miau-ink,inherit)}'+
+  'body{font-size:var(--miau-font-size,18px);line-height:var(--miau-line-height,1.65);font-family:serif;'+
+  'margin:0;padding:var(--miau-top-margin,8px) var(--miau-side-margin,18px) 0;box-sizing:border-box}'+
+  '.miau-column{max-width:680px;margin:0 auto}'+
+  'p{margin:.45em 0}h2{font-size:1.25em;font-weight:400}blockquote{margin:1em;font-style:italic}.bold{font-weight:700}';
+
+const webStyle = Array.from({length: 6}, (_, i) => {
   const alias = 'MiauFace' + (i + 1);
   return '[data-face="' + alias + '"]{font-family:' + alias + '}';
 }).join('') +
@@ -28,7 +38,7 @@ export function allRequiredFacesReady(snapshot, result) {
     loaded.length === expected.length && expected.every(alias => loaded.includes(alias));
 }
 
-let sourceDocument;
+const sourceDocuments = new Map();
 globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap, strictFaces = false) => {
   let cancelled = false;
   let close;
@@ -46,13 +56,16 @@ globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, on
     wipeUndelivered();
     if (!cancelled) onFallback();
   };
-  sourceDocument ??= Promise.all([
-    localSource('transient_font_session.mjs'),
-    localSource('section_document.mjs'),
-  ]).then(([session, section]) => isolatedSectionDocument(
-    session.replace(/^export /gm, '') + '\n' + section, style,
-  ));
-  sourceDocument.then((doc) => {
+  if (!sourceDocuments.has(strictFaces)) {
+    sourceDocuments.set(strictFaces, Promise.all([
+      localSource('transient_font_session.mjs'),
+      localSource('section_document.mjs'),
+    ]).then(([session, section]) => isolatedSectionDocument(
+      session.replace(/^export /gm, '') + '\n' + section,
+      strictFaces ? androidStyle : webStyle,
+    )));
+  }
+  sourceDocuments.get(strictFaces).then((doc) => {
     if (cancelled) return;
     close = mountIsolatedSection(container, doc, snapshot, {
       ready: (result) => {

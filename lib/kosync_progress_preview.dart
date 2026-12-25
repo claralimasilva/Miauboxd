@@ -110,3 +110,174 @@ class KoSyncProgressPreview {
     }
   }
 }
+
+enum KoSyncPushStatus { sent, account, incompatible, stale, unconfirmed }
+
+/// A single explicit upload. The caller must first confirm the current local
+/// bookmark and any conflicting remote progress. KOSync has no CAS operation.
+class KoSyncProgressPush {
+  const KoSyncProgressPush(this.client);
+  final http.Client client;
+
+  Future<KoSyncPushStatus> send(
+    KoSyncCredentials credentials,
+    String document, {
+    required String pointer,
+    required double fraction,
+    required String deviceId,
+    bool allowApproximate = false,
+    required bool Function() stillValid,
+  }) async {
+    final server = normalizeKoSyncServer(credentials.server.toString());
+    final hex = RegExp(r'^[a-f0-9]{32}$');
+    final path = RegExp(
+      r'^/body(?:\[1\])?/DocFragment(?:\[[1-9]\d{0,3}\])?/body(?:\[1\])?'
+      r'(?:/[a-zA-Z][a-zA-Z0-9_-]{0,63}(?:\[[1-9]\d{0,5}\])?){1,64}'
+      r'/text\(\)(?:\[[1-9]\d{0,5}\])?\.\d{1,8}$',
+    );
+    if (server == null ||
+        !hex.hasMatch(document) ||
+        !hex.hasMatch(credentials.key) ||
+        !hex.hasMatch(deviceId) ||
+        credentials.user.isEmpty ||
+        credentials.user.length > 128 ||
+        RegExp(r'[\x00-\x1f\x7f:]').hasMatch(credentials.user) ||
+        !fraction.isFinite ||
+        fraction < 0 ||
+        fraction > 1 ||
+        pointer.length > 2048 ||
+        (pointer.isEmpty ? !allowApproximate : !path.hasMatch(pointer))) {
+      return KoSyncPushStatus.incompatible;
+    }
+    if (!stillValid()) return KoSyncPushStatus.stale;
+    try {
+      final request = http.Request('PUT', server.resolve('syncs/progress'))
+        ..followRedirects = false
+        ..headers.addAll(credentials.headers)
+        ..headers['Content-Type'] = 'application/json'
+        ..body = jsonEncode({
+          'document': document,
+          'progress': pointer,
+          'percentage': fraction,
+          'device': 'Miauboxd',
+          'device_id': deviceId,
+        });
+      if (!stillValid()) {
+        return KoSyncPushStatus.stale;
+      }
+      const timeout = Duration(seconds: 10);
+      final response = await client.send(request).timeout(timeout);
+      if (response.statusCode != 200) {
+        await response.stream.listen(null).cancel();
+        return switch (response.statusCode) {
+          401 || 403 => KoSyncPushStatus.account,
+          >= 300 && < 400 || 400 || 404 || 405 => KoSyncPushStatus.incompatible,
+          _ => KoSyncPushStatus.unconfirmed,
+        };
+      }
+      Future<bool> verify() async {
+        final bytes = <int>[];
+        await for (final chunk in response.stream) {
+          if (bytes.length + chunk.length > 8192) return false;
+          bytes.addAll(chunk);
+        }
+        final payload = jsonDecode(utf8.decode(bytes));
+        if (payload is! Map<String, dynamic>) return false;
+        final stamp = payload['timestamp'];
+        return payload['document'] == document &&
+            stamp is int &&
+            stamp > 0 &&
+            stamp <= 253402300799;
+      }
+
+      final verified = await verify().timeout(timeout);
+      return verified && stillValid()
+          ? KoSyncPushStatus.sent
+          : KoSyncPushStatus.unconfirmed;
+    } on Exception {
+      // A timeout or invalid response is not proof that the PUT failed. Do not
+      // auto-retry; a fresh GET is needed before another user-confirmed write.
+      return KoSyncPushStatus.unconfirmed;
+    }
+  }
+}
+
+typedef KoSyncSendDraft = ({
+  bool exact,
+  KoSyncPreview remote,
+  Future<KoSyncPushStatus> Function(bool allowApproximate) submit,
+});
+
+/// Shared orchestration for EpubShelf and tests. The injected readers retain
+/// ownership of local state; no network is performed until eligibility has
+/// been checked. A draft represents one explicit confirmation only.
+Future<KoSyncSendDraft?> prepareKoSyncProgressSend({
+  required KoSyncCredentials credentials,
+  required String document,
+  required String? pointer,
+  required double fraction,
+  required bool Function() stillValid,
+  required Future<bool> Function() attachmentValid,
+  required Future<KoSyncCredentials?> Function() readCredentials,
+  required Future<String> Function() readDeviceId,
+  required http.Client Function() openClient,
+}) async {
+  Future<bool> eligible() async {
+    if (!stillValid() || !await attachmentValid() || !stillValid()) {
+      return false;
+    }
+    final fresh = await readCredentials();
+    return fresh != null &&
+        fresh.server == credentials.server &&
+        fresh.user == credentials.user &&
+        fresh.key == credentials.key &&
+        stillValid();
+  }
+
+  if (!await eligible()) return null;
+  final client = openClient();
+  final KoSyncPreview remote;
+  try {
+    remote = await KoSyncProgressPreview(client).fetch(credentials, document);
+  } finally {
+    client.close();
+  }
+  if (!await eligible()) return null;
+  if (remote.status != KoSyncPreviewStatus.found &&
+      remote.status != KoSyncPreviewStatus.empty) {
+    return null;
+  }
+  var submitted = false;
+  return (
+    exact: pointer != null,
+    remote: remote,
+    submit: (bool allowApproximate) async {
+      if (submitted) return KoSyncPushStatus.stale;
+      submitted = true;
+      if (!await eligible()) return KoSyncPushStatus.stale;
+      final deviceId = await readDeviceId();
+      if (!await eligible()) return KoSyncPushStatus.stale;
+      final client = openClient();
+      try {
+        // The server has no CAS: re-read the remote snapshot just before
+        // the confirmed write. Never knowingly replace a changed marker.
+        final fresh = await KoSyncProgressPreview(client)
+            .fetch(credentials, document);
+        if (fresh != remote || !await eligible()) {
+          return KoSyncPushStatus.stale;
+        }
+        return await KoSyncProgressPush(client).send(
+          credentials,
+          document,
+          pointer: pointer ?? '',
+          fraction: fraction,
+          deviceId: deviceId,
+          allowApproximate: allowApproximate,
+          stillValid: stillValid,
+        );
+      } finally {
+        client.close();
+      }
+    },
+  );
+}
