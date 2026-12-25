@@ -247,6 +247,31 @@ class Catalog {
     }
   }
 
+  Future<({List<String> urls, bool complete})> rawgGameStores(
+    String catalogId,
+    String rawg,
+  ) async {
+    final key = catalogAccessKey(rawg);
+    if (!RegExp(r'^rawg:[1-9][0-9]*$').hasMatch(catalogId) || key.isEmpty) {
+      return (urls: const <String>[], complete: false);
+    }
+    final id = catalogId.substring(5);
+    final data = await get(
+      Uri.https('api.rawg.io', '/api/games/$id/stores', {
+        'key': key,
+        'page_size': '20',
+      }),
+    ) as JsonMap;
+    final rows = data['results'];
+    return (
+      urls: [
+        if (rows is List)
+          for (final row in rows.whereType<JsonMap>()) cleanText(row['url']),
+      ],
+      complete: data.containsKey('next') && data['next'] == null,
+    );
+  }
+
   Future<List<MediaEntry>> trending(
     MediaKind kind, {
     String tmdb = '',
