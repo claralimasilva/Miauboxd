@@ -2966,6 +2966,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     }
   }
 
+  ScrollPosition? _nativeSectionScroll(int index) {
+    final nativeContext = _selectionKeys[index]?.currentContext;
+    if (nativeContext == null || !nativeContext.mounted) return null;
+    return Scrollable.maybeOf(nativeContext, axis: Axis.vertical)?.position;
+  }
+
   Future<void> _lookupAndOfferPosition({required bool manual}) async {
     final turns = _turns;
     final verticalRevision = _verticalPositionRevision;
@@ -3019,10 +3025,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       // this native viewport is actually at its start. With an isolated
       // renderer (or no measurable viewport), ask before moving instead.
       if (!manual) return;
-      final nativeContext = _selectionKeys[_page]?.currentContext;
-      final scroll = nativeContext == null || !nativeContext.mounted
+      final scroll = _androidFontPreview || widget.experimentalIsolatedHost != null
           ? null
-          : Scrollable.maybeOf(nativeContext, axis: Axis.vertical)?.position;
+          : _nativeSectionScroll(_page);
       if (scroll != null &&
           scroll.hasContentDimensions &&
           !scroll.isScrollingNotifier.value &&
@@ -3063,6 +3068,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       _indexTarget = target.$1;
       _go(target.$1);
     }
+    // Beginning of the current section has an exact native scroll boundary.
+    // After consent, reveal it while the existing viewport is mounted instead
+    // of depending on the keyed text's render object or another dialog frame.
+    if (!changesSection && target.$2 == 0 && target.$3 == 0) {
+      final scroll = _nativeSectionScroll(_page);
+      if (scroll != null && scroll.hasContentDimensions) {
+        scroll.jumpTo(scroll.minScrollExtent);
+        return;
+      }
+    }
     final revealTurns = turns + (changesSection ? 1 : 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (valid(revealTurns)) _revealPosition(target);
@@ -3071,6 +3086,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   void _revealPosition((int, int, int) target) {
     if (!mounted || _page != target.$1 || _syncTarget != target) return;
+    if (target.$2 == 0 && target.$3 == 0) {
+      final scroll = _nativeSectionScroll(_page);
+      if (scroll != null && scroll.hasContentDimensions) {
+        scroll.jumpTo(scroll.minScrollExtent);
+        return;
+      }
+    }
     final ctx = _syncText.currentContext;
     if (ctx == null) return;
     final paragraph = ctx.findRenderObject();

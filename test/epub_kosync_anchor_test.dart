@@ -340,6 +340,17 @@ void main() {
     await tester.tap(find.text('Ir para a posição'));
     await tester.pumpAndSettle();
     expect(offset(), closeTo(0, 1));
+
+    // Repeated manual consent after a fresh scroll still returns to the exact
+    // start, even if the previously accepted target has the same tuple.
+    await tester.drag(body, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(offset(), greaterThan(40));
+    await lookup();
+    expect(calls, 4);
+    await tester.tap(find.text('Ir para a posição'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(0, 1));
     expect(writes, isEmpty);
     expect(prepared, 0);
     expect(tester.takeException(), isNull);
