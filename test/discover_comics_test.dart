@@ -101,6 +101,29 @@ void main() {
     }
     expect(isDiscoverComic(entry('NOVEL', 'KR')), isFalse);
     expect(isDiscoverComic(entry('', '')), isFalse);
+    for (final country in ['JP', 'KR', 'CN', 'TW']) {
+      for (final format in ['', 'UNKNOWN']) {
+        expect(isDiscoverComic(entry(format, country)), isFalse);
+      }
+    }
+    expect(
+      discoverComicSubtypes(entry('MANGA', 'KR')),
+      {DiscoverComicSubtype.manhwa},
+    );
+    expect(
+      discoverComicSubtypes(entry('MANGA', 'CN')),
+      {DiscoverComicSubtype.manhua},
+    );
+    expect(
+      classifyMangaPlatforms(malType: 'manhwa', countryOfOrigin: 'KR'),
+      ['Manhwa'],
+    );
+    expect(
+      classifyMangaPlatforms(kitsuSubtype: 'manhua', countryOfOrigin: 'CN'),
+      ['Manhua'],
+    );
+    expect(classifyMangaPlatforms(malType: 'manga'), ['Mangá']);
+    expect(classifyMangaPlatforms(kitsuSubtype: 'manga'), ['Mangá']);
   });
 
   test(

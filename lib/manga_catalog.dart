@@ -53,9 +53,10 @@ List<String> classifyMangaPlatforms({
     add('Doujinshi');
   } else if (normMal == 'oel' || normKitsu == 'oel') {
     add('OEL');
-  } else if (normCountry == 'KR') {
+  } else if (normFormat == 'MANGA' && normCountry == 'KR') {
     add('Manhwa');
-  } else if (normCountry == 'CN' || normCountry == 'TW') {
+  } else if (normFormat == 'MANGA' &&
+      (normCountry == 'CN' || normCountry == 'TW')) {
     add('Manhua');
   } else if (normMal == 'manga' ||
       normKitsu == 'manga' ||
