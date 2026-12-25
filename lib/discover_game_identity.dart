@@ -26,8 +26,21 @@ String? _rawgGameId(MediaEntry entry) {
   return ids.length == 1 ? ids.single : null;
 }
 
+// The shared catalog matcher allows an intersecting provider alias set.
+// Automatic Discover navigation must be more conservative: several distinct
+// IDs for one provider may describe different editions or an old bad link.
+bool _unambiguousGameIdentity(MediaEntry entry) {
+  final ids = catalogIdentifiers(entry);
+  return const ['rawg:', 'igdb:', 'steam:'].every(
+    (provider) => ids.where((id) => id.startsWith(provider)).length <= 1,
+  );
+}
+
 bool _eligibleForStoreMatch(MediaEntry work, MediaEntry saved) =>
+    saved.kind == MediaKind.game &&
     !saved.isSoftware &&
+    _unambiguousGameIdentity(work) &&
+    _unambiguousGameIdentity(saved) &&
     normalizeGameTitle(work.title).isNotEmpty &&
     normalizeGameTitle(saved.title) == normalizeGameTitle(work.title) &&
     (saved.releaseYear.isEmpty ||
@@ -38,7 +51,11 @@ bool _eligibleForStoreMatch(MediaEntry work, MediaEntry saved) =>
 /// Fetch product links only on selection, when a local platform record could
 /// benefit. Titles narrow the lookup but cannot establish identity.
 String? discoverGameStoreLookup(MediaEntry work, Iterable<MediaEntry> library) {
-  if (work.kind != MediaKind.game || work.isSoftware) return null;
+  if (work.kind != MediaKind.game ||
+      work.isSoftware ||
+      !_unambiguousGameIdentity(work)) {
+    return null;
+  }
   final rawg = _rawgGameId(work);
   if (rawg == null || library.any((entry) => entry.id == work.id)) return null;
   return library.any(
@@ -62,6 +79,7 @@ List<MediaEntry> discoverGameRecords(
   final games = library.where((entry) => entry.kind == MediaKind.game);
   final exact = games.where((entry) => entry.id == work.id).firstOrNull;
   if (exact != null) return [exact];
+  if (!_unambiguousGameIdentity(work)) return const [];
 
   final steamIds = <int>{};
   final psProducts = <String, String>{};
@@ -86,6 +104,7 @@ List<MediaEntry> discoverGameRecords(
   return [
     for (final entry in games)
       if (!entry.isSoftware &&
+          _unambiguousGameIdentity(entry) &&
           (sameCatalogWork(work, entry) ||
               ((steam != null || ps != null) &&
                   _eligibleForStoreMatch(work, entry) &&

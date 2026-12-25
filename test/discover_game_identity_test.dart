@@ -169,6 +169,49 @@ void main() {
     );
   });
 
+  test('overlapping but contradictory provider IDs never auto-select a game', () {
+    final savedWithConflicts = [
+      _steam(ids: ['rawg:3328', 'rawg:9999']),
+      _steam(ids: ['rawg:3328', 'igdb:1942', 'igdb:9999']),
+      _steam(ids: ['rawg:3328', 'steam:12345']),
+      _playStation(ids: ['igdb:1942', 'igdb:9999']),
+    ];
+    final work = _catalog(ids: ['igdb:1942']);
+    for (final saved in savedWithConflicts) {
+      // The existing shared identity function would accept the overlap.
+      expect(sameCatalogWork(work, saved), isTrue);
+      expect(discoverGameStoreLookup(work, [saved]), isNull);
+      expect(
+        discoverGameRecords(work, [saved], storeLinks: [_steamUrl, _psUrl]),
+        isEmpty,
+      );
+    }
+
+    final saved = _steam(ids: ['rawg:3328']);
+    for (final ambiguousWork in [
+      _catalog(ids: ['rawg:9999']),
+      _catalog(ids: ['igdb:1942', 'igdb:9999']),
+      _catalog(ids: ['steam:292030', 'steam:12345']),
+    ]) {
+      expect(discoverGameStoreLookup(ambiguousWork, [saved]), isNull);
+      expect(
+        discoverGameRecords(ambiguousWork, [saved], storeLinks: [_steamUrl]),
+        isEmpty,
+      );
+    }
+
+    // Recheck a previously confirmed record after a refresh changed its IDs.
+    final before = discoverGameRecords(work, [saved], storeLinks: [_steamUrl]);
+    expect(before, [same(saved)]);
+    final changed = _steam(ids: ['rawg:3328', 'rawg:9999']);
+    final after = discoverGameRecords(work, [changed], storeLinks: [_steamUrl]);
+    expect(after.where((entry) => entry.id == before.single.id), isEmpty);
+
+    // Exact record identity still opens itself without inferring another link.
+    final exact = _catalog(ids: ['rawg:9999']);
+    expect(discoverGameRecords(work, [exact, saved]), [same(exact)]);
+  });
+
   test('multiple store products are ambiguous even with shared title IDs', () {
     expect(
       discoverGameRecords(
