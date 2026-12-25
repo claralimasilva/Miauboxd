@@ -13,10 +13,13 @@ const localSource = async (name) => {
 };
 const style = Array.from({length: 6}, (_, i) => {
   const alias = 'MiauFace' + (i + 1);
-  return '[data-face="' + alias + '"]{font-family:' + alias + '}';
+  return '[data-face="' + alias + '"]{font-family:' + alias + ',serif}';
 }).join('') +
-  ':root{color-scheme:light dark}body{font:18px/1.65 serif;margin:8px 18px 32px}'+
-  'p{margin:.45em 0}h2{font-size:1.25em}blockquote{margin:1em}.bold{font-weight:700}';
+  ':root{color-scheme:var(--miau-scheme,light dark);background:var(--miau-paper,transparent);color:var(--miau-ink,inherit)}'+
+  'body{font-size:var(--miau-font-size,18px);line-height:var(--miau-line-height,1.65);font-family:serif;'+
+  'margin:0;padding:var(--miau-top-margin,8px) var(--miau-side-margin,18px) 0;box-sizing:border-box}'+
+  '.miau-column{max-width:680px;margin:0 auto}'+
+  'p{margin:.45em 0}h2{font-size:1.25em;font-weight:400}blockquote{margin:1em;font-style:italic}.bold{font-weight:700}';
 
 // Android preview must refuse partially loaded faces. Web's existing
 // experimental contract is unchanged unless it explicitly opts in.

@@ -81,6 +81,7 @@ class _IsolatedSectionState extends State<_IsolatedSection> {
     final a = oldWidget.snapshot;
     final b = widget.snapshot;
     if (a.target != b.target ||
+        a.theme != b.theme ||
         !listEquals(a.runs, b.runs) ||
         a.faces.length != b.faces.length ||
         a.faces.asMap().entries.any((entry) {

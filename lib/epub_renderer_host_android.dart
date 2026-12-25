@@ -45,6 +45,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
     final a = oldWidget.snapshot;
     final b = widget.snapshot;
     if (a.target != b.target ||
+        a.theme != b.theme ||
         !listEquals(a.runs, b.runs) ||
         a.faces.length != b.faces.length ||
         a.faces.asMap().entries.any((entry) {
@@ -99,6 +100,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
     });
     final data = widget.snapshot;
     final target = data.target;
+    final theme = data.theme;
     try {
       final accepted = await channel.invokeMethod<bool>('open', {
         'parts': [
@@ -108,6 +110,18 @@ class _AndroidSectionState extends State<_AndroidSection> {
               'tag': run.tag,
               'alias': run.alias,
               'weight': run.weight,
+              if (run.style case final style?)
+                'style': {
+                  'align': style.align,
+                  'indent': style.indent,
+                  'topMargin': style.topMargin,
+                  'rightMargin': style.rightMargin,
+                  'bottomMargin': style.bottomMargin,
+                  'leftMargin': style.leftMargin,
+                  'lineHeight': style.lineHeight,
+                  'ink': style.ink,
+                  'paper': style.paper,
+                },
             },
         ],
         'fonts': [
@@ -121,6 +135,16 @@ class _AndroidSectionState extends State<_AndroidSection> {
         ],
         if (target != null)
           'target': {'block': target.block, 'utf16': target.utf16},
+        if (theme != null)
+          'theme': {
+            'fontSize': theme.fontSize,
+            'lineHeight': theme.lineHeight,
+            'sideMargin': theme.sideMargin,
+            'topMargin': theme.topMargin,
+            'ink': theme.ink,
+            'paper': theme.paper,
+            'dark': theme.dark,
+          },
       });
       if (current() && accepted != true) setState(() => _failed = true);
     } catch (_) {

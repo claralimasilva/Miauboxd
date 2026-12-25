@@ -44,7 +44,7 @@ export class TransientFontSession {
     for (const face of candidates) {
       if (!face || typeof face.alias !== 'string' ||
           !/^MiauFace[0-9]{1,3}$/.test(face.alias) ||
-          aliases.has(face.alias) || ![4, 8].includes(face.permission) ||
+          aliases.has(face.alias) || ![0, 4, 8].includes(face.permission) ||
           ![400, 700].includes(face.weight) ||
           !(face.bytes instanceof ArrayBuffer) ||
           face.bytes.byteLength < 12 || face.bytes.byteLength > 1024 * 1024 ||

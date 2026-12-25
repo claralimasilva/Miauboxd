@@ -322,18 +322,11 @@ class EpubShelf {
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
-    bool previewTemporaryAndroidFonts = false,
   }) async {
     const webFontPilot = bool.fromEnvironment('MIAU_EPUB_WEB_FONT_PILOT');
-    final androidPreview =
-        previewTemporaryAndroidFonts && androidFontPreviewAvailable;
     final isolatedHost =
         experimentalIsolatedHost ??
-        (kIsWeb && webFontPilot
-            ? buildIsolatedEpubWebSection
-            : androidPreview
-            ? buildIsolatedEpubAndroidSection
-            : null);
+        (kIsWeb && webFontPilot ? buildIsolatedEpubWebSection : null);
     final openingRevision = revision.value;
     final ownerRevision = MiauCloud.localAccountRevision.value;
     final storageKey = await key(bookId, fresh: true);
@@ -344,13 +337,9 @@ class EpubShelf {
       return null;
     }
     final pdf = isLocalPdfName(saved.filename);
+    final isEpub = !pdf && !LocalEpub.isHtmlFilename(saved.filename);
     final epub = pdf
         ? null
-        : androidPreview
-        ? await compute(LocalEpub.parseAttachmentForAndroidPreview, (
-            saved.filename,
-            saved.bytes,
-          ))
         : await compute(LocalEpub.parseAttachmentForRenderer, (
             saved.filename,
             saved.bytes,
@@ -362,6 +351,15 @@ class EpubShelf {
     bool current() =>
         ownerRevision == MiauCloud.localAccountRevision.value &&
         openingRevision == revision.value;
+    Future<LocalEpub?>? previewLoad;
+    Future<LocalEpub?> loadAndroidPreview() => previewLoad ??= () async {
+      if (!current() || !isEpub) return null;
+      final parsed = await compute(LocalEpub.parseAttachmentForAndroidPreview, (
+        saved.filename,
+        saved.bytes,
+      ));
+      return current() ? parsed : null;
+    }();
 
     Future<KoSyncDestination?> lookup() async {
       if (!current() || epub == null || epub.spine.isEmpty) return null;
@@ -481,7 +479,9 @@ class EpubShelf {
                 lookupPosition: epub.spine.isEmpty ? null : lookup,
                 positionStillValid: current,
                 experimentalIsolatedHost: isolatedHost,
-                strictAndroidPreview: androidPreview,
+                loadAndroidPreviewBook: isEpub && androidFontPreviewAvailable
+                    ? loadAndroidPreview
+                    : null,
                 initialLocation: saved.location,
                 onBackground: checkpoint,
                 onChange: remember,
@@ -1320,13 +1320,12 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       ) ??
       false;
 
-  Future<void> _read({bool previewTemporaryFonts = false}) => _run(() async {
+  Future<void> _read() => _run(() async {
     await EpubShelf.open(
       context,
       bookId: widget.bookId,
       title: widget.title,
       onCheckpoint: widget.onRead,
-      previewTemporaryAndroidFonts: previewTemporaryFonts,
     );
   });
 
@@ -1491,16 +1490,6 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
                   icon: const Icon(Icons.menu_book_rounded),
                   label: const Text('Ler ebook'),
                 ),
-              if (hasFile &&
-                  snapshot.data?.isEpub == true &&
-                  EpubShelf.androidFontPreviewAvailable)
-                OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _read(previewTemporaryFonts: true),
-                  icon: const Icon(Icons.font_download_outlined),
-                  label: const Text('Prévia de fontes do EPUB (teste)'),
-                ),
               if (widget.saved &&
                   !widget.fanfic &&
                   widget.estanteDelivery != null)
@@ -1654,6 +1643,7 @@ class EpubReadingPage extends StatefulWidget {
     Map<String, EpubTemporaryAsset>? temporaryAssets,
     EpubSectionTarget? target,
     bool strictAndroidPreview = false,
+    EpubSnapshotTheme? theme,
   }) {
     final pages = _paginate(book);
     if (section < 0 || section >= pages.length) return null;
@@ -1662,6 +1652,7 @@ class EpubReadingPage extends StatefulWidget {
       temporaryAssets ?? book.temporaryFonts,
       target,
       strictFontAssets: strictAndroidPreview,
+      theme: theme,
     );
   }
 
@@ -1670,6 +1661,12 @@ class EpubReadingPage extends StatefulWidget {
     Map<String, EpubTemporaryAsset> temporaryAssets,
     EpubSectionTarget? target, {
     bool strictFontAssets = false,
+    EpubSnapshotTheme? theme,
+    EpubSnapshotBlockStyle Function(
+      LocalEpubBlock block,
+      Map<String, Object> css,
+    )?
+    styleForBlock,
   }) {
     final parts = <EpubSanitizedPart>[];
     for (final (text, block, css) in page.parts) {
@@ -1692,9 +1689,20 @@ class EpubReadingPage extends StatefulWidget {
           !temporaryAssets.containsKey(assetKey)) {
         return null;
       }
-      parts.add((text: text, role: role, assetKey: assetKey, weight: weight));
+      parts.add((
+        text: text,
+        role: role,
+        assetKey: assetKey,
+        weight: weight,
+        style: styleForBlock?.call(block, css),
+      ));
     }
-    return EpubRendererSnapshot.build(parts, temporaryAssets, target: target);
+    return EpubRendererSnapshot.build(
+      parts,
+      temporaryAssets,
+      target: target,
+      theme: theme,
+    );
   }
 
   const EpubReadingPage({
@@ -1710,6 +1718,7 @@ class EpubReadingPage extends StatefulWidget {
     this.lookupPosition,
     this.positionStillValid,
     this.experimentalIsolatedHost,
+    this.loadAndroidPreviewBook,
     this.strictAndroidPreview = false,
   });
 
@@ -1718,6 +1727,7 @@ class EpubReadingPage extends StatefulWidget {
   final Future<KoSyncDestination?> Function()? lookupPosition;
   final bool Function()? positionStillValid;
   final EpubIsolatedSectionHost? experimentalIsolatedHost;
+  final Future<LocalEpub?> Function()? loadAndroidPreviewBook;
   final bool strictAndroidPreview;
   final String? volumePreferenceKey;
   final int? volumeOwnerRevision;
@@ -1824,7 +1834,22 @@ class _ToggleEpubControls extends Intent {
 
 class _EpubReadingPageState extends State<EpubReadingPage>
     with WidgetsBindingObserver {
-  late final List<_EpubPage> _pages = _paginate(widget.book);
+  late final List<_EpubPage> _basePages = _paginate(widget.book);
+  LocalEpub? _previewBook;
+  List<_EpubPage>? _previewPages;
+  bool _androidFontPreview = false;
+  bool _loadingAndroidFontPreview = false;
+
+  LocalEpub get _activeBook =>
+      _androidFontPreview && _previewBook != null ? _previewBook! : widget.book;
+
+  List<_EpubPage> get _pages =>
+      _androidFontPreview &&
+          _previewPages != null &&
+          _previewPages!.length == _basePages.length
+      ? _previewPages!
+      : _basePages;
+
   late int _page = _start();
   late final PageController _controller = PageController(initialPage: _page);
   int? _indexTarget;
@@ -1887,9 +1912,63 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _appearanceTouched = false;
   final _availableBookFonts = <String>{};
 
+  Future<void> _setAndroidFontPreview(
+    bool enabled,
+    VoidCallback refreshSheet,
+  ) async {
+    final loader = widget.loadAndroidPreviewBook;
+    if (loader == null) return;
+    if (!enabled) {
+      if (!mounted) return;
+      setState(() {
+        _androidFontPreview = false;
+        _loadingAndroidFontPreview = false;
+      });
+      refreshSheet();
+      return;
+    }
+    if (_previewBook != null) {
+      if (!mounted) return;
+      setState(() => _androidFontPreview = true);
+      _loadBookFonts();
+      refreshSheet();
+      return;
+    }
+    if (_loadingAndroidFontPreview) return;
+    setState(() {
+      _androidFontPreview = true;
+      _loadingAndroidFontPreview = true;
+    });
+    refreshSheet();
+    LocalEpub? loaded;
+    try {
+      loaded = await loader();
+    } catch (_) {
+      loaded = null;
+    }
+    if (!mounted) return;
+    final nextPages = loaded == null ? null : _paginate(loaded);
+    final compatible =
+        loaded != null &&
+        nextPages != null &&
+        nextPages.length == _basePages.length &&
+        (widget.positionStillValid?.call() ?? true);
+    setState(() {
+      _loadingAndroidFontPreview = false;
+      if (compatible) {
+        _previewBook = loaded;
+        _previewPages = nextPages;
+      } else {
+        _androidFontPreview = false;
+      }
+    });
+    if (compatible && _androidFontPreview) _loadBookFonts();
+    refreshSheet();
+  }
+
   void _loadBookFonts() {
     if (!mounted || !_bookStyle || _family != 'auto') return;
-    final book = widget.book;
+    final book = _activeBook;
     final registerForTest = widget.registerFontForTesting;
     for (final entry in book.embeddedFonts.entries) {
       if (_availableBookFonts.contains(entry.key)) continue;
@@ -1898,7 +1977,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             !mounted ||
             !_bookStyle ||
             _family != 'auto' ||
-            !identical(book, widget.book) ||
+            (!identical(book, widget.book) && !identical(book, _previewBook)) ||
             _availableBookFonts.contains(entry.key)) {
           return;
         }
@@ -2152,6 +2231,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   Future<void> _chooseAppearance() => showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
     builder: (context) => StatefulBuilder(
       builder: (context, refresh) {
@@ -2222,6 +2302,24 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   value: _bookStyle,
                   onChanged: (value) => change(() => _bookStyle = value),
                 ),
+                if (_bookStyle && widget.loadAndroidPreviewBook != null)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Prévia de fontes do EPUB (teste)'),
+                    subtitle: Text(
+                      _loadingAndroidFontPreview
+                          ? 'Carregando fontes incorporadas desta leitura…'
+                          : 'Ativa as fontes incorporadas de títulos e corpo só nesta leitura.',
+                    ),
+                    value: _androidFontPreview,
+                    onChanged: _loadingAndroidFontPreview
+                        ? null
+                        : (value) => unawaited(
+                            _setAndroidFontPreview(value, () {
+                              if (context.mounted) refresh(() {});
+                            }),
+                          ),
+                  ),
                 if (_bookStyle)
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -2279,19 +2377,26 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   Text(
                     _family != 'auto'
                         ? 'Sua fonte manual substitui a fonte do livro.'
-                        : _pages[_page].parts.any(
-                            (part) =>
-                                part.$2 == LocalEpubBlock.heading &&
-                                _availableBookFonts.contains(
-                                  part.$3['font-family'],
-                                ),
-                          )
+                        : _pages[_page].parts.any((part) {
+                            final requested = part.$3['font-family'] as String?;
+                            return part.$2 == LocalEpubBlock.heading &&
+                                (_availableBookFonts.contains(requested) ||
+                                    (_androidFontPreview &&
+                                        _previewBook != null &&
+                                        _activeBook.temporaryFonts.containsKey(
+                                          requested,
+                                        )));
+                          })
                         ? 'O título deste trecho usa uma fonte incorporada.'
-                        : _pages[_page].parts.any(
-                            (part) => _availableBookFonts.contains(
-                              part.$3['font-family'],
-                            ),
-                          )
+                        : _pages[_page].parts.any((part) {
+                            final requested = part.$3['font-family'] as String?;
+                            return _availableBookFonts.contains(requested) ||
+                                (_androidFontPreview &&
+                                    _previewBook != null &&
+                                    _activeBook.temporaryFonts.containsKey(
+                                      requested,
+                                    ));
+                          })
                         ? 'O texto usa uma fonte incorporada; o título pode usar a fonte do app.'
                         : 'Não há fonte incorporada compatível em uso neste trecho.',
                   ),
@@ -2944,29 +3049,95 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ),
           ),
         );
-        final host = widget.experimentalIsolatedHost;
+        final androidPreviewActive =
+            _androidFontPreview && _previewBook != null;
+        final host =
+            widget.experimentalIsolatedHost ??
+            (androidPreviewActive ? buildIsolatedEpubAndroidSection : null);
         if (host == null ||
             index != _page ||
             !_bookStyle ||
-            !_fileColors ||
-            _family != 'auto' ||
-            _appearance != 'app' ||
-            _font != 18 ||
-            _spacingOverride ||
-            _leftAlign ||
-            _sideMargin != _defaultSideMargin ||
-            _topMargin != _defaultTopMargin ||
-            _bottomMargin != _defaultBottomMargin) {
+            _family != 'auto') {
           return fallback;
         }
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
+        final allowColors =
+            _fileColors &&
+            theme.brightness == Brightness.light &&
+            _appearance != 'sepia' &&
+            !MediaQuery.highContrastOf(context);
+        final baseInk = theme.textTheme.bodyLarge?.color ?? scheme.onSurface;
+        final maxIndent = math.max(0.0, (constraints.maxWidth - 2 * side) / 4);
+        EpubSnapshotBlockStyle blockStyle(
+          LocalEpubBlock role,
+          Map<String, Object> css,
+        ) {
+          final ink = css['color'] as int?;
+          final paper = css['background-color'] as int?;
+          final candidateInk = ink == null ? baseInk : Color(ink);
+          final candidatePaper = paper == null ? scheme.surface : Color(paper);
+          final honorsColor =
+              allowColors &&
+              (ink != null || paper != null) &&
+              _readable(candidateInk, candidatePaper);
+          final rawAlign = css['text-align'] as String?;
+          final align = rawAlign == 'justify' && _leftAlign ? 'left' : rawAlign;
+          final rawIndent = (css['text-indent'] as num?)?.toDouble() ?? 0;
+          final indent = rawIndent <= 0
+              ? 0.0
+              : rawIndent.clamp(0.0, maxIndent).toDouble();
+          double edgeMargin(String edge, [double defaultValue = 0]) =>
+              (css['margin-$edge'] as num?)?.toDouble() ?? defaultValue;
+          final isProse = role == LocalEpubBlock.prose;
+          final continuation = css['miau-continuation'] == true;
+          final blockBottom = edgeMargin('bottom', _font * 0.65);
+          final bottomMargin = continuation
+              ? 0.0
+              : (isProse && blockBottom < _font * 0.25
+                    ? _font * 0.25
+                    : blockBottom);
+          final lineHeight = _spacingOverride
+              ? _spacing
+              : (css['line-height'] as num?)?.toDouble();
+          return (
+            align: align,
+            indent: indent,
+            topMargin: edgeMargin('top').clamp(0.0, 96.0).toDouble(),
+            rightMargin: isProse
+                ? 0.0
+                : edgeMargin('right').clamp(0.0, 12.0).toDouble(),
+            bottomMargin: bottomMargin.clamp(0.0, 96.0).toDouble(),
+            leftMargin: isProse
+                ? 0.0
+                : edgeMargin('left').clamp(0.0, 12.0).toDouble(),
+            lineHeight: lineHeight?.clamp(1.2, 2.2).toDouble(),
+            ink: honorsColor ? candidateInk.toARGB32() : null,
+            paper: honorsColor && paper != null
+                ? candidatePaper.toARGB32()
+                : null,
+          );
+        }
+
         final sync = _syncTarget;
+        final activeBook = _activeBook;
         final section = EpubReadingPage._snapshotForSanitizedPage(
           _pages[index],
-          widget.book.temporaryFonts,
+          activeBook.temporaryFonts,
           sync == null || sync.$1 != index
               ? null
               : (block: sync.$2, utf16: sync.$3),
-          strictFontAssets: widget.strictAndroidPreview,
+          strictFontAssets: widget.strictAndroidPreview || androidPreviewActive,
+          theme: (
+            fontSize: _font,
+            lineHeight: _spacing,
+            sideMargin: side,
+            topMargin: _topMargin,
+            ink: baseInk.toARGB32(),
+            paper: theme.scaffoldBackgroundColor.toARGB32(),
+            dark: theme.brightness == Brightness.dark,
+          ),
+          styleForBlock: blockStyle,
         );
         if (section == null) return fallback;
         return ListenableBuilder(
@@ -3183,16 +3354,21 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                           ),
                         ),
                         if (end)
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () async {
-                                    await _write(100);
-                                    if (context.mounted && !_saveError) {
-                                      Navigator.pop(context);
-                                    }
-                                  },
-                            child: const Text('Concluir leitura'),
+                          Flexible(
+                            child: TextButton(
+                              onPressed: _saving
+                                  ? null
+                                  : () async {
+                                      await _write(100);
+                                      if (context.mounted && !_saveError) {
+                                        Navigator.pop(context);
+                                      }
+                                    },
+                              child: const Text(
+                                'Concluir leitura',
+                                textAlign: TextAlign.end,
+                              ),
+                            ),
                           )
                         else
                           IconButton(

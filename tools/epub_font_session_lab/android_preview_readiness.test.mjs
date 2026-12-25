@@ -58,3 +58,118 @@ test('actual host strict readiness falls back, closes frame and wipes untransfer
     Object.assign(globalThis,original);
   }
 });
+
+test('section document applies sanitized theme and block styles and rejects invalid theme', async () => {
+  const {readFileSync} = await import('node:fs');
+  const vm = await import('node:vm');
+  const sessionSrc = readFileSync(
+    new URL('../../web/epub_font_session/transient_font_session.mjs', import.meta.url), 'utf8',
+  ).replace(/^export /gm, '');
+  const docSrc = readFileSync(
+    new URL('../../web/epub_font_session/section_document.mjs', import.meta.url), 'utf8',
+  );
+  const makeFace = (permission) => {
+    const bytes = new ArrayBuffer(48);
+    const view = new DataView(bytes);
+    view.setUint32(0, 0x00010000);
+    view.setUint16(4, 1);
+    view.setUint32(12, 0x4f532f32);
+    view.setUint32(20, 28);
+    view.setUint32(24, 20);
+    view.setUint16(36, permission);
+    return bytes;
+  };
+  const runChild = async (messageData) => {
+    const listeners = new Map();
+    const sent = [];
+    const rootProps = new Map();
+    const bodyChildren = [];
+    const parent = {postMessage: (msg) => sent.push(msg)};
+    const makeNode = (tag) => ({
+      tag,
+      textContent: '',
+      className: '',
+      dataset: {},
+      style: {},
+      children: [],
+      classList: {set: new Set(), add(c) { this.set.add(c); }},
+      append(child) { this.children.push(child); },
+    });
+    const context = vm.createContext({
+      ArrayBuffer, DataView, Uint8Array, Set, Promise, Math, Number, String,
+      setTimeout, clearTimeout,
+      parent,
+      innerWidth: 360,
+      innerHeight: 640,
+      scrollY: 0,
+      scrollTo() {},
+      getSelection: () => ({isCollapsed: true}),
+      FontFace: class { async load() {} },
+      document: {
+        fonts: new Set(),
+        documentElement: {style: {setProperty: (k, v) => rootProps.set(k, v)}},
+        body: {
+          append: (n) => bodyChildren.push(n),
+          replaceChildren: () => { bodyChildren.length = 0; },
+        },
+        createElement: makeNode,
+      },
+      addEventListener: (type, fn) => listeners.set(type, fn),
+    });
+    vm.runInContext(sessionSrc + '\n' + docSrc, context);
+    await listeners.get('message')({source: parent, data: messageData});
+    return {sent, rootProps, bodyChildren};
+  };
+
+  const ok = await runChild({
+    type: 'miau:section',
+    theme: {
+      fontSize: 22,
+      lineHeight: 1.8,
+      sideMargin: 26,
+      topMargin: 14,
+      ink: 0xFF392B21,
+      paper: 0xFFF5E8CB,
+      dark: false,
+    },
+    fonts: [
+      {alias: 'MiauFace1', permission: 4, weight: 700, bytes: makeFace(4)},
+      {alias: 'MiauFace2', permission: 0, weight: 400, bytes: makeFace(0)},
+    ],
+    parts: [
+      {
+        tag: 'p',
+        text: 'Capítulo 1',
+        alias: 'MiauFace1',
+        weight: 700,
+        style: {align: 'center', indent: 0, topMargin: 12, rightMargin: 0, bottomMargin: 10, leftMargin: 0},
+      },
+      {
+        tag: 'p',
+        text: 'Corpo do capítulo',
+        alias: 'MiauFace2',
+        weight: 400,
+        style: {align: 'left', indent: 20, topMargin: 0, rightMargin: 0, bottomMargin: 8, leftMargin: 0},
+      },
+    ],
+  });
+  assert.equal(ok.sent.at(-1).type, 'miau:ready');
+  assert.deepEqual([...ok.sent.at(-1).detail.faces], ['MiauFace1', 'MiauFace2']);
+  assert.equal(ok.rootProps.get('--miau-font-size'), '22px');
+  assert.equal(ok.rootProps.get('--miau-side-margin'), '26px');
+  assert.equal(ok.rootProps.get('--miau-paper'), 'rgb(245,232,203)');
+  const column = ok.bodyChildren[0];
+  assert.equal(column.className, 'miau-column');
+  assert.equal(column.children[0].dataset.face, 'MiauFace1');
+  assert.equal(column.children[0].style.textAlign, 'center');
+  assert.equal(column.children[1].dataset.face, 'MiauFace2');
+  assert.equal(column.children[1].style.textIndent, '20px');
+
+  const bad = await runChild({
+    type: 'miau:section',
+    theme: {fontSize: 999, lineHeight: 1.8, sideMargin: 18, topMargin: 8, ink: 0, paper: 0, dark: false},
+    fonts: [{alias: 'MiauFace1', permission: 4, weight: 400, bytes: makeFace(4)}],
+    parts: [{tag: 'p', text: 'A', alias: 'MiauFace1', weight: 400}],
+  });
+  assert.equal(bad.sent.at(-1).type, 'miau:failed');
+});

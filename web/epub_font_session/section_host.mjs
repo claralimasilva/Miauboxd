@@ -12,7 +12,7 @@ export async function isolatedSectionDocument(trustedSource, trustedStyle) {
     digest(trustedSource), digest(trustedStyle),
   ]);
   return '<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy"'
-    + ` content="default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}';">`
+    + ` content="default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}' 'unsafe-inline';">`
     + '<style>' + trustedStyle + '</style><body><script>' + trustedSource + '</script>';
 }
 
