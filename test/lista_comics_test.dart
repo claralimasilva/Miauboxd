@@ -295,6 +295,101 @@ void main() {
   );
 
   testWidgets(
+    'Lista keeps favorite game platform filters after selecting planned comics',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final prefs = await setupPrefs([
+        MediaEntry(
+          id: 'anilist:manga:101',
+          title: 'Mangá planejado',
+          kind: MediaKind.book,
+          status: MediaStatus.planned,
+          platforms: ['Mangá'],
+        ),
+        MediaEntry(
+          id: 'game:linked',
+          title: 'Jogo vinculado',
+          kind: MediaKind.game,
+          favorite: true,
+          steamAppId: 101,
+        ),
+        MediaEntry(
+          id: 'game:unlinked',
+          title: 'Jogo de catálogo',
+          kind: MediaKind.game,
+          favorite: true,
+          platforms: ['Steam'],
+        ),
+      ]);
+      await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
+      await tester.pumpAndSettle();
+
+      await chooseDropdown(tester, 'Escolher categoria', 'Quadrinhos');
+      expect(
+        find.byKey(const ValueKey('wishlist-work-anilist:manga:101')),
+        findsOneWidget,
+      );
+
+      final listPage = find.byKey(const PageStorageKey<int>(2));
+      final filterButton = find.descendant(
+        of: listPage,
+        matching: find.byTooltip('Filtros'),
+      );
+      Future<void> openFilters() async {
+        await tester.ensureVisible(filterButton);
+        await tester.tap(filterButton);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> applyFilters() async {
+        final apply = find.text('Aplicar filtros');
+        await tester.ensureVisible(apply);
+        await tester.tap(apply);
+        await tester.pumpAndSettle();
+      }
+
+      await openFilters();
+      await tester.tap(find.text('Apenas favoritos'));
+      await tester.pumpAndSettle();
+      await applyFilters();
+
+      await chooseDropdown(tester, 'Escolher categoria', 'Jogos');
+      final linked = find.byKey(const ValueKey('library-row-game:linked'));
+      final unlinked = find.byKey(const ValueKey('library-row-game:unlinked'));
+      expect(linked, findsOneWidget);
+      expect(unlinked, findsOneWidget);
+
+      await openFilters();
+      final platform = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Todas as plataformas'),
+      );
+      await tester.ensureVisible(platform);
+      await tester.tap(platform);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Steam').last);
+      await tester.pumpAndSettle();
+      await applyFilters();
+      expect(linked, findsOneWidget);
+      expect(unlinked, findsNothing);
+
+      // The planned-category selection was not cleared to repair favorites.
+      await openFilters();
+      await tester.tap(find.text('Apenas favoritos'));
+      await tester.pumpAndSettle();
+      await applyFilters();
+      expect(
+        find.byKey(const ValueKey('wishlist-work-anilist:manga:101')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Lista filter sheet combines genres, multi-category chips, and favorites at 320 dp with 2x text',
     (tester) async {
       tester.view

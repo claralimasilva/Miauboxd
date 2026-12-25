@@ -232,7 +232,8 @@ extension _LibraryPages on _LibraryScreenState {
             : wishlistComicsSelected &&
                   !selectedKinds.contains(MediaKind.book));
     final wishlistCategoryCount =
-        selectedKinds.length + (tab == 2 && wishlistComicsSelected ? 1 : 0);
+        selectedKinds.length +
+        (tab == 2 && !favorites && wishlistComicsSelected ? 1 : 0);
     final selectedKind = wishlistCategoryCount == 1 && selectedKinds.length == 1
         ? selectedKinds.single
         : null;
