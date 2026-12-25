@@ -288,7 +288,10 @@ void main() {
           onChange: (location, _) async => writes.add(location),
           lookupPosition: () async {
             calls++;
-            return (anchor: (chapter: 0, paragraph: 0, offset: 0), fraction: 0.0);
+            return (
+              anchor: (chapter: 0, paragraph: 0, offset: 0),
+              fraction: 0.0,
+            );
           },
           prepareSendPosition: (_, _, _) async {
             prepared++;
