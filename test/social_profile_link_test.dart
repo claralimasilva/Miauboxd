@@ -65,10 +65,14 @@ void main() {
       expect(parsed.title, '原題');
       expect(parsed.progress, 0);
       expect(parsed.sourceUrl, isEmpty);
-      expect(parseSharedWorkLink(uri.replace(queryParameters: {
-        ...uri.queryParameters,
-        'k': 'anime',
-      }).toString()), isNull);
+      expect(
+        parseSharedWorkLink(
+          uri
+              .replace(queryParameters: {...uri.queryParameters, 'k': 'anime'})
+              .toString(),
+        ),
+        isNull,
+      );
     }
     final lookup = Uri(
       scheme: 'miauboxd',
@@ -76,58 +80,104 @@ void main() {
       queryParameters: {'w': 'miauyomi:lookup', 'k': 'book', 't': 'Original'},
     );
     expect(parseSharedWorkLink(lookup.toString())?.id, 'miauyomi:lookup');
-    expect(parseSharedWorkLink('https://miauboxd.vercel.app/?w=miauyomi:lookup&k=book&t=Original'), isNull);
+    expect(
+      parseSharedWorkLink(
+        'https://miauboxd.vercel.app/?w=miauyomi:lookup&k=book&t=Original',
+      ),
+      isNull,
+    );
     expect(isMangaWorkLinkId('mal:manga:0'), isFalse);
     expect(isMangaWorkLinkId('mal:42'), isFalse);
   });
 
   test('manga handoff selects saved identities before any request', () async {
     final requested = MediaEntry(
-      id: 'mal:manga:42', kind: MediaKind.book, title: 'Original',
+      id: 'mal:manga:42',
+      kind: MediaKind.book,
+      title: 'Original',
     );
     final saved = MediaEntry(
-      id: 'anilist:manga:11', kind: MediaKind.book, title: 'Mine',
-      externalIds: ['mal:manga:42'], progress: 8,
+      id: 'anilist:manga:11',
+      kind: MediaKind.book,
+      title: 'Mine',
+      externalIds: ['mal:manga:42'],
+      progress: 8,
     );
-    final result = await resolveMangaWorkLink(
-      requested, [saved], (_) async => fail('No request on exact match'),
-    );
+    final result = await resolveMangaWorkLink(requested, [
+      saved,
+    ], (_) async => fail('No request on exact match'));
     expect(result.existing, [saved]);
     expect(result.candidate, isNull);
     expect(saved.progress, 8);
-    final second = MediaEntry(id: 'mal:manga:42', kind: MediaKind.book, title: 'Second');
-    final ambiguous = await resolveMangaWorkLink(requested, [saved, second], (_) async => fail('No automatic selection'));
+    final second = MediaEntry(
+      id: 'mal:manga:42',
+      kind: MediaKind.book,
+      title: 'Second',
+    );
+    final ambiguous = await resolveMangaWorkLink(requested, [
+      saved,
+      second,
+    ], (_) async => fail('No automatic selection'));
     expect(ambiguous.existing, [saved, second]);
     expect(ambiguous.candidate, isNull);
   });
 
-  test('manga handoff resolves aliases or offers one confirmed new ficha', () async {
-    final requested = MediaEntry(
-      id: 'mal:manga:42', kind: MediaKind.book, title: 'Original',
-    );
-    final verified = MediaEntry(
-      id: requested.id, kind: MediaKind.book, title: 'Public title',
-      platforms: ['Manhwa'],
-      sourceUrl: 'https://myanimelist.net/manga/42',
-      externalIds: ['anilist:manga:11'],
-    );
-    final saved = MediaEntry(
-      id: 'anilist:manga:11', kind: MediaKind.book, title: 'Saved',
-    );
-    final alias = await resolveMangaWorkLink(requested, [saved], (_) async => verified);
-    expect(alias.existing, [saved]);
-    expect(alias.candidate, isNull);
-    final result = await resolveMangaWorkLink(requested, [], (_) async => verified);
-    expect(result.existing, isEmpty);
-    expect(result.candidate, same(verified));
-    final unavailable = await resolveMangaWorkLink(requested, [], (_) async => requested);
-    expect(unavailable.candidate, isNull);
-    final unrelated = MediaEntry(
-      id: 'mal:manga:99', kind: MediaKind.book, title: 'Other',
-      sourceUrl: 'https://myanimelist.net/manga/99', platforms: ['Mangá'],
-    );
-    expect((await resolveMangaWorkLink(requested, [], (_) async => unrelated)).candidate, isNull);
-  });
+  test(
+    'manga handoff resolves aliases or offers one confirmed new ficha',
+    () async {
+      final requested = MediaEntry(
+        id: 'mal:manga:42',
+        kind: MediaKind.book,
+        title: 'Original',
+      );
+      final verified = MediaEntry(
+        id: requested.id,
+        kind: MediaKind.book,
+        title: 'Public title',
+        platforms: ['Manhwa'],
+        sourceUrl: 'https://myanimelist.net/manga/42',
+        externalIds: ['anilist:manga:11'],
+      );
+      final saved = MediaEntry(
+        id: 'anilist:manga:11',
+        kind: MediaKind.book,
+        title: 'Saved',
+      );
+      final alias = await resolveMangaWorkLink(requested, [
+        saved,
+      ], (_) async => verified);
+      expect(alias.existing, [saved]);
+      expect(alias.candidate, isNull);
+      final result = await resolveMangaWorkLink(
+        requested,
+        [],
+        (_) async => verified,
+      );
+      expect(result.existing, isEmpty);
+      expect(result.candidate, same(verified));
+      final unavailable = await resolveMangaWorkLink(
+        requested,
+        [],
+        (_) async => requested,
+      );
+      expect(unavailable.candidate, isNull);
+      final unrelated = MediaEntry(
+        id: 'mal:manga:99',
+        kind: MediaKind.book,
+        title: 'Other',
+        sourceUrl: 'https://myanimelist.net/manga/99',
+        platforms: ['Mangá'],
+      );
+      expect(
+        (await resolveMangaWorkLink(
+          requested,
+          [],
+          (_) async => unrelated,
+        )).candidate,
+        isNull,
+      );
+    },
+  );
 
   test('rejects ambiguous, injected and unsupported links', () {
     const path = 'https://miau-conta.vercel.app/miauboxd/abrir';

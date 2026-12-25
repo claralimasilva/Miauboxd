@@ -26,9 +26,8 @@ String profileShareMessage(String username) =>
     'Veja o perfil @$username no Miauboxd: ${profileShareUrl(username)}';
 
 /// A native Miauyomi handoff carries an explicitly selected public manga ID.
-bool isMangaWorkLinkId(String id) => RegExp(
-  r'^(mal|anilist|kitsu):manga:[1-9][0-9]{0,8}$',
-).hasMatch(id);
+bool isMangaWorkLinkId(String id) =>
+    RegExp(r'^(mal|anilist|kitsu):manga:[1-9][0-9]{0,8}$').hasMatch(id);
 
 /// A missing or incompatible source response must never create a remote
 /// match. Only a confirmed catalog identity and comic format can be added.
@@ -39,8 +38,9 @@ resolveMangaWorkLink(
   Future<MediaEntry> Function(MediaEntry) fetch,
 ) async {
   final empty = (existing: <MediaEntry>[], candidate: null as MediaEntry?);
-  if (requested.kind != MediaKind.book ||
-      !isMangaWorkLinkId(requested.id)) return empty;
+  if (requested.kind != MediaKind.book || !isMangaWorkLinkId(requested.id)) {
+    return empty;
+  }
   List<MediaEntry> matches(MediaEntry entry) =>
       library.where((item) => sameCatalogWork(item, entry)).toList();
   final direct = matches(requested);
@@ -48,7 +48,9 @@ resolveMangaWorkLink(
   final verified = await fetch(requested);
   if (verified.sourceUrl.isEmpty ||
       !sameCatalogWork(requested, verified) ||
-      !isDiscoverComic(verified)) return empty;
+      !isDiscoverComic(verified)) {
+    return empty;
+  }
   final aliases = matches(verified);
   return aliases.isEmpty
       ? (existing: <MediaEntry>[], candidate: verified)
@@ -111,7 +113,8 @@ MediaEntry? parseSharedWorkLink(String raw) {
   final title = params['t']!.single.trim();
   if (kind == null ||
       (!validWorkLinkId(kind, id) &&
-          !(custom && kind == MediaKind.book &&
+          !(custom &&
+              kind == MediaKind.book &&
               (isMangaWorkLinkId(id) || id == 'miauyomi:lookup'))) ||
       title.isEmpty ||
       title.runes.length > 160 ||

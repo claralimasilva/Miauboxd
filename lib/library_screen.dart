@@ -690,9 +690,12 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Future<void> _openMangaWorkLink(MediaEntry work) async {
     final owner = MiauCloud.localAccountRevision.value;
-    bool active() => mounted &&
+    bool active() =>
+        mounted &&
         owner == MiauCloud.localAccountRevision.value &&
-        !_openingEntry && !savingProgress && !settingsOpen &&
+        !_openingEntry &&
+        !savingProgress &&
+        !settingsOpen &&
         !_settingsRouteOpen;
     final client = ApiCacheClient(http.Client(), widget.prefs);
     try {
@@ -706,9 +709,14 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Re-read the current library after the public lookup.
       final identity = resolved.candidate ?? work;
       var matches = items
-          .where((entry) => sameCatalogWork(entry, identity) ||
-              resolved.existing.any((known) => entry.id == known.id &&
-                  sameCatalogWork(entry, known)))
+          .where(
+            (entry) =>
+                sameCatalogWork(entry, identity) ||
+                resolved.existing.any(
+                  (known) =>
+                      entry.id == known.id && sameCatalogWork(entry, known),
+                ),
+          )
           .toList();
       late final MediaEntry chosen;
       if (matches.length == 1) {
@@ -723,17 +731,22 @@ class _LibraryScreenState extends State<LibraryScreen>
                 SimpleDialogOption(
                   onPressed: () => Navigator.pop(dialogContext, entry),
                   child: Text(
-                    [entry.title, entry.bookAuthor, entry.id]
-                        .where((value) => value.isNotEmpty)
-                        .join(' · '),
+                    [
+                      entry.title,
+                      entry.bookAuthor,
+                      entry.id,
+                    ].where((value) => value.isNotEmpty).join(' · '),
                   ),
                 ),
             ],
           ),
         );
         if (!mounted || !active() || selected == null) return;
-        final current = items.where((entry) => entry.id == selected.id).firstOrNull;
-        if (current != null && sameCatalogWork(current, selected)) await edit(current);
+        final current = items
+            .where((entry) => entry.id == selected.id)
+            .firstOrNull;
+        if (current != null && sameCatalogWork(current, selected))
+          await edit(current);
         return;
       } else {
         final selected = await showDialog<MediaEntry>(
@@ -752,9 +765,13 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       matches = items.where((entry) => sameCatalogWork(entry, chosen)).toList();
       if (matches.length > 1) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Mais de uma obra corresponde. Abra a ficha pela biblioteca.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Mais de uma obra corresponde. Abra a ficha pela biblioteca.',
+            ),
+          ),
+        );
         return;
       }
       if (active()) await edit(matches.firstOrNull ?? chosen);
@@ -2037,7 +2054,6 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 }
 
-
 /// Explicit per-work search. Displays only a public catalog result or an
 /// existing local record and never saves on its own.
 class _MangaHandoffLookup extends StatefulWidget {
@@ -2057,8 +2073,9 @@ class _MangaHandoffLookup extends StatefulWidget {
 }
 
 class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
-  late final TextEditingController _query =
-      TextEditingController(text: widget.title);
+  late final TextEditingController _query = TextEditingController(
+    text: widget.title,
+  );
   late List<MediaEntry> _results = [
     if (widget.suggestion != null) widget.suggestion!,
   ];
@@ -2081,14 +2098,22 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
       _searched = false;
       _results = [];
     });
-    final local = widget.library().where((entry) =>
-        isDiscoverComic(entry) &&
-        entry.title.toLowerCase().contains(term.toLowerCase())).toList();
+    final local = widget
+        .library()
+        .where(
+          (entry) =>
+              isDiscoverComic(entry) &&
+              entry.title.toLowerCase().contains(term.toLowerCase()),
+        )
+        .toList();
     var remote = <MediaEntry>[];
     try {
       remote = (await widget.search(term))
-          .where((entry) => isDiscoverComic(entry) &&
-              catalogIdentifiers(entry).any(isMangaWorkLinkId))
+          .where(
+            (entry) =>
+                isDiscoverComic(entry) &&
+                catalogIdentifiers(entry).any(isMangaWorkLinkId),
+          )
           .toList();
     } catch (_) {
       _failed = true;
@@ -2107,34 +2132,41 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
     content: SizedBox(
       width: 360,
       child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
-            controller: _query,
-            maxLength: 160,
-            onSubmitted: (_) => _search(),
-            decoration: const InputDecoration(labelText: 'Título da obra'),
-          ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _search,
-            icon: const Icon(Icons.search),
-            label: const Text('Buscar'),
-          ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_failed) const Text('Catálogo temporariamente indisponível.'),
-          if (_searched && _results.isEmpty && !_failed)
-            const Text('Nenhuma obra encontrada.'),
-          for (final entry in _results)
-            ListTile(
-              title: Text(entry.title),
-              subtitle: Text([
-                entry.bookAuthor,
-                entry.source,
-                if (widget.library().any((item) => sameCatalogWork(item, entry)))
-                  'Na biblioteca',
-              ].where((value) => value.isNotEmpty).join(' · ')),
-              onTap: _busy ? null : () => Navigator.pop(context, entry),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _query,
+              maxLength: 160,
+              onSubmitted: (_) => _search(),
+              decoration: const InputDecoration(labelText: 'Título da obra'),
             ),
-        ]),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _search,
+              icon: const Icon(Icons.search),
+              label: const Text('Buscar'),
+            ),
+            if (_busy) const LinearProgressIndicator(),
+            if (_failed) const Text('Catálogo temporariamente indisponível.'),
+            if (_searched && _results.isEmpty && !_failed)
+              const Text('Nenhuma obra encontrada.'),
+            for (final entry in _results)
+              ListTile(
+                title: Text(entry.title),
+                subtitle: Text(
+                  [
+                    entry.bookAuthor,
+                    entry.source,
+                    if (widget.library().any(
+                      (item) => sameCatalogWork(item, entry),
+                    ))
+                      'Na biblioteca',
+                  ].where((value) => value.isNotEmpty).join(' · '),
+                ),
+                onTap: _busy ? null : () => Navigator.pop(context, entry),
+              ),
+          ],
+        ),
       ),
     ),
     actions: [
@@ -2147,12 +2179,15 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
           onPressed: () {
             final title = _query.text.trim();
             if (title.isEmpty) return;
-            Navigator.pop(context, MediaEntry(
-              id: DateTime.now().microsecondsSinceEpoch.toString(),
-              title: title,
-              kind: MediaKind.book,
-              platforms: const ['Quadrinhos'],
-            ));
+            Navigator.pop(
+              context,
+              MediaEntry(
+                id: DateTime.now().microsecondsSinceEpoch.toString(),
+                title: title,
+                kind: MediaKind.book,
+                platforms: const ['Quadrinhos'],
+              ),
+            );
           },
           child: const Text('Criar personalizado'),
         ),
