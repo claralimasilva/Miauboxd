@@ -2,7 +2,7 @@
 // and must not use it for an isolated platform renderer without equivalent
 // line geometry.
 import 'package:flutter/rendering.dart'
-    show ClipRectLayer, PaintingContext, RenderBox, RenderProxyBox;
+    show ClipRectLayer, PaintingContext, RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
 import 'epub_native_flow.dart';
@@ -478,9 +478,9 @@ class EpubNativePageClipBox extends RenderProxyBox {
   }
 
   @override
-  void paint(PaintingContext context, Offset paintOffset) {
+  void paint(PaintingContext context, Offset offset) {
     final layout = unsupported ? null : _layout();
-    final index = layout?.indexAt(offset());
+    final index = layout?.indexAt(this.offset());
     final sheet = index == null ? null : layout!.sheets[index];
     firstPaintedLine = sheet?.anchor;
     measuredLines = layout?.lines ?? const [];
@@ -499,7 +499,7 @@ class EpubNativePageClipBox extends RenderProxyBox {
     paintedBounds = Rect.fromLTWH(0, 0, size.width, bottom);
     layer = context.pushClipRect(
       needsCompositing,
-      paintOffset,
+      offset,
       paintedBounds,
       super.paint,
       oldLayer: layer as ClipRectLayer?,

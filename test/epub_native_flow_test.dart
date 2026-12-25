@@ -1,5 +1,5 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_native_flow.dart';
 
@@ -95,7 +95,7 @@ class _TestViewportState extends State<_TestViewport> {
         controller: scroll,
         padding: EdgeInsets.zero,
         physics: widget.page ? const NeverScrollableScrollPhysics() : null,
-        cacheExtent: constraints.maxHeight * 2,
+        scrollCacheExtent: ScrollCacheExtent.pixels(constraints.maxHeight * 2),
         itemCount: _NativeHarness.sectionCount + (widget.page ? 1 : 0),
         itemBuilder: (context, section) {
           if (section == _NativeHarness.sectionCount) {
