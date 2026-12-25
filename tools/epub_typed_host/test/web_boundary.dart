@@ -18,12 +18,14 @@ void main() {
       role: EpubSnapshotRole.heading,
       assetKey: 'local-a',
       weight: 700,
+      style: null,
     ),
     (
       text: 'Texto conservado',
       role: EpubSnapshotRole.prose,
       assetKey: null,
       weight: 400,
+      style: null,
     ),
   ];
   final assets = <String, EpubTemporaryAsset>{

@@ -264,6 +264,61 @@ private class EpubFontView(
         }
     }
 
+    private fun validScalar(value: Any?, min: Double, max: Double): Double? {
+        val number = (value as? Number)?.toDouble() ?: return null
+        return number.takeIf { it.isFinite() && it in min..max }
+    }
+
+    private fun validArgb(value: Any?): Long? {
+        val number = (value as? Number)?.toLong() ?: return null
+        return number.takeIf { it in 0L..0xffffffffL }
+    }
+
+    private fun prepareBlockStyle(input: Any?): JSONObject? {
+        if (input == null) return null
+        val style = input as Map<*, *>
+        val align = style["align"] as? String
+        require(style["align"] == null || align in ALIGNMENTS)
+        val indent = requireNotNull(validScalar(style["indent"], 0.0, 240.0))
+        val topMargin = requireNotNull(validScalar(style["topMargin"], 0.0, 96.0))
+        val rightMargin = requireNotNull(validScalar(style["rightMargin"], 0.0, 48.0))
+        val bottomMargin = requireNotNull(validScalar(style["bottomMargin"], 0.0, 96.0))
+        val leftMargin = requireNotNull(validScalar(style["leftMargin"], 0.0, 48.0))
+        val lineHeight = style["lineHeight"]?.let { requireNotNull(validScalar(it, 1.2, 2.2)) }
+        val ink = style["ink"]?.let { requireNotNull(validArgb(it)) }
+        val paper = style["paper"]?.let { requireNotNull(validArgb(it)) }
+        return JSONObject()
+            .put("align", align)
+            .put("indent", indent)
+            .put("topMargin", topMargin)
+            .put("rightMargin", rightMargin)
+            .put("bottomMargin", bottomMargin)
+            .put("leftMargin", leftMargin)
+            .put("lineHeight", lineHeight)
+            .put("ink", ink)
+            .put("paper", paper)
+    }
+
+    private fun prepareTheme(input: Any?): JSONObject? {
+        if (input == null) return null
+        val theme = input as Map<*, *>
+        val fontSize = requireNotNull(validScalar(theme["fontSize"], 14.0, 34.0))
+        val lineHeight = requireNotNull(validScalar(theme["lineHeight"], 1.2, 2.2))
+        val sideMargin = requireNotNull(validScalar(theme["sideMargin"], 0.0, 240.0))
+        val topMargin = requireNotNull(validScalar(theme["topMargin"], 0.0, 72.0))
+        val ink = requireNotNull(validArgb(theme["ink"]))
+        val paper = requireNotNull(validArgb(theme["paper"]))
+        val dark = theme["dark"] as Boolean
+        return JSONObject()
+            .put("fontSize", fontSize)
+            .put("lineHeight", lineHeight)
+            .put("sideMargin", sideMargin)
+            .put("topMargin", topMargin)
+            .put("ink", ink)
+            .put("paper", paper)
+            .put("dark", dark)
+    }
+
     private fun prepare(input: Any?): String {
         val payload = input as Map<*, *>
         val parts = payload["parts"] as List<*>
@@ -277,11 +332,18 @@ private class EpubFontView(
             val tag = part["tag"] as String
             val alias = part["alias"] as? String
             val weight = part["weight"] as Int
+            val style = prepareBlockStyle(part["style"])
             require(text.length in 1..20000 && text.length <= textBudget &&
                 tag in setOf("p", "h2", "blockquote") && validAlias(alias) &&
                 weight in setOf(400, 700))
             textBudget -= text.length
-            runs.put(JSONObject().put("text", text).put("tag", tag).put("alias", alias).put("weight", weight))
+            val run = JSONObject()
+                .put("text", text)
+                .put("tag", tag)
+                .put("alias", alias)
+                .put("weight", weight)
+            if (style != null) run.put("style", style)
+            runs.put(run)
         }
         var fontBudget = 3 * 1024 * 1024
         val faces = JSONArray()
@@ -293,7 +355,7 @@ private class EpubFontView(
             val permission = face["permission"] as Int
             require(bytes.size in 12..(1024 * 1024) && bytes.size <= fontBudget &&
                 validAlias(alias) && weight in setOf(400, 700) &&
-                permission in setOf(4, 8))
+                permission in setOf(0, 4, 8))
             fontBudget -= bytes.size
             faces.put(JSONObject().put("bytes", Base64.encodeToString(bytes, Base64.NO_WRAP))
                 .put("alias", alias).put("weight", weight).put("permission", permission))
@@ -305,6 +367,7 @@ private class EpubFontView(
             require(block in parts.indices && utf16 >= 0)
             json.put("target", JSONObject().put("block", block).put("utf16", utf16))
         }
+        prepareTheme(payload["theme"])?.let { json.put("theme", it) }
         return Base64.encodeToString(json.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 
@@ -346,6 +409,7 @@ private class EpubFontView(
             KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_SPACE,
         )
         private val ALIAS = Regex("MiauFace[1-6]")
+        private val ALIGNMENTS = setOf("left", "right", "center", "justify", "start", "end")
         private val ASSETS = setOf(
             "host.html", "android_host.mjs", "bootstrap.mjs",
             "section_host.mjs", "section_document.mjs", "transient_font_session.mjs",
