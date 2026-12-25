@@ -158,7 +158,7 @@ jobs:
           set -euo pipefail
           bash scripts/bootstrap-android.sh
           flutter pub get
-          flutter build apk --debug
+          flutter build apk --debug --dart-define=MIAU_EPUB_ANDROID_FONT_PILOT=true
           apk=build/app/outputs/flutter-apk/app-debug.apk
           python3 scripts/verify-notification-audio.py "$apk"
           mkdir -p "$RUNNER_TEMP/android-build"

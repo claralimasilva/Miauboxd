@@ -86,7 +86,7 @@ jobs:
           fi
           if [[ -n "$dev_hash" ]]; then echo "::add-mask::$dev_hash"; fi
           source scripts/public-social-media-build.sh
-          flutter build apk --release "${miau_public_media_args[@]}" --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" --dart-define="MIAU_AWARDS_ENABLED=$MIAU_AWARDS_ENABLED" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --dart-define="MIAU_PRICE_ALERTS_ENABLED=$MIAU_PRICE_ALERTS_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release "${miau_public_media_args[@]}" --dart-define=MIAU_EPUB_ANDROID_FONT_PILOT=true --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" --dart-define="MIAU_AWARDS_ENABLED=$MIAU_AWARDS_ENABLED" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --dart-define="MIAU_PRICE_ALERTS_ENABLED=$MIAU_PRICE_ALERTS_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
           cp build/app/outputs/flutter-apk/app-release.apk miauboxd.apk
           verifier="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$verifier" verify --print-certs miauboxd.apk
