@@ -2985,7 +2985,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     } catch (_) {
       // Local reading remains available offline.
     }
-    if (!valid(turns)) return;
+    if (!mounted || !valid(turns)) return;
     if (remote == null) {
       if (manual) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
