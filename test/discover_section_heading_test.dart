@@ -56,6 +56,28 @@ void main() {
       expect(find.text('Nenhum artista encontrado.'), findsOneWidget);
       expect(find.text('Entre na Conta Miau para buscar usuários'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      // Dedicated tabs keep their existing body, not a duplicate preview heading.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                SocialSearchResults(
+                  query: term,
+                  clientFactory: () => MockClient((_) async => http.Response('', 500)),
+                ),
+                const ArtistSearchResults(query: term),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoverSectionHeading), findsNothing);
+      expect(find.text('Nenhum artista encontrado.'), findsOneWidget);
+      expect(find.text('Entre na Conta Miau para buscar usuários'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

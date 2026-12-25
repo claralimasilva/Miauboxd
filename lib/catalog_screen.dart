@@ -2270,7 +2270,11 @@ class _DiscoverPageState extends State<DiscoverPage>
   // Keep the general tab's existing mode and cache keys. Individual tabs
   // expose the separate charts rather than mixing premiere and popularity.
   List<String> _charts(MediaKind kind, MediaKind? selected, String search) {
-    if (_showComics) return ['popular', 'comics'];
+    if (_showComics) {
+      // The unsearched comics shelf has its own provider and never needs the
+      // textual book chart. Searches still allow proven book-catalog matches.
+      return [if (search.isNotEmpty) 'popular', 'comics'];
+    }
     if (search.isNotEmpty) return ['popular'];
     if (selected != null) {
       return [
@@ -2284,6 +2288,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     return [
       if (mode == 'trending') 'trending' else 'popular',
       if (mode == 'recent') 'recent',
+      if (kind == MediaKind.book && mode != 'trending' && mode != 'recent')
+        'comics',
     ];
   }
 
@@ -2405,6 +2411,12 @@ class _DiscoverPageState extends State<DiscoverPage>
       }
       try {
         final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
+        if (chart == 'comics' && sectionPage > 5) {
+          if (mounted && request == generation) {
+            setState(() => loading.remove(key));
+          }
+          return;
+        }
         final entries = chart == 'comics'
             ? await requestCatalog.discoverComics(search, page: sectionPage)
             : search.isNotEmpty &&
@@ -2474,9 +2486,12 @@ class _DiscoverPageState extends State<DiscoverPage>
         ).where((chart) => chart != 'recommended' && chart != 'comics'))
           loadSection(kind, chart),
     ]);
-    // The shared reading query can already have loaded the manga fallback.
-    // Run the explicit comic query on the same catalog/cache after it.
-    if (showComics) await loadSection(MediaKind.book, 'comics');
+    // The reading query can already have loaded the manga fallback. Use the
+    // same scoped API/cache, including the general Popular shelf; never reload
+    // the dedicated catalog just to filter a subtype or revisit the shelf.
+    if (_charts(MediaKind.book, selected, search).contains('comics')) {
+      await loadSection(MediaKind.book, 'comics');
+    }
     if (mounted && request == generation) {
       setState(() {
         busy = false;
@@ -2561,18 +2576,27 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Widget section(MediaKind kind, String chart, {bool comics = false}) {
-    final key = _chartKey(kind, chart, category, submitted);
     final comicKey = _chartKey(kind, 'comics', category, submitted);
+    final dedicatedBrowse = comics && submitted.isEmpty && chart == 'popular';
+    final key = dedicatedBrowse
+        ? comicKey
+        : _chartKey(kind, chart, category, submitted);
     final useComicCatalog = comics && _showComics;
-    final problem = (useComicCatalog ? errors[comicKey] : null) ?? errors[key];
+    final problem = dedicatedBrowse
+        ? errors[comicKey]
+        : (useComicCatalog ? errors[comicKey] : null) ?? errors[key];
     final sectionLoading =
         loading.contains(key) ||
-        (useComicCatalog && loading.contains(comicKey));
+        (!dedicatedBrowse && useComicCatalog && loading.contains(comicKey));
     final sectionCached =
         cache.containsKey(key) ||
-        (useComicCatalog && cache.containsKey(comicKey));
-    final raw = _currentSearchEntries(kind, cache[key] ?? []);
-    final cachedComics = comics && chart == 'popular' ? cache[comicKey] : null;
+        (!dedicatedBrowse && useComicCatalog && cache.containsKey(comicKey));
+    final raw = dedicatedBrowse
+        ? (cache[comicKey] ?? <MediaEntry>[])
+        : _currentSearchEntries(kind, cache[key] ?? []);
+    final cachedComics = !dedicatedBrowse && comics && chart == 'popular'
+        ? cache[comicKey]
+        : null;
     final candidates = cachedComics != null
         ? uniqueCatalogWorks([...raw, ...cachedComics])
         : raw;
@@ -2582,7 +2606,10 @@ class _DiscoverPageState extends State<DiscoverPage>
         return false;
       }
       if (kind == MediaKind.book) {
-        final classification = discoverComicClassification(entry);
+        final classification = discoverComicClassification(
+          entry,
+          allowSubjectEvidence: submitted.isNotEmpty || chart != 'popular',
+        );
         if (comics) {
           return !onlySubscriptions &&
               classification.isComic &&
@@ -2597,7 +2624,9 @@ class _DiscoverPageState extends State<DiscoverPage>
               ? GutenbergLocalCatalog.installed?.containsWork(entry) == true
               : confirmedOffers[entry.id] == true);
     }).toList();
-    if (comics && !_showComics && (onlySubscriptions || filtered.isEmpty)) {
+    if (comics &&
+        !_showComics &&
+        (onlySubscriptions || (!dedicatedBrowse && filtered.isEmpty))) {
       return const SizedBox.shrink();
     }
     final entries =
@@ -2632,11 +2661,16 @@ class _DiscoverPageState extends State<DiscoverPage>
               : 'em alta na semana')
         : 'populares';
     return Column(
+      key: comics ? ValueKey('discover-comics-section:$key') : null,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DiscoverSectionHeading(
           '${comics ? 'Quadrinhos' : searchCategories[workSearchCategory(kind)]} — $label',
         ),
+        if (dedicatedBrowse)
+          const Text(
+            'Fonte: AniList. Outros quadrinhos podem aparecer na busca.',
+          ),
         if (problem != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -3223,9 +3257,15 @@ class _DiscoverPageState extends State<DiscoverPage>
                       mode != 'recent' ||
                       submitted.isNotEmpty ||
                       chart == 'recent') ...[
-                    section(kind, chart),
-                    if (category == null && kind == MediaKind.book)
-                      section(kind, chart, comics: true),
+                    if (chart == 'comics')
+                      section(kind, 'popular', comics: true)
+                    else ...[
+                      section(kind, chart),
+                      if (category == null &&
+                          kind == MediaKind.book &&
+                          chart != 'popular')
+                        section(kind, chart, comics: true),
+                    ],
                   ],
             if (!_isGutenbergBrowseMode &&
                 (_showComics
