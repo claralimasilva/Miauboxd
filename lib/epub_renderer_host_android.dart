@@ -13,12 +13,16 @@ Widget buildIsolatedEpubAndroidSection(
   VoidCallback onUserScroll,
   ValueChanged<Offset> onSingleTap, {
   ValueChanged<String>? onStatus,
+  bool Function()? stillAllowed,
+  Widget Function(int, ValueChanged<int>)? platformViewForTesting,
 }) => _AndroidSection(
   snapshot: snapshot,
   fallback: fallback,
   onUserScroll: onUserScroll,
   onSingleTap: onSingleTap,
   onStatus: onStatus,
+  stillAllowed: stillAllowed,
+  platformViewForTesting: platformViewForTesting,
 );
 
 class _AndroidSection extends StatefulWidget {
@@ -28,12 +32,16 @@ class _AndroidSection extends StatefulWidget {
     required this.onUserScroll,
     required this.onSingleTap,
     this.onStatus,
+    this.stillAllowed,
+    this.platformViewForTesting,
   });
   final EpubRendererSnapshot snapshot;
   final Widget fallback;
   final VoidCallback onUserScroll;
   final ValueChanged<Offset> onSingleTap;
   final ValueChanged<String>? onStatus;
+  final bool Function()? stillAllowed;
+  final Widget Function(int, ValueChanged<int>)? platformViewForTesting;
 
   @override
   State<_AndroidSection> createState() => _AndroidSectionState();
@@ -45,10 +53,15 @@ class _AndroidSectionState extends State<_AndroidSection> {
   bool _failed = false;
   int _generation = 0;
   Timer? _guard;
+  late EpubRendererSnapshot _rendered;
+  int _appearanceRevision = 0;
+  bool _reflowPending = false;
+  bool _appearanceUnknown = false;
 
   @override
   void initState() {
     super.initState();
+    _rendered = widget.snapshot;
     _armGuard();
   }
 
@@ -66,38 +79,138 @@ class _AndroidSectionState extends State<_AndroidSection> {
     });
   }
 
+  static bool _sameDocument(EpubRendererSnapshot a, EpubRendererSnapshot b) =>
+      a.runs.length == b.runs.length &&
+      a.runs.asMap().entries.every((entry) {
+        final x = entry.value;
+        final y = b.runs[entry.key];
+        return x.text == y.text && x.tag == y.tag && x.alias == y.alias &&
+            x.genericFamily == y.genericFamily && x.weight == y.weight;
+      }) &&
+      a.faces.length == b.faces.length &&
+      a.faces.asMap().entries.every((entry) {
+        final x = entry.value;
+        final y = b.faces[entry.key];
+        return x.alias == y.alias && x.weight == y.weight &&
+            x.permission == y.permission && listEquals(x.bytes, y.bytes);
+      });
+
+  static bool _sameAppearance(EpubRendererSnapshot a, EpubRendererSnapshot b) =>
+      a.theme == b.theme && a.textSizes == b.textSizes && listEquals(a.runs, b.runs);
+
+  static Map<String, Object?> _style(EpubSnapshotBlockStyle style) => {
+    'align': style.align,
+    'indent': style.indent,
+    'topMargin': style.topMargin,
+    'rightMargin': style.rightMargin,
+    'bottomMargin': style.bottomMargin,
+    'leftMargin': style.leftMargin,
+    'lineHeight': style.lineHeight,
+    'ink': style.ink,
+    'paper': style.paper,
+  };
+
+  static Map<String, Object?> _theme(
+    EpubSnapshotTheme theme,
+    EpubSnapshotTextSizes? sizes,
+  ) => {
+    'fontSize': theme.fontSize,
+    if (sizes != null) ...{
+      'effectiveBodySize': sizes.body,
+      'effectiveHeadingSize': sizes.heading,
+    },
+    'lineHeight': theme.lineHeight,
+    'sideMargin': theme.sideMargin,
+    'topMargin': theme.topMargin,
+    'ink': theme.ink,
+    'paper': theme.paper,
+    'dark': theme.dark,
+  };
+
+  bool get _allowed => mounted && (widget.stillAllowed?.call() ?? true);
+
   @override
   void didUpdateWidget(_AndroidSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final a = oldWidget.snapshot;
-    final b = widget.snapshot;
-    if (a.target != b.target ||
-        a.theme != b.theme ||
-        a.textSizes != b.textSizes ||
-        !listEquals(a.runs, b.runs) ||
-        a.faces.length != b.faces.length ||
-        a.faces.asMap().entries.any((entry) {
-          final other = b.faces[entry.key];
-          return entry.value.permission != other.permission ||
-              !listEquals(entry.value.bytes, other.bytes);
-        })) {
+    final next = widget.snapshot;
+    // A fresh explicit KOSync target is different from clearing a previously
+    // accepted target after user scrolling. The latter must not remount.
+    final explicitTarget = next.target != null &&
+        next.target != oldWidget.snapshot.target;
+    if (!_sameDocument(_rendered, next) || explicitTarget) {
       _channel?.setMethodCallHandler(null);
       _channel = null;
       _ready = false;
       _failed = false;
+      _reflowPending = false;
+      _appearanceUnknown = false;
+      _rendered = next;
       _generation++;
+      _appearanceRevision++;
       _armGuard();
       widget.onStatus?.call('Aguardando confirmação do renderizador…');
+      return;
+    }
+    if (!_sameAppearance(oldWidget.snapshot, next) || _appearanceUnknown) {
+      _appearanceRevision++;
+      _applyLatestAppearance();
+    }
+  }
+
+  Future<void> _applyLatestAppearance() async {
+    final requested = widget.snapshot;
+    final channel = _channel;
+    final theme = requested.theme;
+    final sizes = requested.textSizes;
+    if (!_allowed || !_ready || _failed || _reflowPending ||
+        channel == null || theme == null || sizes == null ||
+        !_sameDocument(_rendered, requested) ||
+        (!_appearanceUnknown && _sameAppearance(_rendered, requested))) return;
+    final generation = _generation;
+    final revision = _appearanceRevision;
+    _reflowPending = true;
+    bool? applied;
+    try {
+      applied = await channel.invokeMethod<bool>('reflow', {
+        'theme': _theme(theme, sizes),
+        'parts': [
+          for (final run in requested.runs)
+            {
+              if (run.effectiveSize != null) 'effectiveSize': run.effectiveSize,
+              if (run.style case final style?) 'style': _style(style),
+            },
+        ],
+      }).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Unknown acknowledgment is not proof. Never replace this view with
+      // an unanchored one; the next request re-measures the actual child.
+    }
+    if (!mounted || generation != _generation || !identical(_channel, channel)) return;
+    _reflowPending = false;
+    if (!_allowed) {
+      _appearanceUnknown = true;
+      return;
+    }
+    if (applied == true) _rendered = requested;
+    _appearanceUnknown = applied == null;
+    if (revision != _appearanceRevision) {
+      // Coalesce slider changes. Capture fresh geometry for the newest
+      // request; never re-use the earlier scroll anchor.
+      unawaited(_applyLatestAppearance());
+    } else {
+      widget.onStatus?.call(applied == true
+          ? 'Fontes confirmadas neste trecho.'
+          : 'Posição mantida; ajuste será aplicado ao próximo trecho.');
     }
   }
 
   Future<void> _open(int id, int generation) async {
-    if (!mounted || generation != _generation || _failed) return;
+    if (!_allowed || generation != _generation || _failed) return;
     final channel = MethodChannel('com.clara.miauboxd/epub_font_view/$id');
     _channel = channel;
     widget.onStatus?.call('Aguardando confirmação do renderizador…');
     bool current() =>
-        mounted &&
+        _allowed &&
         !_failed &&
         generation == _generation &&
         identical(_channel, channel);
@@ -108,6 +221,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
           _guard?.cancel();
           setState(() => _ready = true);
           widget.onStatus?.call('Fontes confirmadas neste trecho.');
+          unawaited(_applyLatestAppearance());
         case 'fallback':
           _guard?.cancel();
           setState(() {
@@ -138,7 +252,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
       }
       return null;
     });
-    final data = widget.snapshot;
+    final data = _rendered;
     final target = data.target;
     final theme = data.theme;
     final textSizes = data.textSizes;
@@ -153,18 +267,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
               'genericFamily': run.genericFamily,
               'weight': run.weight,
               if (run.effectiveSize != null) 'effectiveSize': run.effectiveSize,
-              if (run.style case final style?)
-                'style': {
-                  'align': style.align,
-                  'indent': style.indent,
-                  'topMargin': style.topMargin,
-                  'rightMargin': style.rightMargin,
-                  'bottomMargin': style.bottomMargin,
-                  'leftMargin': style.leftMargin,
-                  'lineHeight': style.lineHeight,
-                  'ink': style.ink,
-                  'paper': style.paper,
-                },
+              if (run.style case final style?) 'style': _style(style),
             },
         ],
         'fonts': [
@@ -178,20 +281,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
         ],
         if (target != null)
           'target': {'block': target.block, 'utf16': target.utf16},
-        if (theme != null)
-          'theme': {
-            'fontSize': theme.fontSize,
-            if (textSizes != null) ...{
-              'effectiveBodySize': textSizes.body,
-              'effectiveHeadingSize': textSizes.heading,
-            },
-            'lineHeight': theme.lineHeight,
-            'sideMargin': theme.sideMargin,
-            'topMargin': theme.topMargin,
-            'ink': theme.ink,
-            'paper': theme.paper,
-            'dark': theme.dark,
-          },
+        if (theme != null) 'theme': _theme(theme, textSizes),
       });
       if (current() && accepted != true) {
         _guard?.cancel();
@@ -236,7 +326,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
             excluding: !_ready,
             child: Opacity(
               opacity: _ready ? 1 : 0,
-              child: AndroidView(
+              child: widget.platformViewForTesting?.call(generation, (id) => _open(id, generation)) ?? AndroidView(
                 key: ValueKey(generation),
                 viewType: 'com.clara.miauboxd/epub_font_view',
                 onPlatformViewCreated: (id) => _open(id, generation),

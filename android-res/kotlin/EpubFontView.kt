@@ -44,6 +44,9 @@ private class EpubFontView(
     private var destroyed = false
     private var started = false
     private var ready = false
+    private var reflowId = 0
+    private var reflowPending = false
+    private var partCount = 0
     private var documentLoaded = false
     private var compactPayload: String? = null
     private var deadline = 0L
@@ -176,7 +179,9 @@ private class EpubFontView(
             false
         }
         channel.setMethodCallHandler { call, result ->
-            if (call.method != "open" || started || disposed) {
+            if (call.method == "reflow") {
+                requestReflow(call.arguments, result)
+            } else if (call.method != "open" || started || disposed) {
                 result.notImplemented()
             } else {
                 started = true
@@ -331,6 +336,65 @@ private class EpubFontView(
             }
     }
 
+    // Only numeric/enum appearance data is accepted; the existing child
+    // retains its own text and already validated temporary faces.
+    private fun requestReflow(input: Any?, result: MethodChannel.Result) {
+        if (!ready || disposed || destroyed || reflowPending) {
+            result.success(false)
+            return
+        }
+        val payload = runCatching {
+            val data = input as Map<*, *>
+            val theme = requireNotNull(prepareTheme(data["theme"]))
+            require(theme.has("effectiveBodySize") && theme.has("effectiveHeadingSize"))
+            val parts = data["parts"] as List<*>
+            require(parts.size == partCount)
+            val appearance = JSONArray()
+            for (entry in parts) {
+                val part = entry as Map<*, *>
+                require(part.keys.all { it == "effectiveSize" || it == "style" })
+                val value = JSONObject()
+                part["effectiveSize"]?.let { value.put("effectiveSize", requireNotNull(validScalar(it, 8.0, 160.0))) }
+                prepareBlockStyle(part["style"])?.let { value.put("style", it) }
+                appearance.put(value)
+            }
+            JSONObject().put("theme", theme).put("parts", appearance).toString()
+                .also { require(it.length <= 240000) }
+        }.getOrNull()
+        if (payload == null) {
+            result.success(false)
+            return
+        }
+        reflowPending = true
+        val id = ++reflowId
+        val end = SystemClock.uptimeMillis() + 1500
+        fun current() = !disposed && !destroyed && ready && reflowPending && id == reflowId
+        fun finish(applied: Boolean?) {
+            if (!current()) return
+            reflowPending = false
+            result.success(applied)
+        }
+        fun pollReflow() {
+            if (!current()) return
+            if (SystemClock.uptimeMillis() >= end) {
+                finish(null) // unknown outcome; Dart will not assume it applied
+                return
+            }
+            web.evaluateJavascript("window.miauTakeLocalReflow?.($id)") { value ->
+                if (!current()) return@evaluateJavascript
+                when (value) {
+                    "true" -> finish(true)
+                    "false" -> finish(false)
+                    else -> clock.postDelayed({ pollReflow() }, 40)
+                }
+            }
+        }
+        web.evaluateJavascript("window.miauRequestLocalReflow?.($id,${JSONObject.quote(payload)})") { accepted ->
+            if (!current()) return@evaluateJavascript
+            if (accepted == "true") pollReflow() else finish(false)
+        }
+    }
+
     private fun prepare(input: Any?): String {
         val payload = input as Map<*, *>
         val parts = payload["parts"] as List<*>
@@ -392,6 +456,7 @@ private class EpubFontView(
             json.put("target", JSONObject().put("block", block).put("utf16", utf16))
         }
         prepareTheme(payload["theme"])?.let { json.put("theme", it) }
+        partCount = parts.size
         return Base64.encodeToString(json.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 

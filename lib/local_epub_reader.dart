@@ -3719,6 +3719,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 onScroll,
                 onTap,
                 onStatus: onStatus,
+                stillAllowed: () =>
+                    mounted &&
+                    index == _page &&
+                    generation == _previewGeneration &&
+                    widget.positionStillValid?.call() != false,
               );
             }
             return host?.call(context, section, fallback, onScroll, onTap) ??
