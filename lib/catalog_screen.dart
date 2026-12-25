@@ -2584,9 +2584,11 @@ class _DiscoverPageState extends State<DiscoverPage>
     final problem = dedicatedBrowse
         ? errors[comicKey]
         : (useComicCatalog ? errors[comicKey] : null) ?? errors[key];
-    final sectionLoading = loading.contains(key) ||
+    final sectionLoading =
+        loading.contains(key) ||
         (!dedicatedBrowse && useComicCatalog && loading.contains(comicKey));
-    final sectionCached = cache.containsKey(key) ||
+    final sectionCached =
+        cache.containsKey(key) ||
         (!dedicatedBrowse && useComicCatalog && cache.containsKey(comicKey));
     final raw = dedicatedBrowse
         ? (cache[comicKey] ?? <MediaEntry>[])
@@ -2621,7 +2623,8 @@ class _DiscoverPageState extends State<DiscoverPage>
               ? GutenbergLocalCatalog.installed?.containsWork(entry) == true
               : confirmedOffers[entry.id] == true);
     }).toList();
-    if (comics && !_showComics &&
+    if (comics &&
+        !_showComics &&
         (onlySubscriptions || (!dedicatedBrowse && filtered.isEmpty))) {
       return const SizedBox.shrink();
     }
@@ -2666,7 +2669,9 @@ class _DiscoverPageState extends State<DiscoverPage>
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (dedicatedBrowse)
-          const Text('Fonte: AniList. Outros quadrinhos podem aparecer na busca.'),
+          const Text(
+            'Fonte: AniList. Outros quadrinhos podem aparecer na busca.',
+          ),
         if (problem != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
