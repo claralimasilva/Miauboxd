@@ -49,6 +49,7 @@ test('actual host strict readiness falls back, closes frame and wipes untransfer
     assert.equal(ready,0);
     assert.equal(fallback,1);
     assert.equal(frame.style.visibility,'hidden');
+    assert.doesNotMatch(frame.srcdoc, /unsafe-inline/);
     assert.equal(messages.at(-1)[0].type,'miau:close');
     assert.deepEqual([...bytes],[0,0,0]);
     callbacks.get('message')({source:frame.contentWindow,origin:'null',
@@ -172,4 +173,19 @@ test('section document applies sanitized theme and block styles and rejects inva
     parts: [{tag: 'p', text: 'A', alias: 'MiauFace1', weight: 400}],
   });
   assert.equal(bad.sent.at(-1).type, 'miau:failed');
+
+  const web = await runChild({
+    type: 'miau:section',
+    fonts: [{alias: 'MiauFace1', permission: 4, weight: 400, bytes: makeFace(4)}],
+    parts: [{tag: 'p', text: 'A', alias: 'MiauFace1', weight: 400}],
+  });
+  assert.equal(web.sent.at(-1).type, 'miau:ready');
+  assert.equal(web.bodyChildren[0].tag, 'p');
+  assert.equal(web.rootProps.size, 0);
+  const webFs0 = await runChild({
+    type: 'miau:section',
+    fonts: [{alias: 'MiauFace1', permission: 0, weight: 400, bytes: makeFace(0)}],
+    parts: [{tag: 'p', text: 'A', alias: 'MiauFace1', weight: 400}],
+  });
+  assert.equal(webFs0.sent.at(-1).type, 'miau:failed');
 });

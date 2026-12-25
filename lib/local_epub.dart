@@ -442,8 +442,7 @@ class LocalEpub {
             }
             return fontByPath[path] = alias;
           }
-          if (isolatedTemporaryFonts &&
-              (permission == 0 || permission == 4 || permission == 8)) {
+          if (isolatedTemporaryFonts && (permission == 4 || permission == 8)) {
             final alias = 'miau-temp-${sha256.convert(font)}';
             if (!temporaryFonts.containsKey(alias) &&
                 temporaryFonts.length >= 6) {
@@ -453,11 +452,7 @@ class LocalEpub {
               alias,
               () => (
                 bytes: Uint8List.fromList(font).asUnmodifiableView(),
-                permission: permission == 0
-                    ? 0
-                    : permission == 4
-                    ? 4
-                    : 8,
+                permission: permission == 4 ? 4 : 8,
               ),
             );
             return fontByPath[path] = alias;
@@ -521,7 +516,7 @@ class LocalEpub {
             (href) => bundledStyle(path, href),
             loadFont,
             null,
-            isolatedTemporaryFonts,
+            preserveNativeFallbackFonts,
           ),
         );
         occurrences.add(chapter == null ? null : (path, chapters.length));

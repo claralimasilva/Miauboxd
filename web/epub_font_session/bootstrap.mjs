@@ -11,7 +11,7 @@ const localSource = async (name) => {
   if (source.length > 64000) throw Error('Unexpected renderer asset size');
   return source;
 };
-const style = Array.from({length: 6}, (_, i) => {
+const androidStyle = Array.from({length: 6}, (_, i) => {
   const alias = 'MiauFace' + (i + 1);
   return '[data-face="' + alias + '"]{font-family:' + alias + ',serif}';
 }).join('') +
@@ -20,6 +20,13 @@ const style = Array.from({length: 6}, (_, i) => {
   'margin:0;padding:var(--miau-top-margin,8px) var(--miau-side-margin,18px) 0;box-sizing:border-box}'+
   '.miau-column{max-width:680px;margin:0 auto}'+
   'p{margin:.45em 0}h2{font-size:1.25em;font-weight:400}blockquote{margin:1em;font-style:italic}.bold{font-weight:700}';
+
+const webStyle = Array.from({length: 6}, (_, i) => {
+  const alias = 'MiauFace' + (i + 1);
+  return '[data-face="' + alias + '"]{font-family:' + alias + '}';
+}).join('') +
+  ':root{color-scheme:light dark}body{font:18px/1.65 serif;margin:8px 18px 32px}'+
+  'p{margin:.45em 0}h2{font-size:1.25em}blockquote{margin:1em}.bold{font-weight:700}';
 
 // Android preview must refuse partially loaded faces. Web's existing
 // experimental contract is unchanged unless it explicitly opts in.
@@ -31,7 +38,7 @@ export function allRequiredFacesReady(snapshot, result) {
     loaded.length === expected.length && expected.every(alias => loaded.includes(alias));
 }
 
-let sourceDocument;
+const sourceDocuments = new Map();
 globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap, strictFaces = false) => {
   let cancelled = false;
   let close;
@@ -49,13 +56,16 @@ globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, on
     wipeUndelivered();
     if (!cancelled) onFallback();
   };
-  sourceDocument ??= Promise.all([
-    localSource('transient_font_session.mjs'),
-    localSource('section_document.mjs'),
-  ]).then(([session, section]) => isolatedSectionDocument(
-    session.replace(/^export /gm, '') + '\n' + section, style,
-  ));
-  sourceDocument.then((doc) => {
+  if (!sourceDocuments.has(strictFaces)) {
+    sourceDocuments.set(strictFaces, Promise.all([
+      localSource('transient_font_session.mjs'),
+      localSource('section_document.mjs'),
+    ]).then(([session, section]) => isolatedSectionDocument(
+      session.replace(/^export /gm, '') + '\n' + section,
+      strictFaces ? androidStyle : webStyle,
+    )));
+  }
+  sourceDocuments.get(strictFaces).then((doc) => {
     if (cancelled) return;
     close = mountIsolatedSection(container, doc, snapshot, {
       ready: (result) => {

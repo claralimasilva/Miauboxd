@@ -61,7 +61,7 @@ addEventListener('message', async (event) => {
     send('miau:failed');
     return;
   }
-  const available = new Set(await session.open(fonts));
+  const available = new Set(await session.open(fonts, theme != null));
   if (closing) return;
   if (available.size === 0) { send('miau:failed'); return; }
   if (theme) {
@@ -74,8 +74,8 @@ addEventListener('message', async (event) => {
     rootStyle.setProperty('--miau-side-margin', `${theme.sideMargin}px`);
     rootStyle.setProperty('--miau-top-margin', `${theme.topMargin}px`);
   }
-  const column = document.createElement('div');
-  column.className = 'miau-column';
+  const column = theme ? document.createElement('div') : document.body;
+  if (theme) column.className = 'miau-column';
   const blocks = [];
   for (const part of parts) {
     const node = document.createElement(part.tag);
@@ -83,7 +83,7 @@ addEventListener('message', async (event) => {
     // Use only loaded aliases and fixed weights, never ebook CSS or URLs.
     if (available.has(part.alias)) node.dataset.face = part.alias;
     if (part.weight === 700) node.classList.add('bold');
-    if (part.style) {
+    if (theme && part.style) {
       const s = part.style;
       if (s.align) node.style.textAlign = s.align;
       if (s.indent > 0) node.style.textIndent = `${s.indent}px`;
@@ -95,7 +95,7 @@ addEventListener('message', async (event) => {
     column.append(node);
     blocks.push(node);
   }
-  document.body.append(column);
+  if (theme) document.body.append(column);
   let revealed = false;
   if (target && Number.isInteger(target.block) && blocks[target.block]) {
     const node = blocks[target.block].firstChild;
