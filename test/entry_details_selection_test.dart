@@ -990,7 +990,8 @@ void main() {
             expect(
               lookups,
               1,
-              reason: 'Catalog match must reach the metadata lookup; '
+              reason:
+                  'Catalog match must reach the metadata lookup; '
                   'feedback: ${feedbackTexts.map((text) => text.data).join(', ')}',
             );
             expect(tester.widget<ListTile>(action).enabled, isFalse);
