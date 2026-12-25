@@ -128,6 +128,7 @@ void main() {
       expect(fixedBottom(), 32);
       await tester.tapAt(const Offset(10, 24));
       await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byType(AppBar), findsNothing);

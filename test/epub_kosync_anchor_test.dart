@@ -8,6 +8,7 @@ import 'package:miauboxd/local_epub_reader.dart';
 import 'package:miauboxd/kosync_progress_preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'epub_reader_test_controls.dart';
 import 'local_epub_test.dart' show epub;
 
 void main() {
@@ -262,6 +263,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(prepared, 0);
+      expect(find.byTooltip('Aparência da leitura'), findsNothing);
+      await showEpubControls(tester);
       Future<void> openSend() async {
         await tester.tap(find.byTooltip('Aparência da leitura'));
         await tester.pumpAndSettle();
@@ -323,6 +326,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byTooltip('Aparência da leitura'), findsNothing);
+    await showEpubControls(tester);
     await tester.tap(find.byTooltip('Aparência da leitura'));
     await tester.pumpAndSettle();
     final action = find.text('Enviar posição ao KOSync');

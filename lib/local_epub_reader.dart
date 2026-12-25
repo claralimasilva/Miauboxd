@@ -2366,7 +2366,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   Future<void> _chooseAppearance() async {
     final send = await showModalBottomSheet<bool>(
       context: context,
-      isScrollControlled: true,
+      // Preserve the normal sheet; the preview needs more room.
+      isScrollControlled: widget.loadAndroidPreviewBook != null,
       showDragHandle: true,
       builder: (context) => StatefulBuilder(
         builder: (context, refresh) {
