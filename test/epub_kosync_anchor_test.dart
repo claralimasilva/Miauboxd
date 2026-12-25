@@ -264,6 +264,84 @@ void main() {
     expect(writes, ['epub-v1:1']);
   });
 
+  testWidgets('manual KOSync returns to the start of the same section', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(350, 430));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final book = LocalEpub.parse(
+      epub(
+        firstChapter:
+            '<html><body><p>${List.filled(160, 'palavra').join(' ')}</p></body></html>',
+      ),
+    );
+    var calls = 0;
+    var prepared = 0;
+    final writes = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Leitura',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (location, _) async => writes.add(location),
+          lookupPosition: () async {
+            calls++;
+            return (anchor: (chapter: 0, paragraph: 0, offset: 0), fraction: 0.0);
+          },
+          prepareSendPosition: (_, _, _) async {
+            prepared++;
+            return null;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.text('Continuar de onde parou?'), findsNothing);
+
+    final body = find.byKey(const PageStorageKey('epub-text-0'));
+    double offset() => tester
+        .state<ScrollableState>(
+          find.descendant(of: body, matching: find.byType(Scrollable)).first,
+        )
+        .position
+        .pixels;
+    await tester.drag(body, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    final scrolled = offset();
+    expect(scrolled, greaterThan(40));
+
+    Future<void> lookup() async {
+      final appearance = find.byTooltip('Aparência da leitura');
+      if (appearance.evaluate().isEmpty) await showEpubControls(tester);
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      final action = find.text('Buscar posição no KOSync');
+      await tester.ensureVisible(action);
+      await tester.tap(action.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Continuar de onde parou?'), findsOneWidget);
+    }
+
+    await lookup();
+    expect(calls, 2);
+    expect(offset(), closeTo(scrolled, 1));
+    await tester.tap(find.text('Ficar aqui'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(scrolled, 1));
+
+    await lookup();
+    expect(calls, 3);
+    await tester.tap(find.text('Ir para a posição'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(0, 1));
+    expect(writes, isEmpty);
+    expect(prepared, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'failed lookup, changed account and reopening never send automatically',
     (tester) async {

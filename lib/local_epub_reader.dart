@@ -3014,12 +3014,24 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       return;
     }
     if (target == (_page, 0, 0)) {
-      if (manual) {
+      // The current section alone cannot establish the vertical position.
+      // Keep automatic opening unchanged; manual lookup needs evidence that
+      // this native viewport is actually at its start. With an isolated
+      // renderer (or no measurable viewport), ask before moving instead.
+      if (!manual) return;
+      final nativeContext = _selectionKeys[_page]?.currentContext;
+      final scroll = nativeContext == null
+          ? null
+          : Scrollable.maybeOf(nativeContext, axis: Axis.vertical)?.position;
+      if (scroll != null &&
+          scroll.hasContentDimensions &&
+          !scroll.isScrollingNotifier.value &&
+          scroll.pixels <= scroll.minScrollExtent + 0.5) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           const SnackBar(content: Text('Você já está na posição do KOSync.')),
         );
+        return;
       }
-      return;
     }
     _centerToggle?.cancel();
     final move = await showDialog<bool>(
