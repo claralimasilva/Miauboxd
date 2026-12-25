@@ -129,6 +129,82 @@ void main() {
     },
   );
 
+  testWidgets('appearance stays in the lower half with live 2x preview', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final changes = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Livro',
+          book: LocalEpub.parse(epub()),
+          initialLocation: 'epub-v1:0',
+          onChange: (location, _) async => changes.add(location),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final paragraph = find.text('Olá mundo é bonito.');
+    final originalSize = tester.widget<Text>(paragraph).style!.fontSize!;
+    final originalLeft = tester.getTopLeft(paragraph).dx;
+    await showEpubControls(tester);
+    await tester.tap(find.byTooltip('Aparência da leitura'));
+    await tester.pumpAndSettle();
+
+    final viewport = find.byKey(const ValueKey('epub-appearance-viewport'));
+    expect(viewport, findsOneWidget);
+    expect(tester.getTopLeft(viewport).dy, greaterThanOrEqualTo(319));
+    expect(tester.getSize(viewport).height, lessThanOrEqualTo(321));
+    expect(tester.getTopLeft(paragraph).dy, lessThan(320));
+    final margin = find.byKey(const ValueKey('Margem lateral'));
+    await tester.ensureVisible(margin);
+    await tester.pumpAndSettle();
+    final marginBounds = tester.getRect(margin);
+    await tester.tapAt(Offset(marginBounds.right - 40, marginBounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(paragraph).dx, greaterThan(originalLeft));
+    expect(viewport, findsOneWidget);
+
+    final font = find.byWidgetPredicate(
+      (widget) => widget is Slider && widget.min == 14 && widget.max == 34,
+    );
+    await tester.ensureVisible(font);
+    await tester.pumpAndSettle();
+    final fontBounds = tester.getRect(font);
+    await tester.tapAt(Offset(fontBounds.right - 40, fontBounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(paragraph).style!.fontSize, greaterThan(originalSize));
+    expect(viewport, findsOneWidget);
+    expect(changes, isEmpty);
+
+    // Recalculate the cap on rotation and when the available space shrinks.
+    tester.view.physicalSize = const Size(640, 320);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(viewport).height, lessThanOrEqualTo(161));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 120);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(viewport).height, lessThanOrEqualTo(101));
+    expect(tester.getBottomLeft(viewport).dy, lessThanOrEqualTo(201));
+    tester.view.viewInsets = const FakeViewPadding();
+    await tester.pumpAndSettle();
+
+    final close = find.byTooltip('Fechar aparência');
+    await tester.ensureVisible(close);
+    await tester.pumpAndSettle();
+    await tester.tap(close.hitTestable());
+    await tester.pumpAndSettle();
+    expect(viewport, findsNothing);
+    expect(changes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'restores appearance and keeps it independent of reading progress',
     (tester) async {
@@ -163,7 +239,10 @@ void main() {
             .value,
         isTrue,
       );
-      await tester.tap(find.text('Estilo do livro'));
+      final style = find.text('Estilo do livro');
+      await tester.ensureVisible(style);
+      await tester.pumpAndSettle();
+      await tester.tap(style.hitTestable());
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
       expect(

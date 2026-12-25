@@ -2480,9 +2480,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   Future<void> _chooseAppearance() async {
     final send = await showModalBottomSheet<bool>(
       context: context,
-      // Preserve the normal sheet; the preview needs more room.
-      isScrollControlled: widget.loadAndroidPreviewBook != null,
-      showDragHandle: true,
+      // Keep modal focus and prevent accidental turns, but leave the text
+      // visible for a live preview of appearance changes.
+      isScrollControlled: true,
+      useSafeArea: true,
+      barrierColor: Colors.transparent,
+      enableDrag: false,
+      showDragHandle: false,
       builder: (context) => StatefulBuilder(
         builder: (context, refresh) {
           void change(VoidCallback edit) {
@@ -2515,16 +2519,45 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ],
           );
 
-          return SafeArea(
+          Widget halfSheet({required Widget child}) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: FractionallySizedBox(
+                key: const ValueKey('epub-appearance-viewport'),
+                heightFactor: 0.5,
+                alignment: Alignment.bottomCenter,
+                child: child,
+              ),
+            ),
+          );
+
+          return halfSheet(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Aparência da leitura',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            'Aparência da leitura',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Fechar aparência',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
                   ),
                   if (widget.prepareSendPosition != null)
                     ListTile(
