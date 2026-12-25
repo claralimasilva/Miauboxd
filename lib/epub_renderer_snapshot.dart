@@ -44,6 +44,7 @@ final class EpubRendererSnapshot {
       String text,
       String tag,
       String? alias,
+      String? genericFamily,
       int weight,
       EpubSnapshotBlockStyle? style,
     })
@@ -53,6 +54,8 @@ final class EpubRendererSnapshot {
   faces;
   final EpubSectionTarget? target;
   final EpubSnapshotTheme? theme;
+
+  static const genericFamilies = {'serif', 'sans-serif', 'monospace'};
 
   static bool _validScalar(double value, double min, double max) =>
       value.isFinite && value >= min && value <= max;
@@ -89,6 +92,7 @@ final class EpubRendererSnapshot {
     Map<String, EpubTemporaryAsset> localAssets, {
     EpubSectionTarget? target,
     EpubSnapshotTheme? theme,
+    Map<int, String> fallbackFamilies = const {},
   }) {
     if (parts.isEmpty || parts.length > 500) return null;
     if (theme != null && !_validTheme(theme)) return null;
@@ -111,13 +115,14 @@ final class EpubRendererSnapshot {
             String text,
             String tag,
             String? alias,
+            String? genericFamily,
             int weight,
             EpubSnapshotBlockStyle? style,
           })
         >[];
     final aliases = <(String, int), String>{};
     var byteBudget = 3 * 1024 * 1024;
-    for (final part in parts) {
+    for (final (index, part) in parts.indexed) {
       final key = part.assetKey;
       final asset = key == null ? null : localAssets[key];
       String? alias;
@@ -155,6 +160,9 @@ final class EpubRendererSnapshot {
           EpubSnapshotRole.quote => 'blockquote',
         },
         alias: alias,
+        genericFamily: genericFamilies.contains(fallbackFamilies[index])
+            ? fallbackFamilies[index]
+            : null,
         weight: part.weight,
         style: part.style,
       ));

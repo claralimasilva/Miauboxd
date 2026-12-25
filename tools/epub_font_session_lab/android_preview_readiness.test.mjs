@@ -142,6 +142,7 @@ test('section document applies sanitized theme and block styles and rejects inva
         tag: 'p',
         text: 'Capítulo 1',
         alias: 'MiauFace1',
+        genericFamily: 'monospace',
         weight: 700,
         style: {align: 'center', indent: 0, topMargin: 12, rightMargin: 0, bottomMargin: 10, leftMargin: 0},
       },
@@ -162,6 +163,7 @@ test('section document applies sanitized theme and block styles and rejects inva
   const column = ok.bodyChildren[0];
   assert.equal(column.className, 'miau-column');
   assert.equal(column.children[0].dataset.face, 'MiauFace1');
+  assert.equal(column.children[0].style.fontFamily, 'MiauFace1, monospace');
   assert.equal(column.children[0].style.textAlign, 'center');
   assert.equal(column.children[1].dataset.face, 'MiauFace2');
   assert.equal(column.children[1].style.textIndent, '20px');

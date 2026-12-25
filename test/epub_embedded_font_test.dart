@@ -37,6 +37,7 @@ Uint8List _book({
   bool legacyStyles = false,
   bool withTitles = false,
   bool paragraphTitle = false,
+  bool nestedTitle = false,
   String? stylesheetMedia,
 }) {
   final archive = Archive()
@@ -59,6 +60,7 @@ Uint8List _book({
       <body class="leitura">
         ${withTitles ? (paragraphTitle ? '<p class="letraTitulo">AAAA AAA</p>' : '<h2><span class="letraTitulo">AAAA AAA</span></h2>') : ''}
         <p>AAAA</p>
+        ${nestedTitle ? '<p class="capitulo"><span>AA AAAA</span></p>' : ''}
         ${withTitles ? '<div role="heading" class="letraTitulo">AAA AAA</div>' : ''}
       </body></html>
     '''),
@@ -68,6 +70,11 @@ Uint8List _book({
       @font-face {font-family: "Miau Fixture"; src: ${src ?? "url('../Fonts/Title.ttf') format('truetype')"};}
       ${legacyStyles ? 'body.leitura p' : 'p'} { font-family: 'Miau Fixture', serif; margin: 0 24px; }
       ${withTitles ? "@font-face { font-family: 'Miau Outra'; font-weight: 700; src: url('../Fonts/Heading.ttf'); } body.leitura .letraTitulo { font-family: 'Miau Outra', serif; font-weight: 700; }" : ''}
+      ${nestedTitle ? """
+      @font-face { font-family: ReaderTitle; font-weight: 700;
+        src: url('../Fonts/Missing.ttf'), url('../Fonts/Heading.ttf') format('truetype'); }
+      p.capitulo > span { font-family: ReaderTitle, monospace; font-weight: bold; }
+      """ : ''}
     '''),
     )
     ..addFile(ArchiveFile.bytes('OPS/Fonts/Title.ttf', font ?? _font));
@@ -160,12 +167,7 @@ $manifest
     expect(chapter.css[0]['font-family'], alias(5));
     expect(chapter.css[1]['font-family'], alias(6));
     expect(chapter.css[2]['font-family'], alias(4));
-    expect(
-      chapter.css.every(
-        (style) => !style.containsKey(LocalBookCss.fontFallbacksKey),
-      ),
-      isTrue,
-    );
+    expect(chapter.css.first[LocalBookCss.fontFallbacksKey], ['serif']);
     expect(book.embeddedFonts.keys, unorderedEquals([0, 4, 5, 6].map(alias)));
     final loadedBytes = book.embeddedFonts.values.fold<int>(
       0,
@@ -470,7 +472,7 @@ $manifest
         _book(src: "url('../../../OPS/Fonts/Title.ttf')"),
         _book(src: "url('../Fonts/Title.ttf?changed')"),
         _book(src: "url('../Fonts/Title.ttf#frag')"),
-        _book(src: "local('Miau Fixture'), url('../Fonts/Title.ttf')"),
+        _book(src: "local('Miau Fixture'), url('../Fonts/Missing.ttf')"),
         _book(declared: false),
         _book(font: Uint8List(24)),
         _book(font: Uint8List(1024 * 1024 + 1)),
@@ -567,11 +569,24 @@ $manifest
       expect(written, isEmpty);
     },
   );
+  test('nested chapter title keeps CSS fallback when both sources fail', () {
+    final book = LocalEpub.parse(
+      _book(withTitles: true, nestedTitle: true, titleFont: Uint8List(24)),
+    );
+    final chapter = book.chapters.single;
+    expect(chapter.paragraphs[2], 'AA AAAA');
+    expect(chapter.css[2]['font-family'], 'monospace');
+    expect(chapter.css[2]['font-weight'], 700);
+    expect(chapter.css[1]['font-family'], book.embeddedFonts.keys.single);
+  });
+
   testWidgets(
     'chapter titles select their own local face without changing prose',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
+      final book = LocalEpub.parse(
+        _book(legacyStyles: true, withTitles: true, nestedTitle: true),
+      );
       final bodyFamily = 'miau-file-${sha256.convert(_font)}';
       final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
       expect(
@@ -583,11 +598,13 @@ $manifest
       expect(chapter.blocks, [
         LocalEpubBlock.heading,
         LocalEpubBlock.prose,
+        LocalEpubBlock.prose,
         LocalEpubBlock.heading,
       ]);
       expect(chapter.css.map((style) => style['font-family']), [
         titleFamily,
         bodyFamily,
+        titleFamily,
         titleFamily,
       ]);
       expect(chapter.css.first['font-weight'], 700);
@@ -652,6 +669,16 @@ $manifest
 
       expect(glyphAdvance('AAAA AAA'), closeTo(0.65, 0.025));
       expect(glyphAdvance('AAAA'), closeTo(0.60, 0.025));
+      expect(glyphAdvance('AA AAAA'), closeTo(0.65, 0.025));
+      expect(style('AA AAAA')?.fontWeight, FontWeight.bold);
+      expect(style('AA AAAA')?.fontFamilyFallback, ['monospace']);
+      await tester.pumpWidget(const SizedBox());
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': '{"originalFonts":false}',
+      });
+      await open();
+      expect(style('AAAA AAA')?.fontFamily, isNot(titleFamily));
+      expect(style('AAAA')?.fontFamily, isNot(bodyFamily));
       await tester.pumpWidget(const SizedBox());
       SharedPreferences.setMockInitialValues({
         'epub_reader_appearance_v1': '{"family":"monospace"}',
@@ -713,7 +740,7 @@ $manifest
   });
 
   testWidgets(
-    'menu A preview keeps customized appearance, margins and font size without altering preferences or position',
+    'enabling and disabling original fonts in menu A persists the preference and preserves custom appearance and position',
     (tester) async {
       Uint8List permit(Uint8List source, int permission) {
         final bytes = Uint8List.fromList(source);
@@ -751,9 +778,11 @@ $manifest
         ..addFile(
           ArchiveFile.string('OPS/styles/ch.css', '''
 @font-face { font-family: "BodyFace"; src: url("../Fonts/Body.ttf"); }
-@font-face { font-family: "TitleFace"; font-weight: 700; src: url("../Fonts/Heading.ttf"); }
+@font-face { font-family: "TitleFace"; font-weight: 700;
+  src: url("../Fonts/Missing.ttf"), url("../Fonts/Heading.ttf"); }
 p { font-family: "BodyFace", serif; text-align: justify; text-indent: 20px; }
-p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center; text-indent: 0; }
+p.titcap { text-align: center; text-indent: 0; }
+p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
 '''),
         )
         ..addFile(
@@ -767,7 +796,7 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
           ArchiveFile.string(
             'OPS/ch2.xhtml',
             '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
-                '<body><p class="titcap">AAAA AAA</p><p>$longProse</p></body></html>',
+                '<body><p class="titcap"><span>AAAA AAA</span></p><p>$longProse</p></body></html>',
           ),
         )
         ..addFile(ArchiveFile.bytes('OPS/Fonts/Body.ttf', bodyBytes))
@@ -792,7 +821,8 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
 
       const savedAppearance =
           '{"appearance":"sepia","font":24,"spacing":1.8,"spacingOverride":true,'
-          '"fileColors":false,"leftAlign":true,"sideMargin":28,"topMargin":16,"bottomMargin":40}';
+          '"fileColors":false,"leftAlign":true,"sideMargin":28,"topMargin":16,'
+          '"bottomMargin":40,"originalFonts":false}';
       SharedPreferences.setMockInitialValues({
         'epub_reader_appearance_v1': savedAppearance,
       });
@@ -852,7 +882,7 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
         ),
       );
       await tester.pumpAndSettle();
-      // Normal open does not mount the isolated preview or parse temporary fonts.
+      // An explicit opt-out persists across reader opens.
       expect(previewLoads, 0);
       expect(
         find.byKey(const ValueKey('isolated-preview-active')),
@@ -886,7 +916,7 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
       );
       final toggle = find.widgetWithText(
         SwitchListTile,
-        'Prévia de fontes do EPUB (teste)',
+        'Fonte original do EPUB',
       );
       await tester.dragUntilVisible(toggle, sheetScroll, const Offset(0, -120));
       await tester.pumpAndSettle();
@@ -935,6 +965,7 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
       expect(activeSnapshot.faces.map((f) => f.permission), [4, 0]);
       expect(activeSnapshot.runs[0].alias, isNotNull);
       expect(activeSnapshot.runs[0].weight, 700);
+      expect(activeSnapshot.runs[0].genericFamily, 'monospace');
       expect(activeSnapshot.runs[0].style?.align, 'center');
       expect(activeSnapshot.runs[1].alias, isNotNull);
       expect(activeSnapshot.runs[1].style?.align, 'left');
@@ -972,11 +1003,6 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
         findsOneWidget,
       );
 
-      // Restore original saved preferences before checking that toggling preview
-      // itself never writes or alters SharedPreferences.
-      SharedPreferences.setMockInitialValues({
-        'epub_reader_appearance_v1': savedAppearance,
-      });
       await tester.dragUntilVisible(toggle, sheetScroll, const Offset(0, 120));
       await tester.pumpAndSettle();
       await tester.tap(toggle);
@@ -987,7 +1013,12 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
         findsNothing,
       );
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('epub_reader_appearance_v1'), savedAppearance);
+      final preferences = jsonDecode(
+        prefs.getString('epub_reader_appearance_v1')!,
+      );
+      expect(preferences['originalFonts'], isFalse);
+      expect(preferences['appearance'], 'sepia');
+      expect(preferences['sideMargin'], 28);
       expect(written, isEmpty);
       expect(
         tester.state<ScrollableState>(readingScroll).position.pixels,
