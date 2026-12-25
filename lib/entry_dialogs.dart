@@ -1427,8 +1427,7 @@ class _EntryDialogState extends State<EntryDialog> {
                         title: title.text.trim(),
                       ),
                     ],
-                    if (friendsWork != null &&
-                        widget.onOpenFriendsWork != null)
+                    if (friendsWork != null && widget.onOpenFriendsWork != null)
                       ListTile(
                         leading: const Icon(Icons.group_outlined),
                         title: const Text('Ler com amigos'),

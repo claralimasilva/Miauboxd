@@ -945,11 +945,8 @@ class EpubDetailsActions extends StatefulWidget {
   final MiauEstanteDelivery? estanteDelivery;
   final bool estantePairing;
   final String? estanteAuthor;
-  final Widget Function(
-    Widget primary,
-    List<Widget> options,
-    bool hasFile,
-  )? actionLayout;
+  final Widget Function(Widget primary, List<Widget> options, bool hasFile)?
+  actionLayout;
 
   @override
   State<EpubDetailsActions> createState() => EpubDetailsActionsState();
@@ -1525,17 +1522,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
         label: const Text('Ler ebook'),
       );
       final attach = OutlinedButton.icon(
-        onPressed:
-            _busy || (!widget.saved && widget.ensureSaved == null)
+        onPressed: _busy || (!widget.saved && widget.ensureSaved == null)
             ? null
             : () => _choose(replacing: hasFile),
         icon: const Icon(Icons.attach_file_rounded),
         label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
       );
       final deviceActions = <Widget>[
-        if (widget.saved &&
-            !widget.fanfic &&
-            widget.estanteDelivery != null)
+        if (widget.saved && !widget.fanfic && widget.estanteDelivery != null)
           MiauEstanteActions(
             delivery: widget.estanteDelivery!,
             workId: widget.bookId,
@@ -1648,29 +1642,25 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
             : CrossAxisAlignment.start,
         children: [
           if (layout != null)
-            layout(
-              actions([hasFile ? read : attach]),
-              [
-                actions([
-                  ...deviceActions,
-                  if (hasFile) attach,
-                  ...additionalActions,
-                ]),
-                if (hasFile)
-                  ListTile(
-                    leading: Icon(
-                      Icons.delete_outline_rounded,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    title: const Text('Remover ebook local'),
-                    subtitle: const Text('A obra permanece na biblioteca'),
-                    enabled: !_busy,
-                    onTap: _busy ? null : _remove,
+            layout(actions([hasFile ? read : attach]), [
+              actions([
+                ...deviceActions,
+                if (hasFile) attach,
+                ...additionalActions,
+              ]),
+              if (hasFile)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
                   ),
-                if (hasFile) information,
-              ],
-              hasFile,
-            )
+                  title: const Text('Remover ebook local'),
+                  subtitle: const Text('A obra permanece na biblioteca'),
+                  enabled: !_busy,
+                  onTap: _busy ? null : _remove,
+                ),
+              if (hasFile) information,
+            ], hasFile)
           else
             actions([
               if (hasFile) read,

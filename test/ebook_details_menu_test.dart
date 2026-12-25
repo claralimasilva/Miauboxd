@@ -130,7 +130,10 @@ void main() {
         await tester.pump();
       });
       await waitFor(find.text('Remover ebook?'));
-      expect(find.textContaining('A obra continua na estante.'), findsOneWidget);
+      expect(
+        find.textContaining('A obra continua na estante.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Cancelar').last);
       await tester.pumpAndSettle();
       expect(deletedWorks, 0);
