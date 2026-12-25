@@ -61,6 +61,9 @@ List<String> classifyMangaPlatforms({
       normKitsu == 'manga' ||
       (normFormat == 'MANGA' && normCountry == 'JP')) {
     add('Mangá');
+  } else if (normFormat == 'MANGA') {
+    // The format is confirmed, but the geographic subtype is unknown.
+    add('Quadrinhos');
   }
 
   // Only tag as Webtoon when explicitly marked by provider tags or subtype.
@@ -75,7 +78,15 @@ List<String> classifyMangaPlatforms({
             tag == 'vertical scroll',
       );
   if (hasExplicitWebtoon) add('Webtoon');
-  if (labels.contains('One-shot') && normCountry == 'JP') add('Mangá');
+  if (labels.contains('One-shot')) {
+    if (normCountry == 'JP') {
+      add('Mangá');
+    } else if (normCountry == 'KR') {
+      add('Manhwa');
+    } else if (normCountry == 'CN' || normCountry == 'TW') {
+      add('Manhua');
+    }
+  }
 
   if (chapters != null && chapters > 0) add('$chapters cap.');
   if (volumes != null && volumes > 0) add('$volumes vol.');

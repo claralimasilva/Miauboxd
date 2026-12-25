@@ -1869,7 +1869,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       final entries = _currentSearchEntries(
         kind,
         cache[_chartKey(kind, 'popular', null, submitted)] ?? [],
-      ).where((entry) => discoverComicSubtypes(entry).isEmpty);
+      ).where((entry) => !isDiscoverComic(entry));
       if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) {
         relevance[workSearchCategory(kind)] = 2;
       } else if (entries.any(
@@ -2538,7 +2538,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     _openingWork = true;
     final term = submitted;
     try {
-      if (term.isNotEmpty && discoverComicSubtypes(entry).isEmpty) {
+      if (term.isNotEmpty && !isDiscoverComic(entry)) {
         await learnIntent(workSearchCategory(entry.kind), term);
       }
       if (!widget.deferDetails && isOnlineCatalogEntry(entry)) {
@@ -2581,13 +2581,14 @@ class _DiscoverPageState extends State<DiscoverPage>
         return false;
       }
       if (kind == MediaKind.book) {
-        final subtypes = discoverComicSubtypes(entry);
+        final classification = discoverComicClassification(entry);
         if (comics) {
           return !onlySubscriptions &&
-              subtypes.isNotEmpty &&
-              (_comicSubtype == null || subtypes.contains(_comicSubtype));
+              classification.isComic &&
+              (_comicSubtype == null ||
+                  classification.subtypes.contains(_comicSubtype));
         }
-        if (subtypes.isNotEmpty) return false;
+        if (classification.isComic) return false;
       }
       return !onlySubscriptions ||
           entry.kind == MediaKind.game ||

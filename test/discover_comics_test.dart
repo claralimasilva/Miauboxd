@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,72 @@ void main() {
     expect(classify(['Light Novel', 'Webtoon']), isEmpty);
     expect(classify(['Romance', '10 cap.']), isEmpty);
     expect(classifyMangaPlatforms(), isEmpty);
+  });
+
+  test('classifies explicit catalog paths without inferring from topics', () {
+    MediaEntry book(List<String> subjects) => MediaEntry(
+      id: 'fictional',
+      title: 'Teste',
+      kind: MediaKind.book,
+      genres: subjects,
+    );
+
+    expect(
+      discoverComicSubtypes(book(['Comics & Graphic Novels / Manga / General'])),
+      {DiscoverComicSubtype.manga},
+    );
+    expect(
+      discoverComicSubtypes(book(['Comics & Graphic Novels / General'])),
+      {DiscoverComicSubtype.hq},
+    );
+    expect(
+      discoverComicSubtypes(book(['Graphic novels', 'Manhwa', 'Webtoon'])),
+      {DiscoverComicSubtype.manhwa, DiscoverComicSubtype.webtoon},
+    );
+    expect(isDiscoverComic(book(['Manga'])), isFalse);
+    expect(isDiscoverComic(book(['Webtoon'])), isFalse);
+    expect(
+      isDiscoverComic(book(['Graphic novels -- History and criticism'])),
+      isFalse,
+    );
+    expect(
+      isDiscoverComic(book(['Graphic novels', 'Literary criticism'])),
+      isFalse,
+    );
+    expect(
+      isDiscoverComic(
+        book(['Comics & Graphic Novels / Manga / History and criticism']),
+      ),
+      isFalse,
+    );
+  });
+
+  test('keeps confirmed comics with no subtype in all comics only', () {
+    MediaEntry entry(String format, String country) => MediaEntry(
+      id: 'anilist:manga:42',
+      title: 'Teste',
+      kind: MediaKind.book,
+      platforms: classifyMangaPlatforms(
+        format: format,
+        countryOfOrigin: country,
+      ),
+    );
+
+    for (final (country, subtype) in [
+      ('JP', DiscoverComicSubtype.manga),
+      ('KR', DiscoverComicSubtype.manhwa),
+      ('CN', DiscoverComicSubtype.manhua),
+      ('TW', DiscoverComicSubtype.manhua),
+    ]) {
+      expect(discoverComicSubtypes(entry('ONE_SHOT', country)), {subtype});
+    }
+    for (final format in ['ONE_SHOT', 'MANGA']) {
+      final confirmed = entry(format, '');
+      expect(isDiscoverComic(confirmed), isTrue);
+      expect(discoverComicSubtypes(confirmed), isEmpty);
+    }
+    expect(isDiscoverComic(entry('NOVEL', 'KR')), isFalse);
+    expect(isDiscoverComic(entry('', '')), isFalse);
   });
 
   test(
@@ -121,7 +188,7 @@ void main() {
           .widgetList<DiscoverPosterCard>(cards)
           .map((card) => card.entry.id);
       await choose<int>('Quadrinhos');
-      expect(visibleIds(), containsAll(['hq', 'webtoon']));
+      expect(visibleIds(), containsAll(['hq', 'webtoon', 'generic']));
       expect(visibleIds(), isNot(contains('novel')));
       expect(visibleIds(), isNot(contains('unknown')));
       expect(catalog.comicLoads, 1);
@@ -140,6 +207,7 @@ void main() {
       expect(visibleIds(), containsAll(['novel', 'unknown']));
       expect(visibleIds(), isNot(contains('hq')));
       expect(visibleIds(), isNot(contains('webtoon')));
+      expect(visibleIds(), isNot(contains('generic')));
       expect(catalog.comicLoads, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -201,6 +269,14 @@ class _DiscoverCatalog extends Catalog {
   @override
   Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
     comicLoads++;
-    return [webtoon];
+    return [
+      webtoon,
+      MediaEntry(
+        id: 'generic',
+        title: 'Quadrinho sem origem',
+        kind: MediaKind.book,
+        platforms: classifyMangaPlatforms(format: 'MANGA'),
+      ),
+    ];
   }
 }
