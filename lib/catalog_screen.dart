@@ -2696,7 +2696,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             (sectionLoading || (!sectionCached && busy)))
           DiscoverSkeleton(
             key: ValueKey('discover-skeleton:$key'),
-            searchGrid: category != null && submitted.isNotEmpty,
+            searchGrid: category != null || _showComics,
           ),
         if (entries.isNotEmpty && sectionLoading)
           const Padding(
@@ -2718,7 +2718,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 );
               }
 
-              if (desktop || (category != null && submitted.isNotEmpty)) {
+              if (desktop || category != null || _showComics) {
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -3285,7 +3285,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                         page++;
                         load(append: true);
                       },
-                child: const Text('Carregar mais'),
+                child: Text(busy ? 'Carregando…' : 'Carregar mais'),
               ),
             const Text(
               'Dados: TMDB, AniList, Tenrai / MyAnimeList, Kitsu, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',

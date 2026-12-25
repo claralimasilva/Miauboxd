@@ -14,6 +14,86 @@ import 'package:miauboxd/manga_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('selected comics append a second vertical row, general shelf stays horizontal', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1100);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _PaginatedDiscoverCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('discover')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Quadrinhos — populares'),
+      300,
+      scrollable: scroll,
+    );
+    await tester.pumpAndSettle();
+    final shelf = find.byKey(
+      const ValueKey('discover-comics-section:book:comics:'),
+    );
+    final horizontal = find.byWidgetPredicate(
+      (widget) =>
+          widget is ListView && widget.scrollDirection == Axis.horizontal,
+    );
+    expect(find.descendant(of: shelf, matching: horizontal), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Escolher categoria'),
+      -300,
+      scrollable: scroll,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Escolher categoria'));
+    await tester.tap(find.byTooltip('Escolher categoria').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quadrinhos').last);
+    await tester.pumpAndSettle();
+    final grid = find.descendant(of: shelf, matching: find.byType(GridView));
+    expect(grid, findsOneWidget);
+    expect(find.descendant(of: shelf, matching: horizontal), findsNothing);
+    expect(tester.widget<GridView>(grid).childrenDelegate.estimatedChildCount, 3);
+    expect(catalog.comicLoads, 1);
+    final more = find.text('Carregar mais');
+    await tester.scrollUntilVisible(more, 250, scrollable: scroll);
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    expect(more.hitTestable(), findsOneWidget);
+    await tester.tap(more.hitTestable());
+    await tester.pumpAndSettle();
+    expect(catalog.comicLoads, 2);
+    expect(tester.widget<GridView>(grid).childrenDelegate.estimatedChildCount, 6);
+    final first = find.byWidgetPredicate(
+      (widget) => widget is DiscoverPosterCard && widget.entry.id == 'webtoon',
+    );
+    final second = find.byWidgetPredicate(
+      (widget) => widget is DiscoverPosterCard && widget.entry.id == 'page2-0',
+    );
+    expect(tester.getTopLeft(second).dy, greaterThan(tester.getTopLeft(first).dy));
+    expect(tester.getTopLeft(second).dx, closeTo(tester.getTopLeft(first).dx, 0.1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('uses explicit formats, including overlapping webtoon subtypes', () {
     Set<DiscoverComicSubtype> classify(List<String> labels) =>
         discoverComicSubtypes(
@@ -477,6 +557,23 @@ class _DiscoverCatalog extends Catalog {
         kind: MediaKind.book,
         platforms: classifyMangaPlatforms(format: 'MANGA'),
       ),
+    ];
+  }
+}
+
+class _PaginatedDiscoverCatalog extends _DiscoverCatalog {
+  @override
+  Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
+    if (page == 1) return super.discoverComics(query, page: page);
+    comicLoads++;
+    return [
+      for (var i = 0; i < 3; i++)
+        MediaEntry(
+          id: 'page$page-$i',
+          title: 'Quadrinho página $page — $i',
+          kind: MediaKind.book,
+          platforms: ['Mangá'],
+        ),
     ];
   }
 }
