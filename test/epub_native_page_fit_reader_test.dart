@@ -53,8 +53,9 @@ void main() {
     ) async {
       SharedPreferences.setMockInitialValues({});
       await tester.binding.setSurfaceSize(size);
-      tester.platformDispatcher.textScaleFactorTestValue =
-          size.width == 320 ? 2 : 1;
+      tester.platformDispatcher.textScaleFactorTestValue = size.width == 320
+          ? 2
+          : 1;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final writes = <String>[];
@@ -62,7 +63,10 @@ void main() {
       await tester.pumpAndSettle();
       final first = measuredClip(tester);
       expect(first.firstPaintedLine, isNotNull);
-      expect(first.measuredLines.length, greaterThan(first.paintedLines.length));
+      expect(
+        first.measuredLines.length,
+        greaterThan(first.paintedLines.length),
+      );
       final expected = first.measuredLines.map((l) => l.anchor!).toSet();
       expect(expected.length, first.measuredLines.length);
       final start = first.firstPaintedLine;
@@ -89,7 +93,10 @@ void main() {
           lastLine.bottom - firstPageOrigin,
           lessThanOrEqualTo(rendered.paintedBounds.height + .001),
         );
-        expect(rendered.paintedBounds.height, lessThanOrEqualTo(rendered.size.height));
+        expect(
+          rendered.paintedBounds.height,
+          lessThanOrEqualTo(rendered.size.height),
+        );
         for (final line in rendered.paintedLines) {
           expect(seen.add(line.anchor!), isTrue, reason: 'duplicate line $i');
         }
@@ -130,7 +137,10 @@ void main() {
       final current = measuredClip(tester);
       final target = locateEpubNativeLine(current.measuredLines, marker);
       expect(target, isNotNull);
-      expect(current.paintedLines.map((line) => line.anchor), contains(target!.anchor));
+      expect(
+        current.paintedLines.map((line) => line.anchor),
+        contains(target!.anchor),
+      );
       expect(writes, isEmpty);
     }
 
@@ -156,29 +166,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('fallback reflow retains the line actually reached by scrolling', (
-    tester,
-  ) async {
-    final reports = <EpubNativePageState>[];
-    Future<void> mount(double height) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2),
-              ),
-              child: Scaffold(
-                body: Center(
-                  child: SizedBox(
-                    width: 320,
-                    height: height,
-                    child: EpubNativePagedSection(
-                      section: 0,
-                      onChanged: reports.add,
-                      child: Text(
-                        List.generate(12, (i) => 'L$i').join(' '),
-                        style: const TextStyle(fontSize: 100, height: 1.2),
+  testWidgets(
+    'fallback reflow retains the line actually reached by scrolling',
+    (tester) async {
+      final reports = <EpubNativePageState>[];
+      Future<void> mount(double height) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      width: 320,
+                      height: height,
+                      child: EpubNativePagedSection(
+                        section: 0,
+                        onChanged: reports.add,
+                        child: Text(
+                          List.generate(12, (i) => 'L$i').join(' '),
+                          style: const TextStyle(fontSize: 100, height: 1.2),
+                        ),
                       ),
                     ),
                   ),
@@ -186,43 +196,43 @@ void main() {
               ),
             ),
           ),
-        ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await mount(550);
+      final original = reports.last.firstLine;
+      expect(original, isNotNull);
+      expect(reports.last.canFinish, isFalse);
+      await mount(180);
+      expect(find.textContaining('Paginação indisponível'), findsOneWidget);
+      expect(reports.last.hasNext, isTrue);
+      expect(reports.last.canFinish, isFalse);
+      final scroll = tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position;
+      await tester.fling(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+        1600,
       );
       await tester.pumpAndSettle();
-    }
-
-    await mount(550);
-    final original = reports.last.firstLine;
-    expect(original, isNotNull);
-    expect(reports.last.canFinish, isFalse);
-    await mount(180);
-    expect(find.textContaining('Paginação indisponível'), findsOneWidget);
-    expect(reports.last.hasNext, isTrue);
-    expect(reports.last.canFinish, isFalse);
-    final scroll = tester
-        .state<ScrollableState>(find.byType(Scrollable))
-        .position;
-    await tester.fling(
-      find.byType(SingleChildScrollView),
-      const Offset(0, -150),
-      1600,
-    );
-    await tester.pumpAndSettle();
-    expect(scroll.pixels, greaterThan(0));
-    final reached = reports.last.firstLine;
-    expect(reached, isNotNull);
-    expect(reached, isNot(original));
-    await mount(550);
-    expect(find.textContaining('Paginação indisponível'), findsNothing);
-    final rendered = measuredClip(tester);
-    final line = locateEpubNativeLine(rendered.measuredLines, reached!);
-    expect(line, isNotNull);
-    expect(
-      rendered.paintedLines.map((line) => line.anchor),
-      contains(line!.anchor),
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(scroll.pixels, greaterThan(0));
+      final reached = reports.last.firstLine;
+      expect(reached, isNotNull);
+      expect(reached, isNot(original));
+      await mount(550);
+      expect(find.textContaining('Paginação indisponível'), findsNothing);
+      final rendered = measuredClip(tester);
+      final line = locateEpubNativeLine(rendered.measuredLines, reached!);
+      expect(line, isNotNull);
+      expect(
+        rendered.paintedLines.map((line) => line.anchor),
+        contains(line!.anchor),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('fallback entering backward aligns end and reports real bounds', (
     tester,
@@ -232,9 +242,8 @@ void main() {
       MaterialApp(
         home: Builder(
           builder: (context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(2),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
             child: Scaffold(
               body: Center(
                 child: SizedBox(
@@ -290,8 +299,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
-      'epub_reader_appearance_v1':
-          '{"font":34,"spacing":2.2,"spacingOverride":true,"topMargin":72,"bottomMargin":72}',
+      'epub_reader_appearance_v1': '{"font":34,"spacing":2.2,"spacingOverride":true,"topMargin":72,"bottomMargin":72}',
     });
     await tester.binding.setSurfaceSize(const Size(320, 300));
     tester.platformDispatcher.textScaleFactorTestValue = 2;

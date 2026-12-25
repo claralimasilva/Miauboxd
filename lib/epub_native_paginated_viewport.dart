@@ -27,7 +27,9 @@ class _Layout {
   final List<_Sheet> sheets;
 
   int? indexAt(double offset) {
-    final index = sheets.indexWhere((sheet) => (sheet.offset - offset).abs() < .5);
+    final index = sheets.indexWhere(
+      (sheet) => (sheet.offset - offset).abs() < .5,
+    );
     return index < 0 ? null : index;
   }
 
@@ -245,8 +247,7 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
     }
     // Scroll notifications describe the real viewport; sample after paint.
     // Layout-only dimension changes do not replace the last proved marker.
-    if (notice is ScrollUpdateNotification ||
-        notice is ScrollEndNotification) {
+    if (notice is ScrollUpdateNotification || notice is ScrollEndNotification) {
       _fallbackCapturePending = true;
       _scheduleRefresh();
     }
@@ -353,7 +354,8 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
                     children: [
                       KeyedSubtree(key: _content, child: widget.child),
                       // Permit the last sheet to align its first line at the top.
-                      if (!_unsupported) SizedBox(height: constraints.maxHeight),
+                      if (!_unsupported)
+                        SizedBox(height: constraints.maxHeight),
                     ],
                   ),
                 ),
@@ -427,11 +429,13 @@ class EpubNativePageClipBox extends RenderProxyBox {
     if (!hasSize || root == null || !root.attached) return const [];
     final scroll = offset();
     return measureEpubNativeLines(this, [(index: section, root: root)])
-        .map((line) => (
-          anchor: line.anchor,
-          top: line.top + scroll,
-          bottom: line.bottom + scroll,
-        ))
+        .map(
+          (line) => (
+            anchor: line.anchor,
+            top: line.top + scroll,
+            bottom: line.bottom + scroll,
+          ),
+        )
         .toList();
   }
 
@@ -452,11 +456,13 @@ class EpubNativePageClipBox extends RenderProxyBox {
     var start = 0.0;
     for (var i = 0; i < lines.length; i++) {
       final relative = lines
-          .map((line) => (
-            anchor: line.anchor,
-            top: line.top - start,
-            bottom: line.bottom - start,
-          ))
+          .map(
+            (line) => (
+              anchor: line.anchor,
+              top: line.top - start,
+              bottom: line.bottom - start,
+            ),
+          )
           .toList();
       final plan = planEpubNativeSheet(relative, size.height);
       if (plan.unavailable) return null;

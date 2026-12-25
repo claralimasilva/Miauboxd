@@ -3,11 +3,8 @@ import 'package:flutter/rendering.dart' show RenderBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_native_flow.dart';
 
-EpubNativeLine line(int i, double top, double bottom) => (
-  anchor: (section: 0, block: 0, utf16: i),
-  top: top,
-  bottom: bottom,
-);
+EpubNativeLine line(int i, double top, double bottom) =>
+    (anchor: (section: 0, block: 0, utf16: i), top: top, bottom: bottom);
 
 /// The harness is deliberately separate from EpubReadingPage. It exercises one
 /// lazy, continuous vertical list and the same laid-out paragraphs with vertical
@@ -57,16 +54,17 @@ class _TestViewportState extends State<_TestViewport> {
   List<EpubNativeLine> get lines => measureEpubNativeLines(
     viewport,
     sectionKeys.entries
-        .map((entry) => (
-              index: entry.key,
-              root: entry.value.currentContext?.findRenderObject(),
-            ))
+        .map(
+          (entry) => (
+            index: entry.key,
+            root: entry.value.currentContext?.findRenderObject(),
+          ),
+        )
         .where((entry) => entry.root?.attached == true)
         .map((entry) => (index: entry.index, root: entry.root!)),
   );
 
-  EpubNativeSheet get sheet =>
-      planEpubNativeSheet(lines, viewport.size.height);
+  EpubNativeSheet get sheet => planEpubNativeSheet(lines, viewport.size.height);
 
   EpubNativeFlowAnchor? get firstVisible {
     for (final line in lines) {
@@ -161,11 +159,13 @@ void main() {
     var offset = 0.0;
     for (var i = 0; i < lines.length; i++) {
       final relative = lines
-          .map((line) => (
-                anchor: line.anchor,
-                top: line.top - offset,
-                bottom: line.bottom - offset,
-              ))
+          .map(
+            (line) => (
+              anchor: line.anchor,
+              top: line.top - offset,
+              bottom: line.bottom - offset,
+            ),
+          )
           .toList();
       final sheet = planEpubNativeSheet(relative, viewportHeight);
       expect(sheet.unavailable, isFalse);
@@ -191,8 +191,7 @@ void main() {
     expect(unaligned.unavailable, isTrue);
     expect(unaligned.oversized, isFalse);
     expect(
-      planEpubNativeSheet([line(0, 0, 24), line(1, 22, 44)], 84)
-          .unavailable,
+      planEpubNativeSheet([line(0, 0, 24), line(1, 22, 44)], 84).unavailable,
       isTrue,
     );
   });
@@ -229,8 +228,7 @@ void main() {
           allMeasured.addAll(measured.map((line) => line.anchor!));
           final visibleLines = measured.where(
             (line) =>
-                line.top >= -0.0001 &&
-                line.bottom <= sheet.clipBottom + 0.0001,
+                line.top >= -0.0001 && line.bottom <= sheet.clipBottom + 0.0001,
           );
           expect(visibleLines, isNotEmpty);
           for (final line in visibleLines) {
@@ -287,9 +285,7 @@ void main() {
       const _NativeHarness(page: false, scaler: TextScaler.noScaling),
     );
     await tester.pumpAndSettle();
-    final state = tester.state<_TestViewportState>(
-      find.byType(_TestViewport),
-    );
+    final state = tester.state<_TestViewportState>(find.byType(_TestViewport));
     for (var i = 0; i < 30 && state.firstVisible!.section < 1; i++) {
       await tester.drag(find.byType(ListView), const Offset(0, -550));
       await tester.pumpAndSettle();
@@ -309,42 +305,42 @@ void main() {
     expect(state.firstVisible, anchor);
     expect(state.sheet.unavailable, isFalse);
   });
-  testWidgets('reflow finds the same block and contains its old UTF-16 marker', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      const _NativeHarness(page: true, scaler: TextScaler.noScaling),
-    );
-    await tester.pumpAndSettle();
-    final state = tester.state<_TestViewportState>(
-      find.byType(_TestViewport),
-    );
-    final next = state.sheet.next!;
-    state.jumpTo(next);
-    await tester.pumpAndSettle();
-    final source = state.firstVisible!;
-    expect(source, next.anchor);
+  testWidgets(
+    'reflow finds the same block and contains its old UTF-16 marker',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        const _NativeHarness(page: true, scaler: TextScaler.noScaling),
+      );
+      await tester.pumpAndSettle();
+      final state = tester.state<_TestViewportState>(
+        find.byType(_TestViewport),
+      );
+      final next = state.sheet.next!;
+      state.jumpTo(next);
+      await tester.pumpAndSettle();
+      final source = state.firstVisible!;
+      expect(source, next.anchor);
 
-    // Reflow actual native layout (both width and font scale). The source
-    // marker is unchanged; the new wrapped sheet may start earlier in that
-    // same paragraph, which is why it must not be stored as a page number.
-    await tester.binding.setSurfaceSize(const Size(320, 711));
-    await tester.pumpWidget(
-      const _NativeHarness(page: true, scaler: TextScaler.linear(2)),
-    );
-    await tester.pumpAndSettle();
-    final target = locateEpubNativeLine(state.lines, source);
-    expect(target, isNotNull);
-    final wrapped = target!.anchor!;
-    expect(wrapped.section, source.section);
-    expect(wrapped.block, source.block);
-    expect(wrapped.utf16, lessThanOrEqualTo(source.utf16));
-    state.jumpTo(target);
-    await tester.pumpAndSettle();
-    expect(state.firstVisible, wrapped);
-    expect(state.sheet.unavailable, isFalse);
-  });
-
+      // Reflow actual native layout (both width and font scale). The source
+      // marker is unchanged; the new wrapped sheet may start earlier in that
+      // same paragraph, which is why it must not be stored as a page number.
+      await tester.binding.setSurfaceSize(const Size(320, 711));
+      await tester.pumpWidget(
+        const _NativeHarness(page: true, scaler: TextScaler.linear(2)),
+      );
+      await tester.pumpAndSettle();
+      final target = locateEpubNativeLine(state.lines, source);
+      expect(target, isNotNull);
+      final wrapped = target!.anchor!;
+      expect(wrapped.section, source.section);
+      expect(wrapped.block, source.block);
+      expect(wrapped.utf16, lessThanOrEqualTo(source.utf16));
+      state.jumpTo(target);
+      await tester.pumpAndSettle();
+      expect(state.firstVisible, wrapped);
+      expect(state.sheet.unavailable, isFalse);
+    },
+  );
 }

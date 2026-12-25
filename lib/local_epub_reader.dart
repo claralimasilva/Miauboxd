@@ -3884,7 +3884,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Widget _readerScaffold(BuildContext context, Widget? volumeSettings) {
-    final end = _page == _pages.length - 1 &&
+    final end =
+        _page == _pages.length - 1 &&
         (!_nativePageFit || _nativePageState?.canFinish == true);
     final chapterIndex = _pages[_page].chapter;
     final theme = Theme.of(context);
@@ -3998,7 +3999,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       children: [
                         IconButton(
                           tooltip: 'Página anterior',
-                          onPressed: _page == 0 &&
+                          onPressed:
+                              _page == 0 &&
                                   (!_nativePageFit ||
                                       _nativePageState?.hasPrevious != true)
                               ? null

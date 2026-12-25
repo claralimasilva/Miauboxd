@@ -36,12 +36,7 @@ EpubNativeSheet planEpubNativeSheet(
   double? stopAt,
 }) {
   if (!height.isFinite || height <= _epsilon) {
-    return (
-      clipBottom: 0.0,
-      next: null,
-      unavailable: true,
-      oversized: false,
-    );
+    return (clipBottom: 0.0, next: null, unavailable: true, oversized: false);
   }
   final limit = math.min(height, stopAt ?? height);
   if (!limit.isFinite || limit <= _epsilon) {
@@ -102,16 +97,10 @@ EpubNativeSheet planEpubNativeSheet(
     }
     seen = true;
   }
-  return (
-    clipBottom: limit,
-    next: null,
-    unavailable: !seen,
-    oversized: false,
-  );
+  return (clipBottom: limit, next: null, unavailable: !seen, oversized: false);
 }
 
-bool _overlaps(ui.Rect a, ui.Rect b) =>
-    a.top < b.bottom && b.top < a.bottom;
+bool _overlaps(ui.Rect a, ui.Rect b) => a.top < b.bottom && b.top < a.bottom;
 
 List<ui.Rect> _paragraphBands(RenderParagraph paragraph, String text) {
   final boxes = paragraph.getBoxesForSelection(
@@ -172,11 +161,7 @@ int? _lineOffset(RenderParagraph paragraph, String text, ui.Rect band) {
   }
 
   int? candidate;
-  for (final x in [
-    band.left + 0.01,
-    band.right - 0.01,
-    band.center.dx,
-  ]) {
+  for (final x in [band.left + 0.01, band.right - 0.01, band.center.dx]) {
     final hit = paragraph.getPositionForOffset(ui.Offset(x, band.center.dy));
     var offset = _runeStart(text, hit.offset);
     if (!inBand(offset) && offset > 0) {
@@ -228,7 +213,9 @@ List<EpubNativeLine> measureEpubNativeLines(
           return;
         }
         for (final band in bands) {
-          final offset = includeAnchors ? _lineOffset(object, text, band) : null;
+          final offset = includeAnchors
+              ? _lineOffset(object, text, band)
+              : null;
           final anchor = offset != null && seen.add((ordinal, offset))
               ? (section: section.index, block: ordinal, utf16: offset)
               : null;
