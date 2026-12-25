@@ -3,6 +3,25 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_query.dart';
 
 void main() {
+  test('duration filters only audiovisual categories', () {
+    for (final kind in [MediaKind.film, MediaKind.series, MediaKind.anime]) {
+      expect(libraryBrowserSupportsDuration(kind), isTrue);
+    }
+    for (final kind in [null, MediaKind.book, MediaKind.game]) {
+      expect(libraryBrowserSupportsDuration(kind), isFalse);
+    }
+  });
+
+  test('status filter and category validity', () {
+    final unread = MediaEntry(id: 'a', title: 'A', kind: MediaKind.book);
+    final read = MediaEntry(
+      id: 'b', title: 'B', kind: MediaKind.book, status: MediaStatus.completed,
+    );
+    expect(queryLibrary([unread, read], status: MediaStatus.completed), [read]);
+    expect(libraryBrowserStatuses(MediaKind.book), isNot(contains(MediaStatus.notGame)));
+    expect(libraryBrowserStatuses(MediaKind.game), contains(MediaStatus.notGame));
+  });
+
   test(
     'activity sort combines history and platform timestamps deterministically',
     () {
