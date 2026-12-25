@@ -999,9 +999,12 @@ $manifest
 
       // Restore auto font, then turn off preview in menu A without changing
       // reading position or saved preferences.
-      await tester.tap(find.text('Monoespaçada'));
+      final manualFont = find.text('Monoespaçada');
+      await tester.ensureVisible(manualFont);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Padrão do livro').last);
+      await tester.tap(manualFont.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Padrão do livro').hitTestable().last);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('isolated-preview-active')),
@@ -1029,7 +1032,9 @@ $manifest
         tester.state<ScrollableState>(readingScroll).position.pixels,
         closeTo(nativeOffset, 1),
       );
-      await tester.tap(toggle);
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle.hitTestable());
       await tester.pumpAndSettle();
       expect(previewLoads, 2);
     },

@@ -99,10 +99,16 @@ void main() {
       await showEpubControls(tester);
       await tester.tap(find.byTooltip('Aparência da leitura'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Evitar espaços largos entre palavras'));
+      final leftAlign = find.text('Evitar espaços largos entre palavras');
+      await tester.ensureVisible(leftAlign);
+      await tester.pumpAndSettle();
+      await tester.tap(leftAlign.hitTestable());
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(block).textAlign, TextAlign.left);
-      await tester.tap(find.text('Estilo do livro'));
+      final bookStyle = find.text('Estilo do livro');
+      await tester.ensureVisible(bookStyle);
+      await tester.pumpAndSettle();
+      await tester.tap(bookStyle.hitTestable());
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
