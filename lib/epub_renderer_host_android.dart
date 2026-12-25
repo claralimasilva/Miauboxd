@@ -13,6 +13,7 @@ Widget buildIsolatedEpubAndroidSection(
   VoidCallback onUserScroll,
   ValueChanged<Offset> onSingleTap, {
   ValueChanged<String>? onStatus,
+  int explicitTargetRevision = 0,
   bool Function()? stillAllowed,
   Widget Function(int, ValueChanged<int>)? platformViewForTesting,
 }) => _AndroidSection(
@@ -21,6 +22,7 @@ Widget buildIsolatedEpubAndroidSection(
   onUserScroll: onUserScroll,
   onSingleTap: onSingleTap,
   onStatus: onStatus,
+  explicitTargetRevision: explicitTargetRevision,
   stillAllowed: stillAllowed,
   platformViewForTesting: platformViewForTesting,
 );
@@ -32,6 +34,7 @@ class _AndroidSection extends StatefulWidget {
     required this.onUserScroll,
     required this.onSingleTap,
     this.onStatus,
+    required this.explicitTargetRevision,
     this.stillAllowed,
     this.platformViewForTesting,
   });
@@ -40,6 +43,7 @@ class _AndroidSection extends StatefulWidget {
   final VoidCallback onUserScroll;
   final ValueChanged<Offset> onSingleTap;
   final ValueChanged<String>? onStatus;
+  final int explicitTargetRevision;
   final bool Function()? stillAllowed;
   final Widget Function(int, ValueChanged<int>)? platformViewForTesting;
 
@@ -136,7 +140,8 @@ class _AndroidSectionState extends State<_AndroidSection> {
     // A fresh explicit KOSync target is different from clearing a previously
     // accepted target after user scrolling. The latter must not remount.
     final explicitTarget = next.target != null &&
-        next.target != oldWidget.snapshot.target;
+        (next.target != oldWidget.snapshot.target ||
+            widget.explicitTargetRevision != oldWidget.explicitTargetRevision);
     if (!_sameDocument(_rendered, next) || explicitTarget) {
       _channel?.setMethodCallHandler(null);
       _channel = null;

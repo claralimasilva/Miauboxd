@@ -22,33 +22,40 @@ class MiauEmptyLibrary extends StatelessWidget {
     this.kind,
     required this.tab,
     this.favorites = false,
+    this.categoryLabel,
+    this.iconOverride,
   });
 
   final MediaKind? kind;
   final int tab;
   final bool favorites;
+  final String? categoryLabel;
+  final IconData? iconOverride;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final icon = favorites
         ? Icons.favorite_outline
-        : switch (kind) {
-            MediaKind.series => Icons.tv_rounded,
-            MediaKind.film => Icons.movie_outlined,
-            MediaKind.anime => Icons.auto_awesome_outlined,
-            MediaKind.game => Icons.sports_esports_outlined,
-            MediaKind.book => Icons.menu_book_outlined,
-            null => Icons.video_library_outlined,
-          };
-    final category = switch (kind) {
-      MediaKind.series => 'séries',
-      MediaKind.film => 'filmes',
-      MediaKind.anime => 'animes',
-      MediaKind.game => 'jogos',
-      MediaKind.book => 'livros',
-      null => 'obras',
-    };
+        : iconOverride ??
+              switch (kind) {
+                MediaKind.series => Icons.tv_rounded,
+                MediaKind.film => Icons.movie_outlined,
+                MediaKind.anime => Icons.auto_awesome_outlined,
+                MediaKind.game => Icons.sports_esports_outlined,
+                MediaKind.book => Icons.menu_book_outlined,
+                null => Icons.video_library_outlined,
+              };
+    final category =
+        categoryLabel ??
+        switch (kind) {
+          MediaKind.series => 'séries',
+          MediaKind.film => 'filmes',
+          MediaKind.anime => 'animes',
+          MediaKind.game => 'jogos',
+          MediaKind.book => 'livros',
+          null => 'obras',
+        };
     final artwork = emptyLibraryArtwork(kind, favorites: favorites);
     final fallback = Semantics(
       excludeSemantics: true,

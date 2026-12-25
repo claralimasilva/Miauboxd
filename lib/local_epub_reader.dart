@@ -361,22 +361,42 @@ class EpubShelf {
       return current() ? parsed : null;
     }
 
+    // A preview supplied by the work details is used at most once. A
+    // subsequent explicit lookup in the reader must GET the fresh marker.
+    var initialPreview = requestedPosition;
     Future<KoSyncDestination?> lookup() async {
+      final requested = initialPreview;
+      initialPreview = null;
       if (!current() || epub == null || epub.spine.isEmpty) return null;
       final prefs = await SharedPreferences.getInstance();
       final owner = prefs.getString(cloudLocalOwnerKey);
-      final credentials = await KoSyncLocalSettings(owner ?? 'device').read();
+      final settings = KoSyncLocalSettings(owner ?? 'device');
+      final credentials = await settings.read();
       if (credentials == null || !current()) return null;
-      final document = await compute(koSyncDocumentId, saved.bytes);
-      if (prefs.getString(cloudLocalOwnerKey) != owner ||
-          await key(bookId, fresh: true) != storageKey ||
-          !current()) {
-        return null;
+      bool contextValid() =>
+          current() && prefs.getString(cloudLocalOwnerKey) == owner;
+      Future<bool> attachmentValid() async =>
+          contextValid() &&
+          await key(bookId, fresh: true) == storageKey &&
+          (await store.header(storageKey))?.attachmentToken ==
+              saved.attachmentToken &&
+          contextValid();
+      Future<bool> connectionValid() async {
+        if (!await attachmentValid()) return false;
+        final fresh = await settings.read();
+        return fresh != null &&
+            fresh.server == credentials.server &&
+            fresh.user == credentials.user &&
+            fresh.key == credentials.key &&
+            contextValid();
       }
+
+      final document = await compute(koSyncDocumentId, saved.bytes);
+      if (!await connectionValid()) return null;
       final KoSyncPreview preview;
-      if (requestedPosition != null) {
-        if (requestedPosition.$1 != document) return null;
-        preview = requestedPosition.$2;
+      if (requested != null) {
+        if (requested.$1 != document) return null;
+        preview = requested.$2;
       } else {
         final client = http.Client();
         try {
@@ -397,9 +417,7 @@ class EpubShelf {
               epub.spine,
               pointer,
             ));
-      if (!current() || prefs.getString(cloudLocalOwnerKey) != owner) {
-        return null;
-      }
+      if (!await connectionValid()) return null;
       return (anchor: anchor, fraction: preview.fraction!);
     }
 
@@ -1728,6 +1746,8 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
   );
 }
 
+enum _KoSyncReaderAction { lookup, send }
+
 typedef KoSyncDestination = ({EpubAnchor? anchor, double fraction});
 
 typedef KoSyncPrepareSend = Future<KoSyncSendDraft?> Function(
@@ -1982,6 +2002,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _androidFontPreview = false;
   int _previewGeneration = 0;
   int? _previewAnchorRevision;
+  // Consent is an event, not just a coordinate: the same KOSync point may
+  // be requested again after scrolling within an isolated Android section.
+  int _explicitPositionRevision = 0;
   (int, int, int)? _previewEntryAnchor;
   int? _previewEntryRevision;
   int? _nativeKeysPage;
@@ -2483,7 +2506,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Future<void> _chooseAppearance() async {
-    final send = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<_KoSyncReaderAction>(
       context: context,
       // Keep modal focus and prevent accidental turns, but leave the text
       // visible for a live preview of appearance changes.
@@ -2564,13 +2587,34 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       ),
                     ],
                   ),
+                  if (widget.lookupPosition != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.cloud_download_outlined),
+                      title: const Text('Buscar posição no KOSync'),
+                      enabled: !_lookingUpPosition && !_sendingPosition,
+                      onTap: _lookingUpPosition || _sendingPosition
+                          ? null
+                          : () => Navigator.pop(
+                              context,
+                              _KoSyncReaderAction.lookup,
+                            ),
+                    ),
                   if (widget.prepareSendPosition != null)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.cloud_upload_outlined),
                       title: const Text('Enviar posição ao KOSync'),
-                      enabled: !_sendingPosition,
-                      onTap: () => Navigator.pop(context, true),
+                      subtitle: const Text(
+                        'Envio manual para proteger a posição de outros aparelhos.',
+                      ),
+                      enabled: !_sendingPosition && !_lookingUpPosition,
+                      onTap: _sendingPosition || _lookingUpPosition
+                          ? null
+                          : () => Navigator.pop(
+                              context,
+                              _KoSyncReaderAction.send,
+                            ),
                     ),
                   DropdownButton<String>(
                     isExpanded: true,
@@ -2769,7 +2813,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         },
       ),
     );
-    if (mounted && send == true) await _sendKoSyncPosition();
+    if (!mounted) return;
+    if (action == _KoSyncReaderAction.send) {
+      await _sendKoSyncPosition();
+    } else if (action == _KoSyncReaderAction.lookup) {
+      await _offerPosition(manual: true);
+    }
   }
 
   bool _saving = false;
@@ -2837,7 +2886,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   Future<void> _sendKoSyncPosition() async {
     final prepare = widget.prepareSendPosition;
-    if (prepare == null || _sendingPosition || _saving || _saveError) return;
+    if (prepare == null ||
+        _sendingPosition ||
+        _lookingUpPosition ||
+        _saving ||
+        _saveError) {
+      return;
+    }
     final turns = _turns;
     final verticalRevision = _verticalPositionRevision;
     final previewGeneration = _previewGeneration;
@@ -2937,23 +2992,59 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     }
   }
 
-  Future<void> _offerPosition() async {
+  bool _lookingUpPosition = false;
+
+  Future<void> _offerPosition({bool manual = false}) async {
+    if (widget.lookupPosition == null ||
+        _lookingUpPosition ||
+        _sendingPosition ||
+        widget.positionStillValid?.call() == false) {
+      return;
+    }
+    setState(() => _lookingUpPosition = true);
+    try {
+      await _lookupAndOfferPosition(manual: manual);
+    } finally {
+      if (mounted) setState(() => _lookingUpPosition = false);
+    }
+  }
+
+  ScrollPosition? _nativeSectionScroll(int index) {
+    final nativeContext = _selectionKeys[index]?.currentContext;
+    if (nativeContext == null || !nativeContext.mounted) return null;
+    return Scrollable.maybeOf(nativeContext, axis: Axis.vertical)?.position;
+  }
+
+  Future<void> _lookupAndOfferPosition({required bool manual}) async {
     final turns = _turns;
     final verticalRevision = _verticalPositionRevision;
+    final generation = _sendGeneration;
     bool valid(int expectedTurns) =>
         mounted &&
         !_sendingPosition &&
         _turns == expectedTurns &&
         _verticalPositionRevision == verticalRevision &&
+        _sendGeneration == generation &&
         ModalRoute.of(context)?.isCurrent == true &&
         (widget.positionStillValid?.call() ?? true);
-    final KoSyncDestination? remote;
+    if (!valid(turns)) return;
+    KoSyncDestination? remote;
     try {
       remote = await widget.lookupPosition!();
     } catch (_) {
-      return; // Local reading remains available offline.
+      // Local reading remains available offline.
     }
-    if (!mounted || remote == null || !valid(turns)) {
+    if (!mounted || !valid(turns)) return;
+    if (remote == null) {
+      if (manual) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Nenhuma posição disponível. Confira a conexão e o EPUB no KOSync.',
+            ),
+          ),
+        );
+      }
       return;
     }
     final anchor = remote.anchor;
@@ -2971,7 +3062,26 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       );
       return;
     }
-    if (target == (_page, 0, 0)) return;
+    if (target == (_page, 0, 0)) {
+      // The current section alone cannot establish the vertical position.
+      // Keep automatic opening unchanged; manual lookup needs evidence that
+      // this native viewport is actually at its start. With an isolated
+      // renderer (or no measurable viewport), ask before moving instead.
+      if (!manual) return;
+      final scroll =
+          _androidFontPreview || widget.experimentalIsolatedHost != null
+          ? null
+          : _nativeSectionScroll(_page);
+      if (scroll != null &&
+          scroll.hasContentDimensions &&
+          !scroll.isScrollingNotifier.value &&
+          scroll.pixels <= scroll.minScrollExtent + 0.5) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Você já está na posição do KOSync.')),
+        );
+        return;
+      }
+    }
     _centerToggle?.cancel();
     final move = await showDialog<bool>(
       context: context,
@@ -2997,10 +3107,23 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (move != true || !valid(turns) || !_controller.hasClients) return;
     final changesSection = _page != target.$1;
     _previewAnchorRevision = _verticalPositionRevision;
-    setState(() => _syncTarget = target);
+    setState(() {
+      _syncTarget = target;
+      _explicitPositionRevision++;
+    });
     if (changesSection) {
       _indexTarget = target.$1;
       _go(target.$1);
+    }
+    // Beginning of the current section has an exact native scroll boundary.
+    // After consent, reveal it while the existing viewport is mounted instead
+    // of depending on the keyed text's render object or another dialog frame.
+    if (!changesSection && target.$2 == 0 && target.$3 == 0) {
+      final scroll = _nativeSectionScroll(_page);
+      if (scroll != null && scroll.hasContentDimensions) {
+        scroll.jumpTo(scroll.minScrollExtent);
+        return;
+      }
     }
     final revealTurns = turns + (changesSection ? 1 : 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3010,6 +3133,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   void _revealPosition((int, int, int) target) {
     if (!mounted || _page != target.$1 || _syncTarget != target) return;
+    if (target.$2 == 0 && target.$3 == 0) {
+      final scroll = _nativeSectionScroll(_page);
+      if (scroll != null && scroll.hasContentDimensions) {
+        scroll.jumpTo(scroll.minScrollExtent);
+        return;
+      }
+    }
     final ctx = _syncText.currentContext;
     if (ctx == null) return;
     final paragraph = ctx.findRenderObject();
@@ -3719,6 +3849,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 onScroll,
                 onTap,
                 onStatus: onStatus,
+                explicitTargetRevision: _explicitPositionRevision,
                 stillAllowed: () =>
                     mounted &&
                     index == _page &&

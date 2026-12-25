@@ -8,9 +8,10 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
-import 'package:miauboxd/epub_renderer_host_android.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_embedded_font.dart';
+import 'package:miauboxd/epub_renderer_host_android.dart';
+import 'package:miauboxd/epub_renderer_snapshot.dart';
 import 'package:miauboxd/local_book_css.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -826,6 +827,86 @@ $manifest
     expect(style('AAAA')?.fontFamily, bodyFamily);
     expect(style('AAAA AAA')?.fontFamily, titleFamily);
   });
+
+  testWidgets('Android repeat of the exact confirmed KOSync target reopens once',
+    (tester) async {
+      final messenger = TestDefaultBinaryMessengerBinding
+          .instance.defaultBinaryMessenger;
+      const codec = StandardMethodCodec();
+      final opens = <(int, Object?)>[];
+      final generations = <int>{};
+      final target = (block: 0, utf16: 0);
+      final state = ValueNotifier<(int, EpubSectionTarget?)>((0, target));
+      addTearDown(state.dispose);
+      var userScrolls = 0;
+      MethodChannel channel(int generation) => MethodChannel(
+        'com.clara.miauboxd/epub_font_view/${95 + generation}',
+      );
+      for (final generation in [0, 1, 2]) {
+        final native = channel(generation);
+        messenger.setMockMethodCallHandler(native, (call) async {
+          if (call.method == 'open') opens.add((generation, call.arguments));
+          return true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(native, null));
+      }
+      EpubRendererSnapshot section(EpubSectionTarget? position) =>
+          EpubRendererSnapshot.build(
+            [(text: 'A fixture', role: EpubSnapshotRole.prose,
+              assetKey: 'fixture', weight: 400, style: null)],
+            {'fixture': (bytes: Uint8List(24), permission: 4)},
+            target: position,
+          )!;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: ValueListenableBuilder<(int, EpubSectionTarget?)>(
+          valueListenable: state,
+          builder: (context, request, _) => buildIsolatedEpubAndroidSection(
+            context, section(request.$2), const SizedBox.shrink(),
+            () => userScrolls++, (_) {},
+            explicitTargetRevision: request.$1,
+            platformViewForTesting: (generation, open) {
+              if (generations.add(generation)) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => open(95 + generation),
+                );
+              }
+              return SizedBox(key: ValueKey('repeat-view-$generation'));
+            },
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(opens.length, 1);
+      Future<void> event(int generation, String method) async {
+        await messenger.handlePlatformMessage(
+          channel(generation).name,
+          codec.encodeMethodCall(MethodCall(method)),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+      }
+      await event(0, 'ready');
+      await event(0, 'userScroll');
+      expect(userScrolls, 1);
+
+      // No intermediate rebuild cleared the previous target. The coordinate
+      // is identical, but the explicit consent epoch is a new request.
+      state.value = (1, target);
+      await tester.pumpAndSettle();
+      expect(opens.length, 2);
+      expect((opens[1].$2 as Map)['target'], {'block': 0, 'utf16': 0});
+      expect(generations, {0, 1});
+      await event(1, 'ready');
+      await event(1, 'userScroll');
+      expect(userScrolls, 2);
+      state.value = (1, null);
+      await tester.pumpAndSettle();
+      expect(opens.length, 2);
+      expect(generations, {0, 1});
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('Android preview reflows in place after user scroll and A sliders',
     (tester) async {
