@@ -979,7 +979,9 @@ void main() {
               await tester.ensureVisible(action);
               await tester.tap(action);
               try {
-                await metadataRequested.future.timeout(const Duration(seconds: 5));
+                await metadataRequested.future.timeout(
+                  const Duration(seconds: 5),
+                );
               } on TimeoutException {
                 await tester.pump();
                 final texts = tester.widgetList<Text>(
@@ -1032,7 +1034,11 @@ void main() {
               );
               // The progress indicator animates until the mocked stream has
               // actually completed. Let real async callbacks finish first.
-              for (var frame = 0; frame < 100 && notice.evaluate().isEmpty; frame++) {
+              for (
+                var frame = 0;
+                frame < 100 && notice.evaluate().isEmpty;
+                frame++
+              ) {
                 await Future<void>.delayed(const Duration(milliseconds: 30));
                 await tester.pump(const Duration(milliseconds: 30));
               }
@@ -1043,7 +1049,8 @@ void main() {
                 findsOneWidget,
               );
               expect(
-                tester.getTopLeft(feedback).dy - tester.getBottomLeft(action).dy,
+                tester.getTopLeft(feedback).dy -
+                    tester.getBottomLeft(action).dy,
                 closeTo(0, 1),
               );
               expect(find.text('Abrir edição oficial'), findsOneWidget);
