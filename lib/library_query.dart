@@ -3,7 +3,9 @@ import 'library.dart';
 enum LibrarySort { title, rating, activity, progress }
 
 bool libraryBrowserSupportsDuration(MediaKind? kind) =>
-    kind == MediaKind.film || kind == MediaKind.series || kind == MediaKind.anime;
+    kind == MediaKind.film ||
+    kind == MediaKind.series ||
+    kind == MediaKind.anime;
 
 List<MediaStatus> libraryBrowserStatuses(MediaKind? kind) => [
   for (final status in MediaStatus.values)

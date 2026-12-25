@@ -15,11 +15,20 @@ void main() {
   test('status filter and category validity', () {
     final unread = MediaEntry(id: 'a', title: 'A', kind: MediaKind.book);
     final read = MediaEntry(
-      id: 'b', title: 'B', kind: MediaKind.book, status: MediaStatus.completed,
+      id: 'b',
+      title: 'B',
+      kind: MediaKind.book,
+      status: MediaStatus.completed,
     );
     expect(queryLibrary([unread, read], status: MediaStatus.completed), [read]);
-    expect(libraryBrowserStatuses(MediaKind.book), isNot(contains(MediaStatus.notGame)));
-    expect(libraryBrowserStatuses(MediaKind.game), contains(MediaStatus.notGame));
+    expect(
+      libraryBrowserStatuses(MediaKind.book),
+      isNot(contains(MediaStatus.notGame)),
+    );
+    expect(
+      libraryBrowserStatuses(MediaKind.game),
+      contains(MediaStatus.notGame),
+    );
   });
 
   test(

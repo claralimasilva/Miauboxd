@@ -293,9 +293,15 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
     final scoped = kind == null
         ? entries
         : entries.where((item) => item.kind == kind).toList();
-    final genres = scoped.expand((item) => item.genres).toSet().toList()..sort();
-    final years = scoped.map((item) => item.releaseYear)
-        .where((value) => value.isNotEmpty).toSet().toList()..sort();
+    final genres = scoped.expand((item) => item.genres).toSet().toList()
+      ..sort();
+    final years =
+        scoped
+            .map((item) => item.releaseYear)
+            .where((value) => value.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
     final statuses = libraryBrowserStatuses(kind);
     final showDuration = libraryBrowserSupportsDuration(kind);
     final activeGenre = genres.contains(genre) ? genre : null;
@@ -596,7 +602,12 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
                                 child: InkWell(
                                   onTap: busy ? null : () => open(item),
                                   child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      4,
+                                      8,
+                                      4,
+                                      8,
+                                    ),
                                     child: Column(
                                       children: [
                                         MediaPoster(
@@ -623,7 +634,8 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
                                             child: Icon(
                                               selected.contains(item.id)
                                                   ? Icons.check_box
-                                                  : Icons.check_box_outline_blank,
+                                                  : Icons
+                                                        .check_box_outline_blank,
                                             ),
                                           )
                                         else
@@ -633,14 +645,18 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
                                             children: [
                                               favoriteButton(item),
                                               IconButton(
-                                                tooltip: pinned.contains(item.id)
+                                                tooltip:
+                                                    pinned.contains(item.id)
                                                     ? 'Desafixar'
                                                     : 'Fixar no Início',
                                                 onPressed: busy
                                                     ? null
-                                                    : () => changePins({
-                                                        item.id,
-                                                      }, !pinned.contains(item.id)),
+                                                    : () => changePins(
+                                                        {item.id},
+                                                        !pinned.contains(
+                                                          item.id,
+                                                        ),
+                                                      ),
                                                 icon: Icon(
                                                   pinned.contains(item.id)
                                                       ? Icons.push_pin
