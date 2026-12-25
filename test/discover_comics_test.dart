@@ -46,13 +46,14 @@ void main() {
     );
 
     expect(
-      discoverComicSubtypes(book(['Comics & Graphic Novels / Manga / General'])),
+      discoverComicSubtypes(
+        book(['Comics & Graphic Novels / Manga / General']),
+      ),
       {DiscoverComicSubtype.manga},
     );
-    expect(
-      discoverComicSubtypes(book(['Comics & Graphic Novels / General'])),
-      {DiscoverComicSubtype.hq},
-    );
+    expect(discoverComicSubtypes(book(['Comics & Graphic Novels / General'])), {
+      DiscoverComicSubtype.hq,
+    });
     expect(
       discoverComicSubtypes(book(['Graphic novels', 'Manhwa', 'Webtoon'])),
       {DiscoverComicSubtype.manhwa, DiscoverComicSubtype.webtoon},
@@ -106,18 +107,15 @@ void main() {
         expect(isDiscoverComic(entry(format, country)), isFalse);
       }
     }
-    expect(
-      discoverComicSubtypes(entry('MANGA', 'KR')),
-      {DiscoverComicSubtype.manhwa},
-    );
-    expect(
-      discoverComicSubtypes(entry('MANGA', 'CN')),
-      {DiscoverComicSubtype.manhua},
-    );
-    expect(
-      classifyMangaPlatforms(malType: 'manhwa', countryOfOrigin: 'KR'),
-      ['Manhwa'],
-    );
+    expect(discoverComicSubtypes(entry('MANGA', 'KR')), {
+      DiscoverComicSubtype.manhwa,
+    });
+    expect(discoverComicSubtypes(entry('MANGA', 'CN')), {
+      DiscoverComicSubtype.manhua,
+    });
+    expect(classifyMangaPlatforms(malType: 'manhwa', countryOfOrigin: 'KR'), [
+      'Manhwa',
+    ]);
     expect(
       classifyMangaPlatforms(kitsuSubtype: 'manhua', countryOfOrigin: 'CN'),
       ['Manhua'],
