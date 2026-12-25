@@ -14,6 +14,109 @@ import 'package:miauboxd/manga_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Todos advances a loaded shelf to newly appended comics', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1100);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _PaginatedDiscoverCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('discover')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final more = find.text('Carregar mais');
+    await tester.scrollUntilVisible(more, 350, scrollable: scroll);
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more.hitTestable());
+    await tester.pumpAndSettle();
+    expect(catalog.comicLoads, 2);
+    final heading = find.text('Quadrinhos — populares');
+    await tester.scrollUntilVisible(heading, -250, scrollable: scroll);
+    await tester.ensureVisible(heading);
+    await tester.pumpAndSettle();
+    final shelf = find.byKey(
+      const ValueKey('discover-comics-section:book:comics:'),
+    );
+    final list = find.descendant(
+      of: shelf,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is ListView && widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(tester.widget<ListView>(list).controller!.offset, greaterThan(0));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('general shelf advances once to new items, also on late mounting', (
+    tester,
+  ) async {
+    var presented = 0;
+    Widget host(int count, int token, int? first) => MaterialApp(
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 320,
+            child: DiscoverHorizontalShelf(
+              key: const PageStorageKey('fixture-shelf'),
+              width: 100,
+              itemCount: count,
+              itemBuilder: (_, i) => Text('Item $i'),
+              firstNewIndex: first,
+              appendToken: token,
+              onPresented: () => presented++,
+            ),
+          ),
+        ),
+      ),
+    );
+    double offset() =>
+        tester.widget<ListView>(find.byType(ListView)).controller!.offset;
+    await tester.pumpWidget(host(3, 0, null));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    expect(presented, 0);
+    await tester.pumpWidget(host(6, 1, 3));
+    await tester.pumpAndSettle();
+    expect(offset(), greaterThan(0));
+    expect(find.text('Item 3').hitTestable(), findsOneWidget);
+    expect(presented, 1);
+    final controller = tester.widget<ListView>(find.byType(ListView)).controller!;
+    controller.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(host(6, 1, 3));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    expect(presented, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(host(6, 2, 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Item 3').hitTestable(), findsOneWidget);
+    expect(presented, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'selected comics append a second vertical row, general shelf stays horizontal',
     (tester) async {

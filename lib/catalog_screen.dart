@@ -1832,6 +1832,10 @@ class _DiscoverPageState extends State<DiscoverPage>
   ApiCacheClient? searchClient;
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
+  final _visibleShelfIds = <String, Set<String>>{};
+  final _beforeAppendIds = <String, Set<String>>{};
+  final _presentedShelves = <String>{};
+  int _shelfAppendToken = 0;
   final cache = <String, List<MediaEntry>>{};
   final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
@@ -2332,6 +2336,12 @@ class _DiscoverPageState extends State<DiscoverPage>
     bool append = false,
     bool revalidate = false,
   }) async {
+    if (!append) {
+      _visibleShelfIds.clear();
+      _beforeAppendIds.clear();
+      _presentedShelves.clear();
+      _shelfAppendToken++;
+    }
     final request = ++generation;
     offerGeneration++;
     onlySubscriptions = false;
@@ -2641,6 +2651,17 @@ class _DiscoverPageState extends State<DiscoverPage>
             favoriteArtists: favoriteArtistIds,
           )
         : filtered;
+    final shelfId = '$key:${comics ? 'comics' : 'works'}';
+    if (category == null && !_showComics) {
+      _visibleShelfIds[shelfId] = entries.map((entry) => entry.id).toSet();
+    }
+    final beforeAppend = _beforeAppendIds[shelfId];
+    final firstNew = beforeAppend == null ||
+            sectionLoading ||
+            _presentedShelves.contains(shelfId)
+        ? -1
+        : entries.indexWhere((entry) => !beforeAppend.contains(entry.id));
+    final appendToken = _shelfAppendToken;
     final label = submitted.isNotEmpty
         ? 'resultados'
         : chart == 'seasons'
@@ -2743,16 +2764,18 @@ class _DiscoverPageState extends State<DiscoverPage>
                   ((constraints.maxWidth - 2 * discoverCardSpacing) / 3)
                       .clamp(84.0, 160.0)
                       .toDouble();
-              return SizedBox(
-                height: width * 1.5,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: entries.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: discoverCardSpacing),
-                  itemBuilder: (context, i) =>
-                      SizedBox(width: width, child: cardAt(context, i)),
-                ),
+              return DiscoverHorizontalShelf(
+                key: PageStorageKey('discover-horizontal:$shelfId'),
+                width: width,
+                itemCount: entries.length,
+                itemBuilder: cardAt,
+                firstNewIndex: firstNew < 0 ? null : firstNew,
+                appendToken: appendToken,
+                onPresented: () {
+                  if (appendToken == _shelfAppendToken) {
+                    _presentedShelves.add(shelfId);
+                  }
+                },
               );
             },
           ),
@@ -3282,6 +3305,16 @@ class _DiscoverPageState extends State<DiscoverPage>
                 onPressed: busy
                     ? null
                     : () {
+                        _beforeAppendIds.clear();
+                        _presentedShelves.clear();
+                        _shelfAppendToken++;
+                        if (category == null && !_showComics) {
+                          _beforeAppendIds.addEntries(
+                            _visibleShelfIds.entries.map(
+                              (entry) => MapEntry(entry.key, {...entry.value}),
+                            ),
+                          );
+                        }
                         page++;
                         load(append: true);
                       },
@@ -3312,6 +3345,110 @@ class _DiscoverPageState extends State<DiscoverPage>
       ],
     );
   }
+}
+
+/// A compact shelf only used in the general mobile view. Advances once per
+/// explicit load-more token, including when a lazy shelf is mounted later.
+class DiscoverHorizontalShelf extends StatefulWidget {
+  const DiscoverHorizontalShelf({
+    super.key,
+    required this.width,
+    required this.itemCount,
+    required this.itemBuilder,
+    required this.appendToken,
+    required this.onPresented,
+    this.firstNewIndex,
+  });
+
+  final double width;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final int? firstNewIndex;
+  final int appendToken;
+  final VoidCallback onPresented;
+
+  @override
+  State<DiscoverHorizontalShelf> createState() =>
+      _DiscoverHorizontalShelfState();
+}
+
+class _DiscoverHorizontalShelfState extends State<DiscoverHorizontalShelf> {
+  final _controller = ScrollController();
+  int? _presentedToken;
+  int _callbackGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _presentNewItems();
+  }
+
+  @override
+  void didUpdateWidget(covariant DiscoverHorizontalShelf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.appendToken != oldWidget.appendToken ||
+        widget.firstNewIndex != oldWidget.firstNewIndex) {
+      _presentNewItems();
+    }
+  }
+
+  void _presentNewItems() {
+    final callback = ++_callbackGeneration;
+    final index = widget.firstNewIndex;
+    final token = widget.appendToken;
+    if (index == null ||
+        index < 0 ||
+        index >= widget.itemCount ||
+        _presentedToken == token) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          callback != _callbackGeneration ||
+          widget.appendToken != token ||
+          !_controller.hasClients) {
+        return;
+      }
+      final position = _controller.position;
+      final target = (index * (widget.width + discoverCardSpacing))
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble();
+      _presentedToken = token;
+      widget.onPresented();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.jumpTo(target);
+      } else {
+        unawaited(
+          _controller.animateTo(
+            target,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: widget.width * 1.5,
+    child: ListView.separated(
+      controller: _controller,
+      scrollDirection: Axis.horizontal,
+      itemCount: widget.itemCount,
+      separatorBuilder: (_, _) => const SizedBox(width: discoverCardSpacing),
+      itemBuilder: (context, i) => SizedBox(
+        width: widget.width,
+        child: widget.itemBuilder(context, i),
+      ),
+    ),
+  );
 }
 
 class DiscoverSkeleton extends StatelessWidget {
