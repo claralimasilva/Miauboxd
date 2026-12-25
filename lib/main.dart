@@ -115,6 +115,7 @@ import 'catalog.dart';
 import 'episode_list.dart';
 import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
+import 'discover_comics.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
 import 'web_push_tile.dart';
