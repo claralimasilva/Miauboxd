@@ -228,6 +228,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(opened, same(_DiscoverCatalog.webtoon));
       expect(tester.takeException(), isNull);
+      // The outer ListView lazily removes its header when cards are in view.
+      // Scroll back as a reader would before opening the category selector.
+      final discoverScroll = find.descendant(
+        of: find.byKey(const PageStorageKey('discover')),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(
+        find.byTooltip('Escolher categoria'),
+        -300,
+        scrollable: discoverScroll,
+      );
+      await tester.pumpAndSettle();
       await choose('Escolher categoria', 'Livros');
       expect(visibleIds(), containsAll(['novel', 'unknown']));
       expect(visibleIds(), isNot(contains('hq')));

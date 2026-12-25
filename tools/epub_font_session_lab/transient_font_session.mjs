@@ -33,7 +33,7 @@ export class TransientFontSession {
     this.#FontFace = FontFaceConstructor;
   }
 
-  async open(candidates) {
+  async open(candidates, allowInstallable = false) {
     if (this.#closed || this.#started || !Array.isArray(candidates) ||
         candidates.length === 0 || candidates.length > 6) return [];
     this.#started = true;
@@ -44,7 +44,7 @@ export class TransientFontSession {
     for (const face of candidates) {
       if (!face || typeof face.alias !== 'string' ||
           !/^MiauFace[0-9]{1,3}$/.test(face.alias) ||
-          aliases.has(face.alias) || ![4, 8].includes(face.permission) ||
+          aliases.has(face.alias) || !(allowInstallable ? [0, 4, 8] : [4, 8]).includes(face.permission) ||
           ![400, 700].includes(face.weight) ||
           !(face.bytes instanceof ArrayBuffer) ||
           face.bytes.byteLength < 12 || face.bytes.byteLength > 1024 * 1024 ||

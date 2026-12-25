@@ -2,6 +2,10 @@
 
 - Em **Descobrir**, **Quadrinhos** reúne mangás, manhwas, manhuas, webtoons e HQs identificados pelos catálogos. Use o seletor de subtipo para filtrar os resultados. Livros continua reunindo obras textuais, incluindo light novels.
 
+- No leitor EPUB, abra o menu A e escolha **Enviar posição ao KOSync** para sincronizar o início do trecho atual após conferir e confirmar a posição remota. A sincronização não é automática.
+
+- No Android, o controle **Prévia de fontes do EPUB (teste)** passou da ficha para o menu **A (Aparência da leitura)** do leitor, sem alterar suas preferências nem perder a posição atual, e as fontes incorporadas de títulos e corpo agora funcionam também com tema, tamanho de texto, espaçamento e margens personalizados.
+
 - No Android, livros EPUB têm a opção **Prévia de fontes do EPUB (teste)** para abrir a leitura com as fontes incorporadas dos títulos e do corpo do texto. A leitura normal continua disponível; a prévia usa o leitor anterior quando não consegue renderizar as fontes com segurança.
 
 - A busca de capas de livros mostra os motivos das consultas pendentes: tempo esgotado, limite de consultas (429), resposta indisponível (5xx) ou fonte indisponível sem causa identificada. Uma consulta pode ter mais de um motivo; a ausência de correspondência continua separada, sem novas chamadas.

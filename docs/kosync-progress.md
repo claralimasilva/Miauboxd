@@ -26,7 +26,23 @@ Nesses casos o percentual continua disponível. A consulta automática não
 bloqueia a leitura offline. Ela ignora resultados tardios se a pessoa já
 trocou de trecho, conta ou anexo.
 
-O celular faz apenas leitura do servidor KOSync com o identificador por
-conteúdo e a autenticação local. Não envia livros, anotações ou posições.
+## Enviar a posição
+
+No menu **A (Aparência da leitura)**, toque em **Enviar posição ao KOSync**.
+Confira o início do trecho atual e a posição no servidor, depois confirme.
+O envio substitui o marcador remoto, inclusive quando ele estiver mais adiante.
+Se a posição remota mudar durante a confirmação, o app pede nova conferência.
+O servidor KOSync não oferece comparação e troca atômica; evite enviar de
+dois aparelhos ao mesmo tempo.
+
+Quando o ponteiro estrutural não puder ser validado, o app oferece apenas
+o percentual aproximado, com confirmação separada. A rolagem dentro do
+trecho não é enviada. Não há envio automático nem repetição silenciosa
+em caso de falha. Se o resultado não for confirmado, consulte o marcador
+antes de tentar novamente.
+
+O celular envia apenas o identificador por conteúdo, a posição e o
+percentual, com a autenticação local e um identificador aleatório de
+instalação por conta. Não envia livro, título, anotações ou metadados.
 O identificador amostrado serve para interoperabilidade, não comprova a
 igualdade integral dos arquivos. O fluxo não atende a PDF ou HTML avulso.

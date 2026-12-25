@@ -711,4 +711,291 @@ $manifest
     expect(style('AAAA')?.fontFamily, bodyFamily);
     expect(style('AAAA AAA')?.fontFamily, titleFamily);
   });
+
+  testWidgets(
+    'menu A preview keeps customized appearance, margins and font size without altering preferences or position',
+    (tester) async {
+      Uint8List permit(Uint8List source, int permission) {
+        final bytes = Uint8List.fromList(source);
+        final data = ByteData.sublistView(bytes);
+        for (var i = 0; i < data.getUint16(4); i++) {
+          final entry = 12 + i * 16;
+          if (data.getUint32(entry) == 0x4f532f32) {
+            data.setUint16(data.getUint32(entry + 8) + 8, permission);
+            return bytes;
+          }
+        }
+        throw StateError('Missing synthetic OS/2');
+      }
+
+      // Include two chapters so initialLocation epub-v1:1 verifies section
+      // retention when enabling and disabling preview inside menu A.
+      final bodyBytes = permit(_font, 0);
+      final titleBytes = permit(_titleFont, 4);
+      final shortProse = List.filled(20, 'AAAA').join(' ');
+      final longProse = List.filled(150, 'AAAA').join(' ');
+      final archive = Archive()
+        ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+        ..addFile(ArchiveFile.string('META-INF/container.xml', container))
+        ..addFile(
+          ArchiveFile.string('OPS/package.opf', '''
+<package><manifest>
+  <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+  <item id="css" href="styles/ch.css" media-type="text/css"/>
+  <item id="body-font" href="Fonts/Body.ttf" media-type="font/ttf"/>
+  <item id="title-font" href="Fonts/Heading.ttf" media-type="font/ttf"/>
+</manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/></spine></package>
+'''),
+        )
+        ..addFile(
+          ArchiveFile.string('OPS/styles/ch.css', '''
+@font-face { font-family: "BodyFace"; src: url("../Fonts/Body.ttf"); }
+@font-face { font-family: "TitleFace"; font-weight: 700; src: url("../Fonts/Heading.ttf"); }
+p { font-family: "BodyFace", serif; text-align: justify; text-indent: 20px; }
+p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center; text-indent: 0; }
+'''),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'OPS/ch1.xhtml',
+            '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
+                '<body><p>$shortProse</p></body></html>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'OPS/ch2.xhtml',
+            '<html><head><link rel="stylesheet" href="styles/ch.css"/></head>'
+                '<body><p class="titcap">AAAA AAA</p><p>$longProse</p></body></html>',
+          ),
+        )
+        ..addFile(ArchiveFile.bytes('OPS/Fonts/Body.ttf', bodyBytes))
+        ..addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', titleBytes));
+      final epubBytes = Uint8List.fromList(ZipEncoder().encode(archive));
+      final normalBook = LocalEpub.parse(epubBytes);
+      final previewBook = LocalEpub.parseAttachmentForAndroidPreview((
+        'book.epub',
+        epubBytes,
+      ));
+      // FS0 body bytes are shared, never duplicated, and FS4 title face stays
+      // out of native embeddedFonts.
+      final bodyAlias = 'miau-file-${sha256.convert(bodyBytes)}';
+      expect(previewBook.embeddedFonts.keys, [bodyAlias]);
+      expect(
+        identical(
+          previewBook.embeddedFonts[bodyAlias],
+          previewBook.temporaryFonts[bodyAlias]!.bytes,
+        ),
+        isTrue,
+      );
+
+      const savedAppearance =
+          '{"appearance":"sepia","font":24,"spacing":1.8,"spacingOverride":true,'
+          '"fileColors":false,"leftAlign":true,"sideMargin":28,"topMargin":16,"bottomMargin":40}';
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': savedAppearance,
+      });
+
+      final written = <(String, int?)>[];
+      final snapshots = <dynamic>[];
+      var previewLoads = 0;
+      final scaler = ValueNotifier<TextScaler>(TextScaler.noScaling);
+      final reject = ValueNotifier<bool>(false);
+      addTearDown(scaler.dispose);
+      addTearDown(reject.dispose);
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => ValueListenableBuilder<TextScaler>(
+            valueListenable: scaler,
+            builder: (context, scale, _) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: scale),
+              child: child!,
+            ),
+          ),
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: normalBook,
+            initialLocation: 'epub-v1:1',
+            onChange: (location, percent) async =>
+                written.add((location, percent)),
+            loadAndroidPreviewBook: () async {
+              previewLoads++;
+              return previewBook;
+            },
+            androidPreviewHostForTesting:
+                (_, snapshot, fallback, _, _, status) {
+                  if (snapshot.faces.length == 2) {
+                    snapshots.add(snapshot);
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: reject,
+                      builder: (context, failed, _) {
+                        status(
+                          failed
+                              ? 'Renderizador recusou as fontes; leitura normal mantida.'
+                              : 'Fontes confirmadas neste trecho.',
+                        );
+                        return failed
+                            ? fallback
+                            : const SizedBox(
+                                key: ValueKey('isolated-preview-active'),
+                              );
+                      },
+                    );
+                  }
+                  return fallback;
+                },
+            registerFontForTesting: (_, _) async => true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Normal open does not mount the isolated preview or parse temporary fonts.
+      expect(previewLoads, 0);
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
+
+      final readingScroll = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('epub-text-1')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(
+        find.byKey(const PageStorageKey('epub-text-1')),
+        const Offset(0, -350),
+      );
+      await tester.pumpAndSettle();
+      final nativeOffset = tester
+          .state<ScrollableState>(readingScroll)
+          .position
+          .pixels;
+      expect(nativeOffset, greaterThan(0));
+      await showEpubControls(tester);
+      expect(find.text('Trecho 2 de 2'), findsOneWidget);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+
+      final sheetScroll = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(SingleChildScrollView),
+      );
+      final toggle = find.widgetWithText(
+        SwitchListTile,
+        'Prévia de fontes do EPUB (teste)',
+      );
+      await tester.dragUntilVisible(toggle, sheetScroll, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      expect(previewLoads, 1);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsOneWidget,
+      );
+      expect(snapshots, isNotEmpty);
+      expect(find.text('Fontes confirmadas neste trecho.'), findsOneWidget);
+      reject.value = true;
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Renderizador recusou as fontes; leitura normal mantida.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
+      reject.value = false;
+      await tester.pumpAndSettle();
+      scaler.value = const TextScaler.linear(2);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Escala de acessibilidade ativa; leitura normal mantida.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
+      scaler.value = TextScaler.noScaling;
+      await tester.pumpAndSettle();
+      expect(
+        find.text('O título deste trecho usa uma fonte incorporada.'),
+        findsNothing,
+      );
+      final activeSnapshot = snapshots.last;
+      expect(activeSnapshot.target, (block: 1, utf16: 0));
+      expect(activeSnapshot.faces.map((f) => f.permission), [4, 0]);
+      expect(activeSnapshot.runs[0].alias, isNotNull);
+      expect(activeSnapshot.runs[0].weight, 700);
+      expect(activeSnapshot.runs[0].style?.align, 'center');
+      expect(activeSnapshot.runs[1].alias, isNotNull);
+      expect(activeSnapshot.runs[1].style?.align, 'left');
+      expect(activeSnapshot.runs[1].style?.indent, 20);
+      expect(activeSnapshot.theme?.fontSize, 24);
+      expect(activeSnapshot.theme?.lineHeight, 1.8);
+      expect(activeSnapshot.theme?.sideMargin, 28);
+      expect(activeSnapshot.theme?.topMargin, 16);
+      expect(activeSnapshot.theme?.paper, 0xFFF5E8CB);
+
+      // Manual font override still yields to the user's explicit choice.
+      await tester.dragUntilVisible(
+        find.text('Padrão do livro'),
+        sheetScroll,
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Padrão do livro'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Monoespaçada').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
+
+      // Restore auto font, then turn off preview in menu A without changing
+      // reading position or saved preferences.
+      await tester.tap(find.text('Monoespaçada'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Padrão do livro').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsOneWidget,
+      );
+
+      // Restore original saved preferences before checking that toggling preview
+      // itself never writes or alters SharedPreferences.
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': savedAppearance,
+      });
+      await tester.dragUntilVisible(toggle, sheetScroll, const Offset(0, 120));
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('epub_reader_appearance_v1'), savedAppearance);
+      expect(written, isEmpty);
+      expect(
+        tester.state<ScrollableState>(readingScroll).position.pixels,
+        closeTo(nativeOffset, 1),
+      );
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(previewLoads, 2);
+    },
+  );
 }

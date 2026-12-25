@@ -21,6 +21,7 @@ void main() {
         role: EpubSnapshotRole.prose,
         assetKey: 'synthetic',
         weight: 400,
+        style: null,
       ),
     ),
     {'synthetic': (bytes: syntheticFace().toDart, permission: 4)},

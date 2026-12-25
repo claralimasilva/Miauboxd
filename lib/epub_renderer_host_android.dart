@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,12 +11,14 @@ Widget buildIsolatedEpubAndroidSection(
   EpubRendererSnapshot snapshot,
   Widget fallback,
   VoidCallback onUserScroll,
-  ValueChanged<Offset> onSingleTap,
-) => _AndroidSection(
+  ValueChanged<Offset> onSingleTap, {
+  ValueChanged<String>? onStatus,
+}) => _AndroidSection(
   snapshot: snapshot,
   fallback: fallback,
   onUserScroll: onUserScroll,
   onSingleTap: onSingleTap,
+  onStatus: onStatus,
 );
 
 class _AndroidSection extends StatefulWidget {
@@ -23,11 +27,13 @@ class _AndroidSection extends StatefulWidget {
     required this.fallback,
     required this.onUserScroll,
     required this.onSingleTap,
+    this.onStatus,
   });
   final EpubRendererSnapshot snapshot;
   final Widget fallback;
   final VoidCallback onUserScroll;
   final ValueChanged<Offset> onSingleTap;
+  final ValueChanged<String>? onStatus;
 
   @override
   State<_AndroidSection> createState() => _AndroidSectionState();
@@ -38,6 +44,27 @@ class _AndroidSectionState extends State<_AndroidSection> {
   bool _ready = false;
   bool _failed = false;
   int _generation = 0;
+  Timer? _guard;
+
+  @override
+  void initState() {
+    super.initState();
+    _armGuard();
+  }
+
+  void _armGuard() {
+    _guard?.cancel();
+    final generation = _generation;
+    _guard = Timer(const Duration(seconds: 10), () {
+      if (!mounted || generation != _generation || _ready || _failed) return;
+      _channel?.setMethodCallHandler(null);
+      _channel = null;
+      setState(() => _failed = true);
+      widget.onStatus?.call(
+        'Tempo de espera da prévia excedido; leitura normal mantida.',
+      );
+    });
+  }
 
   @override
   void didUpdateWidget(_AndroidSection oldWidget) {
@@ -45,6 +72,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
     final a = oldWidget.snapshot;
     final b = widget.snapshot;
     if (a.target != b.target ||
+        a.theme != b.theme ||
         !listEquals(a.runs, b.runs) ||
         a.faces.length != b.faces.length ||
         a.faces.asMap().entries.any((entry) {
@@ -57,25 +85,37 @@ class _AndroidSectionState extends State<_AndroidSection> {
       _ready = false;
       _failed = false;
       _generation++;
+      _armGuard();
+      widget.onStatus?.call('Aguardando confirmação do renderizador…');
     }
   }
 
   Future<void> _open(int id, int generation) async {
-    if (!mounted || generation != _generation) return;
+    if (!mounted || generation != _generation || _failed) return;
     final channel = MethodChannel('com.clara.miauboxd/epub_font_view/$id');
     _channel = channel;
+    widget.onStatus?.call('Aguardando confirmação do renderizador…');
     bool current() =>
-        mounted && generation == _generation && identical(_channel, channel);
+        mounted &&
+        !_failed &&
+        generation == _generation &&
+        identical(_channel, channel);
     channel.setMethodCallHandler((call) async {
       if (!current()) return null;
       switch (call.method) {
         case 'ready':
+          _guard?.cancel();
           setState(() => _ready = true);
+          widget.onStatus?.call('Fontes confirmadas neste trecho.');
         case 'fallback':
+          _guard?.cancel();
           setState(() {
             _failed = true;
             _ready = false;
           });
+          widget.onStatus?.call(
+            'Renderizador recusou as fontes; leitura normal mantida.',
+          );
         case 'userScroll':
           if (_ready) widget.onUserScroll();
         case 'singleTap':
@@ -99,6 +139,7 @@ class _AndroidSectionState extends State<_AndroidSection> {
     });
     final data = widget.snapshot;
     final target = data.target;
+    final theme = data.theme;
     try {
       final accepted = await channel.invokeMethod<bool>('open', {
         'parts': [
@@ -108,6 +149,18 @@ class _AndroidSectionState extends State<_AndroidSection> {
               'tag': run.tag,
               'alias': run.alias,
               'weight': run.weight,
+              if (run.style case final style?)
+                'style': {
+                  'align': style.align,
+                  'indent': style.indent,
+                  'topMargin': style.topMargin,
+                  'rightMargin': style.rightMargin,
+                  'bottomMargin': style.bottomMargin,
+                  'leftMargin': style.leftMargin,
+                  'lineHeight': style.lineHeight,
+                  'ink': style.ink,
+                  'paper': style.paper,
+                },
             },
         ],
         'fonts': [
@@ -121,16 +174,39 @@ class _AndroidSectionState extends State<_AndroidSection> {
         ],
         if (target != null)
           'target': {'block': target.block, 'utf16': target.utf16},
+        if (theme != null)
+          'theme': {
+            'fontSize': theme.fontSize,
+            'lineHeight': theme.lineHeight,
+            'sideMargin': theme.sideMargin,
+            'topMargin': theme.topMargin,
+            'ink': theme.ink,
+            'paper': theme.paper,
+            'dark': theme.dark,
+          },
       });
-      if (current() && accepted != true) setState(() => _failed = true);
+      if (current() && accepted != true) {
+        _guard?.cancel();
+        setState(() => _failed = true);
+        widget.onStatus?.call(
+          'Renderizador indisponível; leitura normal mantida.',
+        );
+      }
     } catch (_) {
-      if (current()) setState(() => _failed = true);
+      if (current()) {
+        _guard?.cancel();
+        setState(() => _failed = true);
+        widget.onStatus?.call(
+          'Falha ao abrir a prévia; leitura normal mantida.',
+        );
+      }
     }
   }
 
   @override
   void dispose() {
     _generation++;
+    _guard?.cancel();
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }

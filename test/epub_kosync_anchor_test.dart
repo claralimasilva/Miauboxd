@@ -5,11 +5,69 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
+import 'package:miauboxd/kosync_progress_preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'epub_reader_test_controls.dart';
 import 'local_epub_test.dart' show epub;
 
 void main() {
+  test('encodes old and new KOReader paths with exact round trip', () {
+    final bytes = epub(
+      firstChapter:
+          '<html><body><h2>Título</h2>'
+          '<p>Oi   <em>🌙mar</em></p><p hidden="">segredo</p>'
+          '<p>Fim</p></body></html>',
+    );
+    final book = LocalEpub.parse(bytes);
+    const target = (chapter: 0, paragraph: 1, offset: 4);
+    const expected = '/body[1]/DocFragment[1]/body[1]/p[1]/em[1]/text()[1].1';
+    expect(encodeKoSyncAnchor((bytes, book.spine, target)), expected);
+    expect(resolveKoSyncAnchor((bytes, book.spine, expected)), target);
+    expect(
+      resolveKoSyncAnchor((
+        bytes,
+        book.spine,
+        '/body/DocFragment[1]/body/p[1]/em/text().1',
+      )),
+      target,
+    );
+    expect(
+      resolveKoSyncAnchor((
+        bytes,
+        book.spine,
+        '/body[2]/DocFragment[1]/body[1]/p[1]/em[1]/text()[1].1',
+      )),
+      isNull,
+    );
+    expect(
+      encodeKoSyncAnchor((
+        bytes,
+        book.spine,
+        (chapter: 0, paragraph: 1, offset: 1000),
+      )),
+      isNull,
+    );
+  });
+
+  test(
+    'encoder respects unreadable spine occurrence and rejects ambiguity',
+    () {
+      final bytes = epub(
+        firstChapter: '<html><body><img src="a"/></body></html>',
+      );
+      final book = LocalEpub.parse(bytes);
+      const target = (chapter: 0, paragraph: 0, offset: 3);
+      final pointer = encodeKoSyncAnchor((bytes, book.spine, target));
+      expect(pointer, startsWith('/body[1]/DocFragment[2]/body[1]/'));
+      expect(resolveKoSyncAnchor((bytes, book.spine, pointer!)), target);
+      expect(
+        encodeKoSyncAnchor((bytes, [...book.spine, book.spine.last], target)),
+        isNull,
+      );
+    },
+  );
+
   test('maps inline text through normalization and rejects unsafe paths', () {
     final bytes = epub(
       firstChapter:
@@ -163,5 +221,123 @@ void main() {
     await tester.pumpAndSettle();
     expect(writes, isEmpty);
     expect(find.text('Segunda parte'), findsNothing);
+  });
+  for (final exact in [true, false]) {
+    testWidgets('manual KOSync send requires consent (exact=$exact)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final book = LocalEpub.parse(epub());
+      var prepared = 0;
+      var submitted = 0;
+      bool? approximate;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Leitura',
+            book: book,
+            initialLocation: 'epub-v1:0',
+            onChange: (_, _) async {},
+            prepareSendPosition: (anchor, fraction, stillValid) async {
+              prepared++;
+              expect(stillValid(), isTrue);
+              expect(anchor, (chapter: 0, paragraph: 0, offset: 0));
+              expect(fraction, 0);
+              return (
+                exact: exact,
+                remote: (
+                  status: KoSyncPreviewStatus.found,
+                  fraction: .75,
+                  updatedAt: DateTime.utc(2026, 12, 24),
+                  pointer: '/body/DocFragment[2]/body/p/text().1',
+                ),
+                submit: (bool allowApproximate) async {
+                  submitted++;
+                  approximate = allowApproximate;
+                  return KoSyncPushStatus.sent;
+                },
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(prepared, 0);
+      expect(find.byTooltip('Aparência da leitura'), findsNothing);
+      await showEpubControls(tester);
+      Future<void> openSend() async {
+        await tester.tap(find.byTooltip('Aparência da leitura'));
+        await tester.pumpAndSettle();
+        final action = find.text('Enviar posição ao KOSync');
+        await tester.ensureVisible(action);
+        await tester.tap(action.hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('Enviar posição ao KOSync?'), findsOneWidget);
+        expect(find.textContaining('75,0%'), findsOneWidget);
+      }
+
+      await openSend();
+      await tester.tap(find.text('Cancelar').hitTestable());
+      await tester.pumpAndSettle();
+      expect(submitted, 0);
+
+      await openSend();
+      await tester.tap(
+        find
+            .text(exact ? 'Enviar posição' : 'Enviar só percentual')
+            .hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      expect(prepared, 2);
+      expect(submitted, 1);
+      expect(approximate, !exact);
+    });
+  }
+
+  testWidgets('owner change during manual KOSync confirmation prevents send', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = LocalEpub.parse(epub());
+    var valid = true;
+    var submitted = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Leitura',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (_, _) async {},
+          positionStillValid: () => valid,
+          prepareSendPosition: (_, _, _) async => (
+            exact: true,
+            remote: (
+              status: KoSyncPreviewStatus.empty,
+              fraction: null,
+              updatedAt: null,
+              pointer: null,
+            ),
+            submit: (bool _) async {
+              submitted++;
+              return KoSyncPushStatus.sent;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Aparência da leitura'), findsNothing);
+    await showEpubControls(tester);
+    await tester.tap(find.byTooltip('Aparência da leitura'));
+    await tester.pumpAndSettle();
+    final action = find.text('Enviar posição ao KOSync');
+    await tester.ensureVisible(action);
+    await tester.tap(action.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Enviar posição ao KOSync?'), findsOneWidget);
+    valid = false;
+    await tester.tap(find.text('Enviar posição').hitTestable());
+    await tester.pumpAndSettle();
+    expect(submitted, 0);
   });
 }

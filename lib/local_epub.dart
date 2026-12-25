@@ -424,20 +424,20 @@ class LocalEpub {
           final permission = epubFontEmbeddingPermission(font, openType: isOtf);
           if (isolatedTemporaryFonts &&
               preserveNativeFallbackFonts &&
-              permission == 8) {
+              (permission == 0 || permission == 8)) {
             final alias = 'miau-file-${sha256.convert(font)}';
             final target = bold ? extraTitleFonts : fonts;
             final bytes = target.putIfAbsent(
               alias,
               () => Uint8List.fromList(font).asUnmodifiableView(),
             );
-            // A full temporary catalog must not drop a safe native body face.
+            // A full temporary catalog must not drop a safe native face.
             // The strict Android snapshot rejects that missing face instead.
             if (temporaryFonts.containsKey(alias) ||
                 temporaryFonts.length < 6) {
               temporaryFonts.putIfAbsent(
                 alias,
-                () => (bytes: bytes, permission: 8),
+                () => (bytes: bytes, permission: permission == 0 ? 0 : 8),
               );
             }
             return fontByPath[path] = alias;
@@ -515,6 +515,8 @@ class LocalEpub {
             path,
             (href) => bundledStyle(path, href),
             loadFont,
+            null,
+            preserveNativeFallbackFonts,
           ),
         );
         occurrences.add(chapter == null ? null : (path, chapters.length));
@@ -723,6 +725,7 @@ LocalEpubChapter? _chapter(
   (String, String)? Function(String) loadStyle,
   String? Function(String, String, bool) loadFont, [
   _AnchorTrace? trace,
+  bool isolatedTemporaryFonts = false,
 ]) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
@@ -862,7 +865,9 @@ LocalEpubChapter? _chapter(
     // for the title. A licensed temporary bold-only family is still a valid
     // family for that paragraph. A regular face keeps priority where present.
     for (final MapEntry(key: (name, weight), value: alias) in faces.entries)
-      if (weight == 700 && alias.startsWith('miau-temp-')) name: alias,
+      if (weight == 700 &&
+          (isolatedTemporaryFonts || alias.startsWith('miau-temp-')))
+        name: alias,
     for (final MapEntry(key: (name, weight), value: alias) in faces.entries)
       if (weight == 400) name: alias,
   };
@@ -968,7 +973,7 @@ LocalEpubChapter? _semanticChapter<T>(
       }
       documentStyles.add(css.isEmpty ? const {} : Map.unmodifiable(css));
     }
-    trace?.pending = null;
+    trace?.reset();
     buffer = StringBuffer();
     inlineTitleFont = null;
     mixedTitleFonts = false;
@@ -1012,8 +1017,10 @@ LocalEpubChapter? _semanticChapter<T>(
     final text = textOf(node);
     final name = nameOf(node);
     if (text != null) {
-      if (trace != null && identical(node, trace.node)) {
-        trace.record(buffer.toString(), text);
+      if (trace != null &&
+          node is XmlNode &&
+          trace.observes(node, paragraphs.length)) {
+        trace.observe(node, buffer.toString(), text, paragraphs.length);
       }
       buffer.write(text);
       if (inherited == LocalEpubBlock.heading && text.trim().isNotEmpty) {

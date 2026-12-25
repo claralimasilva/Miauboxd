@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -121,6 +122,22 @@ class KoSyncLocalSettings {
 
   final FlutterSecureStorage storage;
   final String _key;
+
+  /// Random local pseudonym for this installation and owner, never a device
+  /// serial, account identifier, or KOSync username.
+  Future<String> deviceId() async {
+    final key = '$_key:device';
+    final old = await storage.read(key: key);
+    final hex = RegExp(r'^[a-f0-9]{32}$');
+    if (old != null && hex.hasMatch(old)) return old;
+    final random = Random.secure();
+    final id = List.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    await storage.write(key: key, value: id);
+    return id;
+  }
 
   Future<KoSyncCredentials?> read() async {
     final raw = await storage.read(key: _key);
