@@ -23,6 +23,7 @@ class BookEdition {
     this.workYear = '',
     this.pageCount,
     this.workKey = '',
+    this.subjects = const [],
     this.recoveryReviewOnly = false,
   });
 
@@ -40,6 +41,7 @@ class BookEdition {
   final String provider;
   final int? pageCount;
   final String workKey;
+  final List<String> subjects;
   // A truncated edition list may offer choices but cannot prove uniqueness.
   final bool recoveryReviewOnly;
 
@@ -131,7 +133,7 @@ class BookCatalog {
             },
             'limit': '20',
             'page': '$page',
-            'fields': 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.language',
+            'fields': 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.language,subject',
           }),
         );
         if (data == null || data['docs'] is! List) {
@@ -1290,7 +1292,7 @@ class BookCatalog {
         'q': providerQuery,
         'limit': '20',
         'lang': 'pt',
-        'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
+        'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language,subject',
       }),
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
@@ -1642,6 +1644,7 @@ class BookCatalog {
       description: cleanCatalogSynopsis(info?['description']),
       publicationDate: _text(info?['publishedDate']),
       pageCount: _pages(info?['pageCount']),
+      subjects: _list(info?['categories']).whereType<String>().toList(),
       provider: 'Google Books',
     );
   }
@@ -1676,6 +1679,10 @@ class BookCatalog {
       coverUrl: _image(cover?['medium'] ?? cover?['small']),
       publicationDate: _text(item?['publish_date']),
       pageCount: _pages(item?['number_of_pages']),
+      subjects: _list(item?['subjects'])
+          .map((subject) => _text(_map(subject)?['name']))
+          .where((name) => name.isNotEmpty)
+          .toList(),
       provider: 'Open Library',
     );
   }
@@ -1699,6 +1706,7 @@ class BookCatalog {
       title: title,
       author: _join(item?['author_name']),
       workYear: BookEdition.extractYear(_text(item?['first_publish_year'])),
+      subjects: _list(item?['subject']).whereType<String>().toList(),
       coverUrl: cover == null
           ? ''
           : 'https://covers.openlibrary.org/b/id/$cover-M.jpg',
