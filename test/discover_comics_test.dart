@@ -60,7 +60,8 @@ void main() {
     final list = find.descendant(
       of: shelf,
       matching: find.byWidgetPredicate(
-        (widget) => widget is ListView && widget.scrollDirection == Axis.horizontal,
+        (widget) =>
+            widget is ListView && widget.scrollDirection == Axis.horizontal,
       ),
     );
     expect(tester.widget<ListView>(list).controller!.offset, greaterThan(0));
@@ -68,54 +69,57 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('general shelf advances once to new items, also on late mounting', (
-    tester,
-  ) async {
-    var presented = 0;
-    Widget host(int count, int token, int? first) => MaterialApp(
-      home: Scaffold(
-        body: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 320,
-            child: DiscoverHorizontalShelf(
-              key: const PageStorageKey('fixture-shelf'),
-              width: 100,
-              itemCount: count,
-              itemBuilder: (_, i) => Text('Item $i'),
-              firstNewIndex: first,
-              appendToken: token,
-              onPresented: () => presented++,
+  testWidgets(
+    'general shelf advances once to new items, also on late mounting',
+    (tester) async {
+      var presented = 0;
+      Widget host(int count, int token, int? first) => MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 320,
+              child: DiscoverHorizontalShelf(
+                key: const PageStorageKey('fixture-shelf'),
+                width: 100,
+                itemCount: count,
+                itemBuilder: (_, i) => Text('Item $i'),
+                firstNewIndex: first,
+                appendToken: token,
+                onPresented: () => presented++,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    double offset() =>
-        tester.widget<ListView>(find.byType(ListView)).controller!.offset;
-    await tester.pumpWidget(host(3, 0, null));
-    await tester.pumpAndSettle();
-    expect(offset(), 0);
-    expect(presented, 0);
-    await tester.pumpWidget(host(6, 1, 3));
-    await tester.pumpAndSettle();
-    expect(offset(), greaterThan(0));
-    expect(find.text('Item 3').hitTestable(), findsOneWidget);
-    expect(presented, 1);
-    final controller = tester.widget<ListView>(find.byType(ListView)).controller!;
-    controller.jumpTo(0);
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(host(6, 1, 3));
-    await tester.pumpAndSettle();
-    expect(offset(), 0);
-    expect(presented, 1);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(host(6, 2, 3));
-    await tester.pumpAndSettle();
-    expect(find.text('Item 3').hitTestable(), findsOneWidget);
-    expect(presented, 2);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      double offset() =>
+          tester.widget<ListView>(find.byType(ListView)).controller!.offset;
+      await tester.pumpWidget(host(3, 0, null));
+      await tester.pumpAndSettle();
+      expect(offset(), 0);
+      expect(presented, 0);
+      await tester.pumpWidget(host(6, 1, 3));
+      await tester.pumpAndSettle();
+      expect(offset(), greaterThan(0));
+      expect(find.text('Item 3').hitTestable(), findsOneWidget);
+      expect(presented, 1);
+      final controller = tester
+          .widget<ListView>(find.byType(ListView))
+          .controller!;
+      controller.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(host(6, 1, 3));
+      await tester.pumpAndSettle();
+      expect(offset(), 0);
+      expect(presented, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(host(6, 2, 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Item 3').hitTestable(), findsOneWidget);
+      expect(presented, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'selected comics append a second vertical row, general shelf stays horizontal',
@@ -523,14 +527,18 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     final catalog = _DiscoverCatalog();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: DiscoverPage(
-        savedIds: const {},
-        deferDetails: true,
-        catalogOverride: catalog,
-        onSelect: (_) async {},
-      )),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     Future<void> choose(String tooltip, String label) async {
       await tester.ensureVisible(find.byTooltip(tooltip));
@@ -540,6 +548,7 @@ void main() {
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
     }
+
     await choose('Escolher categoria', 'Quadrinhos');
     await choose('Escolher subtipo', 'Manhwas');
     expect(catalog.originRequests.length, 1);
@@ -548,10 +557,12 @@ void main() {
     expect(find.text('Manhwas — populares'), findsOneWidget);
     for (var page = 2; page <= 6; page++) {
       final more = find.text('Carregar mais');
-      final scrollable = find.descendant(
-        of: find.byKey(const PageStorageKey('discover')),
-        matching: find.byType(Scrollable),
-      ).first;
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discover')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.scrollUntilVisible(more, 250, scrollable: scrollable);
       await tester.pumpAndSettle();
       await tester.tap(more);
@@ -561,31 +572,41 @@ void main() {
     }
     expect(catalog.originRequests.length, 6);
     expect(find.text('Carregar mais'), findsNothing);
-    expect(find.text('Fim dos resultados disponíveis nesta fonte.'), findsOneWidget);
+    expect(
+      find.text('Fim dos resultados disponíveis nesta fonte.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  test('country-scoped AniList browse uses one request and source pageInfo', () async {
-    var calls = 0;
-    final client = MockClient((request) async {
-      calls++;
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      expect(body['query'], contains('countryOfOrigin_in:'));
-      expect(body['variables'], {'page': 6, 'origins': ['KR']});
-      return http.Response(
-        '{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[{"id":9,"title":{"romaji":"Fictitious"},"format":"MANGA","countryOfOrigin":"KR"}]}}}',
-        200,
-      );
-    });
-    addTearDown(client.close);
-    final page = await Catalog(client).discoverComicBrowsePage(
-      page: 6, origins: ['KR'],
-    );
-    expect(calls, 1);
-    expect(page.hasNext, isFalse);
-    expect(discoverComicSubtypes(page.entries.single), {DiscoverComicSubtype.manhwa});
-  });
+  test(
+    'country-scoped AniList browse uses one request and source pageInfo',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['query'], contains('countryOfOrigin_in:'));
+        expect(body['variables'], {
+          'page': 6,
+          'origins': ['KR'],
+        });
+        return http.Response(
+          '{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[{"id":9,"title":{"romaji":"Fictitious"},"format":"MANGA","countryOfOrigin":"KR"}]}}}',
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final page = await Catalog(client)
+          .discoverComicBrowsePage(page: 6, origins: ['KR']);
+      expect(calls, 1);
+      expect(page.hasNext, isFalse);
+      expect(discoverComicSubtypes(page.entries.single), {
+        DiscoverComicSubtype.manhwa,
+      });
+    },
+  );
 
   testWidgets('general charts retain comics from their own book chart', (
     tester,
@@ -699,6 +720,7 @@ class _DiscoverCatalog extends Catalog {
     }
     return (entries: await discoverComics('', page: page), hasNext: true);
   }
+
   int readingLoads = 0;
 
   @override

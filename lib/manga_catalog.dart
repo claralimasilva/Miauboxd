@@ -242,11 +242,13 @@ class MangaCatalog {
     required int page,
     List<String> origins = const [],
   }) async {
-    final declarations = (q.isEmpty ? '' : r',$search:String') +
+    final declarations =
+        (q.isEmpty ? '' : r',$search:String') +
         (origins.isEmpty ? '' : r',$origins:[CountryCode]');
-    final scope = (q.isEmpty
-        ? 'sort:POPULARITY_DESC,format_not:NOVEL'
-        : r'search:$search') +
+    final scope =
+        (q.isEmpty
+            ? 'sort:POPULARITY_DESC,format_not:NOVEL'
+            : r'search:$search') +
         (origins.isEmpty ? '' : r',countryOfOrigin_in:$origins');
     final response = await _client
         .post(

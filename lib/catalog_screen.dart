@@ -2315,9 +2315,10 @@ class _DiscoverPageState extends State<DiscoverPage>
       return '${kind.name}:true:premieres:$search';
     }
     return switch (chart) {
-      'comics' => _showComics && search.isEmpty && _comicOrigins.isNotEmpty
-          ? 'book:comics:$search:${_comicOrigins.join(",")}'
-          : 'book:comics:$search',
+      'comics' =>
+        _showComics && search.isEmpty && _comicOrigins.isNotEmpty
+            ? 'book:comics:$search:${_comicOrigins.join(",")}'
+            : 'book:comics:$search',
       'seasons' => '${kind.name}:true:seasons:$search',
       'trending' => '${kind.name}:false:trend:$search',
       'recent' => '${kind.name}:true:$search',
@@ -2327,7 +2328,8 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Future<void> _refreshCatalog() async {
     if (busy || usersOnly || artistsOnly) return;
-    final scope = '$selectedSearchCategory:$mode:$submitted:${_comicOrigins.join(",")}';
+    final scope =
+        '$selectedSearchCategory:$mode:$submitted:${_comicOrigins.join(",")}';
     final now = DateTime.now();
     final last = _lastManualRefresh;
     if (_lastManualScope == scope &&
@@ -2683,7 +2685,8 @@ class _DiscoverPageState extends State<DiscoverPage>
       _visibleShelfIds[shelfId] = entries.map((entry) => entry.id).toSet();
     }
     final beforeAppend = _beforeAppendIds[shelfId];
-    final firstNew = beforeAppend == null ||
+    final firstNew =
+        beforeAppend == null ||
             sectionLoading ||
             _presentedShelves.contains(shelfId)
         ? -1
@@ -3332,11 +3335,20 @@ class _DiscoverPageState extends State<DiscoverPage>
                 (_showComics
                     ? (submitted.isEmpty
                           ? comicBrowseHasNext[_chartKey(
-                                MediaKind.book, 'comics', category, submitted,
-                              )] != false
+                                  MediaKind.book,
+                                  'comics',
+                                  category,
+                                  submitted,
+                                )] !=
+                                false
                           : (cachedPages[_chartKey(
-                                MediaKind.book, 'comics', category, submitted,
-                              )] ?? 0) < 5)
+                                      MediaKind.book,
+                                      'comics',
+                                      category,
+                                      submitted,
+                                    )] ??
+                                    0) <
+                                5)
                     : category != MediaKind.book || submitted.isEmpty))
               TextButton(
                 onPressed: busy
@@ -3357,10 +3369,15 @@ class _DiscoverPageState extends State<DiscoverPage>
                       },
                 child: Text(busy ? 'Carregando…' : 'Carregar mais'),
               ),
-            if (_showComics && submitted.isEmpty &&
+            if (_showComics &&
+                submitted.isEmpty &&
                 comicBrowseHasNext[_chartKey(
-                  MediaKind.book, 'comics', category, submitted,
-                )] == false)
+                      MediaKind.book,
+                      'comics',
+                      category,
+                      submitted,
+                    )] ==
+                    false)
               const Padding(
                 padding: EdgeInsets.only(top: 16),
                 child: Text('Fim dos resultados disponíveis nesta fonte.'),
@@ -3491,10 +3508,8 @@ class _DiscoverHorizontalShelfState extends State<DiscoverHorizontalShelf> {
       scrollDirection: Axis.horizontal,
       itemCount: widget.itemCount,
       separatorBuilder: (_, _) => const SizedBox(width: discoverCardSpacing),
-      itemBuilder: (context, i) => SizedBox(
-        width: widget.width,
-        child: widget.itemBuilder(context, i),
-      ),
+      itemBuilder: (context, i) =>
+          SizedBox(width: widget.width, child: widget.itemBuilder(context, i)),
     ),
   );
 }
