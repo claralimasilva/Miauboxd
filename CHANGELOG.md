@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em **Lista**, **Quadrinhos** separa mangás, manhwas, manhuas, webtoons e HQs dos livros textuais (inclusive nos favoritos), com filtro por subtipo e mantendo ordenação, filtros, progresso e identificadores das obras.
+
 - O leitor EPUB aplica as fontes originais compatíveis aos títulos e ao corpo do texto. Com **Estilo do livro** ligado, a opção **Fonte original do EPUB** vem ativada e pode ser desligada no menu **A**.
 
 - Em **Descobrir**, **Quadrinhos** reúne mangás, manhwas, manhuas, webtoons e HQs identificados pelos catálogos. Use o seletor de subtipo para filtrar os resultados. Livros continua reunindo obras textuais, incluindo light novels.

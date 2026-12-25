@@ -203,6 +203,9 @@ extension _LibraryPages on _LibraryScreenState {
         ? readHomeCollapsedCategories(view.prefs)
         : const <MediaKind>{};
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
+    final showComicSubtypeSelector =
+        tab == 2 &&
+        (favorites ? favoriteCategory == 'Quadrinhos' : wishlistComicsSelected);
     final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
             if (favoriteCategory == 'Filmes') MediaKind.film,
@@ -211,12 +214,40 @@ extension _LibraryPages on _LibraryScreenState {
               MediaKind.anime,
             ],
             if (favoriteCategory == 'Jogos') MediaKind.game,
-            if (favoriteCategory == 'Livros') MediaKind.book,
+            if (favoriteCategory == 'Livros' ||
+                favoriteCategory == 'Quadrinhos')
+              MediaKind.book,
           }
         : filtersFor(tab);
-    final selectedKind = selectedKinds.length == 1
+    final wishlistTextBooksOnly =
+        tab == 2 &&
+        (favorites
+            ? favoriteCategory == 'Livros'
+            : selectedKinds.contains(MediaKind.book) &&
+                  !wishlistComicsSelected);
+    final wishlistComicsOnly =
+        tab == 2 &&
+        (favorites
+            ? favoriteCategory == 'Quadrinhos'
+            : wishlistComicsSelected &&
+                  !selectedKinds.contains(MediaKind.book));
+    final wishlistCategoryCount =
+        selectedKinds.length +
+        (tab == 2 && !favorites && wishlistComicsSelected ? 1 : 0);
+    final selectedKind = wishlistCategoryCount == 1 && selectedKinds.length == 1
         ? selectedKinds.single
         : null;
+    final singleWishlistComics =
+        tab == 2 &&
+        (favorites
+            ? favoriteCategory == 'Quadrinhos'
+            : wishlistCategoryCount == 1 && wishlistComicsSelected);
+    final activeComicSubtype = showComicSubtypeSelector
+        ? wishlistComicSubtype
+        : null;
+    final candidateKinds = tab == 2 && !favorites && wishlistComicsSelected
+        ? {...selectedKinds, MediaKind.book}
+        : selectedKinds;
     final favoriteEpisodes = <({MediaEntry item, int number})>[
       if (favorites &&
           (tab == 3 ||
@@ -236,7 +267,7 @@ extension _LibraryPages on _LibraryScreenState {
                       (item.subRatings['episode:$number'] ?? 0))
                 (item: item, number: number),
     ];
-    final preview = !favorites && selectedKinds.isEmpty;
+    final preview = !favorites && wishlistCategoryCount == 0;
     final game = selectedKind == MediaKind.game;
     final platform = game
         ? gamePlatformFilters[tab] ?? GamePlatformFilter.all
@@ -244,7 +275,9 @@ extension _LibraryPages on _LibraryScreenState {
     final heading = [
       'Início',
       'Descobrir',
-      selectedKind == null
+      singleWishlistComics
+          ? 'Quadrinhos'
+          : selectedKind == null
           ? 'Lista'
           : game
           ? 'Quero jogar'
@@ -287,14 +320,34 @@ extension _LibraryPages on _LibraryScreenState {
         : tab == 0 && !favorites
         ? index.homeCandidates(kinds: selectedKinds, platform: platform)
         : index.candidates(
-            kinds: selectedKinds,
+            kinds: candidateKinds,
             favorite: favorites,
             platform: platform,
             status: !favorites && tab == 2 ? MediaStatus.planned : null,
           );
+    bool matchesWishlistReadingKind(MediaEntry item) {
+      if (tab != 2 || item.kind != MediaKind.book) return true;
+      final classification = discoverComicClassification(item);
+      if (classification.isComic) {
+        if (wishlistTextBooksOnly) return false;
+        if (activeComicSubtype != null &&
+            !classification.subtypes.contains(activeComicSubtype)) {
+          return false;
+        }
+        return true;
+      }
+      return !wishlistComicsOnly;
+    }
+
     final wishlistGenres = tab == 2
         ? items
-              .where((item) => item.status == MediaStatus.planned)
+              .where(
+                (item) =>
+                    item.status == MediaStatus.planned &&
+                    (candidateKinds.isEmpty ||
+                        candidateKinds.contains(item.kind)) &&
+                    matchesWishlistReadingKind(item),
+              )
               .expand((item) => item.genres)
               .toSet()
               .toList()
@@ -310,6 +363,7 @@ extension _LibraryPages on _LibraryScreenState {
         subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
       if (tab == 0 && !homeKinds.contains(item.kind)) return false;
+      if (tab == 2 && !matchesWishlistReadingKind(item)) return false;
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
           return false;
@@ -317,7 +371,8 @@ extension _LibraryPages on _LibraryScreenState {
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
         if (wishlistStreamingOnly) {
           if (item.kind == MediaKind.book) {
-            if (GutenbergLocalCatalog.installed?.containsWork(item) != true) {
+            if (isDiscoverComic(item) ||
+                GutenbergLocalCatalog.installed?.containsWork(item) != true) {
               return false;
             }
           } else if (!streamingMatchesCurrent ||
@@ -534,20 +589,25 @@ extension _LibraryPages on _LibraryScreenState {
                   : favorites
                   ? MiauCategorySelect<String>(
                       selected: favoriteCategory,
-                      options: const {
+                      options: {
                         'Todos': 'Todos os favoritos',
                         'Episódios': 'Episódios',
                         'Filmes': 'Filmes',
                         'Séries': 'Séries e animes',
                         'Jogos': 'Jogos',
                         'Livros': 'Livros',
+                        if (tab == 2) 'Quadrinhos': 'Quadrinhos',
                       },
-                      onChanged: (value) =>
-                          rebuild(() => favoriteCategories[tab] = value),
+                      onChanged: (value) => rebuild(() {
+                        favoriteCategories[tab] = value;
+                        resetCategoryPreviews(tab);
+                      }),
                     )
                   : MiauCategorySelect<int>(
-                      selected: selectedKinds.isEmpty
+                      selected: wishlistCategoryCount == 0
                           ? 0
+                          : singleWishlistComics
+                          ? comicsSearchCategory
                           : selectedKind == null
                           ? -1
                           : selectedKind.index + 1,
@@ -555,20 +615,27 @@ extension _LibraryPages on _LibraryScreenState {
                         0: 'Todas as obras',
                         for (final value in homeKinds)
                           value.index + 1: kinds[value.index],
-                        if (selectedKinds.length > 1)
-                          -1: '${selectedKinds.length} categorias',
+                        if (tab == 2) comicsSearchCategory: 'Quadrinhos',
+                        if (wishlistCategoryCount > 1)
+                          -1: '$wishlistCategoryCount categorias',
                       },
                       icons: {
                         0: Icons.apps_rounded,
                         for (final value in homeKinds)
                           value.index + 1: mediaKindIcon(value),
+                        if (tab == 2)
+                          comicsSearchCategory: Icons.auto_stories_outlined,
                         -1: Icons.category_outlined,
                       },
                       onChanged: (value) {
                         if (value < 0) return;
                         rebuild(() {
                           selectedKinds.clear();
-                          if (value > 0) {
+                          if (tab == 2) {
+                            wishlistComicsSelected =
+                                value == comicsSearchCategory;
+                          }
+                          if (value > 0 && value != comicsSearchCategory) {
                             selectedKinds.add(MediaKind.values[value - 1]);
                           }
                           resetCategoryPreviews(tab);
@@ -580,7 +647,7 @@ extension _LibraryPages on _LibraryScreenState {
             MiauFilterButton(
               active:
                   favorites ||
-                  selectedKinds.length > 1 ||
+                  wishlistCategoryCount > 1 ||
                   platform != GamePlatformFilter.all ||
                   (tab == 2 &&
                       (wishlistGenre != null ||
@@ -596,12 +663,12 @@ extension _LibraryPages on _LibraryScreenState {
                 if (!mounted || !context.mounted) return;
                 final hasGutenberg = GutenbergLocalCatalog.installed != null;
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
+                var draftComics = tab == 2 && wishlistComicsSelected;
+                var draftComicSubtype = wishlistComicSubtype;
                 var draftFavorites = favorites;
                 var draftPlatform =
                     gamePlatformFilters[tab] ?? GamePlatformFilter.all;
-                var draftGenre = wishlistGenres.contains(wishlistGenre)
-                    ? wishlistGenre
-                    : null;
+                var draftGenre = wishlistGenre;
                 var draftSalesOnly = wishlistSalesOnly;
                 var draftStreamingOnly = wishlistStreamingOnly;
                 var draftPeriod = diaryPeriod;
@@ -611,6 +678,49 @@ extension _LibraryPages on _LibraryScreenState {
                     ? (items.expand((item) => item.genres).toSet().toList()
                         ..sort())
                     : <String>[];
+                List<String> draftWishlistGenres() {
+                  if (tab != 2) return const [];
+                  final textOnly =
+                      draftKinds.contains(MediaKind.book) && !draftComics;
+                  final comicsOnly =
+                      draftComics && !draftKinds.contains(MediaKind.book);
+                  final effectiveKinds = draftComics
+                      ? {...draftKinds, MediaKind.book}
+                      : draftKinds;
+                  final result =
+                      items
+                          .where((item) {
+                            if (item.status != MediaStatus.planned) {
+                              return false;
+                            }
+                            if (effectiveKinds.isNotEmpty &&
+                                !effectiveKinds.contains(item.kind)) {
+                              return false;
+                            }
+                            if (item.kind != MediaKind.book) return true;
+                            final classification = discoverComicClassification(
+                              item,
+                            );
+                            if (classification.isComic) {
+                              if (textOnly) return false;
+                              if (draftComics &&
+                                  draftComicSubtype != null &&
+                                  !classification.subtypes.contains(
+                                    draftComicSubtype,
+                                  )) {
+                                return false;
+                              }
+                              return true;
+                            }
+                            return !comicsOnly;
+                          })
+                          .expand((item) => item.genres)
+                          .toSet()
+                          .toList()
+                        ..sort();
+                  return result;
+                }
+
                 final applied = await showModalBottomSheet<bool>(
                   context: context,
                   isScrollControlled: true,
@@ -622,176 +732,230 @@ extension _LibraryPages on _LibraryScreenState {
                     ),
                   ),
                   builder: (sheetContext) => StatefulBuilder(
-                    builder: (context, update) => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Filtros',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          if (tab != 3)
-                            SwitchListTile(
-                              title: const Text('Apenas favoritos'),
-                              secondary: const Icon(
-                                Icons.favorite_border_rounded,
-                              ),
-                              value: draftFavorites,
-                              onChanged: (value) =>
-                                  update(() => draftFavorites = value),
+                    builder: (context, update) {
+                      final sheetWishlistGenres = draftWishlistGenres();
+                      final selectedDraftGenre =
+                          sheetWishlistGenres.contains(draftGenre)
+                          ? draftGenre
+                          : null;
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Filtros',
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
-                          if (!draftFavorites || tab == 3) ...[
-                            const Text('Tipos de obra'),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                ChoiceChip(
-                                  label: const Text('Todos'),
-                                  selected: draftKinds.isEmpty,
-                                  onSelected: (_) => update(draftKinds.clear),
+                            if (tab != 3)
+                              SwitchListTile(
+                                title: const Text('Apenas favoritos'),
+                                secondary: const Icon(
+                                  Icons.favorite_border_rounded,
                                 ),
-                                for (final value in homeKinds)
-                                  FilterChip(
-                                    label: Text(kinds[value.index]),
-                                    avatar: Icon(
-                                      mediaKindIcon(value),
-                                      size: 17,
-                                    ),
-                                    selected: draftKinds.contains(value),
-                                    onSelected: (checked) => update(() {
-                                      if (checked) {
-                                        draftKinds.add(value);
-                                      } else {
-                                        draftKinds.remove(value);
-                                      }
+                                value: draftFavorites,
+                                onChanged: (value) =>
+                                    update(() => draftFavorites = value),
+                              ),
+                            if (!draftFavorites || tab == 3) ...[
+                              const Text('Tipos de obra'),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  ChoiceChip(
+                                    label: const Text('Todos'),
+                                    selected:
+                                        draftKinds.isEmpty && !draftComics,
+                                    onSelected: (_) => update(() {
+                                      draftKinds.clear();
+                                      draftComics = false;
                                     }),
                                   ),
-                              ],
-                            ),
-                          ],
-                          if ((!draftFavorites &&
-                                  draftKinds.length == 1 &&
-                                  draftKinds.contains(MediaKind.game)) ||
-                              (draftFavorites &&
-                                  favoriteCategory == 'Jogos')) ...[
-                            const SizedBox(height: 12),
-                            const Text('Plataforma'),
-                            MiauCategorySelect<GamePlatformFilter>(
-                              selected: draftPlatform,
-                              options: const {
-                                GamePlatformFilter.all: 'Todas as plataformas',
-                                GamePlatformFilter.steam: 'Steam',
-                                GamePlatformFilter.playstation: 'PlayStation',
-                                GamePlatformFilter.unlinked: 'Sem vínculo',
-                              },
-                              onChanged: (value) =>
-                                  update(() => draftPlatform = value),
-                            ),
-                          ],
-                          if (tab == 2 && !draftFavorites) ...[
-                            const SizedBox(height: 12),
-                            const Text('Gênero'),
-                            MiauCategorySelect<String>(
-                              selected: draftGenre ?? '',
-                              options: {
-                                '': 'Todos os gêneros',
-                                for (final genre in wishlistGenres)
-                                  genre: genre,
-                              },
-                              onChanged: (value) => update(
-                                () => draftGenre = value.isEmpty ? null : value,
-                              ),
-                            ),
-                            SwitchListTile(
-                              title: const Text('Jogos em promoção'),
-                              subtitle: const Text(
-                                'Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.',
-                              ),
-                              value: draftSalesOnly,
-                              onChanged: (value) => update(() {
-                                draftSalesOnly = value;
-                                if (value) draftStreamingOnly = false;
-                              }),
-                            ),
-                            SwitchListTile(
-                              title: const Text('Nas minhas assinaturas'),
-                              subtitle: Text(
-                                subscriptions.isEmpty && !hasGutenberg
-                                    ? 'Configure Meus streamings ou carregue o catálogo Gutenberg no Descobrir.'
-                                    : 'Streaming: disponibilidade regional recente no cache. Livros: catálogo Gutenberg instalado.',
-                              ),
-                              value: draftStreamingOnly,
-                              onChanged:
-                                  subscriptions.isEmpty &&
-                                      !hasGutenberg &&
-                                      !draftStreamingOnly
-                                  ? null
-                                  : (value) => update(() {
-                                      draftStreamingOnly = value;
-                                      if (value) draftSalesOnly = false;
-                                    }),
-                            ),
-                          ],
-                          if (tab == 3) ...[
-                            if (diaryMode == 'history') ...[
-                              const SizedBox(height: 12),
-                              const Text('Período'),
-                              MiauCategorySelect<String>(
-                                selected: draftPeriod,
-                                options: const {
-                                  'all': 'Todo o histórico',
-                                  'week': 'Últimos 7 dias',
-                                  'month': 'Este mês',
-                                  'year': 'Este ano',
-                                },
-                                onChanged: (value) =>
-                                    update(() => draftPeriod = value),
+                                  for (final value in homeKinds)
+                                    FilterChip(
+                                      label: Text(kinds[value.index]),
+                                      avatar: Icon(
+                                        mediaKindIcon(value),
+                                        size: 17,
+                                      ),
+                                      selected: draftKinds.contains(value),
+                                      onSelected: (checked) => update(() {
+                                        if (checked) {
+                                          draftKinds.add(value);
+                                        } else {
+                                          draftKinds.remove(value);
+                                        }
+                                      }),
+                                    ),
+                                  if (tab == 2)
+                                    FilterChip(
+                                      label: const Text('Quadrinhos'),
+                                      avatar: const Icon(
+                                        Icons.auto_stories_outlined,
+                                        size: 17,
+                                      ),
+                                      selected: draftComics,
+                                      onSelected: (checked) =>
+                                          update(() => draftComics = checked),
+                                    ),
+                                ],
                               ),
                             ],
-                            const SizedBox(height: 12),
-                            const Text('Gênero'),
-                            MiauCategorySelect<String>(
-                              selected: draftDiaryGenre ?? '',
-                              options: {
-                                '': 'Todos os gêneros',
-                                for (final genre in diaryGenres) genre: genre,
-                              },
-                              onChanged: (value) => update(
-                                () => draftDiaryGenre = value.isEmpty
-                                    ? null
-                                    : value,
+                            if (tab == 2 &&
+                                ((draftFavorites &&
+                                        favoriteCategory == 'Quadrinhos') ||
+                                    (!draftFavorites && draftComics))) ...[
+                              const SizedBox(height: 12),
+                              const Text('Subtipo de quadrinho'),
+                              MiauCategorySelect<String>(
+                                selected: draftComicSubtype?.name ?? '',
+                                tooltip: 'Escolher subtipo',
+                                options: {
+                                  '': 'Todos os subtipos',
+                                  for (final subtype
+                                      in DiscoverComicSubtype.values)
+                                    subtype.name: subtype.label,
+                                },
+                                onChanged: (value) => update(() {
+                                  draftComicSubtype = DiscoverComicSubtype
+                                      .values
+                                      .where((subtype) => subtype.name == value)
+                                      .firstOrNull;
+                                }),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text('Minha avaliação mínima'),
-                            MiauCategorySelect<double>(
-                              selected: draftDiaryRating,
-                              options: {
-                                0: 'Todas as avaliações',
-                                1: '1 estrela',
-                                2: '2 estrelas',
-                                3: '3 estrelas',
-                                4: '4 estrelas',
-                                5: '5 estrelas',
-                              },
-                              onChanged: (value) =>
-                                  update(() => draftDiaryRating = value),
+                            ],
+                            if ((!draftFavorites &&
+                                    !draftComics &&
+                                    draftKinds.length == 1 &&
+                                    draftKinds.contains(MediaKind.game)) ||
+                                (draftFavorites &&
+                                    favoriteCategory == 'Jogos')) ...[
+                              const SizedBox(height: 12),
+                              const Text('Plataforma'),
+                              MiauCategorySelect<GamePlatformFilter>(
+                                selected: draftPlatform,
+                                options: const {
+                                  GamePlatformFilter.all:
+                                      'Todas as plataformas',
+                                  GamePlatformFilter.steam: 'Steam',
+                                  GamePlatformFilter.playstation: 'PlayStation',
+                                  GamePlatformFilter.unlinked: 'Sem vínculo',
+                                },
+                                onChanged: (value) =>
+                                    update(() => draftPlatform = value),
+                              ),
+                            ],
+                            if (tab == 2 && !draftFavorites) ...[
+                              const SizedBox(height: 12),
+                              const Text('Gênero'),
+                              MiauCategorySelect<String>(
+                                selected: selectedDraftGenre ?? '',
+                                tooltip: 'Escolher gênero',
+                                options: {
+                                  '': 'Todos os gêneros',
+                                  for (final genre in sheetWishlistGenres)
+                                    genre: genre,
+                                },
+                                onChanged: (value) => update(
+                                  () =>
+                                      draftGenre = value.isEmpty ? null : value,
+                                ),
+                              ),
+                              SwitchListTile(
+                                title: const Text('Jogos em promoção'),
+                                subtitle: const Text(
+                                  'Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.',
+                                ),
+                                value: draftSalesOnly,
+                                onChanged: (value) => update(() {
+                                  draftSalesOnly = value;
+                                  if (value) draftStreamingOnly = false;
+                                }),
+                              ),
+                              SwitchListTile(
+                                title: const Text('Nas minhas assinaturas'),
+                                subtitle: Text(
+                                  subscriptions.isEmpty && !hasGutenberg
+                                      ? 'Configure Meus streamings ou carregue o catálogo Gutenberg no Descobrir.'
+                                      : 'Streaming: disponibilidade regional recente no cache. Livros: catálogo Gutenberg instalado.',
+                                ),
+                                value: draftStreamingOnly,
+                                onChanged:
+                                    subscriptions.isEmpty &&
+                                        !hasGutenberg &&
+                                        !draftStreamingOnly
+                                    ? null
+                                    : (value) => update(() {
+                                        draftStreamingOnly = value;
+                                        if (value) draftSalesOnly = false;
+                                      }),
+                              ),
+                            ],
+                            if (tab == 3) ...[
+                              if (diaryMode == 'history') ...[
+                                const SizedBox(height: 12),
+                                const Text('Período'),
+                                MiauCategorySelect<String>(
+                                  selected: draftPeriod,
+                                  options: const {
+                                    'all': 'Todo o histórico',
+                                    'week': 'Últimos 7 dias',
+                                    'month': 'Este mês',
+                                    'year': 'Este ano',
+                                  },
+                                  onChanged: (value) =>
+                                      update(() => draftPeriod = value),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              const Text('Gênero'),
+                              MiauCategorySelect<String>(
+                                selected: draftDiaryGenre ?? '',
+                                options: {
+                                  '': 'Todos os gêneros',
+                                  for (final genre in diaryGenres) genre: genre,
+                                },
+                                onChanged: (value) => update(
+                                  () => draftDiaryGenre = value.isEmpty
+                                      ? null
+                                      : value,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              const Text('Minha avaliação mínima'),
+                              MiauCategorySelect<double>(
+                                selected: draftDiaryRating,
+                                options: {
+                                  0: 'Todas as avaliações',
+                                  1: '1 estrela',
+                                  2: '2 estrelas',
+                                  3: '3 estrelas',
+                                  4: '4 estrelas',
+                                  5: '5 estrelas',
+                                },
+                                onChanged: (value) =>
+                                    update(() => draftDiaryRating = value),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () =>
+                                  Navigator.pop(sheetContext, true),
+                              child: const Text('Aplicar filtros'),
                             ),
                           ],
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(sheetContext, true),
-                            child: const Text('Aplicar filtros'),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   ),
                 );
                 if (applied != true || !mounted) return;
+                final allowedGenres = draftWishlistGenres();
+                final nextGenre = allowedGenres.contains(draftGenre)
+                    ? draftGenre
+                    : null;
                 Map<String, DateTime> streamingMatches = {};
                 if (tab == 2 && !draftFavorites && draftStreamingOnly) {
                   streamingMatches = await cachedWishlistSubscriptions(
@@ -816,7 +980,9 @@ extension _LibraryPages on _LibraryScreenState {
                     ..addAll(draftKinds);
                   gamePlatformFilters[tab] = draftPlatform;
                   if (tab == 2) {
-                    wishlistGenre = draftGenre;
+                    wishlistComicsSelected = draftComics;
+                    wishlistComicSubtype = draftComicSubtype;
+                    wishlistGenre = nextGenre;
                     wishlistSalesOnly = draftSalesOnly;
                     wishlistStreamingOnly = draftStreamingOnly;
                     wishlistStreamingMatches = streamingMatches;
@@ -835,6 +1001,52 @@ extension _LibraryPages on _LibraryScreenState {
             ),
           ],
         ),
+        if (showComicSubtypeSelector) ...[
+          const SizedBox(height: MiauSpacing.buttonGap),
+          MiauCategorySelect<String>(
+            selected: wishlistComicSubtype?.name ?? '',
+            tooltip: 'Escolher subtipo',
+            options: {
+              '': 'Todos os subtipos',
+              for (final subtype in DiscoverComicSubtype.values)
+                subtype.name: subtype.label,
+            },
+            onChanged: (value) => rebuild(() {
+              wishlistComicSubtype = DiscoverComicSubtype.values
+                  .where((subtype) => subtype.name == value)
+                  .firstOrNull;
+              if (wishlistGenre != null) {
+                final remaining = items
+                    .where((item) {
+                      if (item.status != MediaStatus.planned) return false;
+                      if (candidateKinds.isNotEmpty &&
+                          !candidateKinds.contains(item.kind)) {
+                        return false;
+                      }
+                      if (item.kind != MediaKind.book) return true;
+                      final classification = discoverComicClassification(item);
+                      if (classification.isComic) {
+                        if (wishlistTextBooksOnly) return false;
+                        if (wishlistComicSubtype != null &&
+                            !classification.subtypes.contains(
+                              wishlistComicSubtype,
+                            )) {
+                          return false;
+                        }
+                        return true;
+                      }
+                      return !wishlistComicsOnly;
+                    })
+                    .expand((item) => item.genres)
+                    .toSet();
+                if (!remaining.contains(wishlistGenre)) {
+                  wishlistGenre = null;
+                }
+              }
+              resetCategoryPreviews(tab);
+            }),
+          ),
+        ],
         const SizedBox(height: 12),
         if (tab == 1) ...[
           TextField(
@@ -907,7 +1119,15 @@ extension _LibraryPages on _LibraryScreenState {
         else if (visible.isEmpty &&
             favoriteEpisodes.isEmpty &&
             (tab != 3 || historyCount == 0))
-          MiauEmptyLibrary(kind: selectedKind, tab: tab, favorites: favorites),
+          MiauEmptyLibrary(
+            kind: singleWishlistComics ? null : selectedKind,
+            tab: tab,
+            favorites: favorites,
+            categoryLabel: singleWishlistComics ? 'quadrinhos' : null,
+            iconOverride: singleWishlistComics
+                ? Icons.auto_stories_outlined
+                : null,
+          ),
       ],
     ];
     final builders = <Widget Function()>[
@@ -1075,7 +1295,24 @@ extension _LibraryPages on _LibraryScreenState {
           '2:read',
           'Quero ler',
           visible
-              .where((item) => item.kind == MediaKind.book && !item.isFanfic)
+              .where(
+                (item) =>
+                    item.kind == MediaKind.book &&
+                    !item.isFanfic &&
+                    !isDiscoverComic(item),
+              )
+              .toList(),
+        ),
+        (
+          '2:comics',
+          'Quadrinhos',
+          visible
+              .where(
+                (item) =>
+                    item.kind == MediaKind.book &&
+                    !item.isFanfic &&
+                    isDiscoverComic(item),
+              )
               .toList(),
         ),
         (
@@ -1089,7 +1326,7 @@ extension _LibraryPages on _LibraryScreenState {
         final isGame = key == '2:play';
         final kind = isGame
             ? MediaKind.game
-            : key == '2:read' || key == '2:fanfic'
+            : key == '2:read' || key == '2:comics' || key == '2:fanfic'
             ? MediaKind.book
             : MediaKind.series;
         final order = readWishlistOrder(view.prefs, isGame);
@@ -1104,18 +1341,20 @@ extension _LibraryPages on _LibraryScreenState {
         builders.add(
           () => Padding(
             padding: const EdgeInsets.only(top: 12, bottom: 6),
-            child: Row(
+            child: Wrap(
+              spacing: MiauSpacing.buttonGap,
+              runSpacing: MiauSpacing.buttonGap,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    '$title (${group.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                Text(
+                  '$title (${group.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 HomeSectionOrderButton(
                   key: ValueKey('wishlist-order-$key'),
                   kind: kind,
                   wishlist: true,
+                  tooltip: key == '2:comics' ? 'Ordenar Quadrinhos' : null,
                   value: order,
                   onChanged: (value) async {
                     final saved = await view.prefs.setString(
@@ -1173,105 +1412,153 @@ extension _LibraryPages on _LibraryScreenState {
     } else if (tab != 4) {
       if (selectedKind == null || tab == 0 || selectedKind == MediaKind.book) {
         for (final category in homeKinds) {
-          final source = visible
+          final categorySource = visible
               .where((item) => item.kind == category)
               .toList();
-          if (source.isEmpty) continue;
-          final order = readHomeOrder(view.prefs, category);
-          final group = tab == 0
-              ? sortHomeCategoryEntries(
-                  source,
-                  order,
-                  prioritizePlannedFilms:
-                      category == MediaKind.film && !favorites,
-                )
-              : source;
-          final key = '$tab:works:${category.name}';
-          builders.add(
-            () => tab != 0
-                ? sectionHeading(kinds[category.index], group.length)
-                : Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: HomeSectionCollapseButton(
-                            key: ValueKey('home-collapse-${category.name}'),
-                            title: kinds[category.index],
-                            count: group.length,
-                            collapsed: homeCollapsed.contains(category),
-                            onToggle: () async {
-                              final wasCollapsed = readHomeCollapsedCategories(
-                                view.prefs,
-                              ).contains(category);
-                              final saved = await setHomeCategoryCollapsed(
-                                view.prefs,
-                                category,
-                                !wasCollapsed,
+          if (categorySource.isEmpty) continue;
+          final separateComics = tab == 2 && category == MediaKind.book;
+          final sections =
+              <(String, String, List<MediaEntry>, List<MediaEntry>)>[
+                if (separateComics) ...[
+                  (
+                    '$tab:works:${category.name}',
+                    kinds[category.index],
+                    categorySource
+                        .where(
+                          (item) => !item.isFanfic && !isDiscoverComic(item),
+                        )
+                        .toList(),
+                    categorySource
+                        .where(
+                          (item) => item.isFanfic && !isDiscoverComic(item),
+                        )
+                        .toList(),
+                  ),
+                  (
+                    '$tab:works:comics',
+                    'Quadrinhos',
+                    categorySource
+                        .where(
+                          (item) => !item.isFanfic && isDiscoverComic(item),
+                        )
+                        .toList(),
+                    categorySource
+                        .where((item) => item.isFanfic && isDiscoverComic(item))
+                        .toList(),
+                  ),
+                ] else
+                  (
+                    '$tab:works:${category.name}',
+                    kinds[category.index],
+                    categorySource.where((item) => !item.isFanfic).toList(),
+                    categorySource.where((item) => item.isFanfic).toList(),
+                  ),
+              ];
+          for (final (key, sectionTitle, regularSource, fanficSource)
+              in sections) {
+            final source = [...regularSource, ...fanficSource];
+            if (source.isEmpty) continue;
+            final order = readHomeOrder(view.prefs, category);
+            final group = tab == 0
+                ? sortHomeCategoryEntries(
+                    source,
+                    order,
+                    prioritizePlannedFilms:
+                        category == MediaKind.film && !favorites,
+                  )
+                : source;
+            builders.add(
+              () => tab != 0
+                  ? sectionHeading(sectionTitle, group.length)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: HomeSectionCollapseButton(
+                              key: ValueKey('home-collapse-${category.name}'),
+                              title: kinds[category.index],
+                              count: group.length,
+                              collapsed: homeCollapsed.contains(category),
+                              onToggle: () async {
+                                final wasCollapsed =
+                                    readHomeCollapsedCategories(view.prefs)
+                                        .contains(category);
+                                final saved = await setHomeCategoryCollapsed(
+                                  view.prefs,
+                                  category,
+                                  !wasCollapsed,
+                                );
+                                if (!mounted) return;
+                                if (saved) {
+                                  rebuild(() {});
+                                } else {
+                                  ScaffoldMessenger.of(
+                                    viewContext,
+                                  ).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Não foi possível salvar esta seção.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                          HomeSectionOrderButton(
+                            key: ValueKey('home-order-${category.name}'),
+                            kind: category,
+                            value: order,
+                            onChanged: (value) async {
+                              final saved = await view.prefs.setString(
+                                homeOrderKey(category),
+                                value.name,
                               );
                               if (!mounted) return;
                               if (saved) {
-                                rebuild(() {});
+                                rebuild(
+                                  () => categoryPreviewLimits.remove(key),
+                                );
                               } else {
                                 ScaffoldMessenger.of(viewContext).showSnackBar(
                                   const SnackBar(
                                     content: Text(
-                                      'Não foi possível salvar esta seção.',
+                                      'Não foi possível salvar a ordenação.',
                                     ),
                                   ),
                                 );
                               }
                             },
                           ),
-                        ),
-                        HomeSectionOrderButton(
-                          key: ValueKey('home-order-${category.name}'),
-                          kind: category,
-                          value: order,
-                          onChanged: (value) async {
-                            final saved = await view.prefs.setString(
-                              homeOrderKey(category),
-                              value.name,
-                            );
-                            if (!mounted) return;
-                            if (saved) {
-                              rebuild(() => categoryPreviewLimits.remove(key));
-                            } else {
-                              ScaffoldMessenger.of(viewContext).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Não foi possível salvar a ordenação.',
-                                  ),
-                                ),
-                              );
-                            }
-                          },
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-          );
-          if (homeCollapsed.contains(category)) continue;
-          final regular = group.where((item) => !item.isFanfic).toList();
-          final limit = categoryPreviewLimit(key, regular.length, preview);
-          addEntries(regular.take(limit));
-          if (preview && regular.length > 5) {
-            builders.add(() => categoryPreviewButton(key, regular.length));
-          }
-          final fanfics = group.where((item) => item.isFanfic).toList();
-          if (fanfics.isNotEmpty) {
-            final fanficKey = '$tab:works:fanfic';
-            builders.add(() => sectionHeading('Fanfics', fanfics.length));
-            final shown = categoryPreviewLimit(
-              fanficKey,
-              fanfics.length,
-              preview,
             );
-            addEntries(fanfics.take(shown));
-            if (preview && fanfics.length > 5) {
-              builders.add(
-                () => categoryPreviewButton(fanficKey, fanfics.length),
+            if (homeCollapsed.contains(category)) continue;
+            final regular = group.where((item) => !item.isFanfic).toList();
+            final limit = categoryPreviewLimit(key, regular.length, preview);
+            addEntries(regular.take(limit));
+            if (preview && regular.length > 5) {
+              builders.add(() => categoryPreviewButton(key, regular.length));
+            }
+            final fanfics = group.where((item) => item.isFanfic).toList();
+            if (fanfics.isNotEmpty) {
+              final fanficKey = key == '$tab:works:comics'
+                  ? '$tab:works:comics-fanfic'
+                  : '$tab:works:fanfic';
+              builders.add(() => sectionHeading('Fanfics', fanfics.length));
+              final shown = categoryPreviewLimit(
+                fanficKey,
+                fanfics.length,
+                preview,
               );
+              addEntries(fanfics.take(shown));
+              if (preview && fanfics.length > 5) {
+                builders.add(
+                  () => categoryPreviewButton(fanficKey, fanfics.length),
+                );
+              }
             }
           }
         }

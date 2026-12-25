@@ -1200,6 +1200,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
   bool wishlistStreamingOnly = false;
+  bool wishlistComicsSelected = false;
+  DiscoverComicSubtype? wishlistComicSubtype;
   Map<String, DateTime> wishlistStreamingMatches = {};
   String? wishlistStreamingCountry;
   Set<String> wishlistStreamingSubscriptions = {};
