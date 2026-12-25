@@ -228,6 +228,78 @@ void main() {
     );
   });
 
+  test('catalog refuses incomplete or malformed store evidence', () async {
+    const otherStore = 'https://www.gog.com/en/game/synthetic';
+    var responses = 0;
+    var payload = <String, Object?>{};
+    final client = MockClient((request) async {
+      responses++;
+      return http.Response(jsonEncode(payload), 200);
+    });
+    addTearDown(client.close);
+    final catalog = Catalog(client);
+
+    for (final malformed in <Object?>[
+      null,
+      7,
+      'not a store row',
+      {'id': 1},
+      {'url': null},
+      {'url': 1},
+      {'url': ''},
+      {'url': '/app/292030'},
+      {'url': 'ftp://example.invalid/product'},
+      {'url': 'https://name:secret@example.invalid/product'},
+    ]) {
+      payload = {
+        'next': null,
+        'results': [
+          {'url': _steamUrl},
+          malformed,
+        ],
+      };
+      final result = await catalog.rawgGameStores('rawg:3328', 'test');
+      expect(result.urls, [_steamUrl]);
+      expect(result.complete, isFalse, reason: 'One missing row is ambiguous');
+      expect(
+        discoverGameRecords(
+          _catalog(),
+          [_steam()],
+          storeLinks: result.complete ? result.urls : const [],
+        ),
+        isEmpty,
+      );
+    }
+    for (final invalid in <Map<String, Object?>>[
+      {'next': null, 'results': null},
+      {'next': null, 'results': {'url': _steamUrl}},
+      {'results': [{'url': _steamUrl}]},
+      {'next': null, 'count': 2, 'results': [{'url': _steamUrl}]},
+      {'next': null, 'count': '1', 'results': [{'url': _steamUrl}]},
+    ]) {
+      payload = invalid;
+      final result = await catalog.rawgGameStores('rawg:3328', 'test');
+      expect(result.complete, isFalse);
+    }
+
+    payload = {
+      'next': null,
+      'count': 2,
+      'results': [
+        {'url': _steamUrl},
+        {'url': otherStore},
+      ],
+    };
+    final complete = await catalog.rawgGameStores('rawg:3328', 'test');
+    expect(complete.complete, isTrue);
+    expect(complete.urls, [_steamUrl, otherStore]);
+    expect(
+      discoverGameRecords(_catalog(), [_steam()], storeLinks: complete.urls),
+      hasLength(1),
+    );
+    expect(responses, 16);
+  });
+
   test('catalog reuses one bounded RAWG store request', () async {
     var calls = 0;
     final client = MockClient((request) async {

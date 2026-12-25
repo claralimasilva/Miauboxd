@@ -263,12 +263,31 @@ class Catalog {
       }),
     ) as JsonMap;
     final rows = data['results'];
+    final urls = <String>[];
+    if (rows is! List) return (urls: urls, complete: false);
+    for (final row in rows) {
+      if (row is! JsonMap || row['url'] is! String) continue;
+      final url = cleanText(row['url']);
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          !const {'http', 'https'}.contains(uri.scheme) ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty) {
+        continue;
+      }
+      // Other stores are allowed: completeness is independent of whether
+      // a valid product URL can establish a Steam or PlayStation identity.
+      urls.add(url);
+    }
+    final count = data['count'];
     return (
-      urls: [
-        if (rows is List)
-          for (final row in rows.whereType<JsonMap>()) cleanText(row['url']),
-      ],
-      complete: data.containsKey('next') && data['next'] == null,
+      urls: urls,
+      complete:
+          data.containsKey('next') &&
+          data['next'] == null &&
+          urls.length == rows.length &&
+          (!data.containsKey('count') ||
+              (count is int && count == rows.length)),
     );
   }
 
