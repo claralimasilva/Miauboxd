@@ -260,10 +260,7 @@ class LocalBookCss {
       final raw = line.substring(separator + 1).trim().toLowerCase();
       if (raw.length > 120) continue;
       if (key == 'margin') {
-        final lengths = raw
-            .split(RegExp(r'\s+'))
-            .map(_marginLength)
-            .toList();
+        final lengths = raw.split(RegExp(r'\s+')).map(_marginLength).toList();
         if (lengths.isEmpty || lengths.length > 4 || lengths.contains(null)) {
           continue;
         }

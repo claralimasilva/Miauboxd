@@ -3352,7 +3352,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   double _rawBlockSize(LocalEpubBlock role, Map<String, Object> css) =>
-      _font * ((css['font-size'] as double?) ??
+      _font *
+      ((css['font-size'] as double?) ??
           (role == LocalEpubBlock.heading ? 1.25 : 1.0));
 
   Widget _styledBlock(
@@ -3605,8 +3606,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final side = _sideMargin
             .clamp(0.0, constraints.maxWidth / 6)
             .toDouble();
-        final contentWidth = math.min(680.0,
-            math.max(0.0, constraints.maxWidth - 2 * side));
+        final contentWidth = math.min(
+          680.0,
+          math.max(0.0, constraints.maxWidth - 2 * side),
+        );
         final fallback = EpubReadingViewport(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notice) {

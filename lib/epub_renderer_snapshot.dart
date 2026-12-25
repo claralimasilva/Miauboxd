@@ -100,8 +100,7 @@ final class EpubRendererSnapshot {
 
   // Bounds cover Android accessibility scaling at supported reader sizes.
   static bool validTextSizes(EpubSnapshotTextSizes sizes) =>
-      _validScalar(sizes.body, 8, 96) &&
-      _validScalar(sizes.heading, 8, 120);
+      _validScalar(sizes.body, 8, 96) && _validScalar(sizes.heading, 8, 120);
 
   static EpubRendererSnapshot? build(
     List<EpubSanitizedPart> parts,
@@ -120,10 +119,12 @@ final class EpubRendererSnapshot {
     if (blockSizes.isNotEmpty &&
         (theme == null ||
             textSizes == null ||
-            blockSizes.entries.any((entry) =>
-                entry.key < 0 ||
-                entry.key >= parts.length ||
-                !_validScalar(entry.value, 8, 160)))) {
+            blockSizes.entries.any(
+              (entry) =>
+                  entry.key < 0 ||
+                  entry.key >= parts.length ||
+                  !_validScalar(entry.value, 8, 160),
+            ))) {
       return null;
     }
     var textBudget = 24000;

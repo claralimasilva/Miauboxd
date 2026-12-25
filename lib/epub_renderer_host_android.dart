@@ -88,19 +88,26 @@ class _AndroidSectionState extends State<_AndroidSection> {
       a.runs.asMap().entries.every((entry) {
         final x = entry.value;
         final y = b.runs[entry.key];
-        return x.text == y.text && x.tag == y.tag && x.alias == y.alias &&
-            x.genericFamily == y.genericFamily && x.weight == y.weight;
+        return x.text == y.text &&
+            x.tag == y.tag &&
+            x.alias == y.alias &&
+            x.genericFamily == y.genericFamily &&
+            x.weight == y.weight;
       }) &&
       a.faces.length == b.faces.length &&
       a.faces.asMap().entries.every((entry) {
         final x = entry.value;
         final y = b.faces[entry.key];
-        return x.alias == y.alias && x.weight == y.weight &&
-            x.permission == y.permission && listEquals(x.bytes, y.bytes);
+        return x.alias == y.alias &&
+            x.weight == y.weight &&
+            x.permission == y.permission &&
+            listEquals(x.bytes, y.bytes);
       });
 
   static bool _sameAppearance(EpubRendererSnapshot a, EpubRendererSnapshot b) =>
-      a.theme == b.theme && a.textSizes == b.textSizes && listEquals(a.runs, b.runs);
+      a.theme == b.theme &&
+      a.textSizes == b.textSizes &&
+      listEquals(a.runs, b.runs);
 
   static Map<String, Object?> _style(EpubSnapshotBlockStyle style) => {
     'align': style.align,
@@ -139,7 +146,8 @@ class _AndroidSectionState extends State<_AndroidSection> {
     final next = widget.snapshot;
     // A fresh explicit KOSync target is different from clearing a previously
     // accepted target after user scrolling. The latter must not remount.
-    final explicitTarget = next.target != null &&
+    final explicitTarget =
+        next.target != null &&
         (next.target != oldWidget.snapshot.target ||
             widget.explicitTargetRevision != oldWidget.explicitTargetRevision);
     if (!_sameDocument(_rendered, next) || explicitTarget) {
@@ -167,30 +175,41 @@ class _AndroidSectionState extends State<_AndroidSection> {
     final channel = _channel;
     final theme = requested.theme;
     final sizes = requested.textSizes;
-    if (!_allowed || !_ready || _failed || _reflowPending ||
-        channel == null || theme == null || sizes == null ||
+    if (!_allowed ||
+        !_ready ||
+        _failed ||
+        _reflowPending ||
+        channel == null ||
+        theme == null ||
+        sizes == null ||
         !_sameDocument(_rendered, requested) ||
-        (!_appearanceUnknown && _sameAppearance(_rendered, requested))) return;
+        (!_appearanceUnknown && _sameAppearance(_rendered, requested))) {
+      return;
+    }
     final generation = _generation;
     final revision = _appearanceRevision;
     _reflowPending = true;
     bool? applied;
     try {
-      applied = await channel.invokeMethod<bool>('reflow', {
-        'theme': _theme(theme, sizes),
-        'parts': [
-          for (final run in requested.runs)
-            {
-              if (run.effectiveSize != null) 'effectiveSize': run.effectiveSize,
-              if (run.style case final style?) 'style': _style(style),
-            },
-        ],
-      }).timeout(const Duration(seconds: 2));
+      applied = await channel
+          .invokeMethod<bool>('reflow', {
+            'theme': _theme(theme, sizes),
+            'parts': [
+              for (final run in requested.runs)
+                {
+                  if (run.effectiveSize != null)
+                    'effectiveSize': run.effectiveSize,
+                  if (run.style case final style?) 'style': _style(style),
+                },
+            ],
+          })
+          .timeout(const Duration(seconds: 2));
     } catch (_) {
       // Unknown acknowledgment is not proof. Never replace this view with
       // an unanchored one; the next request re-measures the actual child.
     }
-    if (!mounted || generation != _generation || !identical(_channel, channel)) return;
+    if (!mounted || generation != _generation || !identical(_channel, channel))
+      return;
     _reflowPending = false;
     if (!_allowed) {
       _appearanceUnknown = true;
@@ -203,9 +222,11 @@ class _AndroidSectionState extends State<_AndroidSection> {
       // request; never re-use the earlier scroll anchor.
       unawaited(_applyLatestAppearance());
     } else {
-      widget.onStatus?.call(applied == true
-          ? 'Fontes confirmadas neste trecho.'
-          : 'Posição mantida; ajuste será aplicado ao próximo trecho.');
+      widget.onStatus?.call(
+        applied == true
+            ? 'Fontes confirmadas neste trecho.'
+            : 'Posição mantida; ajuste será aplicado ao próximo trecho.',
+      );
     }
   }
 
@@ -331,11 +352,16 @@ class _AndroidSectionState extends State<_AndroidSection> {
             excluding: !_ready,
             child: Opacity(
               opacity: _ready ? 1 : 0,
-              child: widget.platformViewForTesting?.call(generation, (id) => _open(id, generation)) ?? AndroidView(
-                key: ValueKey(generation),
-                viewType: 'com.clara.miauboxd/epub_font_view',
-                onPlatformViewCreated: (id) => _open(id, generation),
-              ),
+              child:
+                  widget.platformViewForTesting?.call(
+                    generation,
+                    (id) => _open(id, generation),
+                  ) ??
+                  AndroidView(
+                    key: ValueKey(generation),
+                    viewType: 'com.clara.miauboxd/epub_font_view',
+                    onPlatformViewCreated: (id) => _open(id, generation),
+                  ),
             ),
           ),
         ),

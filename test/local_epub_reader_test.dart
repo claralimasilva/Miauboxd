@@ -180,7 +180,10 @@ void main() {
     final fontBounds = tester.getRect(font);
     await tester.tapAt(Offset(fontBounds.right - 40, fontBounds.center.dy));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(paragraph).style!.fontSize, greaterThan(originalSize));
+    expect(
+      tester.widget<Text>(paragraph).style!.fontSize,
+      greaterThan(originalSize),
+    );
     expect(viewport, findsOneWidget);
     expect(changes, isEmpty);
 

@@ -828,10 +828,11 @@ $manifest
     expect(style('AAAA AAA')?.fontFamily, titleFamily);
   });
 
-  testWidgets('Android repeat of the exact confirmed KOSync target reopens once',
+  testWidgets(
+    'Android repeat of the exact confirmed KOSync target reopens once',
     (tester) async {
-      final messenger = TestDefaultBinaryMessengerBinding
-          .instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       const codec = StandardMethodCodec();
       final opens = <(int, Object?)>[];
       final generations = <int>{};
@@ -839,9 +840,8 @@ $manifest
       final state = ValueNotifier<(int, EpubSectionTarget?)>((0, target));
       addTearDown(state.dispose);
       var userScrolls = 0;
-      MethodChannel channel(int generation) => MethodChannel(
-        'com.clara.miauboxd/epub_font_view/${95 + generation}',
-      );
+      MethodChannel channel(int generation) =>
+          MethodChannel('com.clara.miauboxd/epub_font_view/${95 + generation}');
       for (final generation in [0, 1, 2]) {
         final native = channel(generation);
         messenger.setMockMethodCallHandler(native, (call) async {
@@ -852,29 +852,43 @@ $manifest
       }
       EpubRendererSnapshot section(EpubSectionTarget? position) =>
           EpubRendererSnapshot.build(
-            [(text: 'A fixture', role: EpubSnapshotRole.prose,
-              assetKey: 'fixture', weight: 400, style: null)],
+            [
+              (
+                text: 'A fixture',
+                role: EpubSnapshotRole.prose,
+                assetKey: 'fixture',
+                weight: 400,
+                style: null,
+              ),
+            ],
             {'fixture': (bytes: Uint8List(24), permission: 4)},
             target: position,
           )!;
-      await tester.pumpWidget(MaterialApp(home: Scaffold(
-        body: ValueListenableBuilder<(int, EpubSectionTarget?)>(
-          valueListenable: state,
-          builder: (context, request, _) => buildIsolatedEpubAndroidSection(
-            context, section(request.$2), const SizedBox.shrink(),
-            () => userScrolls++, (_) {},
-            explicitTargetRevision: request.$1,
-            platformViewForTesting: (generation, open) {
-              if (generations.add(generation)) {
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => open(95 + generation),
-                );
-              }
-              return SizedBox(key: ValueKey('repeat-view-$generation'));
-            },
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<(int, EpubSectionTarget?)>(
+              valueListenable: state,
+              builder: (context, request, _) => buildIsolatedEpubAndroidSection(
+                context,
+                section(request.$2),
+                const SizedBox.shrink(),
+                () => userScrolls++,
+                (_) {},
+                explicitTargetRevision: request.$1,
+                platformViewForTesting: (generation, open) {
+                  if (generations.add(generation)) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => open(95 + generation),
+                    );
+                  }
+                  return SizedBox(key: ValueKey('repeat-view-$generation'));
+                },
+              ),
+            ),
           ),
         ),
-      )));
+      );
       await tester.pumpAndSettle();
       expect(opens.length, 1);
       Future<void> event(int generation, String method) async {
@@ -885,6 +899,7 @@ $manifest
         );
         await tester.pumpAndSettle();
       }
+
       await event(0, 'ready');
       await event(0, 'userScroll');
       expect(userScrolls, 1);
@@ -908,7 +923,8 @@ $manifest
     },
   );
 
-  testWidgets('Android preview reflows in place after user scroll and A sliders',
+  testWidgets(
+    'Android preview reflows in place after user scroll and A sliders',
     (tester) async {
       final (normalBook, previewBook, _) = _previewBooks();
       SharedPreferences.setMockInitialValues({
@@ -916,8 +932,8 @@ $manifest
       });
       await tester.binding.setSurfaceSize(const Size(320, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final messenger = TestDefaultBinaryMessengerBinding
-          .instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       const channel = MethodChannel('com.clara.miauboxd/epub_font_view/91');
       const codec = StandardMethodCodec();
       final commands = <MethodCall>[];
@@ -933,43 +949,57 @@ $manifest
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-      await tester.pumpWidget(MaterialApp(
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: normalBook,
+            initialLocation: 'epub-v1:1',
+            onChange: (location, _) async => writes.add(location),
+            loadAndroidPreviewBook: () async => previewBook,
+            registerFontForTesting: (_, _) async => true,
+            androidPreviewHostForTesting:
+                (context, snapshot, fallback, scroll, tap, status) {
+                  return buildIsolatedEpubAndroidSection(
+                    context,
+                    snapshot,
+                    fallback,
+                    scroll,
+                    tap,
+                    onStatus: status,
+                    platformViewForTesting: (generation, open) {
+                      if (openedGenerations.add(generation)) {
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => open(91),
+                        );
+                      }
+                      return GestureDetector(
+                        key: ValueKey('fixture-view-$generation'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => tap(const Offset(.5, .5)),
+                      );
+                    },
+                  );
+                },
+          ),
         ),
-        home: EpubReadingPage(
-          title: 'Livro',
-          book: normalBook,
-          initialLocation: 'epub-v1:1',
-          onChange: (location, _) async => writes.add(location),
-          loadAndroidPreviewBook: () async => previewBook,
-          registerFontForTesting: (_, _) async => true,
-          androidPreviewHostForTesting: (context, snapshot, fallback, scroll, tap, status) {
-            return buildIsolatedEpubAndroidSection(
-              context, snapshot, fallback, scroll, tap, onStatus: status,
-              platformViewForTesting: (generation, open) {
-                if (openedGenerations.add(generation)) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) => open(91));
-                }
-                return GestureDetector(
-                  key: ValueKey('fixture-view-$generation'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => tap(const Offset(.5, .5)),
-                );
-              },
-            );
-          },
-        ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(commands.where((c) => c.method == 'open').length, 1);
       Future<void> nativeEvent(String method) async {
         await messenger.handlePlatformMessage(
-          channel.name, codec.encodeMethodCall(MethodCall(method)), (_) {},
+          channel.name,
+          codec.encodeMethodCall(MethodCall(method)),
+          (_) {},
         );
         await tester.pumpAndSettle();
       }
+
       await nativeEvent('ready');
       await nativeEvent('userScroll');
       await showEpubControls(tester);
@@ -985,8 +1015,14 @@ $manifest
       expect(reflows, isNotEmpty);
       final payload = reflows.last.arguments as Map;
       expect(payload.keys, unorderedEquals(['theme', 'parts']));
-      expect((payload['parts'] as List).every((part) =>
-        (part as Map).keys.every((key) => key == 'style' || key == 'effectiveSize')), isTrue);
+      expect(
+        (payload['parts'] as List).every(
+          (part) => (part as Map).keys.every(
+            (key) => key == 'style' || key == 'effectiveSize',
+          ),
+        ),
+        isTrue,
+      );
       expect((payload['theme'] as Map)['effectiveBodySize'], 48.0);
       expect(commands.where((c) => c.method == 'open').length, 1);
       expect(openedGenerations, {0});
@@ -995,13 +1031,18 @@ $manifest
       // Refusal to measure a visible glyph leaves the native surface open;
       // no fallback/remount or fabricated progress is triggered by the slider.
       pendingReflow = Completer<bool>();
-      final font = find.byWidgetPredicate((w) => w is Slider && w.min == 14 && w.max == 34);
+      final font = find.byWidgetPredicate(
+        (w) => w is Slider && w.min == 14 && w.max == 34,
+      );
       await tester.ensureVisible(font);
       await tester.pumpAndSettle();
       final fontBounds = tester.getRect(font);
       await tester.tapAt(Offset(fontBounds.right - 45, fontBounds.center.dy));
       await tester.pumpAndSettle();
-      expect(commands.where((c) => c.method == 'reflow').length, greaterThan(reflows.length));
+      expect(
+        commands.where((c) => c.method == 'reflow').length,
+        greaterThan(reflows.length),
+      );
       expect(commands.where((c) => c.method == 'open').length, 1);
       expect(openedGenerations, {0});
       final close = find.byTooltip('Fechar aparência');
