@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -943,7 +942,7 @@ $manifest
       messenger.setMockMethodCallHandler(channel, (call) async {
         commands.add(call);
         if (call.method == 'reflow' && pendingReflow != null) {
-          return pendingReflow!.future;
+          return pendingReflow.future;
         }
         return true;
       });
@@ -1050,7 +1049,7 @@ $manifest
       await tester.pumpAndSettle();
       await tester.tap(close);
       await tester.pumpAndSettle();
-      pendingReflow!.complete(false);
+      pendingReflow.complete(false);
       pendingReflow = null;
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('fixture-view-0')), findsOneWidget);
