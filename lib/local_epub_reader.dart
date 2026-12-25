@@ -390,6 +390,7 @@ class EpubShelf {
             fresh.key == credentials.key &&
             contextValid();
       }
+
       final document = await compute(koSyncDocumentId, saved.bytes);
       if (!await connectionValid()) return null;
       final KoSyncPreview preview;
@@ -2552,9 +2553,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       onTap: _lookingUpPosition || _sendingPosition
                           ? null
                           : () => Navigator.pop(
-                                context,
-                                _KoSyncReaderAction.lookup,
-                              ),
+                              context,
+                              _KoSyncReaderAction.lookup,
+                            ),
                     ),
                   if (widget.prepareSendPosition != null)
                     ListTile(
@@ -2568,9 +2569,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       onTap: _sendingPosition || _lookingUpPosition
                           ? null
                           : () => Navigator.pop(
-                                context,
-                                _KoSyncReaderAction.send,
-                              ),
+                              context,
+                              _KoSyncReaderAction.send,
+                            ),
                     ),
                   DropdownButton<String>(
                     isExpanded: true,

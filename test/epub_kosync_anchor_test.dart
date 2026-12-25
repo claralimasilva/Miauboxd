@@ -298,9 +298,8 @@ void main() {
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => reader()),
-                ),
+                onPressed: () => Navigator.of(context)
+                    .push<void>(MaterialPageRoute(builder: (_) => reader())),
                 child: const Text('Abrir leitura'),
               ),
             ),
