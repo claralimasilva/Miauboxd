@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em Início, Filmes e Livros podem ser ordenados pela inclusão na biblioteca. Toque novamente em **Ordem de inclusão** para inverter. O menu Livros também usa os nomes de atividade de leitura.
+
 - Em Descobrir, a seção de quadrinhos populares usa o catálogo próprio do AniList. Assuntos de um registro de livro que podem se referir a outra edição não bastam para colocá-lo nessa seção; outros quadrinhos continuam disponíveis na pesquisa.
 
 - No menu A do leitor EPUB, **Buscar posição no KOSync** consulta o marcador atual e permite escolher se deseja retomá-lo. O envio continua manual para não substituir a posição de outro aparelho sem confirmação.
