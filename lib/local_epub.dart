@@ -75,6 +75,17 @@ class LocalEpub {
       ? parse(file.$2, isolatedTemporaryFonts: true)
       : parseAttachment((file.$1, file.$2));
 
+  // Android-only, explicit per-open pilot. FS8 retains the native alias and
+  // shares the same bytes with the isolated render snapshot.
+  static LocalEpub parseAttachmentForAndroidPreview((String, Uint8List) file) =>
+      isHtmlFilename(file.$1)
+      ? parseAttachment(file)
+      : parse(
+          file.$2,
+          isolatedTemporaryFonts: true,
+          preserveNativeFallbackFonts: true,
+        );
+
   static LocalEpub parseHtml(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
       throw const FormatException('Escolha um HTML de até 2 MiB.');
@@ -249,6 +260,7 @@ class LocalEpub {
   static LocalEpub parse(
     Uint8List bytes, {
     bool isolatedTemporaryFonts = false,
+    bool preserveNativeFallbackFonts = false,
   }) {
     try {
       final zip = _EpubZip(bytes);
@@ -410,6 +422,26 @@ class LocalEpub {
           }
           final font = zip.read(path, optionalStyle: true);
           final permission = epubFontEmbeddingPermission(font, openType: isOtf);
+          if (isolatedTemporaryFonts &&
+              preserveNativeFallbackFonts &&
+              permission == 8) {
+            final alias = 'miau-file-${sha256.convert(font)}';
+            final target = bold ? extraTitleFonts : fonts;
+            final bytes = target.putIfAbsent(
+              alias,
+              () => Uint8List.fromList(font).asUnmodifiableView(),
+            );
+            // A full temporary catalog must not drop a safe native body face.
+            // The strict Android snapshot rejects that missing face instead.
+            if (temporaryFonts.containsKey(alias) ||
+                temporaryFonts.length < 6) {
+              temporaryFonts.putIfAbsent(
+                alias,
+                () => (bytes: bytes, permission: 8),
+              );
+            }
+            return fontByPath[path] = alias;
+          }
           if (isolatedTemporaryFonts && (permission == 4 || permission == 8)) {
             final alias = 'miau-temp-${sha256.convert(font)}';
             if (!temporaryFonts.containsKey(alias) &&

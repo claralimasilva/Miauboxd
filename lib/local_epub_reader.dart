@@ -308,6 +308,13 @@ class EpubShelf {
     }
   }
 
+  // The build flag only exposes a per-open Android experiment; there is no
+  // shared preference or silent activation on other books or platforms.
+  static bool get androidFontPreviewAvailable =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      const bool.fromEnvironment('MIAU_EPUB_ANDROID_FONT_PILOT');
+
   static Future<EpubReadOutcome?> open(
     BuildContext context, {
     required String bookId,
@@ -315,18 +322,16 @@ class EpubShelf {
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
+    bool previewTemporaryAndroidFonts = false,
   }) async {
     const webFontPilot = bool.fromEnvironment('MIAU_EPUB_WEB_FONT_PILOT');
-    const androidFontPilot = bool.fromEnvironment(
-      'MIAU_EPUB_ANDROID_FONT_PILOT',
-    );
+    final androidPreview =
+        previewTemporaryAndroidFonts && androidFontPreviewAvailable;
     final isolatedHost =
         experimentalIsolatedHost ??
         (kIsWeb && webFontPilot
             ? buildIsolatedEpubWebSection
-            : !kIsWeb &&
-                  defaultTargetPlatform == TargetPlatform.android &&
-                  androidFontPilot
+            : androidPreview
             ? buildIsolatedEpubAndroidSection
             : null);
     final openingRevision = revision.value;
@@ -341,6 +346,11 @@ class EpubShelf {
     final pdf = isLocalPdfName(saved.filename);
     final epub = pdf
         ? null
+        : androidPreview
+        ? await compute(LocalEpub.parseAttachmentForAndroidPreview, (
+            saved.filename,
+            saved.bytes,
+          ))
         : await compute(LocalEpub.parseAttachmentForRenderer, (
             saved.filename,
             saved.bytes,
@@ -471,6 +481,7 @@ class EpubShelf {
                 lookupPosition: epub.spine.isEmpty ? null : lookup,
                 positionStillValid: current,
                 experimentalIsolatedHost: isolatedHost,
+                strictAndroidPreview: androidPreview,
                 initialLocation: saved.location,
                 onBackground: checkpoint,
                 onChange: remember,
@@ -1309,12 +1320,13 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       ) ??
       false;
 
-  Future<void> _read() => _run(() async {
+  Future<void> _read({bool previewTemporaryFonts = false}) => _run(() async {
     await EpubShelf.open(
       context,
       bookId: widget.bookId,
       title: widget.title,
       onCheckpoint: widget.onRead,
+      previewTemporaryAndroidFonts: previewTemporaryFonts,
     );
   });
 
@@ -1479,6 +1491,16 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
                   icon: const Icon(Icons.menu_book_rounded),
                   label: const Text('Ler ebook'),
                 ),
+              if (hasFile &&
+                  snapshot.data?.isEpub == true &&
+                  EpubShelf.androidFontPreviewAvailable)
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _read(previewTemporaryFonts: true),
+                  icon: const Icon(Icons.font_download_outlined),
+                  label: const Text('Prévia de fontes do EPUB (teste)'),
+                ),
               if (widget.saved &&
                   !widget.fanfic &&
                   widget.estanteDelivery != null)
@@ -1631,6 +1653,7 @@ class EpubReadingPage extends StatefulWidget {
     int section, {
     Map<String, EpubTemporaryAsset>? temporaryAssets,
     EpubSectionTarget? target,
+    bool strictAndroidPreview = false,
   }) {
     final pages = _paginate(book);
     if (section < 0 || section >= pages.length) return null;
@@ -1638,14 +1661,16 @@ class EpubReadingPage extends StatefulWidget {
       pages[section],
       temporaryAssets ?? book.temporaryFonts,
       target,
+      strictFontAssets: strictAndroidPreview,
     );
   }
 
   static EpubRendererSnapshot? _snapshotForSanitizedPage(
     _EpubPage page,
     Map<String, EpubTemporaryAsset> temporaryAssets,
-    EpubSectionTarget? target,
-  ) {
+    EpubSectionTarget? target, {
+    bool strictFontAssets = false,
+  }) {
     final parts = <EpubSanitizedPart>[];
     for (final (text, block, css) in page.parts) {
       final role = switch (block) {
@@ -1659,12 +1684,15 @@ class EpubReadingPage extends StatefulWidget {
       final weight =
           css['font-weight'] as int? ??
           (block == LocalEpubBlock.heading ? 700 : 400);
-      parts.add((
-        text: text,
-        role: role,
-        assetKey: css['font-family'] as String?,
-        weight: weight,
-      ));
+      final assetKey = css['font-family'] as String?;
+      if (strictFontAssets &&
+          assetKey != null &&
+          (assetKey.startsWith('miau-file-') ||
+              assetKey.startsWith('miau-temp-')) &&
+          !temporaryAssets.containsKey(assetKey)) {
+        return null;
+      }
+      parts.add((text: text, role: role, assetKey: assetKey, weight: weight));
     }
     return EpubRendererSnapshot.build(parts, temporaryAssets, target: target);
   }
@@ -1682,6 +1710,7 @@ class EpubReadingPage extends StatefulWidget {
     this.lookupPosition,
     this.positionStillValid,
     this.experimentalIsolatedHost,
+    this.strictAndroidPreview = false,
   });
 
   final String title;
@@ -1689,6 +1718,7 @@ class EpubReadingPage extends StatefulWidget {
   final Future<KoSyncDestination?> Function()? lookupPosition;
   final bool Function()? positionStillValid;
   final EpubIsolatedSectionHost? experimentalIsolatedHost;
+  final bool strictAndroidPreview;
   final String? volumePreferenceKey;
   final int? volumeOwnerRevision;
   final String? initialLocation;
@@ -2680,11 +2710,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     };
     final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
     final requested = css['font-family'] as String?;
-    final fileFont =
+    // Temporary aliases belong exclusively to the isolated renderer. When
+    // the Android preview falls back, Flutter must never request those faces.
+    final temporary = requested?.startsWith('miau-temp-') == true;
+    final unavailableNative =
         requested?.startsWith('miau-file-') == true &&
-            !_availableBookFonts.contains(requested)
-        ? null
-        : requested;
+        !_availableBookFonts.contains(requested);
+    final fileFont = temporary || unavailableNative ? null : requested;
     final headingWeight = css['font-weight'] as int?;
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,
@@ -2934,6 +2966,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           sync == null || sync.$1 != index
               ? null
               : (block: sync.$2, utf16: sync.$3),
+          strictFontAssets: widget.strictAndroidPreview,
         );
         if (section == null) return fallback;
         return ListenableBuilder(

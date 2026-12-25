@@ -18,12 +18,32 @@ const style = Array.from({length: 6}, (_, i) => {
   ':root{color-scheme:light dark}body{font:18px/1.65 serif;margin:8px 18px 32px}'+
   'p{margin:.45em 0}h2{font-size:1.25em}blockquote{margin:1em}.bold{font-weight:700}';
 
+// Android preview must refuse partially loaded faces. Web's existing
+// experimental contract is unchanged unless it explicitly opts in.
+export function allRequiredFacesReady(snapshot, result) {
+  const expected = snapshot.fonts?.map(face => face.alias) ?? [];
+  const loaded = result?.faces;
+  return expected.length > 0 && new Set(expected).size === expected.length &&
+    Array.isArray(loaded) && new Set(loaded).size === expected.length &&
+    loaded.length === expected.length && expected.every(alias => loaded.includes(alias));
+}
+
 let sourceDocument;
-globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap) => {
+globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap, strictFaces = false) => {
   let cancelled = false;
   let close;
   container.style.cssText = 'width:100%;height:100%;pointer-events:none';
+  const wipeUndelivered = () => {
+    if (!strictFaces) return;
+    for (const face of snapshot.fonts ?? []) {
+      // Transferred buffers are already detached; the child owns and wipes them.
+      if (face.bytes instanceof ArrayBuffer && face.bytes.byteLength) {
+        new Uint8Array(face.bytes).fill(0);
+      }
+    }
+  };
   const fallback = () => {
+    wipeUndelivered();
     if (!cancelled) onFallback();
   };
   sourceDocument ??= Promise.all([
@@ -39,7 +59,8 @@ globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, on
         if (cancelled) return;
         // If an agreed KOSync anchor could not be visibly found, retain
         // Flutter's established reveal behavior instead of guessing a line.
-        if (snapshot.target && !result?.revealed) {
+        if ((snapshot.target && !result?.revealed) ||
+            (strictFaces && !allRequiredFacesReady(snapshot, result))) {
           close?.();
           fallback();
           return;
@@ -56,5 +77,6 @@ globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, on
     cancelled = true;
     container.style.pointerEvents = 'none';
     close?.();
+    wipeUndelivered();
   };
 };
