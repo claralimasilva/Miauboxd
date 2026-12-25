@@ -402,6 +402,100 @@ class EpubShelf {
       return (anchor: anchor, fraction: preview.fraction!);
     }
 
+    Future<KoSyncSendDraft?> prepareSend(
+      EpubAnchor anchor,
+      double fraction,
+      bool Function() stillValid,
+    ) async {
+      if (epub == null || epub.spine.isEmpty || !current() || !stillValid()) {
+        return null;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      final settings = KoSyncLocalSettings(owner ?? 'device');
+      bool contextValid() =>
+          current() &&
+          stillValid() &&
+          prefs.getString(cloudLocalOwnerKey) == owner;
+      Future<bool> attachmentValid() async =>
+          contextValid() &&
+          await key(bookId, fresh: true) == storageKey &&
+          (await store.header(storageKey))?.attachmentToken ==
+              saved.attachmentToken &&
+          contextValid();
+      final credentials = await settings.read();
+      if (credentials == null || !await attachmentValid()) return null;
+      Future<bool> credentialsValid() async {
+        if (!contextValid()) return false;
+        final fresh = await settings.read();
+        return fresh != null &&
+            fresh.server == credentials.server &&
+            fresh.user == credentials.user &&
+            fresh.key == credentials.key &&
+            contextValid();
+      }
+
+      final document = await compute(koSyncDocumentId, saved.bytes);
+      final pointer = await compute(encodeKoSyncAnchor, (
+        saved.bytes,
+        epub.spine,
+        anchor,
+      ));
+      if (!await attachmentValid() || !await credentialsValid()) return null;
+      final client = http.Client();
+      final KoSyncPreview remote;
+      try {
+        remote = await KoSyncProgressPreview(client)
+            .fetch(credentials, document);
+      } finally {
+        client.close();
+      }
+      if (!await attachmentValid() || !await credentialsValid()) return null;
+      if (remote.status != KoSyncPreviewStatus.found &&
+          remote.status != KoSyncPreviewStatus.empty) {
+        return null;
+      }
+      var submitted = false;
+      return (
+        exact: pointer != null,
+        remote: remote,
+        submit: (bool allowApproximate) async {
+          if (submitted) return KoSyncPushStatus.stale;
+          submitted = true;
+          if (!await attachmentValid() || !await credentialsValid()) {
+            return KoSyncPushStatus.stale;
+          }
+          final deviceId = await settings.deviceId();
+          if (!await attachmentValid() || !await credentialsValid()) {
+            return KoSyncPushStatus.stale;
+          }
+          final client = http.Client();
+          try {
+            // The server has no CAS: re-read the remote snapshot just before
+            // the confirmed write. Never knowingly replace a changed marker.
+            final fresh = await KoSyncProgressPreview(client)
+                .fetch(credentials, document);
+            if (fresh != remote ||
+                !await attachmentValid() ||
+                !await credentialsValid()) {
+              return KoSyncPushStatus.stale;
+            }
+            return await KoSyncProgressPush(client).send(
+              credentials,
+              document,
+              pointer: pointer ?? '',
+              fraction: fraction,
+              deviceId: deviceId,
+              allowApproximate: allowApproximate,
+              stillValid: contextValid,
+            );
+          } finally {
+            client.close();
+          }
+        },
+      );
+    }
+
     EpubReadOutcome? outcome;
     Future<void> pending = Future.value();
     Future<void> checkpointChain = Future.value();
@@ -476,6 +570,7 @@ class EpubShelf {
                 title: title,
                 book: epub,
                 lookupPosition: epub.spine.isEmpty ? null : lookup,
+                prepareSendPosition: epub.spine.isEmpty ? null : prepareSend,
                 positionStillValid: current,
                 experimentalIsolatedHost: isolatedHost,
                 loadAndroidPreviewBook: isEpub && androidFontPreviewAvailable
@@ -1621,6 +1716,17 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
 
 typedef KoSyncDestination = ({EpubAnchor? anchor, double fraction});
 
+typedef KoSyncSendDraft = ({
+  bool exact,
+  KoSyncPreview remote,
+  Future<KoSyncPushStatus> Function(bool allowApproximate) submit,
+});
+typedef KoSyncPrepareSend = Future<KoSyncSendDraft?> Function(
+  EpubAnchor anchor,
+  double fraction,
+  bool Function() stillValid,
+);
+
 /// Stays out of the default reader. A host must preserve selectable text,
 /// notify user scroll, and keep the provided Flutter widget as its fallback.
 typedef EpubIsolatedSectionHost = Widget Function(
@@ -1715,6 +1821,7 @@ class EpubReadingPage extends StatefulWidget {
     this.volumeOwnerRevision,
     this.registerFontForTesting,
     this.lookupPosition,
+    this.prepareSendPosition,
     this.positionStillValid,
     this.experimentalIsolatedHost,
     this.loadAndroidPreviewBook,
@@ -1725,6 +1832,7 @@ class EpubReadingPage extends StatefulWidget {
   final String title;
   final LocalEpub book;
   final Future<KoSyncDestination?> Function()? lookupPosition;
+  final KoSyncPrepareSend? prepareSendPosition;
   final bool Function()? positionStillValid;
   final EpubIsolatedSectionHost? experimentalIsolatedHost;
   final Future<LocalEpub?> Function()? loadAndroidPreviewBook;
@@ -2290,7 +2398,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _loadBookFonts();
   }
 
-  Future<void> _chooseAppearance() => showModalBottomSheet<void>(
+  Future<void> _chooseAppearance() async {
+    final send = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -2337,6 +2446,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   'Aparência da leitura',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
+                if (widget.prepareSendPosition != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.cloud_upload_outlined),
+                    title: const Text('Enviar posição ao KOSync'),
+                    enabled: !_sendingPosition,
+                    onTap: () => Navigator.pop(context, true),
+                  ),
                 DropdownButton<String>(
                   isExpanded: true,
                   value: _appearance,
@@ -2520,7 +2637,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         );
       },
     ),
-  );
+    );
+    if (mounted && send == true) await _sendKoSyncPosition();
+  }
+
   bool _saving = false;
   bool _saveError = false;
 
@@ -2540,6 +2660,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      _sendGeneration++;
+    }
     if (state != AppLifecycleState.resumed) {
       _centerToggle?.cancel();
       _touchHold?.cancel();
@@ -2577,11 +2700,111 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     return null;
   }
 
+  bool _sendingPosition = false;
+  int _sendGeneration = 0;
+
+  Future<void> _sendKoSyncPosition() async {
+    final prepare = widget.prepareSendPosition;
+    if (prepare == null || _sendingPosition || _saving || _saveError) return;
+    final turns = _turns;
+    final verticalRevision = _verticalPositionRevision;
+    final previewGeneration = _previewGeneration;
+    final sendGeneration = _sendGeneration;
+    final pageIndex = _page;
+    final page = _basePages[pageIndex];
+    if (page.starts.isEmpty) return;
+    final (paragraph, offset) = page.starts.first;
+    final anchor = (chapter: page.chapter, paragraph: paragraph, offset: offset);
+    final fraction = pageIndex / _basePages.length;
+    bool valid() =>
+        mounted &&
+        _turns == turns &&
+        _verticalPositionRevision == verticalRevision &&
+        _previewGeneration == previewGeneration &&
+        _sendGeneration == sendGeneration &&
+        _page == pageIndex &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        (widget.positionStillValid?.call() ?? true);
+    String percent(double value) =>
+        (value * 100).toStringAsFixed(1).replaceAll('.', ',');
+    void notice(String message) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+    }
+
+    if (!valid()) return;
+    setState(() => _sendingPosition = true);
+    try {
+      final draft = await prepare(anchor, fraction, valid);
+      if (!valid()) return;
+      if (draft == null) {
+        notice('Não foi possível conferir o KOSync. Verifique a conexão nos ajustes.');
+        return;
+      }
+      final remote = draft.remote;
+      if (remote.status != KoSyncPreviewStatus.found &&
+          remote.status != KoSyncPreviewStatus.empty) {
+        notice('Não foi possível conferir a posição no KOSync.');
+        return;
+      }
+      final remoteDetail = remote.status == KoSyncPreviewStatus.found
+          ? 'Posição no KOSync: ${percent(remote.fraction!)}%. '
+                'O envio substitui esse marcador, mesmo que esteja mais adiante.'
+          : 'Ainda não há posição para este EPUB no KOSync.';
+      _centerToggle?.cancel();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Enviar posição ao KOSync?'),
+          content: Text(
+            'Início do trecho ${pageIndex + 1} de ${_basePages.length} '
+            '(${percent(fraction)}%). A rolagem dentro do trecho não é enviada.\n\n'
+            '$remoteDetail'
+            '${draft.exact ? '' : '\n\nNão foi possível localizar o marcador exato. Você pode enviar apenas o percentual aproximado.'}',
+          ),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(draft.exact ? 'Enviar posição' : 'Enviar só percentual'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !valid()) return;
+      final result = await draft.submit(!draft.exact);
+      if (!valid()) return;
+      notice(switch (result) {
+        KoSyncPushStatus.sent => 'Posição enviada ao KOSync.',
+        KoSyncPushStatus.account =>
+          'O KOSync não aceitou o login. Confira a conexão nos ajustes.',
+        KoSyncPushStatus.stale =>
+          'A posição ou conexão mudou. Confira novamente antes de enviar.',
+        KoSyncPushStatus.incompatible =>
+          'O KOSync não aceitou esta posição.',
+        KoSyncPushStatus.unconfirmed =>
+          'Não foi possível confirmar o envio. Confira a posição antes de tentar novamente.',
+      });
+    } catch (_) {
+      if (valid()) notice('Não foi possível confirmar a posição no KOSync.');
+    } finally {
+      if (mounted) setState(() => _sendingPosition = false);
+    }
+  }
+
   Future<void> _offerPosition() async {
     final turns = _turns;
     final verticalRevision = _verticalPositionRevision;
     bool valid(int expectedTurns) =>
         mounted &&
+        !_sendingPosition &&
         _turns == expectedTurns &&
         _verticalPositionRevision == verticalRevision &&
         ModalRoute.of(context)?.isCurrent == true &&
