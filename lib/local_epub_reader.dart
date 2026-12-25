@@ -3025,7 +3025,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       // this native viewport is actually at its start. With an isolated
       // renderer (or no measurable viewport), ask before moving instead.
       if (!manual) return;
-      final scroll = _androidFontPreview || widget.experimentalIsolatedHost != null
+      final scroll =
+          _androidFontPreview || widget.experimentalIsolatedHost != null
           ? null
           : _nativeSectionScroll(_page);
       if (scroll != null &&
