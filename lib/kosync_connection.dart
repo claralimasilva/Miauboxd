@@ -131,9 +131,10 @@ class KoSyncLocalSettings {
     final hex = RegExp(r'^[a-f0-9]{32}$');
     if (old != null && hex.hasMatch(old)) return old;
     final random = Random.secure();
-    final id = List.generate(16, (_) => random.nextInt(256))
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
+    final id = List.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
     await storage.write(key: key, value: id);
     return id;
   }

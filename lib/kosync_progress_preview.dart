@@ -171,8 +171,7 @@ class KoSyncProgressPush {
         await response.stream.listen(null).cancel();
         return switch (response.statusCode) {
           401 || 403 => KoSyncPushStatus.account,
-          >= 300 && < 400 || 400 || 404 || 405 =>
-            KoSyncPushStatus.incompatible,
+          >= 300 && < 400 || 400 || 404 || 405 => KoSyncPushStatus.incompatible,
           _ => KoSyncPushStatus.unconfirmed,
         };
       }

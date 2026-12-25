@@ -103,5 +103,4 @@ void main() {
     expect(await KoSyncLocalSettings('first').deviceId(), first);
     expect(await KoSyncLocalSettings('second').deviceId(), isNot(first));
   });
-
 }

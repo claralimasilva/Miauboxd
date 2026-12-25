@@ -825,23 +825,28 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
               previewLoads++;
               return previewBook;
             },
-            androidPreviewHostForTesting: (_, snapshot, fallback, _, _, status) {
-              if (snapshot.faces.length == 2) {
-                snapshots.add(snapshot);
-                return ValueListenableBuilder<bool>(
-                  valueListenable: reject,
-                  builder: (context, failed, _) {
-                    status(failed
-                        ? 'Renderizador recusou as fontes; leitura normal mantida.'
-                        : 'Fontes confirmadas neste trecho.');
-                    return failed
-                        ? fallback
-                        : const SizedBox(key: ValueKey('isolated-preview-active'));
-                  },
-                );
-              }
-              return fallback;
-            },
+            androidPreviewHostForTesting:
+                (_, snapshot, fallback, _, _, status) {
+                  if (snapshot.faces.length == 2) {
+                    snapshots.add(snapshot);
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: reject,
+                      builder: (context, failed, _) {
+                        status(
+                          failed
+                              ? 'Renderizador recusou as fontes; leitura normal mantida.'
+                              : 'Fontes confirmadas neste trecho.',
+                        );
+                        return failed
+                            ? fallback
+                            : const SizedBox(
+                                key: ValueKey('isolated-preview-active'),
+                              );
+                      },
+                    );
+                  }
+                  return fallback;
+                },
             registerFontForTesting: (_, _) async => true,
           ),
         ),
@@ -854,16 +859,21 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
         findsNothing,
       );
 
-      final readingScroll = find.descendant(
-        of: find.byKey(const PageStorageKey('epub-text-1')),
-        matching: find.byType(Scrollable),
-      ).first;
+      final readingScroll = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('epub-text-1')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.drag(
         find.byKey(const PageStorageKey('epub-text-1')),
         const Offset(0, -350),
       );
       await tester.pumpAndSettle();
-      final nativeOffset = tester.state<ScrollableState>(readingScroll).position.pixels;
+      final nativeOffset = tester
+          .state<ScrollableState>(readingScroll)
+          .position
+          .pixels;
       expect(nativeOffset, greaterThan(0));
       await showEpubControls(tester);
       expect(find.text('Trecho 2 de 2'), findsOneWidget);
@@ -894,17 +904,32 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
       expect(find.text('Fontes confirmadas neste trecho.'), findsOneWidget);
       reject.value = true;
       await tester.pumpAndSettle();
-      expect(find.text('Renderizador recusou as fontes; leitura normal mantida.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('isolated-preview-active')), findsNothing);
+      expect(
+        find.text('Renderizador recusou as fontes; leitura normal mantida.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
       reject.value = false;
       await tester.pumpAndSettle();
       scaler.value = const TextScaler.linear(2);
       await tester.pumpAndSettle();
-      expect(find.text('Escala de acessibilidade ativa; leitura normal mantida.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('isolated-preview-active')), findsNothing);
+      expect(
+        find.text('Escala de acessibilidade ativa; leitura normal mantida.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('isolated-preview-active')),
+        findsNothing,
+      );
       scaler.value = TextScaler.noScaling;
       await tester.pumpAndSettle();
-      expect(find.text('O título deste trecho usa uma fonte incorporada.'), findsNothing);
+      expect(
+        find.text('O título deste trecho usa uma fonte incorporada.'),
+        findsNothing,
+      );
       final activeSnapshot = snapshots.last;
       expect(activeSnapshot.target, (block: 1, utf16: 0));
       expect(activeSnapshot.faces.map((f) => f.permission), [4, 0]);
@@ -964,8 +989,10 @@ p.titcap { font-family: "TitleFace", serif; font-weight: 700; text-align: center
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('epub_reader_appearance_v1'), savedAppearance);
       expect(written, isEmpty);
-      expect(tester.state<ScrollableState>(readingScroll).position.pixels,
-          closeTo(nativeOffset, 1));
+      expect(
+        tester.state<ScrollableState>(readingScroll).position.pixels,
+        closeTo(nativeOffset, 1),
+      );
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(previewLoads, 2);

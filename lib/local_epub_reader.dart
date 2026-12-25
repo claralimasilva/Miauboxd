@@ -1781,9 +1781,14 @@ class EpubReadingPage extends StatefulWidget {
   final Future<LocalEpub?> Function()? loadAndroidPreviewBook;
   @visibleForTesting
   final Widget Function(
-    BuildContext, EpubRendererSnapshot, Widget, VoidCallback,
-    ValueChanged<Offset>, ValueChanged<String>,
-  )? androidPreviewHostForTesting;
+    BuildContext,
+    EpubRendererSnapshot,
+    Widget,
+    VoidCallback,
+    ValueChanged<Offset>,
+    ValueChanged<String>,
+  )?
+  androidPreviewHostForTesting;
   final bool strictAndroidPreview;
   final String? volumePreferenceKey;
   final int? volumeOwnerRevision;
@@ -1919,22 +1924,33 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       if (ctx == null) continue;
       final render = ctx.findRenderObject();
       final scroll = Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position;
-      if (render is! RenderBox || !render.hasSize ||
-          scroll == null || !scroll.hasContentDimensions) continue;
-      final top = RenderAbstractViewport.of(render).getOffsetToReveal(render, 0).offset;
+      if (render is! RenderBox ||
+          !render.hasSize ||
+          scroll == null ||
+          !scroll.hasContentDimensions) {
+        continue;
+      }
+      final top = RenderAbstractViewport.of(render)
+          .getOffsetToReveal(render, 0)
+          .offset;
       if (top <= scroll.pixels + 1) block = entry.key;
     }
     return block == null ? null : (_page, block, 0);
   }
+
   final _previewStatus = ValueNotifier<String>('');
   void _reportPreview(int index, int generation, String status) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && index == _page && generation == _previewGeneration &&
-          _androidFontPreview && _previewStatus.value != status) {
+      if (mounted &&
+          index == _page &&
+          generation == _previewGeneration &&
+          _androidFontPreview &&
+          _previewStatus.value != status) {
         _previewStatus.value = status;
       }
     });
   }
+
   void _clearPreview() {
     _previewGeneration++;
     _androidFontPreview = false;
@@ -1944,9 +1960,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _previewEntryAnchor = null;
     _previewEntryRevision = null;
   }
+
   void _invalidatePreview() {
-    if (!mounted || !_androidFontPreview ||
-        widget.positionStillValid?.call() != false) return;
+    if (!mounted ||
+        !_androidFontPreview ||
+        widget.positionStillValid?.call() != false) {
+      return;
+    }
     setState(_clearPreview);
     _previewStatus.value = 'Prévia encerrada: a leitura mudou.';
   }
@@ -2058,9 +2078,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         loaded != null &&
         nextPages != null &&
         nextPages.length == _basePages.length &&
-        nextPages.indexed.every((entry) =>
-            entry.$2.chapter == _basePages[entry.$1].chapter &&
-            entry.$2.text == _basePages[entry.$1].text) &&
+        nextPages.indexed.every(
+          (entry) =>
+              entry.$2.chapter == _basePages[entry.$1].chapter &&
+              entry.$2.text == _basePages[entry.$1].text,
+        ) &&
         (widget.positionStillValid?.call() ?? true);
     setState(() {
       _loadingAndroidFontPreview = false;
@@ -2343,243 +2365,251 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   Future<void> _chooseAppearance() async {
     final send = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (context) => StatefulBuilder(
-      builder: (context, refresh) {
-        void change(VoidCallback edit) {
-          if (!mounted) return;
-          _editAppearance(edit);
-          refresh(() {});
-        }
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) {
+          void change(VoidCallback edit) {
+            if (!mounted) return;
+            _editAppearance(edit);
+            refresh(() {});
+          }
 
-        Widget marginSlider(
-          String label,
-          double value,
-          double min,
-          double max,
-          ValueChanged<double> update,
-        ) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('$label: ${value.round()}'),
-            Semantics(
-              label: label,
-              child: Slider(
-                key: ValueKey(label),
-                value: value,
-                min: min,
-                max: max,
-                divisions: ((max - min) / 2).round(),
-                onChanged: (value) => change(() => update(value)),
+          Widget marginSlider(
+            String label,
+            double value,
+            double min,
+            double max,
+            ValueChanged<double> update,
+          ) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$label: ${value.round()}'),
+              Semantics(
+                label: label,
+                child: Slider(
+                  key: ValueKey(label),
+                  value: value,
+                  min: min,
+                  max: max,
+                  divisions: ((max - min) / 2).round(),
+                  onChanged: (value) => change(() => update(value)),
+                ),
               ),
-            ),
-          ],
-        );
+            ],
+          );
 
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Aparência da leitura',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                if (widget.prepareSendPosition != null)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.cloud_upload_outlined),
-                    title: const Text('Enviar posição ao KOSync'),
-                    enabled: !_sendingPosition,
-                    onTap: () => Navigator.pop(context, true),
-                  ),
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: _appearance,
-                  items: const [
-                    DropdownMenuItem(value: 'app', child: Text('Igual ao app')),
-                    DropdownMenuItem(value: 'light', child: Text('Claro')),
-                    DropdownMenuItem(value: 'dark', child: Text('Escuro')),
-                    DropdownMenuItem(value: 'sepia', child: Text('Sépia')),
-                    DropdownMenuItem(
-                      value: 'amoled',
-                      child: Text('Preto AMOLED'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) change(() => _appearance = value);
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Estilo do livro'),
-                  subtitle: const Text(
-                    'Usa a formatação compatível do arquivo. Desative para ler no estilo do app.',
-                  ),
-                  value: _bookStyle,
-                  onChanged: (value) => change(() => _bookStyle = value),
-                ),
-                if (_bookStyle && widget.loadAndroidPreviewBook != null)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Prévia de fontes do EPUB (teste)'),
-                    subtitle: Text(
-                      _loadingAndroidFontPreview
-                          ? 'Carregando fontes incorporadas desta leitura…'
-                          : 'Só nesta leitura. Mantém o trecho; a posição interna pode variar.',
-                    ),
-                    value: _androidFontPreview,
-                    onChanged: _loadingAndroidFontPreview
-                        ? null
-                        : (value) => unawaited(
-                            _setAndroidFontPreview(value, () {
-                              if (context.mounted) refresh(() {});
-                            }),
-                          ),
-                  ),
-                if (widget.loadAndroidPreviewBook != null)
-                  ValueListenableBuilder<String>(
-                    valueListenable: _previewStatus,
-                    builder: (context, status, _) => status.isEmpty
-                        ? const SizedBox.shrink()
-                        : Text(status),
-                  ),
-                if (_bookStyle)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Cores do arquivo'),
-                    subtitle: const Text(
-                      'Disponíveis no modo claro quando o contraste é suficiente.',
-                    ),
-                    value: _fileColors,
-                    onChanged: (value) => change(() => _fileColors = value),
-                  ),
-                if (_bookStyle)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Evitar espaços largos entre palavras'),
-                    subtitle: const Text(
-                      'Alinha parágrafos justificados à esquerda, sem mudar títulos centralizados.',
-                    ),
-                    value: _leftAlign,
-                    onChanged: (value) => change(() => _leftAlign = value),
-                  ),
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: _family,
-                  items: [
-                    DropdownMenuItem(
-                      value: 'auto',
-                      child: Text(
-                        _bookStyle ? 'Padrão do livro' : 'Padrão do app',
-                      ),
-                    ),
-                    DropdownMenuItem(value: 'serif', child: Text('Com serifa')),
-                    const DropdownMenuItem(
-                      value: 'sans-serif',
-                      child: Text('Sem serifa'),
-                    ),
-                    const DropdownMenuItem(
-                      value: 'monospace',
-                      child: Text('Monoespaçada'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) change(() => _family = value);
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Virar trecho tocando nas laterais'),
-                  subtitle: const Text(
-                    'Toque na margem esquerda para voltar ou na direita para avançar.',
-                  ),
-                  value: _edgeTurns,
-                  onChanged: (value) => change(() => _edgeTurns = value),
-                ),
-                if (_bookStyle && !_androidFontPreview)
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    _family != 'auto'
-                        ? 'Sua fonte manual substitui a fonte do livro.'
-                        : _pages[_page].parts.any((part) {
-                            final requested = part.$3['font-family'] as String?;
-                            return part.$2 == LocalEpubBlock.heading &&
-                                _availableBookFonts.contains(requested);
-                          })
-                        ? 'O título deste trecho usa uma fonte incorporada.'
-                        : _pages[_page].parts.any((part) {
-                            final requested = part.$3['font-family'] as String?;
-                            return _availableBookFonts.contains(requested);
-                          })
-                        ? 'O texto usa uma fonte incorporada; o título pode usar a fonte do app.'
-                        : 'Não há fonte incorporada compatível em uso neste trecho.',
+                    'Aparência da leitura',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                marginSlider(
-                  'Margem lateral',
-                  _sideMargin,
-                  4,
-                  52,
-                  (value) => _sideMargin = value,
-                ),
-                marginSlider(
-                  'Margem superior',
-                  _topMargin,
-                  0,
-                  72,
-                  (value) => _topMargin = value,
-                ),
-                marginSlider(
-                  'Margem inferior',
-                  _bottomMargin,
-                  0,
-                  72,
-                  (value) => _bottomMargin = value,
-                ),
-                TextButton(
-                  onPressed: () => change(() {
-                    _sideMargin = _defaultSideMargin;
-                    _topMargin = _defaultTopMargin;
-                    _bottomMargin = _defaultBottomMargin;
-                  }),
-                  child: const Text('Restaurar margens'),
-                ),
-                Text('Tamanho do texto: ${_font.round()}'),
-                Slider(
-                  value: _font,
-                  min: 14,
-                  max: 34,
-                  divisions: 10,
-                  onChanged: (value) => change(() => _font = value),
-                ),
-                Text('Espaçamento: ${_spacing.toStringAsFixed(2)}'),
-                Slider(
-                  value: _spacing,
-                  min: 1.2,
-                  max: 2.2,
-                  divisions: 20,
-                  onChanged: (value) => change(() {
-                    _spacing = value;
-                    _spacingOverride = true;
-                  }),
-                ),
-                if (_spacingOverride)
+                  if (widget.prepareSendPosition != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.cloud_upload_outlined),
+                      title: const Text('Enviar posição ao KOSync'),
+                      enabled: !_sendingPosition,
+                      onTap: () => Navigator.pop(context, true),
+                    ),
+                  DropdownButton<String>(
+                    isExpanded: true,
+                    value: _appearance,
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'app',
+                        child: Text('Igual ao app'),
+                      ),
+                      DropdownMenuItem(value: 'light', child: Text('Claro')),
+                      DropdownMenuItem(value: 'dark', child: Text('Escuro')),
+                      DropdownMenuItem(value: 'sepia', child: Text('Sépia')),
+                      DropdownMenuItem(
+                        value: 'amoled',
+                        child: Text('Preto AMOLED'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) change(() => _appearance = value);
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Estilo do livro'),
+                    subtitle: const Text(
+                      'Usa a formatação compatível do arquivo. Desative para ler no estilo do app.',
+                    ),
+                    value: _bookStyle,
+                    onChanged: (value) => change(() => _bookStyle = value),
+                  ),
+                  if (_bookStyle && widget.loadAndroidPreviewBook != null)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Prévia de fontes do EPUB (teste)'),
+                      subtitle: Text(
+                        _loadingAndroidFontPreview
+                            ? 'Carregando fontes incorporadas desta leitura…'
+                            : 'Só nesta leitura. Mantém o trecho; a posição interna pode variar.',
+                      ),
+                      value: _androidFontPreview,
+                      onChanged: _loadingAndroidFontPreview
+                          ? null
+                          : (value) => unawaited(
+                              _setAndroidFontPreview(value, () {
+                                if (context.mounted) refresh(() {});
+                              }),
+                            ),
+                    ),
+                  if (widget.loadAndroidPreviewBook != null)
+                    ValueListenableBuilder<String>(
+                      valueListenable: _previewStatus,
+                      builder: (context, status, _) => status.isEmpty
+                          ? const SizedBox.shrink()
+                          : Text(status),
+                    ),
+                  if (_bookStyle)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Cores do arquivo'),
+                      subtitle: const Text(
+                        'Disponíveis no modo claro quando o contraste é suficiente.',
+                      ),
+                      value: _fileColors,
+                      onChanged: (value) => change(() => _fileColors = value),
+                    ),
+                  if (_bookStyle)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Evitar espaços largos entre palavras'),
+                      subtitle: const Text(
+                        'Alinha parágrafos justificados à esquerda, sem mudar títulos centralizados.',
+                      ),
+                      value: _leftAlign,
+                      onChanged: (value) => change(() => _leftAlign = value),
+                    ),
+                  DropdownButton<String>(
+                    isExpanded: true,
+                    value: _family,
+                    items: [
+                      DropdownMenuItem(
+                        value: 'auto',
+                        child: Text(
+                          _bookStyle ? 'Padrão do livro' : 'Padrão do app',
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'serif',
+                        child: Text('Com serifa'),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'sans-serif',
+                        child: Text('Sem serifa'),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'monospace',
+                        child: Text('Monoespaçada'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) change(() => _family = value);
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Virar trecho tocando nas laterais'),
+                    subtitle: const Text(
+                      'Toque na margem esquerda para voltar ou na direita para avançar.',
+                    ),
+                    value: _edgeTurns,
+                    onChanged: (value) => change(() => _edgeTurns = value),
+                  ),
+                  if (_bookStyle && !_androidFontPreview)
+                    Text(
+                      _family != 'auto'
+                          ? 'Sua fonte manual substitui a fonte do livro.'
+                          : _pages[_page].parts.any((part) {
+                              final requested =
+                                  part.$3['font-family'] as String?;
+                              return part.$2 == LocalEpubBlock.heading &&
+                                  _availableBookFonts.contains(requested);
+                            })
+                          ? 'O título deste trecho usa uma fonte incorporada.'
+                          : _pages[_page].parts.any((part) {
+                              final requested =
+                                  part.$3['font-family'] as String?;
+                              return _availableBookFonts.contains(requested);
+                            })
+                          ? 'O texto usa uma fonte incorporada; o título pode usar a fonte do app.'
+                          : 'Não há fonte incorporada compatível em uso neste trecho.',
+                    ),
+                  marginSlider(
+                    'Margem lateral',
+                    _sideMargin,
+                    4,
+                    52,
+                    (value) => _sideMargin = value,
+                  ),
+                  marginSlider(
+                    'Margem superior',
+                    _topMargin,
+                    0,
+                    72,
+                    (value) => _topMargin = value,
+                  ),
+                  marginSlider(
+                    'Margem inferior',
+                    _bottomMargin,
+                    0,
+                    72,
+                    (value) => _bottomMargin = value,
+                  ),
                   TextButton(
                     onPressed: () => change(() {
-                      _spacing = 1.65;
-                      _spacingOverride = false;
+                      _sideMargin = _defaultSideMargin;
+                      _topMargin = _defaultTopMargin;
+                      _bottomMargin = _defaultBottomMargin;
                     }),
-                    child: const Text('Restaurar espaçamento automático'),
+                    child: const Text('Restaurar margens'),
                   ),
-              ],
+                  Text('Tamanho do texto: ${_font.round()}'),
+                  Slider(
+                    value: _font,
+                    min: 14,
+                    max: 34,
+                    divisions: 10,
+                    onChanged: (value) => change(() => _font = value),
+                  ),
+                  Text('Espaçamento: ${_spacing.toStringAsFixed(2)}'),
+                  Slider(
+                    value: _spacing,
+                    min: 1.2,
+                    max: 2.2,
+                    divisions: 20,
+                    onChanged: (value) => change(() {
+                      _spacing = value;
+                      _spacingOverride = true;
+                    }),
+                  ),
+                  if (_spacingOverride)
+                    TextButton(
+                      onPressed: () => change(() {
+                        _spacing = 1.65;
+                        _spacingOverride = false;
+                      }),
+                      child: const Text('Restaurar espaçamento automático'),
+                    ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
-    ),
+          );
+        },
+      ),
     );
     if (mounted && send == true) await _sendKoSyncPosition();
   }
@@ -2603,7 +2633,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
       _sendGeneration++;
     }
     if (state != AppLifecycleState.resumed) {
@@ -2657,7 +2688,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final page = _basePages[pageIndex];
     if (page.starts.isEmpty) return;
     final (paragraph, offset) = page.starts.first;
-    final anchor = (chapter: page.chapter, paragraph: paragraph, offset: offset);
+    final anchor = (
+      chapter: page.chapter,
+      paragraph: paragraph,
+      offset: offset,
+    );
     final fraction = pageIndex / _basePages.length;
     bool valid() =>
         mounted &&
@@ -2672,9 +2707,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         (value * 100).toStringAsFixed(1).replaceAll('.', ',');
     void notice(String message) {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(message)));
       }
     }
 
@@ -2684,7 +2718,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       final draft = await prepare(anchor, fraction, valid);
       if (!valid()) return;
       if (draft == null) {
-        notice('Não foi possível conferir o KOSync. Verifique a conexão nos ajustes.');
+        notice(
+          'Não foi possível conferir o KOSync. Verifique a conexão nos ajustes.',
+        );
         return;
       }
       final remote = draft.remote;
@@ -2716,7 +2752,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
-              child: Text(draft.exact ? 'Enviar posição' : 'Enviar só percentual'),
+              child: Text(
+                draft.exact ? 'Enviar posição' : 'Enviar só percentual',
+              ),
             ),
           ],
         ),
@@ -2730,10 +2768,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'O KOSync não aceitou o login. Confira a conexão nos ajustes.',
         KoSyncPushStatus.stale =>
           'A posição ou conexão mudou. Confira novamente antes de enviar.',
-        KoSyncPushStatus.incompatible =>
-          'O KOSync não aceitou esta posição.',
-        KoSyncPushStatus.unconfirmed =>
-          'Não foi possível confirmar o envio. Confira a posição antes de tentar novamente.',
+        KoSyncPushStatus.incompatible => 'O KOSync não aceitou esta posição.',
+        KoSyncPushStatus.unconfirmed => 'Não foi possível confirmar o envio. Confira a posição antes de tentar novamente.',
       });
     } catch (_) {
       if (valid()) notice('Não foi possível confirmar a posição no KOSync.');
@@ -3291,24 +3327,37 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final host = widget.experimentalIsolatedHost;
         final generation = _previewGeneration;
         if (index != _page) return fallback;
-        if (!androidPreviewActive && (host == null ||
-            !_bookStyle || !_fileColors || _family != 'auto' ||
-            _appearance != 'app' || _font != 18 ||
-            _spacingOverride || _leftAlign ||
-            _sideMargin != _defaultSideMargin ||
-            _topMargin != _defaultTopMargin ||
-            _bottomMargin != _defaultBottomMargin)) {
+        if (!androidPreviewActive &&
+            (host == null ||
+                !_bookStyle ||
+                !_fileColors ||
+                _family != 'auto' ||
+                _appearance != 'app' ||
+                _font != 18 ||
+                _spacingOverride ||
+                _leftAlign ||
+                _sideMargin != _defaultSideMargin ||
+                _topMargin != _defaultTopMargin ||
+                _bottomMargin != _defaultBottomMargin)) {
           return fallback;
         }
         if (!_bookStyle || _family != 'auto') {
-          if (androidPreviewActive) _reportPreview(index, generation,
-              'Fonte manual ou estilo do app ativo; leitura normal mantida.');
+          if (androidPreviewActive) {
+            _reportPreview(
+              index,
+              generation,
+              'Fonte manual ou estilo do app ativo; leitura normal mantida.',
+            );
+          }
           return fallback;
         }
         if (androidPreviewActive &&
             MediaQuery.textScalerOf(context).scale(_font) != _font) {
-          _reportPreview(index, generation,
-              'Escala de acessibilidade ativa; leitura normal mantida.');
+          _reportPreview(
+            index,
+            generation,
+            'Escala de acessibilidade ativa; leitura normal mantida.',
+          );
           return fallback;
         }
         final theme = Theme.of(context);
@@ -3370,7 +3419,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           );
         }
 
-        final sync = !androidPreviewActive ||
+        final sync =
+            !androidPreviewActive ||
                 _previewAnchorRevision == _verticalPositionRevision
             ? _syncTarget
             : _previewEntryRevision == _verticalPositionRevision
@@ -3384,20 +3434,27 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               ? null
               : (block: sync.$2, utf16: sync.$3),
           strictFontAssets: widget.strictAndroidPreview || androidPreviewActive,
-          theme: androidPreviewActive ? (
-            fontSize: _font,
-            lineHeight: _spacing,
-            sideMargin: side,
-            topMargin: _topMargin,
-            ink: baseInk.toARGB32(),
-            paper: theme.scaffoldBackgroundColor.toARGB32(),
-            dark: theme.brightness == Brightness.dark,
-          ) : null,
+          theme: androidPreviewActive
+              ? (
+                  fontSize: _font,
+                  lineHeight: _spacing,
+                  sideMargin: side,
+                  topMargin: _topMargin,
+                  ink: baseInk.toARGB32(),
+                  paper: theme.scaffoldBackgroundColor.toARGB32(),
+                  dark: theme.brightness == Brightness.dark,
+                )
+              : null,
           styleForBlock: androidPreviewActive ? blockStyle : null,
         );
         if (section == null) {
-          if (androidPreviewActive) _reportPreview(index, generation,
-              'Fontes indisponíveis ou incompatíveis neste trecho; leitura normal mantida.');
+          if (androidPreviewActive) {
+            _reportPreview(
+              index,
+              generation,
+              'Fontes indisponíveis ou incompatíveis neste trecho; leitura normal mantida.',
+            );
+          }
           return fallback;
         }
         return ListenableBuilder(
@@ -3408,61 +3465,75 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           builder: (context, _) {
             if (widget.positionStillValid?.call() == false) return fallback;
             void onScroll() {
-                if (mounted && index == _page) _verticalPositionRevision++;
+              if (mounted && index == _page) _verticalPositionRevision++;
             }
+
             void onTap(Offset fraction) {
-                if (!mounted ||
-                    index != _page ||
-                    ModalRoute.of(context)?.isCurrent != true ||
-                    widget.positionStillValid?.call() == false) {
-                  return;
-                }
-                final width = constraints.maxWidth;
-                final insets = MediaQuery.viewPaddingOf(context);
-                final system = MediaQuery.systemGestureInsetsOf(context);
-                final left = math.max(insets.left, system.left);
-                final right = math.max(insets.right, system.right);
-                final x = fraction.dx * width;
-                final edges = _edgeTurns && width >= left + right + 220;
-                if (edges && (x < left || x >= width - right)) return;
-                final direction = !edges
-                    ? 0
-                    : x < left + 16
-                    ? -1
-                    : x >= width - right - 16
-                    ? 1
-                    : 0;
-                if (direction != 0) {
-                  _centerToggle?.cancel();
-                  if (_controller.hasClients) _go(_page + direction);
-                  return;
-                }
-                final normalized = edges
-                    ? (x - left - 16) / (width - left - right - 32)
-                    : fraction.dx;
-                if (normalized >= .27 &&
-                    normalized <= .73 &&
-                    fraction.dy >= .15 &&
-                    fraction.dy <= .85) {
-                  _toggleControls(context);
-                }
+              if (!mounted ||
+                  index != _page ||
+                  ModalRoute.of(context)?.isCurrent != true ||
+                  widget.positionStillValid?.call() == false) {
+                return;
+              }
+              final width = constraints.maxWidth;
+              final insets = MediaQuery.viewPaddingOf(context);
+              final system = MediaQuery.systemGestureInsetsOf(context);
+              final left = math.max(insets.left, system.left);
+              final right = math.max(insets.right, system.right);
+              final x = fraction.dx * width;
+              final edges = _edgeTurns && width >= left + right + 220;
+              if (edges && (x < left || x >= width - right)) return;
+              final direction = !edges
+                  ? 0
+                  : x < left + 16
+                  ? -1
+                  : x >= width - right - 16
+                  ? 1
+                  : 0;
+              if (direction != 0) {
+                _centerToggle?.cancel();
+                if (_controller.hasClients) _go(_page + direction);
+                return;
+              }
+              final normalized = edges
+                  ? (x - left - 16) / (width - left - right - 32)
+                  : fraction.dx;
+              if (normalized >= .27 &&
+                  normalized <= .73 &&
+                  fraction.dy >= .15 &&
+                  fraction.dy <= .85) {
+                _toggleControls(context);
+              }
             }
+
             if (androidPreviewActive) {
               final onStatus = (String status) =>
                   _reportPreview(index, generation, status);
               final testHost = widget.androidPreviewHostForTesting;
               if (testHost != null) {
-                return testHost(context, section, fallback, onScroll, onTap, onStatus);
+                return testHost(
+                  context,
+                  section,
+                  fallback,
+                  onScroll,
+                  onTap,
+                  onStatus,
+                );
               }
               if (host != null) {
                 return host(context, section, fallback, onScroll, onTap);
               }
               return buildIsolatedEpubAndroidSection(
-                context, section, fallback, onScroll, onTap,
+                context,
+                section,
+                fallback,
+                onScroll,
+                onTap,
                 onStatus: onStatus,
               );
             }
-            return host?.call(context, section, fallback, onScroll, onTap) ?? fallback;
+            return host?.call(context, section, fallback, onScroll, onTap) ??
+                fallback;
           },
         );
       },

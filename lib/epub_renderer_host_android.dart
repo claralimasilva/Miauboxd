@@ -60,7 +60,9 @@ class _AndroidSectionState extends State<_AndroidSection> {
       _channel?.setMethodCallHandler(null);
       _channel = null;
       setState(() => _failed = true);
-      widget.onStatus?.call('Tempo de espera da prévia excedido; leitura normal mantida.');
+      widget.onStatus?.call(
+        'Tempo de espera da prévia excedido; leitura normal mantida.',
+      );
     });
   }
 
@@ -94,7 +96,10 @@ class _AndroidSectionState extends State<_AndroidSection> {
     _channel = channel;
     widget.onStatus?.call('Aguardando confirmação do renderizador…');
     bool current() =>
-        mounted && !_failed && generation == _generation && identical(_channel, channel);
+        mounted &&
+        !_failed &&
+        generation == _generation &&
+        identical(_channel, channel);
     channel.setMethodCallHandler((call) async {
       if (!current()) return null;
       switch (call.method) {
@@ -108,7 +113,9 @@ class _AndroidSectionState extends State<_AndroidSection> {
             _failed = true;
             _ready = false;
           });
-          widget.onStatus?.call('Renderizador recusou as fontes; leitura normal mantida.');
+          widget.onStatus?.call(
+            'Renderizador recusou as fontes; leitura normal mantida.',
+          );
         case 'userScroll':
           if (_ready) widget.onUserScroll();
         case 'singleTap':
@@ -181,13 +188,17 @@ class _AndroidSectionState extends State<_AndroidSection> {
       if (current() && accepted != true) {
         _guard?.cancel();
         setState(() => _failed = true);
-        widget.onStatus?.call('Renderizador indisponível; leitura normal mantida.');
+        widget.onStatus?.call(
+          'Renderizador indisponível; leitura normal mantida.',
+        );
       }
     } catch (_) {
       if (current()) {
         _guard?.cancel();
         setState(() => _failed = true);
-        widget.onStatus?.call('Falha ao abrir a prévia; leitura normal mantida.');
+        widget.onStatus?.call(
+          'Falha ao abrir a prévia; leitura normal mantida.',
+        );
       }
     }
   }
