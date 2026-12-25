@@ -2129,6 +2129,7 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     title: const Text('Encontrar obra no Miauboxd'),
     content: SizedBox(
       width: 360,
