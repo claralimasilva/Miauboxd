@@ -2104,8 +2104,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         (_controller.hasClients &&
             _controller.position.isScrollingNotifier.value)) {
       setState(_clearPreview);
-      _previewStatus.value =
-          'Você mudou de posição. Leitura normal mantida; reative a fonte original para tentar novamente.';
+      _previewStatus.value = 'Você mudou de posição. Leitura normal mantida; reative a fonte original para tentar novamente.';
       refreshSheet();
       return;
     }

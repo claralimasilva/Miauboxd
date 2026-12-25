@@ -1036,71 +1036,72 @@ $manifest
   );
 
   for (final move in ['scroll', 'turn']) {
-    testWidgets('delayed original fonts do not replace a moved reader ($move)', (
-      tester,
-    ) async {
-      final (normalBook, previewBook, _) = _previewBooks();
-      SharedPreferences.setMockInitialValues({
-        'epub_reader_appearance_v1': '{"font":24,"spacing":1.8}',
-      });
-      final pending = Completer<LocalEpub>();
-      var previewLoads = 0;
-      var hostMounts = 0;
-      final written = <String>[];
-      await tester.binding.setSurfaceSize(const Size(320, 640));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EpubReadingPage(
-            title: 'Livro',
-            book: normalBook,
-            initialLocation: 'epub-v1:1',
-            onChange: (location, _) async => written.add(location),
-            loadAndroidPreviewBook: () {
-              previewLoads++;
-              return pending.future;
-            },
-            androidPreviewHostForTesting: (_, _, _, _, _, _) {
-              hostMounts++;
-              return const SizedBox(key: ValueKey('delayed-font-host'));
-            },
-            registerFontForTesting: (_, _) async => true,
+    testWidgets(
+      'delayed original fonts do not replace a moved reader ($move)',
+      (tester) async {
+        final (normalBook, previewBook, _) = _previewBooks();
+        SharedPreferences.setMockInitialValues({
+          'epub_reader_appearance_v1': '{"font":24,"spacing":1.8}',
+        });
+        final pending = Completer<LocalEpub>();
+        var previewLoads = 0;
+        var hostMounts = 0;
+        final written = <String>[];
+        await tester.binding.setSurfaceSize(const Size(320, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            home: EpubReadingPage(
+              title: 'Livro',
+              book: normalBook,
+              initialLocation: 'epub-v1:1',
+              onChange: (location, _) async => written.add(location),
+              loadAndroidPreviewBook: () {
+                previewLoads++;
+                return pending.future;
+              },
+              androidPreviewHostForTesting: (_, _, _, _, _, _) {
+                hostMounts++;
+                return const SizedBox(key: ValueKey('delayed-font-host'));
+              },
+              registerFontForTesting: (_, _) async => true,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(previewLoads, 1);
-      expect(hostMounts, 0);
-      final nativePage = find.byKey(const PageStorageKey('epub-text-1'));
-      final readingScroll = find
-          .descendant(of: nativePage, matching: find.byType(Scrollable))
-          .first;
-      double? offset;
-      if (move == 'scroll') {
-        await tester.drag(nativePage, const Offset(0, -350));
-        await tester.pumpAndSettle();
-        offset = tester.state<ScrollableState>(readingScroll).position.pixels;
-        expect(offset, greaterThan(0));
-      } else {
-        await showEpubControls(tester);
-        await tester.tap(find.byTooltip('Página anterior'));
-        await tester.pumpAndSettle();
-        expect(written, contains('epub-v1:0'));
-      }
-      pending.complete(previewBook);
-      await tester.pumpAndSettle();
-      expect(hostMounts, 0);
-      expect(find.byKey(const ValueKey('delayed-font-host')), findsNothing);
-      if (offset != null) {
-        expect(
-          tester.state<ScrollableState>(readingScroll).position.pixels,
-          closeTo(offset, 1),
         );
-        expect(written, isEmpty);
-      } else {
-        expect(find.text('Trecho 1 de 2'), findsOneWidget);
-        expect(written.last, 'epub-v1:0');
-      }
-    });
+        await tester.pumpAndSettle();
+        expect(previewLoads, 1);
+        expect(hostMounts, 0);
+        final nativePage = find.byKey(const PageStorageKey('epub-text-1'));
+        final readingScroll = find
+            .descendant(of: nativePage, matching: find.byType(Scrollable))
+            .first;
+        double? offset;
+        if (move == 'scroll') {
+          await tester.drag(nativePage, const Offset(0, -350));
+          await tester.pumpAndSettle();
+          offset = tester.state<ScrollableState>(readingScroll).position.pixels;
+          expect(offset, greaterThan(0));
+        } else {
+          await showEpubControls(tester);
+          await tester.tap(find.byTooltip('Página anterior'));
+          await tester.pumpAndSettle();
+          expect(written, contains('epub-v1:0'));
+        }
+        pending.complete(previewBook);
+        await tester.pumpAndSettle();
+        expect(hostMounts, 0);
+        expect(find.byKey(const ValueKey('delayed-font-host')), findsNothing);
+        if (offset != null) {
+          expect(
+            tester.state<ScrollableState>(readingScroll).position.pixels,
+            closeTo(offset, 1),
+          );
+          expect(written, isEmpty);
+        } else {
+          expect(find.text('Trecho 1 de 2'), findsOneWidget);
+          expect(written.last, 'epub-v1:0');
+        }
+      },
+    );
   }
 }
