@@ -702,7 +702,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         items,
         (entry) => catalog.details(entry),
       );
-      if (!active()) return;
+      if (!mounted || !active()) return;
       // Re-read the current library after the public lookup.
       final identity = resolved.candidate ?? work;
       var matches = items
@@ -731,7 +731,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             ],
           ),
         );
-        if (!active() || selected == null) return;
+        if (!mounted || !active() || selected == null) return;
         final current = items.where((entry) => entry.id == selected.id).firstOrNull;
         if (current != null && sameCatalogWork(current, selected)) await edit(current);
         return;
@@ -741,11 +741,13 @@ class _LibraryScreenState extends State<LibraryScreen>
           builder: (_) => _MangaHandoffLookup(
             title: work.title,
             suggestion: resolved.candidate,
-            library: () => List.of(items),
-            search: (term) => catalog.discoverComics(term),
+            library: () => active() ? List.of(items) : const [],
+            search: (term) => active()
+                ? catalog.discoverComics(term)
+                : Future.value(const <MediaEntry>[]),
           ),
         );
-        if (!active() || selected == null) return;
+        if (!mounted || !active() || selected == null) return;
         chosen = selected;
       }
       matches = items.where((entry) => sameCatalogWork(entry, chosen)).toList();

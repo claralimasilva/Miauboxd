@@ -95,6 +95,10 @@ void main() {
     expect(result.existing, [saved]);
     expect(result.candidate, isNull);
     expect(saved.progress, 8);
+    final second = MediaEntry(id: 'mal:manga:42', kind: MediaKind.book, title: 'Second');
+    final ambiguous = await resolveMangaWorkLink(requested, [saved, second], (_) async => fail('No automatic selection'));
+    expect(ambiguous.existing, [saved, second]);
+    expect(ambiguous.candidate, isNull);
   });
 
   test('manga handoff resolves aliases or offers one confirmed new ficha', () async {
