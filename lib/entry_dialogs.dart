@@ -1942,7 +1942,7 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
-                  if (widget.miauyomiChapters case final chapters?) chapters,
+                  ?widget.miauyomiChapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
                     TextFormField(
