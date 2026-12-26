@@ -874,6 +874,14 @@ void main() {
                     provider: 'BAU',
                     kind: BookCoverFailureKind.other,
                   ),
+                  const BookCoverProviderFailure(
+                    provider: 'Google Books',
+                    kind: BookCoverFailureKind.localQuota,
+                  ),
+                  const BookCoverProviderFailure(
+                    provider: 'Open Library',
+                    kind: BookCoverFailureKind.quotaLimited,
+                  ),
                 },
             },
           );
@@ -910,6 +918,14 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('BAU — Indisponível: 3'), findsOneWidget);
+        expect(
+          find.textContaining('Google Books — Limite local de consultas: 3'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Open Library — Limite de consultas: 3'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );

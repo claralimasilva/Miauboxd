@@ -456,16 +456,26 @@ class ApiCacheClient extends http.BaseClient {
     // A shared quota must not block a user's own API key, or vice versa.
     final budgetHost = shared == null ? host : 'miau-catalog:$host';
     String? staleReasonForResponse(http.Response response) {
-      if (response.statusCode == 429 ||
-          _outcome(response, shared: shared != null) ==
-              ResponseOutcome.rateLimited) {
+      if (response.headers['x-miau-local-quota'] == '1') {
+        return 'local_quota';
+      }
+      if (response.statusCode == 429 && shared == null) {
         return 'rate_limited';
+      }
+      if (_outcome(response, shared: shared != null) ==
+          ResponseOutcome.rateLimited) {
+        return 'quota_limited';
       }
       if (response.statusCode >= 500 && response.statusCode <= 599) {
         return 'server_error';
       }
       return null;
     }
+
+    // Preserve the existing 429 control flow, but mark a response that
+    // originated from our budget/cooldown rather than a provider HTTP reply.
+    http.Response localQuotaResponse() =>
+        http.Response('', 429, headers: {'x-miau-local-quota': '1'});
 
     Future<http.Response> fallback(http.Response original) async {
       final uri = request.method == 'GET' && shared == null && _budget(host) > 0
@@ -504,7 +514,7 @@ class ApiCacheClient extends http.BaseClient {
           : http.Response('', 503, headers: {'x-miau-circuit-paused': '1'});
     }
     if (_blocked(budgetHost)) {
-      return fallback(http.Response('', 429));
+      return fallback(localQuotaResponse());
     }
     await _queues
         .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
@@ -541,7 +551,7 @@ class ApiCacheClient extends http.BaseClient {
         : 0;
     final cooldown = prefs.getInt(cooldownKey) ?? 0;
     if (count >= _budget(budgetHost) || cooldown > now.millisecondsSinceEpoch) {
-      return fallback(http.Response('', 429));
+      return fallback(localQuotaResponse());
     }
     final dayWrite = prefs.setString(dayKey, day);
     final countWrite = prefs.setInt(countKey, count + 1);

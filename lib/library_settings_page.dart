@@ -120,6 +120,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (counts.isEmpty) return '';
     const labels = {
       BookCoverFailureKind.rateLimited: 'Limite de consultas (429)',
+      BookCoverFailureKind.localQuota: 'Limite local de consultas',
+      BookCoverFailureKind.quotaLimited: 'Limite de consultas',
       BookCoverFailureKind.timeout: 'Tempo esgotado',
       BookCoverFailureKind.serverError: 'Resposta indisponível (5xx)',
       BookCoverFailureKind.other: 'Indisponível',
@@ -140,6 +142,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     for (final provider in providers) {
       for (final kind in const [
         BookCoverFailureKind.rateLimited,
+        BookCoverFailureKind.localQuota,
+        BookCoverFailureKind.quotaLimited,
         BookCoverFailureKind.timeout,
         BookCoverFailureKind.serverError,
         BookCoverFailureKind.other,

@@ -61,7 +61,14 @@ class BookEdition {
 enum BookDiscovery { popular, trending, recent }
 
 /// Motivo de uma falha temporária na busca de capas (sem dados pessoais).
-enum BookCoverFailureKind { timeout, rateLimited, serverError, other }
+enum BookCoverFailureKind {
+  timeout,
+  rateLimited,
+  serverError,
+  other,
+  localQuota,
+  quotaLimited,
+}
 
 /// Falha temporária observada em uma fonte pública da busca de capas.
 @immutable
@@ -100,6 +107,9 @@ BookCoverFailureKind classifyCoverHttpFailure(
   if (headers['x-miau-circuit-paused'] == '1') {
     return BookCoverFailureKind.other;
   }
+  if (headers['x-miau-local-quota'] == '1') {
+    return BookCoverFailureKind.localQuota;
+  }
   if (status == 429) return BookCoverFailureKind.rateLimited;
   if (status >= 500 && status <= 599) return BookCoverFailureKind.serverError;
   return BookCoverFailureKind.other;
@@ -109,6 +119,8 @@ BookCoverFailureKind classifyCoverHttpFailure(
 BookCoverFailureKind classifyCoverStaleReason(String? reason) =>
     switch (reason) {
       'rate_limited' => BookCoverFailureKind.rateLimited,
+      'local_quota' => BookCoverFailureKind.localQuota,
+      'quota_limited' => BookCoverFailureKind.quotaLimited,
       'server_error' => BookCoverFailureKind.serverError,
       'timeout' => BookCoverFailureKind.timeout,
       _ => BookCoverFailureKind.other,
@@ -359,6 +371,8 @@ class BookCatalog {
   ) {
     for (final k in const [
       BookCoverFailureKind.rateLimited,
+      BookCoverFailureKind.localQuota,
+      BookCoverFailureKind.quotaLimited,
       BookCoverFailureKind.serverError,
       BookCoverFailureKind.timeout,
     ]) {

@@ -261,6 +261,25 @@ void main() {
         BookCoverFailureKind.other,
       );
       expect(classifyCoverHttpFailure(400), BookCoverFailureKind.other);
+      expect(
+        classifyCoverHttpFailure(429),
+        BookCoverFailureKind.rateLimited,
+      );
+      expect(
+        classifyCoverHttpFailure(
+          429,
+          headers: const {'x-miau-local-quota': '1'},
+        ),
+        BookCoverFailureKind.localQuota,
+      );
+      expect(
+        classifyCoverStaleReason('local_quota'),
+        BookCoverFailureKind.localQuota,
+      );
+      expect(
+        classifyCoverStaleReason('quota_limited'),
+        BookCoverFailureKind.quotaLimited,
+      );
     },
   );
 
