@@ -146,6 +146,7 @@ try {
 )
 Path("android_smoke.mjs").write_text(script)
 Path("smoke.html").write_text(
-    Path("host.html").read_text()
+    # The disposable fixture is mounted below /android-epub-fixture/ in CI.
+    Path("host.html").read_text().replace('src="/android_host.mjs"', 'src="./android_host.mjs"')
     + '<pre id=status>RUNNING</pre><script src="./android_smoke.mjs" type="module"></script>'
 )
