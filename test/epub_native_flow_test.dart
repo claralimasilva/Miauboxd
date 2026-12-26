@@ -259,7 +259,8 @@ void main() {
           expect(
             sheet.unavailable,
             isFalse,
-            reason: 'sheet $i; viewport ${state.viewport.size}; '
+            reason:
+                'sheet $i; viewport ${state.viewport.size}; '
                 'scroll ${state.scroll.offset}; '
                 'null anchors ${measured.where((l) => l.anchor == null).take(6)}; '
                 'near top ${measured.where((l) => l.bottom > -40 && l.top < 100).take(12)}',

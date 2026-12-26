@@ -47,21 +47,14 @@ List<GlyphBox> actualGlyphBoxes(EpubNativePageClipBox clip) {
         boxHeightStyle: ui.BoxHeightStyle.max,
       );
       for (final (ordinal, glyph) in glyphs.indexed) {
-        final top = object.localToGlobal(
-          Offset(0, glyph.top),
-          ancestor: clip,
-        ).dy;
-        final bottom = object.localToGlobal(
-          Offset(0, glyph.bottom),
-          ancestor: clip,
-        ).dy;
+        final top = object
+            .localToGlobal(Offset(0, glyph.top), ancestor: clip)
+            .dy;
+        final bottom = object
+            .localToGlobal(Offset(0, glyph.bottom), ancestor: clip)
+            .dy;
         if (bottom - top > .01) {
-          boxes.add((
-            block: index,
-            ordinal: ordinal,
-            top: top,
-            bottom: bottom,
-          ));
+          boxes.add((block: index, ordinal: ordinal, top: top, bottom: bottom));
         }
       }
       return;
@@ -244,10 +237,7 @@ void main() {
       visit(current.content.currentContext!.findRenderObject()!);
       final paragraph = paragraphs[marker.block];
       final boxes = paragraph.getBoxesForSelection(
-        TextSelection(
-          baseOffset: marker.utf16,
-          extentOffset: marker.utf16 + 1,
-        ),
+        TextSelection(baseOffset: marker.utf16, extentOffset: marker.utf16 + 1),
         boxHeightStyle: ui.BoxHeightStyle.max,
       );
       expect(boxes, isNotEmpty);

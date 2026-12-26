@@ -416,11 +416,7 @@ class _NativeClip extends SingleChildRenderObjectWidget {
 /// Computes the clip using live geometry in the same paint pass. The public
 /// bounds/lines expose what was actually painted, not estimated text length.
 class EpubNativePageClipBox extends RenderProxyBox {
-  EpubNativePageClipBox(
-    this.section,
-    this.content,
-    this.unsupported,
-  );
+  EpubNativePageClipBox(this.section, this.content, this.unsupported);
   int section;
   GlobalKey content;
   bool unsupported;
