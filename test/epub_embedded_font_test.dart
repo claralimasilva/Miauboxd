@@ -291,8 +291,9 @@ $manifest
         final manifest = StringBuffer();
         final css = StringBuffer();
         final faces = <String, Uint8List>{
-          'UnusedA': _font,
-          'UnusedB': _font,
+          // The number/title/body declarations come ninth or later. Only
+          // faces used by this chapter may spend the font-byte budget.
+          for (var i = 0; i < 8; i++) 'Unused$i': _font,
           'Number': number,
           'Title': titleBytes,
           'Body': body,
