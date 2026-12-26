@@ -1310,7 +1310,9 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);
+
+  Widget _buildDialog(BuildContext context, BoxConstraints constraints) {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = useDesktopWorkDetails(width);
     final wide = desktop && width >= 1000;
@@ -1675,8 +1677,18 @@ class _EntryDialogState extends State<EntryDialog> {
       const SizedBox(height: 16),
       Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 6),
-      Text(
+      AdaptiveSynopsisText(
         synopsis.text.trim().isEmpty ? 'Sinopse indisponível.' : synopsis.text,
+        // Match the dialog's horizontal insets, content padding, and wide row.
+        // The LayoutBuilder is outside the intrinsically sized AlertDialog.
+        availableWidth: min(
+          wide ? 900.0 : 560.0,
+          constraints.maxWidth -
+              MediaQuery.viewInsetsOf(context).horizontal -
+              32,
+        ) -
+            32 -
+            (wide && currentEntry != null ? 274 : 0),
       ),
       if (!bookFanfic &&
           status != MediaStatus.notGame &&
@@ -2265,6 +2277,171 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
       ],
     );
+  }
+}
+
+
+/// Justify the work synopsis only when Flutter's actual glyph gaps stay close
+/// to their naturally aligned widths. Never change the text or its breaks.
+class AdaptiveSynopsisText extends StatelessWidget {
+  const AdaptiveSynopsisText(
+    this.text, {
+    super.key,
+    required this.availableWidth,
+  });
+
+  final String text;
+  final double availableWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final defaults = DefaultTextStyle.of(context);
+    final media = MediaQuery.of(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final style = defaults.style;
+    final fontSize = style.fontSize ?? 14.0;
+    final scaledSize = media.textScaler.scale(fontSize);
+    final naturalAlignment = defaults.textAlign ?? TextAlign.start;
+    final mayJustify =
+        naturalAlignment == TextAlign.start &&
+        direction == TextDirection.ltr &&
+        defaults.softWrap &&
+        defaults.maxLines == null &&
+        defaults.textWidthBasis == TextWidthBasis.parent &&
+        !media.boldText &&
+        media.letterSpacingOverride == null &&
+        media.wordSpacingOverride == null &&
+        media.lineHeightScaleFactorOverride == null &&
+        availableWidth.isFinite &&
+        availableWidth >= scaledSize * 12 &&
+        scaledSize <= fontSize * 1.5 &&
+        text.length <= 6000 &&
+        !RegExp(
+          r'[\u0590-\u08ff\u200e\u200f\u202a-\u202e\u2066-\u2069\ufb1d-\ufefc]',
+        ).hasMatch(text);
+    final align = mayJustify &&
+            _modestJustification(
+              style,
+              direction,
+              locale,
+              media.textScaler,
+              defaults.textHeightBehavior,
+              scaledSize,
+            )
+        ? TextAlign.justify
+        : naturalAlignment;
+    return Text(text, textAlign: align);
+  }
+
+  bool _modestJustification(
+    TextStyle style,
+    TextDirection direction,
+    Locale? locale,
+    TextScaler scaler,
+    TextHeightBehavior? heightBehavior,
+    double scaledSize,
+  ) {
+    TextPainter measure(TextAlign align) => TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
+      textAlign: align,
+      locale: locale,
+      textScaler: scaler,
+      textHeightBehavior: heightBehavior,
+      textWidthBasis: TextWidthBasis.parent,
+    )..layout(minWidth: availableWidth, maxWidth: availableWidth);
+
+    final natural = measure(TextAlign.start);
+    final justified = measure(TextAlign.justify);
+    try {
+      final lines = natural.computeLineMetrics();
+      final justifiedLines = justified.computeLineMetrics();
+      if (lines.length != justifiedLines.length || lines.length > 60) {
+        return false;
+      }
+      var measured = false;
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        final other = justifiedLines[i];
+        if (line.hardBreak != other.hardBreak) return false;
+        if (line.hardBreak) continue;
+        measured = true;
+        final range = natural.getLineBoundary(
+          natural.getPositionForOffset(
+            Offset(line.left + 0.1, line.baseline - line.ascent / 2),
+          ),
+        );
+        final otherRange = justified.getLineBoundary(
+          justified.getPositionForOffset(
+            Offset(other.left + 0.1, other.baseline - other.ascent / 2),
+          ),
+        );
+        if (range != otherRange ||
+            !range.isValid ||
+            range.isCollapsed ||
+            range.end > text.length) {
+          return false;
+        }
+        final lineText = text.substring(range.start, range.end).trimRight();
+        // Reject tabs, multiple spaces, wrapped word fragments, or short lines.
+        if (lineText.startsWith(' ') ||
+            RegExp(r'[^\S ]| {2,}').hasMatch(lineText) ||
+            (range.start > 0 &&
+                !RegExp(r'\s').hasMatch(text[range.start - 1])) ||
+            (range.start + lineText.length < text.length &&
+                !RegExp(r'\s').hasMatch(text[range.start + lineText.length]))) {
+          return false;
+        }
+        final words = RegExp(r'[^ ]+').allMatches(lineText).toList();
+        if (words.length < 4) return false;
+        final gaps = <double>[];
+        final expandedGaps = <double>[];
+        for (var w = 1; w < words.length; w++) {
+          final previous = TextSelection(
+            baseOffset: range.start + words[w - 1].start,
+            extentOffset: range.start + words[w - 1].end,
+          );
+          final next = TextSelection(
+            baseOffset: range.start + words[w].start,
+            extentOffset: range.start + words[w].end,
+          );
+          final a = natural.getBoxesForSelection(previous);
+          final b = natural.getBoxesForSelection(next);
+          final c = justified.getBoxesForSelection(previous);
+          final d = justified.getBoxesForSelection(next);
+          if (a.length != 1 ||
+              b.length != 1 ||
+              c.length != 1 ||
+              d.length != 1 ||
+              a.single.direction != direction ||
+              b.single.direction != direction ||
+              c.single.direction != direction ||
+              d.single.direction != direction) {
+            return false;
+          }
+          gaps.add(b.single.left - a.single.right);
+          expandedGaps.add(d.single.left - c.single.right);
+        }
+        for (var g = 0; g < gaps.length; g++) {
+          final gap = gaps[g];
+          final expanded = expandedGaps[g];
+          // Cap both additional whitespace and total visible whitespace.
+          if (gap <= 0 ||
+              !gap.isFinite ||
+              !expanded.isFinite ||
+              expanded < gap - 0.5 ||
+              expanded > scaledSize * 0.55 ||
+              expanded - gap > min(2.0, gap * 0.6)) {
+            return false;
+          }
+        }
+      }
+      return measured;
+    } finally {
+      natural.dispose();
+      justified.dispose();
+    }
   }
 }
 
