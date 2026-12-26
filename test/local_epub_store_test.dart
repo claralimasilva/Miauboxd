@@ -198,6 +198,12 @@ void main() {
       final old = await databaseFactoryFfi.openDatabase('${temp.path}/epub.db');
       await old.execute('DROP TRIGGER epub_attachment_identity_insert');
       await old.execute(
+        'ALTER TABLE epub_documents DROP COLUMN kosync_baseline',
+      );
+      await old.execute(
+        'ALTER TABLE epub_documents DROP COLUMN kosync_reader_lease',
+      );
+      await old.execute(
         'ALTER TABLE epub_documents DROP COLUMN attachment_token',
       );
       await old.setVersion(5);
@@ -342,10 +348,16 @@ void main() {
       await store.writeFanficCover(key, oldCover);
       await store.save(key, synthetic(11), filename: 'Old.epub');
       await store.close();
-      // Reproduce the v4 schema by dropping only the new table and restoring its version.
+      // Reproduce the v4 schema, including all columns added since v4.
       final old = await databaseFactoryFfi.openDatabase('${temp.path}/epub.db');
       await old.execute('DROP TABLE local_book_covers');
       await old.execute('DROP TRIGGER epub_attachment_identity_insert');
+      await old.execute(
+        'ALTER TABLE epub_documents DROP COLUMN kosync_baseline',
+      );
+      await old.execute(
+        'ALTER TABLE epub_documents DROP COLUMN kosync_reader_lease',
+      );
       await old.execute(
         'ALTER TABLE epub_documents DROP COLUMN attachment_token',
       );
@@ -358,6 +370,31 @@ void main() {
       expect(await store.readBookCover(key), orderedEquals([4, 5, 6]));
     },
   );
+  test('v6 preserves attachment identity with no KOSync baseline', () async {
+    const id = 'owner-a:book';
+    const location = 'epub-v1:2';
+    final bytes = synthetic(11);
+    await store.save(id, bytes, filename: 'Old.epub');
+    await store.updateLocation(id, location);
+    final token = (await store.header(id))!.attachmentToken;
+    await store.close();
+
+    final old = await databaseFactoryFfi.openDatabase('${temp.path}/epub.db');
+    await old.execute('ALTER TABLE epub_documents DROP COLUMN kosync_baseline');
+    await old.execute(
+      'ALTER TABLE epub_documents DROP COLUMN kosync_reader_lease',
+    );
+    await old.setVersion(6);
+    await old.close();
+
+    final migrated = (await store.read(id))!;
+    expect(migrated.attachmentToken, token);
+    expect(migrated.location, location);
+    expect(migrated.bytes, orderedEquals(bytes));
+    final lease = (await store.beginKoSyncReader(id, token, location))!;
+    expect(lease.baseline, isNull);
+    expect(await store.koSyncReaderCurrent(id, token, lease.lease), isTrue);
+  });
   test('clean KOSync marker is consumed and leases never survive interference', () async {
     const id = 'owner-a:book';
     const location = 'epub-v1:2';
