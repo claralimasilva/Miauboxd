@@ -1318,9 +1318,10 @@ class _EntryDialogState extends State<EntryDialog> {
     final wide = desktop && width >= 1000;
     // AlertDialog reduces its content padding as text scales from 1× to 2×.
     // Match its Flutter 3.50+ geometry (14 logical-pixel reference font).
-    final dialogTextScale = (MediaQuery.textScalerOf(context).scale(14.0) / 14.0)
-        .clamp(1.0, 2.0)
-        .toDouble();
+    final dialogTextScale =
+        (MediaQuery.textScalerOf(context).scale(14.0) / 14.0)
+            .clamp(1.0, 2.0)
+            .toDouble();
     final contentHorizontalPadding =
         32.0 * (1.0 - (dialogTextScale - 1.0) * 2.0 / 3.0);
     final colors = Theme.of(context).colorScheme;
