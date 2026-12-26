@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.widget.Button
 import android.widget.LinearLayout
 
@@ -17,10 +18,13 @@ import android.widget.LinearLayout
 class HandoffLabSender : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Log.i("HandoffLabFixture", "sender-intent-checks-start")
         verifyRequests()
+        Log.i("HandoffLabFixture", "sender-intent-checks-pass")
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (title in listOf("Primeira ação 🌙", "Segunda ação 🌙", "Terceira ação 🌙")) {
             layout.addView(Button(this).apply {
+                setAllCaps(false)
                 text = title
                 setOnClickListener {
                     val request = checkNotNull(MiauyomiSearchHandoff.requestIntent("search", "title", title))
@@ -37,6 +41,7 @@ class HandoffLabSender : Activity() {
             })
         }
         setContentView(layout)
+        Log.i("HandoffLabFixture", "sender-ui-set")
     }
 
     private fun verifyRequests() {
@@ -51,9 +56,11 @@ class HandoffLabSender : Activity() {
             check(uri.scheme == "miauyomi" && uri.authority == "miauboxd")
             check(uri.path == "/v1/search" && uri.queryParameterNames == setOf(kind))
             check(uri.getQueryParameter(kind) == value)
+            Log.i("HandoffLabFixture", "sender-" + kind + "-checks-pass")
         }
         check(MiauyomiSearchHandoff.requestIntent("open", "title", "Ação") == null)
         check(MiauyomiSearchHandoff.requestIntent("search", "title", " inválido") == null)
         check(MiauyomiSearchHandoff.requestIntent("search", "id", "anilist:anime:123") == null)
+        Log.i("HandoffLabFixture", "sender-invalid-checks-pass")
     }
 }

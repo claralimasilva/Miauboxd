@@ -15,8 +15,8 @@ done
 test -f "$jar"
 test "$(git -C "$root" hash-object android-res/kotlin/MiauyomiSearchHandoff.kt)" = 22f8273b6179e736b5837ccbc05c9517dd1c153f
 test "$(git -C "$root" hash-object android-res/java/MiauyomiReceiverTrust.java)" = 8ddb5437e682ed7e55a52d20832810384d86b2f0
-test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/HandoffLabSender.kt)" = a6404d0d05a9dc8b613e8979905f5df002632a9d
-test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/LabReceiver.kt)" = f4e18b91a4ed403b4c6183aef10cc6c4b2cb943a
+test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/HandoffLabSender.kt)" = 5618f240afe0358f6c2a44d7458c550dd10d9e56
+test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/LabReceiver.kt)" = 713cce5fee6e914afbe5638a8e02831bfe086ed1
 keystore="$out/fixture.p12"
 keytool -genkeypair -noprompt -keystore "$keystore" -storetype PKCS12 \
   -storepass android -keypass android -alias synthetic -keyalg RSA -keysize 2048 \

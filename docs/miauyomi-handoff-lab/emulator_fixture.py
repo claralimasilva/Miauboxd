@@ -77,9 +77,88 @@ def one_record(component):
     return matches.pop()
 
 
+def classify_component(text):
+    if SENDER_COMPONENT in text:
+        return "fixture-sender"
+    if MAIN_COMPONENT in text or RECEIVER + "/com.clara.handofflab.receiver.LabMainActivity" in text:
+        return "fixture-main"
+    if READER_COMPONENT in text or RECEIVER + "/com.clara.handofflab.receiver.LabReaderActivity" in text:
+        return "fixture-reader"
+    return "other" if text.strip() else "unavailable"
+
+
+def fixture_foreground():
+    dump = adb("shell", "dumpsys", "activity", "activities")
+    for marker in ("topResumedActivity", "mResumedActivity"):
+        lines = [line for line in dump.splitlines() if marker in line]
+        if lines:
+            return sorted({classify_component(line) for line in lines})
+    return ["unavailable"]
+
+
+def diagnostics():
+    # Only runs after the emulator/empty-package guard, never on a real device.
+    # Bound all output to known fixture markers, exception classes and frames.
+    try:
+        print("DIAGNOSTIC foreground:", fixture_foreground(), flush=True)
+        for package, name in ((SENDER, "sender"), (RECEIVER, "receiver")):
+            proc = subprocess.run(["adb", "shell", "pidof", package],
+                                  capture_output=True, text=True, timeout=10)
+            print("DIAGNOSTIC fixture process", name,
+                  bool(re.fullmatch(r"[0-9 ]+", proc.stdout.strip())), flush=True)
+        root = snapshot()
+        expected = {FIRST, SECOND, THIRD, POSITION}
+        expected.update("ROOT=true; query=" + title + "; deliveries=" + str(i)
+                        for i, title in enumerate((FIRST, SECOND, THIRD), 1))
+        nodes = list(root.iter("node"))
+        for package, name in ((SENDER, "sender"), (RECEIVER, "receiver")):
+            own = [node for node in nodes if node.get("package") == package]
+            hits = sorted({node.get(attr) for node in own for attr in ("text", "content-desc")
+                           if node.get(attr) in expected})
+            transformed = sorted({label for label in expected
+                                  for node in own for attr in ("text", "content-desc")
+                                  if (node.get(attr) or "").casefold() == label.casefold()
+                                  and node.get(attr) != label})
+            print("DIAGNOSTIC UI", name, "nodes=", len(own), "known-labels=", hits,
+                  "case-transformed-labels=", transformed, flush=True)
+    except Exception as error:
+        print("DIAGNOSTIC UI unavailable:", type(error).__name__, flush=True)
+    try:
+        log = adb("logcat", "-d", "-t", "300", "-s",
+                  "AndroidRuntime:E", "HandoffLabFixture:I")
+        markers = {"sender-intent-checks-start", "sender-title-checks-pass",
+                   "sender-id-checks-pass", "sender-invalid-checks-pass",
+                   "sender-intent-checks-pass", "sender-ui-set"}
+        for line in log.splitlines():
+            match = re.search(r"HandoffLabFixture\s*:\s*(sender-[a-z-]+)\s*$", line)
+            if match and match.group(1) in markers:
+                print("DIAGNOSTIC marker:", match.group(1), flush=True)
+        blocks = log.split("FATAL EXCEPTION:")
+        for block in blocks[1:][-4:]:
+            if not any(re.search(r"Process:\s*" + re.escape(package) + r",", block)
+                       for package in (SENDER, RECEIVER)):
+                continue
+            for line in block.splitlines()[:35]:
+                error = re.search(r"(?:AndroidRuntime\s*:\s*|Caused by:\s*)((?:java|kotlin|android)\.[A-Za-z0-9_.$]*(?:Exception|Error))\b", line)
+                if error:
+                    print("DIAGNOSTIC exception-class:", error.group(1), flush=True)
+                frame = re.search(r"\bat (com\.clara\.(?:miauboxd\.HandoffLabSender|miauboxd\.MiauyomiSearchHandoff|handofflab\.receiver\.Lab(?:Main|Reader)Activity)[A-Za-z0-9_.$]*\.[A-Za-z0-9_<>$]+\([A-Za-z0-9_.]+:[0-9]+\))", line)
+                if frame:
+                    print("DIAGNOSTIC fixture-frame:", frame.group(1), flush=True)
+    except Exception as error:
+        print("DIAGNOSTIC log unavailable:", type(error).__name__, flush=True)
+
+
 def open_sender():
-    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+    receipt = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
         "-c", "android.intent.category.LAUNCHER", "-f", "0x30000000", "-n", SENDER_COMPONENT)
+    status = re.search(r"(?m)^Status:\s*(ok|timeout|error)\s*$", receipt)
+    activity = re.search(r"(?m)^Activity:\s*([^\n]+)", receipt)
+    print("AM START receipt: status=", status.group(1) if status else "unavailable",
+          "activity=", classify_component(activity.group(1)) if activity else "unavailable",
+          "foreground=", fixture_foreground(), flush=True)
+    if not status or status.group(1) != "ok":
+        raise RuntimeError("Android Activity start status was not ok")
     if wait_text(FIRST) is None:
         raise RuntimeError("Android Intent property checks failed or sender UI unavailable")
 
@@ -89,9 +168,7 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def main():
-    apk_dir = Path(sys.argv[1])
-    guard()
+def run_experiment(apk_dir):
     for name in ("sender", "receiver"):
         require("Success" in adb("install", str(apk_dir / (name + ".apk"))), "Fixture install failed")
     open_sender()
@@ -132,6 +209,16 @@ def main():
     require(delivered and root_retained and reader_retained and position_visible,
             "LIVE READER FAILED: same reader and exact new search not both proved")
     print("LIVE READER PASS: exact third query and same reader position retained", flush=True)
+
+
+def main():
+    apk_dir = Path(sys.argv[1])
+    guard()
+    try:
+        run_experiment(apk_dir)
+    except Exception:
+        diagnostics()
+        raise
 
 
 if __name__ == "__main__":

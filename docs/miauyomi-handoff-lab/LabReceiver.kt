@@ -22,6 +22,7 @@ class LabMainActivity : Activity() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(label)
         layout.addView(Button(this).apply {
+            setAllCaps(false)
             text = "Abrir leitor sintético"
             setOnClickListener { startActivity(Intent(this@LabMainActivity, LabReaderActivity::class.java)) }
         })
