@@ -94,4 +94,58 @@ insert into miauboxd_private.backup_books values
    {"position":9,"entry":{"id":"rooted-subject","kind":"book","title":"Rooted Comic","genres":["Comics & Graphic Novels / Manga / General"]}}]'),
  ('00000000-0000-4000-8000-000000000002','miauboxd','[{"position":0,"entry":{"id":"other-owner","kind":"book","title":"Same Title","externalIds":["mal:manga:42"]}}]');
 
+-- Existing v60 read RPC and its client marker, copied from the two v60
+-- SQL files. Instantiate the route, not a missing-route 404 or API mock.
+alter table public.miau_backups add column revision bigint not null default 1;
+create function miauboxd_private.books_client()
+returns boolean language sql stable security invoker set search_path=''
+as $
+  select coalesce(
+    (nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-client-info') = 'miauboxd-books-v1',
+    false
+  );
+$;
+revoke all on function miauboxd_private.books_client() from public,anon,authenticated;
+grant execute on function miauboxd_private.books_client() to authenticated;
+
+create function public.miauboxd_books_backup_fetch()
+returns table (revision bigint, payload jsonb)
+language plpgsql stable security invoker set search_path = ''
+as $
+declare
+  backup record;
+  combined jsonb;
+  item record;
+  book_position integer;
+begin
+  if auth.uid() is null or not coalesce(miauboxd_private.books_client(), false) then
+    raise exception 'Miauboxd books client required' using errcode = '42501';
+  end if;
+
+  select b.revision, b.payload, coalesce(s.entries, '[]'::jsonb) as books
+    into backup
+    from public.miau_backups b
+    left join miauboxd_private.backup_books s
+      on s.user_id = b.user_id and s.app_id = b.app_id
+   where b.user_id = auth.uid() and b.app_id = 'miauboxd';
+  if not found then return; end if;
+
+  combined := backup.payload #> '{library,entries}';
+  if jsonb_typeof(combined) is distinct from 'array' then
+    raise exception 'Malformed Miauboxd backup' using errcode = '22023';
+  end if;
+  for item in select b.value from jsonb_array_elements(backup.books) with ordinality b(value, n) order by b.n loop
+    book_position := (item.value ->> 'position')::integer;
+    if book_position >= jsonb_array_length(combined) then
+      combined := combined || jsonb_build_array(item.value -> 'entry');
+    else
+      combined := jsonb_insert(combined, array[book_position::text], item.value -> 'entry');
+    end if;
+  end loop;
+  return query select backup.revision::bigint, jsonb_set(backup.payload, '{library,entries}', combined);
+end;
+$;
+revoke all on function public.miauboxd_books_backup_fetch() from public, anon, service_role;
+grant execute on function public.miauboxd_books_backup_fetch() to authenticated;
+
 \ir candidate.sql

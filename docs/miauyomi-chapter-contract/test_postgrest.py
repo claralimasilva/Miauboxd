@@ -54,15 +54,18 @@ def jwt(who, app, sid, *, key=SECRET, role='authenticated', omit_client=False, e
     return (message + b'.' + signature).decode()
 
 
-def call(method, path, token, payload=None):
+def call(method, path, token, payload=None, *, books_client=False):
     # Fixed loopback destination, no redirects, proxies, or external requests.
     assert path.startswith('/') and not path.startswith('//')
     connection = http.client.HTTPConnection('127.0.0.1', 3000, timeout=10)
     try:
+        headers = {'Authorization': 'Bearer ' + token,
+                   'Content-Type': 'application/json'}
+        if books_client:
+            headers['x-client-info'] = 'miauboxd-books-v1'
         connection.request(method, path,
                            body=None if payload is None else json.dumps(payload),
-                           headers={'Authorization': 'Bearer ' + token,
-                                    'Content-Type': 'application/json'})
+                           headers=headers)
         response = connection.getresponse()
         raw = response.read(32 * 1024 + 1)
         assert len(raw) <= 32 * 1024, 'oversized response'
@@ -119,7 +122,15 @@ def verify():
     denied(call('POST', CONFIRM, jwt(1, 1, 1, role='anon'), confirm))
     assert call('GET', CONFIRM, a_yomi)[0] in (401, 403, 404, 405)
     denied(call('GET', '/miau_backups?select=payload', a_yomi))
-    denied(call('POST', '/rpc/miauboxd_books_backup_fetch', a_yomi, {}))
+    # A valid request must reach the existing function for the authorized
+    # client; only then does the Miauyomi denial prove the hook blocks it.
+    backup_path = '/rpc/miauboxd_books_backup_fetch'
+    code, backup = call('POST', backup_path, a_boxd, {}, books_client=True)
+    assert code == 200 and len(backup) == 1
+    assert backup[0]['revision'] == 1
+    assert backup[0]['payload']['private'] == 'do-not-return-A'
+    assert backup[0]['payload']['library']['entries'][0]['id'] == 'mal:manga:42'
+    denied(call('POST', backup_path, a_yomi, {}, books_client=True))
 
     assert call('POST', CHAPTER, a_yomi, chapter)[0] == 409
     assert call('POST', CONFIRM, a_yomi, dict(confirm, p_work_key='missing'))[0] == 400

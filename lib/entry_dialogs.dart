@@ -2141,6 +2141,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       source: currentEntry?.source ?? '',
                       sourceUrl: currentEntry?.sourceUrl ?? '',
                       externalIds: currentEntry?.externalIds ?? const [],
+                      comicCatalogTitles:
+                          currentEntry?.comicCatalogTitles ?? const [],
                       history: [
                         ...?currentEntry?.history,
                         if (finishedBook || changedReading)
