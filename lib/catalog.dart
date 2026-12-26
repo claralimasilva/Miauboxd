@@ -247,6 +247,11 @@ class Catalog {
     }
   }
 
+  Future<({List<MediaEntry> entries, bool hasNext})> discoverComicBrowsePage({
+    required int page,
+    List<String> origins = const [],
+  }) => _mangaCatalog.browsePage(page: page, origins: origins);
+
   Future<({List<String> urls, bool complete})> rawgGameStores(
     String catalogId,
     String rawg,
