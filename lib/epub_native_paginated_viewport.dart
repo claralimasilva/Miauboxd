@@ -78,6 +78,10 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   bool _fallbackCapturePending = false;
   bool _fallbackMarkerKnown = false;
   bool _jumping = false;
+  int _debugTurnRequests = 0;
+  int get debugTurnRequests => _debugTurnRequests;
+  String? _debugLastTurn;
+  String? get debugLastTurn => _debugLastTurn;
   double? _supportedHeight;
 
   EpubNativePageClipBox? get _clip =>
@@ -284,8 +288,11 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   /// True means the command was handled inside this section. False means the
   /// containing reader may move to the adjacent logical section.
   bool turn(int delta) {
+    _debugTurnRequests++;
+    _debugLastTurn = 'controller';
     if (delta == 0 || !_scroll.hasClients) return true;
     if (_unsupported) {
+      _debugLastTurn = 'fallback';
       if (_fallbackAlignPending || _fallbackCapturePending) return true;
       final position = _scroll.position;
       if (!position.hasContentDimensions ||
@@ -306,9 +313,16 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
     }
     final layout = _clip?._layout();
     final current = layout?.indexAt(_scroll.offset);
-    if (layout == null || current == null) return true;
+    if (layout == null || current == null) {
+      _debugLastTurn = layout == null ? 'no-layout' : 'unaligned-offset';
+      return true;
+    }
     final index = current + delta.sign;
-    if (index < 0 || index >= layout.sheets.length) return false;
+    if (index < 0 || index >= layout.sheets.length) {
+      _debugLastTurn = 'section-boundary';
+      return false;
+    }
+    _debugLastTurn = 'sheet-$current-to-$index';
     final sheet = layout.sheets[index];
     _anchor = sheet.anchor;
     _jumpTo(sheet.offset);

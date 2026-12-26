@@ -34,7 +34,10 @@ EpubNativePageClipBox measuredClip(WidgetTester tester) {
 // ordinal and full selection-box ordinal under the unchanged layout.
 typedef GlyphBox = ({int block, int ordinal, double top, double bottom});
 
-List<GlyphBox> actualGlyphBoxes(EpubNativePageClipBox clip) {
+List<GlyphBox> actualGlyphBoxes(
+  EpubNativePageClipBox clip, {
+  ui.BoxHeightStyle heightStyle = ui.BoxHeightStyle.tight,
+}) {
   final root = clip.content.currentContext!.findRenderObject()!;
   final boxes = <GlyphBox>[];
   var block = 0;
@@ -44,7 +47,7 @@ List<GlyphBox> actualGlyphBoxes(EpubNativePageClipBox clip) {
       final text = object.text.toPlainText(includeSemanticsLabels: false);
       final glyphs = object.getBoxesForSelection(
         TextSelection(baseOffset: 0, extentOffset: text.length),
-        boxHeightStyle: ui.BoxHeightStyle.max,
+        boxHeightStyle: heightStyle,
       );
       for (final (ordinal, glyph) in glyphs.indexed) {
         final top = object
@@ -123,7 +126,9 @@ void main() {
       expect(
         first.firstPaintedLine,
         isNotNull,
-        reason: 'initial geometry: ${first.measuredLines.take(12).toList()}',
+        reason: 'initial geometry: ${first.measuredLines.take(12).toList()}; '
+            'tight: ${actualGlyphBoxes(first).take(12).toList()}; '
+            'middle: ${actualGlyphBoxes(first, heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle).take(12).toList()}',
       );
       expect(
         first.measuredLines.length,
@@ -169,11 +174,28 @@ void main() {
         );
         // Compare against the next source line, not merely a set union:
         // no reordering, missing first line, or duplicate across turns.
-        expect(firstLine.anchor, expected[seen.length]);
+        final section = tester.state<EpubNativePagedSectionState>(
+          find.byType(EpubNativePagedSection),
+        );
+        final scroll = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byType(EpubNativePagedSection),
+            matching: find.byType(Scrollable),
+          ).first,
+        ).position;
+        expect(
+          firstLine.anchor,
+          expected[seen.length],
+          reason: 'sheet $i; scroll ${scroll.pixels}; '
+              'turns ${section.debugTurnRequests}; last ${section.debugLastTurn}',
+        );
         final visibleGlyphs = visibleWholeGlyphBoxes(rendered);
         expect(visibleGlyphs, isNotEmpty);
         if (i > 0) {
-          final head = actualGlyphBoxes(rendered).firstWhere(
+          final head = actualGlyphBoxes(
+            rendered,
+            heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
+          ).firstWhere(
             (box) => (box.block, box.ordinal) == visibleGlyphs.first,
           );
           expect(head.top, closeTo(0, .01));
@@ -238,7 +260,7 @@ void main() {
       final paragraph = paragraphs[marker.block];
       final boxes = paragraph.getBoxesForSelection(
         TextSelection(baseOffset: marker.utf16, extentOffset: marker.utf16 + 1),
-        boxHeightStyle: ui.BoxHeightStyle.max,
+        boxHeightStyle: ui.BoxHeightStyle.tight,
       );
       expect(boxes, isNotEmpty);
       for (final box in boxes) {
@@ -456,6 +478,7 @@ void main() {
     await showEpubControls(tester);
     expect(find.textContaining('Paginação indisponível'), findsOneWidget);
     expect(find.text('Concluir leitura'), findsNothing);
+    final bodyHeight = measuredClip(tester).size.height;
     final body = find.byKey(const PageStorageKey('epub-native-sheet-0'));
     final scroll = tester
         .state<ScrollableState>(
@@ -466,9 +489,11 @@ void main() {
     scroll.jumpTo(scroll.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(find.text('Concluir leitura'), findsOneWidget);
+    expect(measuredClip(tester).size.height, bodyHeight);
     scroll.jumpTo(scroll.minScrollExtent);
     await tester.pumpAndSettle();
     expect(find.text('Concluir leitura'), findsNothing);
+    expect(measuredClip(tester).size.height, bodyHeight);
     expect(writes, isEmpty);
     expect(tester.takeException(), isNull);
   });

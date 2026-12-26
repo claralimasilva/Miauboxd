@@ -103,31 +103,54 @@ EpubNativeSheet planEpubNativeSheet(
   return (clipBottom: limit, next: null, unavailable: !seen, oversized: false);
 }
 
-bool _overlaps(ui.Rect a, ui.Rect b) =>
-    a.top < b.bottom - _epsilon && b.top < a.bottom - _epsilon;
+bool _sameLine(ui.Rect a, ui.Rect b) =>
+    (a.top - b.top).abs() <= _epsilon &&
+    (a.bottom - b.bottom).abs() <= _epsilon;
 
+/// The engine exposes two different geometries for the *same* layout:
+/// includeLineSpacingMiddle is a partition of the logical line bands; tight
+/// contains the actual glyph boxes. Max-height selection boxes are not a
+/// partition: joining them by overlap can collapse a whole paragraph at 2x.
+/// Do not assume physically overlapping glyphs can be divided safely.
 List<ui.Rect> _paragraphBands(RenderParagraph paragraph, String text) {
-  final boxes = paragraph.getBoxesForSelection(
-    TextSelection(baseOffset: 0, extentOffset: text.length),
-    boxHeightStyle: ui.BoxHeightStyle.max,
+  final selection = TextSelection(baseOffset: 0, extentOffset: text.length);
+  final nominal = paragraph.getBoxesForSelection(
+    selection,
+    boxHeightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
   );
-  final rects =
-      boxes
-          .map((box) => box.toRect())
-          .where((rect) => rect.isFinite && rect.height > _epsilon)
-          .toList()
-        ..sort((a, b) => a.top.compareTo(b.top));
-  final result = <ui.Rect>[];
-  for (final rect in rects) {
-    // Bidi runs can generate several boxes for one line. Merge overlapping
-    // vertical bands conservatively, including unusually tall glyphs.
-    if (result.isNotEmpty && _overlaps(result.last, rect)) {
-      result[result.length - 1] = result.last.expandToInclude(rect);
+  final glyphs = paragraph.getBoxesForSelection(
+    selection,
+    boxHeightStyle: ui.BoxHeightStyle.tight,
+  );
+  if (nominal.length != glyphs.length) return const [];
+
+  final bands = <ui.Rect>[];
+  for (var i = 0; i < nominal.length; i++) {
+    final line = nominal[i].toRect();
+    final glyph = glyphs[i].toRect();
+    // Only heights differ between the two engine representations. Verify
+    // correspondence and keep every glyph inside its actual line band.
+    if (!line.isFinite ||
+        !glyph.isFinite ||
+        nominal[i].direction != glyphs[i].direction ||
+        (line.left - glyph.left).abs() > _epsilon ||
+        (line.right - glyph.right).abs() > _epsilon ||
+        line.height <= _epsilon ||
+        glyph.top < line.top - _epsilon ||
+        glyph.bottom > line.bottom + _epsilon) {
+      return const [];
+    }
+    final index = bands.indexWhere((band) => _sameLine(band, line));
+    if (index == -1) {
+      bands.add(line);
     } else {
-      result.add(rect);
+      // Several horizontal runs may share one line. Equal vertical bounds
+      // prove this identity; overlap alone never does.
+      bands[index] = bands[index].expandToInclude(line);
     }
   }
-  return result;
+  bands.sort((a, b) => a.top.compareTo(b.top));
+  return bands;
 }
 
 int _runeStart(String text, int offset) {
@@ -158,15 +181,10 @@ int? _lineOffset(RenderParagraph paragraph, String text, ui.Rect band) {
     if (offset < 0 || offset >= text.length) return false;
     final boxes = paragraph.getBoxesForSelection(
       TextSelection(baseOffset: offset, extentOffset: _runeEnd(text, offset)),
-      boxHeightStyle: ui.BoxHeightStyle.max,
+      boxHeightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
     );
     return boxes.isNotEmpty &&
-        boxes.every((box) {
-          final rect = box.toRect();
-          return _overlaps(band, rect) &&
-              rect.top >= band.top - _epsilon &&
-              rect.bottom <= band.bottom + _epsilon;
-        });
+        boxes.every((box) => _sameLine(band, box.toRect()));
   }
 
   int? candidate;
@@ -256,24 +274,10 @@ List<EpubNativeLine> measureEpubNativeLines(
     visit(section.root);
   }
   result.sort((a, b) => a.top.compareTo(b.top));
-  // Margins or font metrics can cause adjacent paragraph boxes to overlap.
-  // Splitting overlapping lines into different sheets would cut one of them.
-  final merged = <EpubNativeLine>[];
-  for (final line in result) {
-    if (merged.isNotEmpty && line.top < merged.last.bottom - _epsilon) {
-      final before = merged.removeLast();
-      merged.add((
-        // The whole overlapping band can be clipped safely, but an exact
-        // bookmark for either source line has not been proved.
-        anchor: before.anchor == line.anchor ? before.anchor : null,
-        top: before.top,
-        bottom: math.max(before.bottom, line.bottom),
-      ));
-    } else {
-      merged.add(line);
-    }
-  }
-  return merged;
+  // Preserve separate measured line identities, even if they overlap.
+  // The sheet planner rejects substantive overlap instead of inventing one
+  // giant line or discarding content.
+  return result;
 }
 
 /// Find the wrapped line containing an existing source offset, rather than

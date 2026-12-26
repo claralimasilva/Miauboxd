@@ -3861,10 +3861,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     // Native-candidate chrome may exceed a tiny accessible landscape viewport.
     // Keep the controls reachable in their own scroll area, not in the body.
     if (maxHeight != null) {
-      child = ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: SingleChildScrollView(child: child),
-      );
+      final scrollable = SingleChildScrollView(child: child);
+      // At the final fallback boundary, changing the footer's height would
+      // move maxScrollExtent and revoke the very condition that shows Finish.
+      // Reserve the same available chrome height for both actions.
+      child = top
+          ? ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: scrollable,
+            )
+          : SizedBox(height: maxHeight, child: scrollable);
     }
     return TweenAnimationBuilder<double>(
       key: ValueKey(top ? 'epub-chrome-header' : 'epub-chrome-footer'),
