@@ -127,3 +127,38 @@ Set<DiscoverComicSubtype> discoverComicSubtypes(MediaEntry entry) =>
 
 bool isDiscoverComic(MediaEntry entry) =>
     discoverComicClassification(entry).isComic;
+
+final _comicTitleSeparator = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
+
+String _comicSearchTitle(String title) =>
+    title.toLowerCase().replaceAll(_comicTitleSeparator, ' ').trim();
+
+/// Keep provider order within each tier. Previously browsed comics may enter
+/// the results on an exact title match without another catalog request.
+List<MediaEntry> rankComicSearchResults(
+  String query,
+  List<MediaEntry> results, {
+  Iterable<MediaEntry> browsed = const [],
+}) {
+  final term = _comicSearchTitle(query);
+  if (term.isEmpty) return results;
+
+  int score(MediaEntry entry) {
+    var partial = false;
+    for (final title in [entry.title, ...entry.comicCatalogTitles]) {
+      final name = _comicSearchTitle(title);
+      if (name == term) return 2;
+      if (name.contains(term)) partial = true;
+    }
+    return partial ? 1 : 0;
+  }
+
+  final browsedMatches = browsed.where(
+    (entry) => entry.comicCatalogTitles.isNotEmpty && score(entry) == 2,
+  );
+  final ranked = [<MediaEntry>[], <MediaEntry>[], <MediaEntry>[]];
+  for (final entry in uniqueCatalogWorks([...results, ...browsedMatches])) {
+    ranked[score(entry)].add(entry);
+  }
+  return [...ranked[2], ...ranked[1], ...ranked[0]];
+}

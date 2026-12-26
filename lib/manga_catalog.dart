@@ -134,6 +134,25 @@ class MangaCatalog {
     return first.isNotEmpty ? first : _clean(fallback);
   }
 
+  static List<String> _officialComicTitles(
+    List<String> formats,
+    Iterable<Object?> values,
+  ) {
+    if (formats.isEmpty ||
+        formats.contains('Light Novel') ||
+        formats.contains('Novel')) {
+      return const [];
+    }
+    return values
+        .map(_clean)
+        .where((title) => title.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
+  static Iterable<Object?> _titleList(Object? value) =>
+      value is List ? value : const [];
+
   static String _score(Object? value, String source, int scale) {
     if (value is! num || value <= 0) return '';
     return scale == 100
@@ -352,6 +371,12 @@ class MangaCatalog {
       bookAuthor: authors.take(2).join(', '),
       synopsis: _clean(row['description']),
       poster: validCatalogPoster(cover) ? cover : '',
+      comicCatalogTitles: _officialComicTitles(platforms, [
+        title,
+        titleMap['romaji'],
+        titleMap['english'],
+        titleMap['native'],
+      ]),
       source: 'AniList',
       sourceUrl: siteUrl.isNotEmpty ? siteUrl : 'https://anilist.co/manga/$id',
       externalRating: _score(row['averageScore'], 'AniList', 100),
@@ -438,6 +463,15 @@ class MangaCatalog {
       bookAuthor: authors.join(', '),
       synopsis: _clean(row['synopsis']),
       poster: validCatalogPoster(cover) ? cover : '',
+      comicCatalogTitles: _officialComicTitles(platforms, [
+        title,
+        row['title_english'],
+        row['title_japanese'],
+        ..._titleList(row['title_synonyms']),
+        ..._titleList(row['titles'])
+            .whereType<_JsonMap>()
+            .map((row) => row['title']),
+      ]),
       source: tenraiApiSource,
       sourceUrl: url.isNotEmpty ? url : 'https://myanimelist.net/manga/$malId',
       externalRating: _score(row['score'], 'MAL', 10),
@@ -495,6 +529,11 @@ class MangaCatalog {
     );
     final slug = _clean(attrs['slug']);
     final avg = num.tryParse(_clean(attrs['averageRating']));
+    final platforms = classifyMangaPlatforms(
+      kitsuSubtype: _clean(attrs['subtype']),
+      chapters: _posInt(attrs['chapterCount']),
+      volumes: _posInt(attrs['volumeCount']),
+    );
 
     return MediaEntry(
       id: 'kitsu:manga:$kitsuId',
@@ -503,17 +542,18 @@ class MangaCatalog {
       kind: MediaKind.book,
       synopsis: _clean(attrs['synopsis'] ?? attrs['description']),
       poster: validCatalogPoster(cover) ? cover : '',
+      comicCatalogTitles: _officialComicTitles(platforms, [
+        title,
+        ...titles.values,
+        ..._titleList(attrs['abbreviatedTitles']),
+      ]),
       source: 'Kitsu',
       sourceUrl: slug.isNotEmpty
           ? 'https://kitsu.app/manga/$slug'
           : 'https://kitsu.app/manga/$kitsuId',
       externalRating: _score(avg, 'Kitsu', 100),
       releaseYear: _year(attrs['startDate']),
-      platforms: classifyMangaPlatforms(
-        kitsuSubtype: _clean(attrs['subtype']),
-        chapters: _posInt(attrs['chapterCount']),
-        volumes: _posInt(attrs['volumeCount']),
-      ),
+      platforms: platforms,
     );
   }
 
@@ -628,6 +668,10 @@ class MangaCatalog {
           ? entry.sourceUrl
           : fetched.sourceUrl,
       externalIds: mergedExternalIds,
+      comicCatalogTitles: {
+        ...entry.comicCatalogTitles,
+        ...fetched.comicCatalogTitles,
+      }.toList(),
       releaseYear: entry.releaseYear.trim().isNotEmpty
           ? entry.releaseYear
           : fetched.releaseYear,

@@ -312,7 +312,8 @@ MediaEntry fillMissingWorkMetadata(
   return MediaEntry.fromJson(json);
 }
 
-/// Preserve the first record's data; only accumulate verified provider aliases.
+/// Preserve the first record's data; accumulate provider titles only for
+/// the same confirmed catalog work.
 MediaEntry withCatalogAliases(MediaEntry first, MediaEntry other) {
   if (conflictingCatalogIdentity(first, other)) return first;
   final aliases = {
@@ -320,12 +321,20 @@ MediaEntry withCatalogAliases(MediaEntry first, MediaEntry other) {
     ...catalogIdentifiers(first),
     ...catalogIdentifiers(other),
   }..remove(first.id);
+  final titles = {
+    ...first.comicCatalogTitles,
+    if (other.comicCatalogTitles.isNotEmpty && sameCatalogWork(first, other))
+      ...other.comicCatalogTitles,
+  };
   if (aliases.length == first.externalIds.length &&
-      aliases.containsAll(first.externalIds)) {
+      aliases.containsAll(first.externalIds) &&
+      titles.length == first.comicCatalogTitles.length) {
     return first;
   }
   return MediaEntry.fromJson(
-    first.toJson()..['externalIds'] = aliases.toList(),
+    first.toJson()
+      ..['externalIds'] = aliases.toList()
+      ..['comicCatalogTitles'] = titles.toList(),
   );
 }
 

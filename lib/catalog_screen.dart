@@ -2639,7 +2639,14 @@ class _DiscoverPageState extends State<DiscoverPage>
     final candidates = cachedComics != null
         ? uniqueCatalogWorks([...raw, ...cachedComics])
         : raw;
-    final filtered = candidates.where((entry) {
+    final ranked = comics && submitted.isNotEmpty
+        ? rankComicSearchResults(
+            submitted,
+            candidates,
+            browsed: cache[_chartKey(kind, 'comics', category, '')] ?? const [],
+          )
+        : candidates;
+    final filtered = ranked.where((entry) {
       if ((submitted.isEmpty && isDiscoverHidden(entry, _hidden)) ||
           (hideSpecials && isAnimeSpecial(entry))) {
         return false;
