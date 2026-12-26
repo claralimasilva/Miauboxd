@@ -1,6 +1,6 @@
 # Próxima versão
 
-- Na ficha de **Quadrinhos**, aparecem os botões Abrir no Miauyomi (obra já vinculada) e Procurar no Miauyomi. Enquanto o Miauyomi não aceitar o pedido, o app avisa que não está disponível.
+- Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
 

@@ -1316,18 +1316,24 @@ class _EntryDialogState extends State<EntryDialog> {
       child: OutlinedButton.icon(
         key: const ValueKey('miauyomi-handoff'),
         onPressed: () async {
+          final confirmed = await confirmMiauyomiSearch(context, handoff);
+          if (!confirmed || !mounted) return;
           final messenger = ScaffoldMessenger.of(context);
-          final opened = await launchMiauyomi(androidServices, handoff);
-          if (!opened && mounted) {
+          final dispatched = await launchMiauyomi(
+            androidServices,
+            handoff,
+            confirmed: true,
+          );
+          if (!dispatched && mounted) {
             messenger.showSnackBar(
               const SnackBar(
-                content: Text('O Miauyomi não está disponível neste aparelho.'),
+                content: Text('Pesquisa indisponível. Confira se o Miauyomi oficial está instalado e atualizado.'),
               ),
             );
           }
         },
         icon: const Icon(Icons.menu_book_rounded),
-        label: Text(miauyomiButtonLabel(handoff.action)),
+        label: const Text(miauyomiButtonLabel),
       ),
     ),
   );
@@ -1725,7 +1731,7 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
       ],
-      if (!miauyomiWebHidden &&
+      if (miauyomiAndroidAvailable &&
           currentEntry != null &&
           miauyomiHandoffFor(currentEntry!) != null)
         _miauyomiButton(miauyomiHandoffFor(currentEntry!)!),

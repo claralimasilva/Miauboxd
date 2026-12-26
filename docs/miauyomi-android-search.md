@@ -1,0 +1,20 @@
+# Busca local no Miauyomi (Android)
+
+O contrato do receptor é o PR Miauyomi #28, HEAD c2ff95704e49f78bd8ae04ee97b184b341d5ff05.
+Somente título ou ID qualificado (AniList, MAL, Kitsu) após um diálogo de confirmação. IDs são chaves para pesquisa e não comprovam vínculo ou edição. Não há ação open, mutação, login, dados de conta ou fallback. O retorno positivo informa apenas o despacho aceito pelo Android.
+
+A política do emissor exige pacote app.clarals.mangaswipe, versão mínima 89 (2.0.6), um único certificado atual com SHA-256 exato, e Activity exportada e habilitada que responda à ação e URI de pesquisa v1. Versão antiga, aplicativo ausente, assinatura divergente ou rota indisponível retornam false.
+
+## Proveniência do certificado
+
+O APK público arm64 oficial da release miauyomi-v2.0.5, asset Miauyomi-arm64-v8a-v2.0.5.apk, foi baixado pela URL oficial do GitHub e comparado ao digest publicado:
+- tamanho: 37442807 bytes;
+- SHA-256 do APK: 7f4e4342971a4a15fec9784f0e047a5991cd1352302dd2cef8038da8e83a65df;
+- leitura do APK Signing Block (magic APK Sig Block 42), esquema v2, único signer, primeiro certificado X.509 DER;
+- SHA-256 do certificado: 486e4018e34555118721e899bf2fae8010b2375e891c52444f22cfc4d93562ac.
+
+A comparação do digest vincula o certificado aos bytes do asset publicado. A instalação e validação criptográfica do APK são responsabilidades do Android; o emissor usa os certificados atuais retornados pelo PackageManager. Não aceita rotação automaticamente.
+
+## Validação
+
+Testes Flutter focados abrangem consentimento, UI Android, mensagens ao canal e falha honesta; o teste Python compila e executa a política Java real para certificado correto/incorreto, múltiplos, ausentes e versão antiga. A checagem estática confirma a ligação com o Android; não prova despacho em aparelho. A versão 2.0.6 oficial e a interoperabilidade entre aplicativos ainda precisam ser confirmadas fisicamente.
