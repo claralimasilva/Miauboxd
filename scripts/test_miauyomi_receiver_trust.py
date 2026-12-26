@@ -32,6 +32,9 @@ public final class TrustHarness {
         check(!MiauyomiReceiverTrust.accepts(89, new String[]{null}));
         check(!MiauyomiReceiverTrust.accepts(89, new String[]{"wrong"}));
         check(!MiauyomiReceiverTrust.accepts(89, new String[]{official, "wrong"}));
+        check(MiauyomiReceiverTrust.status(88, signed).equals("update_required"));
+        check(MiauyomiReceiverTrust.status(88, new String[]{"wrong"}).equals("untrusted"));
+        check(MiauyomiReceiverTrust.status(89, signed).equals("trusted"));
     }
 }
 """, encoding="utf-8")
@@ -49,9 +52,11 @@ public final class TrustHarness {
         bootstrap = (ROOT / "scripts/bootstrap-android.sh").read_text()
         self.assertIn('app.clarals.mangaswipe.action.SEARCH_FROM_MIAUBOXD', native)
         self.assertIn('Intent(ACTION, uri).setPackage(PACKAGE)', native)
-        self.assertIn('if (!trustedReceiver(pm)) return false', native)
+        self.assertIn('if (status != "trusted") return status', native)
         self.assertIn('pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)', native)
-        self.assertLess(native.index('if (!trustedReceiver(pm))'), native.index('activity.startActivity(intent)'))
+        self.assertIn('if (currentStatus != "trusted") return currentStatus', native)
+        self.assertIn('intent.component = ComponentName(target.packageName, target.name)', native)
+        self.assertLess(native.index('if (currentStatus != "trusted")'), native.index('activity.startActivity(intent)'))
         for forbidden in ['Intent.ACTION_VIEW', 'createChooser', 'putExtra', 'getLaunchIntentForPackage']:
             self.assertNotIn(forbidden, native)
         self.assertIn('"openMiauyomi" -> result.success(', activity)
