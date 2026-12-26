@@ -558,6 +558,100 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+
+  testWidgets('QA reason banner is opt-in and does not change empty-layout fallback', (
+    tester,
+  ) async {
+    for (final diagnostics in [false,true]) {
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:SizedBox(
+        width:320,height:240,
+        child:EpubNativePagedSection(
+          key:ValueKey(diagnostics),
+          section:0,
+          showDiagnosticsForTesting:diagnostics,
+          onChanged:(_){},
+          child:const SizedBox(height:480),
+        ),
+      )))));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Paginação indisponível'),findsOneWidget);
+      final section=tester.state<EpubNativePagedSectionState>(find.byType(EpubNativePagedSection));
+      expect(measuredClip(tester).unsupported,true);
+      if(diagnostics) {
+        final reason=section.fallbackDiagnosticForTesting;
+        expect(reason?.reason,EpubNativeFallbackReason.noMeasuredLines);
+        expect(reason?.lineCount,0);
+        expect(find.byKey(const ValueKey('epub-native-qa-diagnostic')),findsOneWidget);
+      } else {
+        expect(section.fallbackDiagnosticForTesting,isNull);
+        expect(find.byKey(const ValueKey('epub-native-qa-diagnostic')),findsNothing);
+      }
+    }
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('QA captures first fallback reason for actual TOC and indented mixed-script source', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final book = LocalEpub.parse(epub(
+      firstChapter: '<html><body><h2 style="font-size:1.4em;font-family:monospace">Índice</h2>'
+          '<ul><li>Entrada 1</li><li>Entrada 2</li></ul>'
+          '<p style="text-indent:18px;line-height:1.1;font-family:serif">'
+          '${List.generate(45,(i)=>"Parte $i é العربية 漢字 😀").join(" ")}'
+          '</p><p style="font-size:1.2em;line-height:1.3">Último trecho sintético</p>'
+          '</body></html>',
+    ));
+    expect(book.chapters.first.css.any((css) => (css['text-indent'] as num? ?? 0)>0),true);
+    final writes = <String>[];
+    await tester.pumpWidget(MaterialApp(home:EpubReadingPage(
+      title:'Synthetic QA geometry',
+      book:book,
+      initialLocation:'epub-v1:0',
+      nativePageFitForTesting:true,
+      nativePageFitDiagnosticsForTesting:true,
+      onChange:(location,_) async => writes.add(location),
+    )));
+    await tester.pumpAndSettle();
+    final clip = measuredClip(tester);
+    var placeholderPresent = false;
+    void visit(RenderObject object) {
+      if(object is RenderParagraph &&
+          object.text.toPlainText(includeSemanticsLabels:false).contains('\uFFFC')) {
+        placeholderPresent = true;
+      }
+      object.visitChildren(visit);
+    }
+    visit(clip.content.currentContext!.findRenderObject()!);
+    expect(placeholderPresent,true,reason:'exercise actual WidgetSpan indentation');
+    expect(clip.measuredLines,isNotEmpty);
+    final section = tester.state<EpubNativePagedSectionState>(find.byType(EpubNativePagedSection));
+    if (clip.unsupported) {
+      final diagnosis = section.fallbackDiagnosticForTesting;
+      expect(diagnosis,isNotNull);
+      expect(find.byKey(const ValueKey('epub-native-qa-diagnostic')),findsOneWidget);
+      expect(diagnosis!.lineCount,greaterThanOrEqualTo(0));
+      expect(diagnosis.viewportHeight,greaterThan(0));
+      expect(diagnosis.missingAnchors,lessThanOrEqualTo(diagnosis.lineCount));
+      expect(clip.paintedBounds.height,closeTo(clip.size.height,.01));
+      debugPrint('Synthetic TOC/indent fallback: ${diagnosis.reason.name}; '
+          'lines=${diagnosis.lineCount}; missing=${diagnosis.missingAnchors}; viewport=${diagnosis.viewportHeight}');
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of:find.byKey(const PageStorageKey('epub-native-sheet-0')),matching:find.byType(Scrollable)).first,
+      ).position;
+      expect(scroll.hasContentDimensions,true);
+      expect(scroll.extentAfter,greaterThan(0));
+    } else {
+      expect(find.byKey(const ValueKey('epub-native-qa-diagnostic')),findsNothing);
+      expect(visibleWholeGlyphBoxes(clip),isNotEmpty);
+      debugPrint('Synthetic TOC/indent supported: lines=${clip.measuredLines.length}');
+    }
+    expect(writes,isEmpty);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('default reader is unchanged while native page fit is gated', (
     tester,
   ) async {

@@ -30,6 +30,36 @@ typedef EpubNativeSheet = ({
 const epubNativeGeometryEpsilon = 0.01;
 const _epsilon = epubNativeGeometryEpsilon;
 
+/// QA-only diagnostic codes. No source text, paths, font names or offsets.
+enum EpubNativeFallbackReason {
+  viewportUnavailable,
+  limitUnavailable,
+  nonFiniteLine,
+  nonPositiveLine,
+  overlappingLines,
+  firstLineOutside,
+  oversizedLine,
+  firstLineAfterLimit,
+  emptySheet,
+  selectionBoxCount,
+  selectionBoxNonFinite,
+  selectionBoxDirection,
+  selectionBoxHorizontal,
+  nominalBoxNonPositive,
+  glyphOutsideNominal,
+  emptySelectionBoxes,
+  unresolvedLineOffset,
+  duplicateLineOffset,
+  noMeasuredLines,
+  missingAnchor,
+  sheetNotAdvancing,
+  sheetLimit,
+  anchorNotFound,
+}
+
+typedef EpubNativeDiagnosticSink =
+    void Function(EpubNativeFallbackReason reason);
+
 /// The beginning of the first line not fitting the viewport is the beginning
 /// of the next sheet. Gaps between text blocks never count as another sheet.
 /// Unlike slicing by character count, this uses actual painted line boxes.
@@ -37,12 +67,15 @@ EpubNativeSheet planEpubNativeSheet(
   List<EpubNativeLine> lines,
   double height, {
   double? stopAt,
+  EpubNativeDiagnosticSink? onUnavailable,
 }) {
   if (!height.isFinite || height <= _epsilon) {
+    onUnavailable?.call(EpubNativeFallbackReason.viewportUnavailable);
     return (clipBottom: 0.0, next: null, unavailable: true, oversized: false);
   }
   final limit = math.min(height, stopAt ?? height);
   if (!limit.isFinite || limit <= _epsilon) {
+    onUnavailable?.call(EpubNativeFallbackReason.limitUnavailable);
     return (
       clipBottom: height,
       next: null,
@@ -56,6 +89,11 @@ EpubNativeSheet planEpubNativeSheet(
         !line.bottom.isFinite ||
         line.bottom <= line.top ||
         line.top < previousBottom - _epsilon) {
+      onUnavailable?.call(!line.top.isFinite || !line.bottom.isFinite
+          ? EpubNativeFallbackReason.nonFiniteLine
+          : line.bottom <= line.top
+              ? EpubNativeFallbackReason.nonPositiveLine
+              : EpubNativeFallbackReason.overlappingLines);
       return (
         clipBottom: height,
         next: null,
@@ -70,6 +108,7 @@ EpubNativeSheet planEpubNativeSheet(
     if (line.bottom <= _epsilon) continue;
     // A page is not aligned if its first line starts outside the viewport.
     if (!seen && line.top < -_epsilon) {
+      onUnavailable?.call(EpubNativeFallbackReason.firstLineOutside);
       return (
         clipBottom: height,
         next: null,
@@ -84,6 +123,9 @@ EpubNativeSheet planEpubNativeSheet(
       if (!seen) {
         // No complete line fits, or an unseen gap exceeds the viewport.
         // An oversized line may fall back; do not clip away the content.
+        onUnavailable?.call(line.bottom - line.top > height + _epsilon
+            ? EpubNativeFallbackReason.oversizedLine
+            : EpubNativeFallbackReason.firstLineAfterLimit);
         return (
           clipBottom: height,
           next: null,
@@ -100,6 +142,7 @@ EpubNativeSheet planEpubNativeSheet(
     }
     seen = true;
   }
+  if (!seen) onUnavailable?.call(EpubNativeFallbackReason.emptySheet);
   return (clipBottom: limit, next: null, unavailable: !seen, oversized: false);
 }
 
@@ -114,7 +157,11 @@ bool _sameLine(ui.Rect a, ui.Rect b) =>
 /// rejects physically overlapping lines rather than cutting either glyph.
 typedef _ParagraphBand = ({ui.Rect nominal, ui.Rect glyphs});
 
-List<_ParagraphBand> _paragraphBands(RenderParagraph paragraph, String text) {
+List<_ParagraphBand> _paragraphBands(
+  RenderParagraph paragraph,
+  String text,
+  EpubNativeDiagnosticSink? onIssue,
+) {
   final selection = TextSelection(baseOffset: 0, extentOffset: text.length);
   final nominal = paragraph.getBoxesForSelection(
     selection,
@@ -124,7 +171,10 @@ List<_ParagraphBand> _paragraphBands(RenderParagraph paragraph, String text) {
     selection,
     boxHeightStyle: ui.BoxHeightStyle.tight,
   );
-  if (nominal.length != glyphs.length) return const [];
+  if (nominal.length != glyphs.length) {
+    onIssue?.call(EpubNativeFallbackReason.selectionBoxCount);
+    return const [];
+  }
 
   final bands = <_ParagraphBand>[];
   for (var i = 0; i < nominal.length; i++) {
@@ -140,6 +190,16 @@ List<_ParagraphBand> _paragraphBands(RenderParagraph paragraph, String text) {
         line.height <= _epsilon ||
         glyph.top < line.top - _epsilon ||
         glyph.bottom > line.bottom + _epsilon) {
+      onIssue?.call(!line.isFinite || !glyph.isFinite
+          ? EpubNativeFallbackReason.selectionBoxNonFinite
+          : nominal[i].direction != glyphs[i].direction
+              ? EpubNativeFallbackReason.selectionBoxDirection
+              : (line.left - glyph.left).abs() > _epsilon ||
+                    (line.right - glyph.right).abs() > _epsilon
+                  ? EpubNativeFallbackReason.selectionBoxHorizontal
+                  : line.height <= _epsilon
+                      ? EpubNativeFallbackReason.nominalBoxNonPositive
+                      : EpubNativeFallbackReason.glyphOutsideNominal);
       return const [];
     }
     final index = bands.indexWhere((band) => _sameLine(band.nominal, line));
@@ -234,6 +294,7 @@ List<EpubNativeLine> measureEpubNativeLines(
   RenderBox viewport,
   Iterable<({int index, RenderObject root})> sections, {
   bool includeAnchors = true,
+  EpubNativeDiagnosticSink? onIssue,
 }) {
   final result = <EpubNativeLine>[];
   for (final section in sections) {
@@ -247,9 +308,11 @@ List<EpubNativeLine> measureEpubNativeLines(
         if (text.isEmpty) return;
         final origin = object.localToGlobal(ui.Offset.zero, ancestor: viewport);
         if (!origin.isFinite) return;
-        final bands = _paragraphBands(object, text);
+        EpubNativeFallbackReason? bandIssue;
+        final bands = _paragraphBands(object, text, (issue) => bandIssue ??= issue);
         if (bands.isEmpty && text.trim().isNotEmpty) {
           if (object.size.height > _epsilon) {
+            onIssue?.call(bandIssue ?? EpubNativeFallbackReason.emptySelectionBoxes);
             result.add((
               anchor: null,
               top: origin.dy,
@@ -265,6 +328,11 @@ List<EpubNativeLine> measureEpubNativeLines(
           final anchor = offset != null && seen.add((ordinal, offset))
               ? (section: section.index, block: ordinal, utf16: offset)
               : null;
+          if (includeAnchors && anchor == null) {
+            onIssue?.call(offset == null
+                ? EpubNativeFallbackReason.unresolvedLineOffset
+                : EpubNativeFallbackReason.duplicateLineOffset);
+          }
           result.add((
             anchor: anchor,
             top: origin.dy + band.glyphs.top,

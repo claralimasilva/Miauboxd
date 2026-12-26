@@ -7,6 +7,13 @@ import 'package:flutter/widgets.dart';
 
 import 'epub_native_flow.dart';
 
+typedef EpubNativeFallbackDiagnostic = ({
+  EpubNativeFallbackReason reason,
+  int lineCount,
+  int missingAnchors,
+  double viewportHeight,
+});
+
 typedef EpubNativePageState = ({
   bool hasPrevious,
   bool hasNext,
@@ -53,12 +60,14 @@ class EpubNativePagedSection extends StatefulWidget {
     required this.child,
     required this.onChanged,
     this.startAtEnd = false,
+    this.showDiagnosticsForTesting = false,
   });
 
   final int section;
   final Widget child;
   final ValueChanged<EpubNativePageState> onChanged;
   final bool startAtEnd;
+  final bool showDiagnosticsForTesting;
 
   @override
   State<EpubNativePagedSection> createState() => EpubNativePagedSectionState();
@@ -83,6 +92,9 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   String? _debugLastTurn;
   String? get debugLastTurn => _debugLastTurn;
   double? _supportedHeight;
+  EpubNativeFallbackDiagnostic? _fallbackDiagnostic;
+  EpubNativeFallbackDiagnostic? get fallbackDiagnosticForTesting =>
+      _fallbackDiagnostic;
 
   EpubNativePageClipBox? get _clip =>
       _bounds.currentContext?.findRenderObject() as EpubNativePageClipBox?;
@@ -103,8 +115,18 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
     widget.onChanged(value);
   }
 
-  void _enterFallback() {
+  void _enterFallback({EpubNativeFallbackDiagnostic? diagnosticOverride}) {
     if (_unsupported) return;
+    // Capture the first rejection in this mounted section, not a later
+    // fallback paint/probe. The receipt contains geometry counts only.
+    if (widget.showDiagnosticsForTesting) {
+      final diagnostic = _clip?.lastFallbackDiagnosticForTesting;
+      final viewport = _supportedHeight ?? 0.0;
+      _fallbackDiagnostic = diagnosticOverride ?? diagnostic ??
+          (reason: EpubNativeFallbackReason.viewportUnavailable,
+              lineCount: 0, missingAnchors: 0,
+              viewportHeight: viewport.isFinite ? viewport : 0.0);
+    }
     // Preserve the last proved marker, not its old pixel offset after reflow.
     _fallbackMarkerKnown = _anchor != null;
     _fallbackAlignPending = true;
@@ -208,7 +230,13 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
               : 0
         : layout.containing(_anchor!);
     if (index == null) {
-      _enterFallback();
+      final viewport = _supportedHeight ?? 0.0;
+      _enterFallback(diagnosticOverride: (
+        reason: EpubNativeFallbackReason.anchorNotFound,
+        lineCount: layout.lines.length,
+        missingAnchors: layout.lines.where((l) => l.anchor == null).length,
+        viewportHeight: viewport.isFinite ? viewport : 0.0,
+      ));
       return;
     }
     final sheet = layout.sheets[index];
@@ -344,17 +372,28 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
               constraints: BoxConstraints(
                 maxHeight: constraints.maxHeight * .3,
               ),
-              child: const ClipRect(
+              child: ClipRect(
                 child: ColoredBox(
-                  color: Color(0xfffaf0d7),
+                  color: const Color(0xfffaf0d7),
                   child: Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Text(
-                      'Paginação indisponível neste trecho. Role para ler.',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Color(0xff191919)),
-                    ),
+                    padding: const EdgeInsets.all(4),
+                    child: widget.showDiagnosticsForTesting && _fallbackDiagnostic != null
+                        ? Text(
+                            'Paginação indisponível. Role para ler.\n'
+                            'QA: ${_fallbackDiagnostic!.reason.name} · '
+                            'L${_fallbackDiagnostic!.lineCount} A${_fallbackDiagnostic!.missingAnchors} '
+                            'V${_fallbackDiagnostic!.viewportHeight.toStringAsFixed(1)}dp',
+                            key: const ValueKey('epub-native-qa-diagnostic'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xff191919)),
+                          )
+                        : const Text(
+                            'Paginação indisponível neste trecho. Role para ler.',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Color(0xff191919)),
+                          ),
                   ),
                 ),
               ),
@@ -438,6 +477,7 @@ class EpubNativePageClipBox extends RenderProxyBox {
   EpubNativeFlowAnchor? firstPaintedLine;
   List<EpubNativeLine> paintedLines = const [];
   List<EpubNativeLine> measuredLines = const [];
+  EpubNativeFallbackDiagnostic? lastFallbackDiagnosticForTesting;
 
   RenderBox? get _contentBox {
     final root = content.currentContext?.findRenderObject();
@@ -447,14 +487,14 @@ class EpubNativePageClipBox extends RenderProxyBox {
     return root;
   }
 
-  List<EpubNativeLine> _measureLines() {
+  List<EpubNativeLine> _measureLines({EpubNativeDiagnosticSink? onIssue}) {
     final root = _contentBox;
     if (root == null) return const [];
     // The content is the first, unshifted child of the vertical Column.
     // Its line coordinates must not depend on the mutable scroll position
     // or the viewport/sliver paint transform. Measure the native layout in
     // that content coordinate system, without adding/subtracting scroll.
-    return measureEpubNativeLines(root, [(index: section, root: root)]);
+    return measureEpubNativeLines(root, [(index: section, root: root)], onIssue: onIssue);
   }
 
   double? get _contentOffset {
@@ -477,8 +517,20 @@ class EpubNativePageClipBox extends RenderProxyBox {
   }
 
   _Layout? _layout({double? height}) {
-    final lines = _measureLines();
-    if (lines.isEmpty || lines.any((line) => line.anchor == null)) return null;
+    EpubNativeFallbackReason? firstIssue;
+    final lines = _measureLines(onIssue: (reason) => firstIssue ??= reason);
+    final usableHeight = height ?? (hasSize ? size.height : 0.0);
+    _Layout? fail(EpubNativeFallbackReason reason) {
+      lastFallbackDiagnosticForTesting = (reason: reason, lineCount: lines.length,
+          missingAnchors: lines.where((line) => line.anchor == null).length,
+          viewportHeight: usableHeight.isFinite ? usableHeight : 0.0);
+      return null;
+    }
+    lastFallbackDiagnosticForTesting = null;
+    if (lines.isEmpty) return fail(EpubNativeFallbackReason.noMeasuredLines);
+    if (lines.any((line) => line.anchor == null)) {
+      return fail(firstIssue ?? EpubNativeFallbackReason.missingAnchor);
+    }
     final sheets = <_Sheet>[];
     var start = 0.0;
     for (var i = 0; i < lines.length; i++) {
@@ -491,19 +543,21 @@ class EpubNativePageClipBox extends RenderProxyBox {
             ),
           )
           .toList();
-      final plan = planEpubNativeSheet(relative, height ?? size.height);
-      if (plan.unavailable) return null;
+      EpubNativeFallbackReason? planIssue;
+      final plan = planEpubNativeSheet(relative, height ?? size.height,
+          onUnavailable: (reason) => planIssue ??= reason);
+      if (plan.unavailable) return fail(planIssue ?? EpubNativeFallbackReason.emptySheet);
       final first = relative.firstWhere(
         (line) => line.bottom > epubNativeGeometryEpsilon,
       );
-      if (first.anchor == null) return null;
+      if (first.anchor == null) return fail(EpubNativeFallbackReason.missingAnchor);
       sheets.add(_Sheet(start, plan.clipBottom, first.anchor!));
       final next = plan.next;
       if (next == null) return _Layout(lines, sheets);
-      if (next.top <= epubNativeGeometryEpsilon) return null;
+      if (next.top <= epubNativeGeometryEpsilon) return fail(EpubNativeFallbackReason.sheetNotAdvancing);
       start += next.top;
     }
-    return null;
+    return fail(EpubNativeFallbackReason.sheetLimit);
   }
 
   @override

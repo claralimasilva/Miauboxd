@@ -46,6 +46,10 @@ for reader appearance are private to this package.
 2. **Paginação nativa**: turn pages, swipe vertically (supported measured
    sheets should not scroll), increase font and margins via A, rotate, inspect
    top/bottom lines; unsupported layouts identify their readable fallback.
+   QA shows the first rejection code for that mounted section, line count L,
+   missing-anchor count A and supported viewport height V (dp). This diagnostic
+   has no book text, title, source offset, filename or account record; it does
+   not alter the geometry decision and is not exposed by the default reader.
 3. Back and choose **Fontes originais Android**: verify title and body,
    appearance half-sheet and actual renderer confirmation; fallback is not
    proof of original-font rendering. This route intentionally does not activate

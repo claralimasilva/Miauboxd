@@ -97,6 +97,7 @@ class _ReaderQaHomeState extends State<_ReaderQaHome> {
             initialLocation: null,
             onChange: (_, _) async {},
             nativePageFitForTesting: nativePageFit,
+            nativePageFitDiagnosticsForTesting: nativePageFit,
             // Mutually exclusive on purpose: native gate requires null host,
             // preview loader and KOSync callbacks. Never inject a fake host.
             loadAndroidPreviewBook: nativePageFit
