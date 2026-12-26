@@ -14,7 +14,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 Future<void> _choosePopular(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Filtros').hitTestable());
   await tester.pumpAndSettle();
-  final chooser = find.widgetWithText(PopupMenuButton<String>, 'Todos os modos');
+  final chooser = find.widgetWithText(
+    PopupMenuButton<String>,
+    'Todos os modos',
+  );
   await tester.ensureVisible(chooser);
   await tester.tap(chooser.hitTestable());
   await tester.pumpAndSettle();

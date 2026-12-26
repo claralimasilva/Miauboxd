@@ -2181,7 +2181,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                   entry.kind != MediaKind.book &&
                   (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
                   (category == null || entry.kind == category) &&
-                  (!preserveConfirmed || !confirmedOffers.containsKey(entry.id)),
+                  (!preserveConfirmed ||
+                      !confirmedOffers.containsKey(entry.id)),
             )
             .toList(),
       );

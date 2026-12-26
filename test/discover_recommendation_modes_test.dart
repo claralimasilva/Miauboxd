@@ -61,9 +61,7 @@ class _SeriesCatalog extends Catalog {
     DateTime? today,
   }) async {
     seriesCalls.add((returning ? 'seasons' : 'premieres', page));
-    return [
-      _series(returning ? 'Temporada $page' : 'Estreia $page', 'Drama'),
-    ];
+    return [_series(returning ? 'Temporada $page' : 'Estreia $page', 'Drama')];
   }
 
   @override
@@ -97,7 +95,11 @@ void main() {
     );
     await tester.pumpWidget(host([_series('Conhecida', 'Terror', rating: 5)]));
     await tester.pumpAndSettle();
-    expect(catalog.seriesCalls, [('popular', 1), ('trending', 1), ('recent', 1)]);
+    expect(catalog.seriesCalls, [
+      ('popular', 1),
+      ('trending', 1),
+      ('recent', 1),
+    ]);
     await tester.tap(find.byTooltip('Filtros').hitTestable());
     await tester.pumpAndSettle();
     Future<void> chooseMode(String current, String next) async {
@@ -129,7 +131,11 @@ void main() {
         .widgetList<DiscoverPosterCard>(find.byType(DiscoverPosterCard))
         .map((card) => card.entry.title);
     expect(titles(), ['Terror 1', 'Popular 1']);
-    expect(catalog.seriesCalls, [('popular', 1), ('trending', 1), ('recent', 1)]);
+    expect(catalog.seriesCalls, [
+      ('popular', 1),
+      ('trending', 1),
+      ('recent', 1),
+    ]);
 
     final recalculate = find.text('Recalcular recomendações');
     await tester.ensureVisible(recalculate);
@@ -140,15 +146,26 @@ void main() {
       findsOneWidget,
     );
     expect(titles(), ['Terror 1', 'Popular 1']);
-    expect(catalog.seriesCalls, [('popular', 1), ('trending', 1), ('recent', 1)]);
+    expect(catalog.seriesCalls, [
+      ('popular', 1),
+      ('trending', 1),
+      ('recent', 1),
+    ]);
 
     await tester.pumpWidget(host([_series('Nova', 'Drama', rating: 5)]));
     await tester.pumpAndSettle();
     expect(titles(), ['Popular 1', 'Terror 1']);
-    expect(catalog.seriesCalls, [('popular', 1), ('trending', 1), ('recent', 1)]);
+    expect(catalog.seriesCalls, [
+      ('popular', 1),
+      ('trending', 1),
+      ('recent', 1),
+    ]);
     await tester.pumpWidget(host([]));
     await tester.pumpAndSettle();
-    expect(find.text('Séries — populares (sem personalização)'), findsOneWidget);
+    expect(
+      find.text('Séries — populares (sem personalização)'),
+      findsOneWidget,
+    );
     expect(titles(), ['Popular 1', 'Terror 1']);
 
     final scroll = find
@@ -167,7 +184,10 @@ void main() {
 
     await loadMore();
     expect(catalog.seriesCalls, [
-      ('popular', 1), ('trending', 1), ('recent', 1), ('popular', 2),
+      ('popular', 1),
+      ('trending', 1),
+      ('recent', 1),
+      ('popular', 2),
     ]);
     expect(find.byType(DiscoverHorizontalShelf), findsNothing);
     await tester.scrollUntilVisible(
@@ -203,7 +223,10 @@ void main() {
       scrollable: scroll,
     );
     await chooseMode('Lançamentos', 'Em alta');
-    expect(catalog.seriesCalls.last, ('seasons', 2)); // Trending is already cached.
+    expect(catalog.seriesCalls.last, (
+      'seasons',
+      2,
+    )); // Trending is already cached.
     expect(find.text('Séries — em alta na semana'), findsOneWidget);
     expect(find.text('Séries — populares'), findsNothing);
     await chooseMode('Em alta', 'Todos os modos');
@@ -229,7 +252,8 @@ void main() {
     final list = find.descendant(
       of: popularShelf,
       matching: find.byWidgetPredicate(
-        (widget) => widget is ListView && widget.scrollDirection == Axis.horizontal,
+        (widget) =>
+            widget is ListView && widget.scrollDirection == Axis.horizontal,
       ),
     );
     expect(tester.widget<ListView>(list).controller!.offset, greaterThan(0));
