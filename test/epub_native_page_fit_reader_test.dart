@@ -113,10 +113,7 @@ Widget reader(List<String> writes, {bool pageFit = true}) => MaterialApp(
 class _NarrowNominalParagraph extends RenderParagraph {
   _NarrowNominalParagraph(String text, this.disjoint)
     : super(
-        TextSpan(
-          text: text,
-          style: const TextStyle(fontSize: 20, height: 1.6),
-        ),
+        TextSpan(text: text, style: const TextStyle(fontSize: 20, height: 1.6)),
         textDirection: TextDirection.ltr,
         textAlign: TextAlign.justify,
       );

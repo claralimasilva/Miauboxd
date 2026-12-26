@@ -125,11 +125,7 @@ void main() {
 }
 
 class _FixturePlatform extends StatefulWidget {
-  const _FixturePlatform({
-    super.key,
-    required this.id,
-    required this.created,
-  });
+  const _FixturePlatform({super.key, required this.id, required this.created});
   final int id;
   final ValueChanged<int> created;
 
