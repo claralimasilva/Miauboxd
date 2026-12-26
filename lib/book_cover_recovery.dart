@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'book_catalog.dart';
 import 'library.dart';
 import 'social_notifications_page.dart';
 
@@ -17,6 +18,7 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
 
   final _completed = <String, List<String>>{};
   final _temporaryFailures = <String, List<String>>{};
+  final _failureDiagnostics = <String, Set<BookCoverProviderFailure>>{};
   final _ignored = <String, List<String>>{};
   bool _pausedBySystemicFailure = false;
   DateTime? _cooldownUntil;
@@ -69,12 +71,16 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
   bool hasTemporaryFailure(MediaEntry book) =>
       matchesIdentity(_temporaryFailures[book.id], book);
 
+  Set<BookCoverProviderFailure>? failureDiagnosticsFor(MediaEntry book) =>
+      hasTemporaryFailure(book) ? _failureDiagnostics[book.id] : null;
+
   bool isIgnored(MediaEntry book) => matchesIdentity(_ignored[book.id], book);
 
   void recordBatchOutcome({
     Iterable<MediaEntry> updated = const [],
     Iterable<MediaEntry> reviewed = const [],
     Iterable<MediaEntry> temporaryFailures = const [],
+    Map<String, Set<BookCoverProviderFailure>> failureDiagnostics = const {},
     bool systemicPause = false,
     DateTime? cooldownUntil,
   }) {
@@ -82,16 +88,25 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
     for (final book in updated) {
       _completed[book.id] = identity(book);
       _temporaryFailures.remove(book.id);
+      _failureDiagnostics.remove(book.id);
       _ignored.remove(book.id);
       hadResolution = true;
     }
     for (final book in reviewed) {
       _temporaryFailures.remove(book.id);
+      _failureDiagnostics.remove(book.id);
       _ignored.remove(book.id);
       hadResolution = true;
     }
     for (final book in temporaryFailures) {
       _temporaryFailures[book.id] = identity(book);
+      final details = failureDiagnostics[book.id];
+      if (details != null && details.isNotEmpty) {
+        _failureDiagnostics[book.id] =
+            Set<BookCoverProviderFailure>.unmodifiable(details);
+      } else {
+        _failureDiagnostics.remove(book.id);
+      }
       _ignored.remove(book.id);
     }
     if (systemicPause) {
@@ -107,6 +122,7 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
   void recordUpdated(MediaEntry book) {
     _completed[book.id] = identity(book);
     _temporaryFailures.remove(book.id);
+    _failureDiagnostics.remove(book.id);
     _ignored.remove(book.id);
     notifyListeners();
   }
@@ -114,6 +130,7 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
   void recordIgnored(MediaEntry book) {
     _ignored[book.id] = identity(book);
     _temporaryFailures.remove(book.id);
+    _failureDiagnostics.remove(book.id);
     notifyListeners();
   }
 
@@ -176,9 +193,13 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
           inQueue.contains(id) ||
           !matchesIdentity(_temporaryFailures[id], book)) {
         _temporaryFailures.remove(id);
+        _failureDiagnostics.remove(id);
         changed = true;
       }
     }
+    _failureDiagnostics.removeWhere(
+      (id, _) => !_temporaryFailures.containsKey(id),
+    );
     for (final id in _ignored.keys.toList()) {
       final book = byId[id];
       if (book == null ||
@@ -201,17 +222,30 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  String serialize(String? owner) => jsonEncode({
-    'version': 1,
-    'owner': owner,
-    'completed': _completed.values.take(_maxPersistedEntries).toList(),
-    'temporaryFailures': _temporaryFailures.values
+  String serialize(String? owner) {
+    final persistedFailures = _temporaryFailures.entries
         .take(_maxPersistedEntries)
-        .toList(),
-    'ignored': _ignored.values.take(_maxPersistedEntries).toList(),
-    'pausedBySystemicFailure': _pausedBySystemicFailure,
-    'cooldownUntil': _cooldownUntil?.toUtc().toIso8601String(),
-  });
+        .toList();
+    final persistedDiagnostics = <String, List<List<String>>>{
+      for (final entry in persistedFailures)
+        if (_failureDiagnostics[entry.key] case final details?
+            when details.isNotEmpty)
+          entry.key: [
+            for (final item in details) [item.provider, item.kind.name],
+          ],
+    };
+    return jsonEncode({
+      'version': 1,
+      'owner': owner,
+      'completed': _completed.values.take(_maxPersistedEntries).toList(),
+      'temporaryFailures': [for (final entry in persistedFailures) entry.value],
+      if (persistedDiagnostics.isNotEmpty)
+        'failureDiagnostics': persistedDiagnostics,
+      'ignored': _ignored.values.take(_maxPersistedEntries).toList(),
+      'pausedBySystemicFailure': _pausedBySystemicFailure,
+      'cooldownUntil': _cooldownUntil?.toUtc().toIso8601String(),
+    });
+  }
 
   void restore(
     String? raw,
@@ -222,6 +256,7 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
   }) {
     _completed.clear();
     _temporaryFailures.clear();
+    _failureDiagnostics.clear();
     _ignored.clear();
     _pausedBySystemicFailure = false;
     _cooldownUntil = null;
@@ -264,6 +299,41 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
           _temporaryFailures[book.id] = identity(book);
         }
       }
+      final rawDiagnostics = data['failureDiagnostics'];
+      if (rawDiagnostics is Map) {
+        final validProviders = BookCatalog.coverRecoveryProviders.toSet();
+        final kindsByName = BookCoverFailureKind.values.asNameMap();
+        for (final entry in rawDiagnostics.entries) {
+          final id = entry.key;
+          final rows = entry.value;
+          if (id is! String ||
+              !_temporaryFailures.containsKey(id) ||
+              rows is! List) {
+            continue;
+          }
+          final parsed = <BookCoverProviderFailure>{};
+          for (final row in rows.take(16)) {
+            if (row is! List || row.length != 2) continue;
+            final provider = row[0];
+            final kindName = row[1];
+            if (provider is! String ||
+                kindName is! String ||
+                !validProviders.contains(provider)) {
+              continue;
+            }
+            final kind = kindsByName[kindName];
+            if (kind != null) {
+              parsed.add(
+                BookCoverProviderFailure(provider: provider, kind: kind),
+              );
+            }
+          }
+          if (parsed.isNotEmpty) {
+            _failureDiagnostics[id] =
+                Set<BookCoverProviderFailure>.unmodifiable(parsed);
+          }
+        }
+      }
       for (final rawId in (data['ignored'] as List? ?? []).take(
         _maxPersistedEntries,
       )) {
@@ -285,6 +355,7 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
     } catch (_) {
       _completed.clear();
       _temporaryFailures.clear();
+      _failureDiagnostics.clear();
       _ignored.clear();
       _pausedBySystemicFailure = false;
       _cooldownUntil = null;
@@ -295,6 +366,7 @@ class BookCoverRecoveryCheckpoint extends ChangeNotifier {
     if (!hasState) return;
     _completed.clear();
     _temporaryFailures.clear();
+    _failureDiagnostics.clear();
     _ignored.clear();
     _pausedBySystemicFailure = false;
     _cooldownUntil = null;

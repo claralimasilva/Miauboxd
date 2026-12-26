@@ -155,6 +155,15 @@ void main() {
         updated: updated,
         reviewed: library.sublist(6, 18),
         temporaryFailures: library.sublist(18, 25),
+        failureDiagnostics: {
+          for (final item in library.sublist(18, 25))
+            item.id: {
+              const BookCoverProviderFailure(
+                provider: 'Google Books',
+                kind: BookCoverFailureKind.rateLimited,
+              ),
+            },
+        },
       );
 
       final raw = checkpoint.serialize('owner-a');
@@ -172,7 +181,7 @@ void main() {
       );
       expect(wrongOwner.hasState, isFalse);
 
-      // Correct owner restores exact 25/96 state.
+      // Correct owner restores exact 25/96 state and proven diagnostics.
       final restored = BookCoverRecoveryCheckpoint();
       restored.restore(
         raw,
@@ -194,6 +203,12 @@ void main() {
       expect(snapshot.notConsultedCount, 71);
       expect(snapshot.attemptedCount, 25);
       expect(snapshot.total, 96);
+      expect(restored.failureDiagnosticsFor(library[18]), {
+        const BookCoverProviderFailure(
+          provider: 'Google Books',
+          kind: BookCoverFailureKind.rateLimited,
+        ),
+      });
 
       // Editing a failed book's title invalidates its stale failure so it becomes eligible again.
       final editedLibrary = [
@@ -218,6 +233,7 @@ void main() {
       );
       expect(afterEdit.temporaryFailureCount, 6);
       expect(afterEdit.notConsultedCount, 72);
+      expect(restored.failureDiagnosticsFor(editedLibrary[18]), isNull);
 
       queue.dispose();
       checkpoint.dispose();
@@ -476,6 +492,10 @@ void main() {
         expect(find.textContaining('4 para revisar'), findsOneWidget);
         expect(find.textContaining('8 sem reconhecimento'), findsOneWidget);
         expect(find.textContaining('7 falhas temporárias'), findsOneWidget);
+        expect(
+          find.textContaining('Google Books — Limite de consultas (429): 7'),
+          findsOneWidget,
+        );
         expect(find.textContaining('71 ainda não consultados'), findsOneWidget);
 
         // Resume remaining 71 not-yet-consulted books.
@@ -511,7 +531,7 @@ void main() {
         expect(find.textContaining('8 sem reconhecimento'), findsOneWidget);
         expect(find.textContaining('falha temporária'), findsNothing);
         expect(find.textContaining('falhas temporárias'), findsNothing);
-        expect(find.textContaining('Motivos:'), findsNothing);
+        expect(find.textContaining('Fontes e motivos:'), findsNothing);
 
         // Verify manual cover and fanfic were completely untouched.
         final finalEntries = decodeLibrary(prefs.getString('library_v1')!);
@@ -571,16 +591,26 @@ void main() {
         );
         expect(find.textContaining('5 falhas temporárias'), findsOneWidget);
         expect(
-          find.textContaining('Resposta indisponível (5xx): 5'),
+          find.textContaining('Google Books — Resposta indisponível (5xx): 5'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Open Library — Resposta indisponível (5xx): 5'),
           findsOneWidget,
         );
         expect(find.textContaining('91 ainda não consultados'), findsOneWidget);
 
         // Stop auto-retry timer and verify manual tap while cooldown is active refuses to hammer APIs.
-        await tester.tap(find.byTooltip('Pausar busca de capas'));
+        final pauseButton = find.byTooltip('Pausar busca de capas');
+        await tester.ensureVisible(pauseButton);
+        await tester.pumpAndSettle();
+        await tester.tap(pauseButton);
         await tester.pumpAndSettle();
         final callsBeforeTap = queriedBooks.length;
-        await tester.tap(find.text('Buscar capas de livros'));
+        final repairTile = find.text('Buscar capas de livros');
+        await tester.ensureVisible(repairTile);
+        await tester.pumpAndSettle();
+        await tester.tap(repairTile);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         expect(queriedBooks.length, callsBeforeTap);
@@ -648,20 +678,23 @@ void main() {
         );
         expect(find.textContaining('10 falhas temporárias'), findsOneWidget);
         expect(
-          find.textContaining('Limite de consultas (429): 10'),
+          find.textContaining('Google Books — Limite de consultas (429): 10'),
           findsOneWidget,
         );
         expect(
-          find.textContaining('Resposta indisponível (5xx): 10'),
+          find.textContaining('Open Library — Resposta indisponível (5xx): 10'),
           findsOneWidget,
         );
         expect(
-          find.textContaining('Uma consulta pode ter mais de um motivo.'),
+          find.textContaining('Uma consulta pode falhar em mais de uma fonte.'),
           findsOneWidget,
         );
         expect(find.textContaining('86 ainda não consultados'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Pausar busca de capas'));
+        final partialPauseButton = find.byTooltip('Pausar busca de capas');
+        await tester.ensureVisible(partialPauseButton);
+        await tester.pumpAndSettle();
+        await tester.tap(partialPauseButton);
         await tester.pumpAndSettle();
       },
     );
@@ -725,7 +758,7 @@ void main() {
         );
 
         expect(
-          find.textContaining('Limite de consultas (429): 2'),
+          find.textContaining('Google Books — Limite de consultas (429): 2'),
           findsOneWidget,
         );
 
@@ -739,12 +772,12 @@ void main() {
         // Persisted checkpoint & review queue were wiped on account change.
         expect(prefs.getString(BookCoverRecoveryCheckpoint.prefsKey), isNull);
         expect(prefs.getString(BookCoverReviewQueue.prefsKey), isNull);
-        expect(find.textContaining('Motivos:'), findsNothing);
+        expect(find.textContaining('Fontes e motivos:'), findsNothing);
       },
     );
 
     testWidgets(
-      'settings tile renders detailed breakdown cleanly at 320 dp with 2x text scale',
+      'settings tile renders detailed breakdown cleanly at 320 dp with 2x text scale and never invents reasons when legacy checkpoint lacks them',
       (tester) async {
         tester.view
           ..devicePixelRatio = 1
@@ -772,7 +805,7 @@ void main() {
         for (var i = 10; i < 18; i++) {
           queue.add(BookCoverReview(library[i], const []));
         }
-        final checkpoint = BookCoverRecoveryCheckpoint()
+        final legacyCheckpoint = BookCoverRecoveryCheckpoint()
           ..recordBatchOutcome(
             updated: updated,
             reviewed: library.sublist(6, 18),
@@ -782,12 +815,13 @@ void main() {
         SharedPreferences.setMockInitialValues({
           cloudLocalOwnerKey: 'owner-a',
           BookCoverReviewQueue.prefsKey: queue.serialize('owner-a'),
-          BookCoverRecoveryCheckpoint.prefsKey: checkpoint.serialize('owner-a'),
+          BookCoverRecoveryCheckpoint.prefsKey: legacyCheckpoint.serialize(
+            'owner-a',
+          ),
           'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
           'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
         });
-        queue.dispose();
-        checkpoint.dispose();
+        legacyCheckpoint.dispose();
         final prefs = await SharedPreferences.getInstance();
 
         await tester.pumpWidget(
@@ -808,9 +842,88 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('25 de 96 consultados'), findsOneWidget);
+        expect(find.textContaining('7 falhas temporárias'), findsOneWidget);
         expect(find.textContaining('71 ainda não consultados'), findsOneWidget);
+        // Never invent an unproven reason when an older checkpoint has none.
+        expect(find.textContaining('Fontes e motivos:'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+
+        final detailedCheckpoint = BookCoverRecoveryCheckpoint()
+          ..recordBatchOutcome(
+            updated: updated,
+            reviewed: library.sublist(6, 18),
+            temporaryFailures: library.sublist(18, 25),
+            failureDiagnostics: {
+              for (final item in library.sublist(18, 22))
+                item.id: {
+                  const BookCoverProviderFailure(
+                    provider: 'Google Books',
+                    kind: BookCoverFailureKind.rateLimited,
+                  ),
+                  const BookCoverProviderFailure(
+                    provider: 'Open Library',
+                    kind: BookCoverFailureKind.timeout,
+                  ),
+                },
+              for (final item in library.sublist(22, 25))
+                item.id: {
+                  const BookCoverProviderFailure(
+                    provider: 'BAU',
+                    kind: BookCoverFailureKind.other,
+                  ),
+                  const BookCoverProviderFailure(
+                    provider: 'Google Books',
+                    kind: BookCoverFailureKind.localQuota,
+                  ),
+                  const BookCoverProviderFailure(
+                    provider: 'Open Library',
+                    kind: BookCoverFailureKind.quotaLimited,
+                  ),
+                },
+            },
+          );
+        await prefs.setString(
+          BookCoverRecoveryCheckpoint.prefsKey,
+          detailedCheckpoint.serialize('owner-a'),
+        );
+        queue.dispose();
+        detailedCheckpoint.dispose();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LibraryScreen(
+              prefs: prefs,
+              initialTab: 3,
+              initialEntries: library,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _openCatalogSettings(tester);
+        await tester.scrollUntilVisible(
+          find.text('Buscar capas de livros'),
+          150,
+        );
+        await tester.pumpAndSettle();
+
         expect(
-          find.textContaining('Fonte indisponível (causa não identificada): 7'),
+          find.textContaining('Google Books — Limite de consultas (429): 4'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Open Library — Tempo esgotado: 4'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('BAU — Indisponível: 3'), findsOneWidget);
+        expect(
+          find.textContaining('Google Books — Limite local de consultas: 3'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Open Library — Limite de consultas: 3'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
