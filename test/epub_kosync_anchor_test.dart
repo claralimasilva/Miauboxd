@@ -576,6 +576,7 @@ void main() {
           fraction: .2,
         ),
         mayAutoResume: (_) async => opted,
+        autoResumeStillValid: () => true,
       )));
       await tester.pumpAndSettle();
       if (opted) {
@@ -589,4 +590,28 @@ void main() {
       }
     });
   }
+  testWidgets('revoked resume consent during async decision cannot move', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = LocalEpub.parse(epub());
+    final decision = Completer<bool>();
+    var currentConsent = true;
+    final writes = <(String, int?)>[];
+    await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
+      title: 'Leitura',
+      book: book,
+      initialLocation: 'epub-v1:0',
+      onChange: (location, percent) async { writes.add((location, percent)); },
+      lookupPosition: () async => (
+        anchor: (chapter: 1, paragraph: 0, offset: 0), fraction: .2,
+      ),
+      mayAutoResume: (_) => decision.future,
+      autoResumeStillValid: () => currentConsent,
+    )));
+    await tester.pumpAndSettle();
+    currentConsent = false;
+    decision.complete(true);
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(find.text('Ir para a posição'), findsNothing);
+  });
 }

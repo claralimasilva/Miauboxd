@@ -120,4 +120,31 @@ void main() {
     expect(again.autoResumeToken, isNot(enabled.autoResumeToken));
     expect(await KoSyncLocalSettings('another-owner').read(), isNull);
   });
+  test('owner writes serialize and stale opt-in cannot replace verified credentials', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final first = KoSyncLocalSettings('serial-fixture');
+    final second = KoSyncLocalSettings('serial-fixture');
+    final old = KoSyncCredentials.fromPassword(
+      Uri.parse('https://sync.example.invalid/'), 'fixture', 'password',
+    );
+    final replacement = KoSyncCredentials.fromPassword(
+      Uri.parse('https://other.example.invalid/'), 'other', 'password',
+    );
+    await first.save(old);
+    final revision = first.mutationRevision;
+    final replace = first.saveVerified(old, replacement);
+    expect(second.isStableAt(revision), isFalse);
+    final staleEnable = second.setAutoResume(old, true);
+    expect(await replace, isNotNull);
+    expect(await staleEnable, isNull);
+    expect((await second.read())!.sameConnection(replacement), isTrue);
+    final enabled = (await second.setAutoResume(replacement, true))!;
+    final beforeRevoke = first.mutationRevision;
+    final revoke = second.setAutoResume(enabled, false);
+    expect(first.isStableAt(beforeRevoke), isFalse);
+    final staleSave = first.saveVerified(enabled, enabled);
+    expect(await revoke, isNotNull);
+    expect(await staleSave, isNull);
+    expect((await first.read())!.autoResumeToken, isNull);
+  });
 }

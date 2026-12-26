@@ -374,6 +374,10 @@ void main() {
     final concurrent = (await store.beginKoSyncReader(id, token, location))!;
     expect(concurrent.baseline, isNull);
     expect(await store.koSyncReaderCurrent(id, token, second.lease), isFalse);
+    expect(await store.updateLocation(id, 'epub-v1:9',
+      expectedAttachmentToken: token, koSyncReaderLease: second.lease), isFalse);
+    expect((await store.read(id))!.location, location);
+    expect(await store.koSyncReaderCurrent(id, token, concurrent.lease), isTrue);
     expect(await store.finishKoSyncReader(id, token, second.lease,
       cleanLocation: location, cleanBaseline: 'stale'), isFalse);
     await store.updateLocation(id, location);

@@ -367,13 +367,15 @@ class EpubShelf {
     final resumePrefs = await SharedPreferences.getInstance();
     final resumeOwner = resumePrefs.getString(cloudLocalOwnerKey);
     final resumeSettings = KoSyncLocalSettings(resumeOwner ?? 'device');
+    final resumeSettingsRevision = resumeSettings.mutationRevision;
     KoSyncCredentials? resumeCredentials;
     ({String lease, String? baseline})? readerLease;
     String? resumeDocument;
     if (isEpub && epub != null && epub.spine.isNotEmpty && current()) {
       try {
         resumeCredentials = await resumeSettings.read();
-        if (resumeCredentials?.autoResumeToken != null && current()) {
+        if (resumeCredentials?.autoResumeToken != null && current() &&
+            resumeSettings.isStableAt(resumeSettingsRevision)) {
           resumeDocument = await compute(koSyncDocumentId, saved.bytes);
           readerLease = await store.beginKoSyncReader(
             storageKey,
@@ -393,23 +395,24 @@ class EpubShelf {
     KoSyncPreview? lastManualAck;
     KoSyncResumeBaseline? cleanCandidate;
     bool cleanClose = false;
+    bool resumeStillValid() =>
+        current() && resumeSettings.isStableAt(resumeSettingsRevision) &&
+        resumePrefs.getString(cloudLocalOwnerKey) == resumeOwner;
+
     Future<bool> resumeConnectionValid() async {
       if (lease == null || resumeToken == null || resumeDocument == null ||
-          resumeCredentials == null || !current() ||
-          resumePrefs.getString(cloudLocalOwnerKey) != resumeOwner) return false;
+          resumeCredentials == null || !resumeStillValid()) return false;
       try {
         final fresh = await resumeSettings.read();
         return fresh != null &&
             fresh.sameConnection(resumeCredentials!) &&
             fresh.autoResumeToken == resumeToken &&
-            current() &&
-            resumePrefs.getString(cloudLocalOwnerKey) == resumeOwner &&
+            resumeStillValid() &&
             await store.koSyncReaderCurrent(
               storageKey,
               saved.attachmentToken,
               lease,
-            ) && current() &&
-            resumePrefs.getString(cloudLocalOwnerKey) == resumeOwner;
+            ) && resumeStillValid();
       } catch (_) {
         return false;
       }
@@ -623,6 +626,9 @@ class EpubShelf {
           expectedAttachmentToken: saved.attachmentToken,
           koSyncReaderLease: lease,
         );
+        if (!written && lease != null) {
+          throw StateError('A sessão local de leitura mudou.');
+        }
         if (written &&
             percent != null &&
             ownerRevision == MiauCloud.localAccountRevision.value) {
@@ -662,6 +668,7 @@ class EpubShelf {
                 prepareSendPosition: epub.spine.isEmpty ? null : prepareSend,
                 positionStillValid: current,
                 mayAutoResume: lease == null ? null : mayAutoResume,
+                autoResumeStillValid: lease == null ? null : resumeStillValid,
                 recordKoSyncCheckpoint: lease == null ? null : recordCleanCheckpoint,
                 onKoSyncReaderExit: (clean) => cleanClose = clean,
                 experimentalIsolatedHost: isolatedHost,
@@ -2003,6 +2010,7 @@ class EpubReadingPage extends StatefulWidget {
     this.prepareSendPosition,
     this.positionStillValid,
     this.mayAutoResume,
+    this.autoResumeStillValid,
     this.recordKoSyncCheckpoint,
     this.onKoSyncReaderExit,
     this.experimentalIsolatedHost,
@@ -2017,6 +2025,7 @@ class EpubReadingPage extends StatefulWidget {
   final KoSyncPrepareSend? prepareSendPosition;
   final bool Function()? positionStillValid;
   final Future<bool> Function(KoSyncDestination)? mayAutoResume;
+  final bool Function()? autoResumeStillValid;
   final bool Function(KoSyncDestination?, String)? recordKoSyncCheckpoint;
   final ValueChanged<bool>? onKoSyncReaderExit;
   final EpubIsolatedSectionHost? experimentalIsolatedHost;
@@ -3197,7 +3206,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final automatic = !manual && target.$2 == 0 && target.$3 == 0 &&
         !_androidFontPreview && widget.experimentalIsolatedHost == null &&
         (await widget.mayAutoResume?.call(remote) ?? false);
-    if (!valid(turns)) return;
+    // Last synchronous gate: consent can be revoked while awaiting settings
+    // or the SQLite lease, including between the future and its continuation.
+    if (!valid(turns) ||
+        (automatic && !(widget.autoResumeStillValid?.call() ?? false))) return;
     if (target == (_page, 0, 0)) {
       // The current section alone cannot establish the vertical position.
       // Keep automatic opening unchanged; manual lookup needs evidence that
@@ -3243,7 +3255,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         ],
       ),
     );
-    if (move != true || !valid(turns) || !_controller.hasClients) return;
+    if (move != true || !valid(turns) || !_controller.hasClients ||
+        (automatic && !(widget.autoResumeStillValid?.call() ?? false))) return;
     final changesSection = _page != target.$1;
     _previewAnchorRevision = _verticalPositionRevision;
     setState(() => _syncTarget = target);
@@ -3264,7 +3277,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     }
     final revealTurns = turns + (changesSection ? 1 : 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (valid(revealTurns)) {
+      if (valid(revealTurns) &&
+          (!automatic || (widget.autoResumeStillValid?.call() ?? false))) {
         _revealPosition(target);
         if (target.$2 == 0 && target.$3 == 0) _recordCleanKoSync(remote);
       }

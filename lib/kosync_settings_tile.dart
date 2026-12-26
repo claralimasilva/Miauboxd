@@ -92,11 +92,12 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
       final result = await KoSyncConnection(client).test(config);
       if (!mounted) return;
       if (result == KoSyncConnectionResult.ok) {
-        final next = previous?.sameConnection(config) == true
-            ? config.withAutoResume(previous!.autoResumeToken)
-            : config.withAutoResume(null);
-        await _settings.save(next);
+        final next = await _settings.saveVerified(previous, config);
         if (!mounted) return;
+        if (next == null) {
+          setState(() => _message = 'A conexão mudou. Reabra os ajustes.');
+          return;
+        }
         _saved = next;
         _password.clear();
       }

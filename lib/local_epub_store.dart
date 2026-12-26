@@ -512,8 +512,9 @@ CREATE TABLE local_book_covers (
       'UPDATE epub_documents SET location = ?, kosync_baseline = NULL, '
       'kosync_reader_lease = CASE WHEN kosync_reader_lease = ? '
       'THEN kosync_reader_lease ELSE NULL END WHERE id = ?'
-      '${expectedAttachmentToken == null ? '' : ' AND attachment_token = ?'}',
-      [location, koSyncReaderLease, id, ?expectedAttachmentToken],
+      '${expectedAttachmentToken == null ? '' : ' AND attachment_token = ?'}'
+      '${koSyncReaderLease == null ? '' : ' AND kosync_reader_lease = ?'}',
+      [location, koSyncReaderLease, id, ?expectedAttachmentToken, ?koSyncReaderLease],
     );
     return updated == 1;
   }
