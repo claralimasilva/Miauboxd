@@ -370,9 +370,16 @@ extension _LibraryPages on _LibraryScreenState {
               .where(diaryMatches)
               .toList()
         : const <MediaEntry>[];
+    final miauyomiRecordId = widget.miauyomiChapterHistory?.recordId;
     final activity = tab == 3 && diaryMode == 'history'
-        ? index
-              .history(historySource)
+        ? <LibraryActivity>[
+                ...index.history(historySource),
+                if (miauyomiRecordId != null)
+                  for (final item in historySource)
+                    if (item.id == miauyomiRecordId)
+                      for (final read in miauyomiChapters(item.id))
+                        (item: item, record: read),
+              ]
               .where(
                 (event) =>
                     periodStart == null ||
@@ -380,6 +387,9 @@ extension _LibraryPages on _LibraryScreenState {
               )
               .toList()
         : const <LibraryActivity>[];
+    if (miauyomiRecordId != null && activity.isNotEmpty) {
+      activity.sort((a, b) => b.record.at.compareTo(a.record.at));
+    }
     final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]

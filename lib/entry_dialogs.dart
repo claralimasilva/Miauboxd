@@ -154,6 +154,7 @@ class EntryDialog extends StatefulWidget {
     this.onNewFanficAttachment,
     this.isCatalogDuplicate,
     this.nominationEdition,
+    this.miauyomiChapters,
     this.onNominate,
   });
   final AwardEdition? nominationEdition;
@@ -161,6 +162,7 @@ class EntryDialog extends StatefulWidget {
 
   final MediaKind kind;
   final MediaEntry? entry;
+  final Widget? miauyomiChapters;
   final SharedPreferences? prefs;
   final String? heroTag;
   final bool? isSaved;
@@ -1940,6 +1942,7 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
+                  if (widget.miauyomiChapters case final chapters?) chapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
                     TextFormField(

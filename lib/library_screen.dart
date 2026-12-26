@@ -6,6 +6,7 @@ class LibraryScreen extends StatefulWidget {
     required this.prefs,
     this.store,
     this.initialEntries,
+    this.miauyomiChapterHistory,
     this.bookCoverCatalog,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
@@ -20,6 +21,7 @@ class LibraryScreen extends StatefulWidget {
   final SharedPreferences prefs;
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
+  final MiauyomiChapterHistory? miauyomiChapterHistory;
   final BookCatalog? bookCoverCatalog;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
@@ -1462,6 +1464,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  List<MiauyomiChapterRead> miauyomiChapters(String id) =>
+      widget.miauyomiChapterHistory?.forWork(
+        items,
+        activeOwner: widget.prefs.getString(cloudLocalOwnerKey),
+        id: id,
+      ) ??
+      const [];
+
   bool _openingEpub = false;
 
   Future<void> edit([
@@ -1517,6 +1527,39 @@ class _LibraryScreenState extends State<LibraryScreen>
         prefs: widget.prefs,
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
+        miauyomiChapters: switch ((saved, widget.miauyomiChapterHistory)) {
+          (final work?, final history?) when work.id == history.recordId =>
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                history,
+                MiauCloud.localAccountRevision,
+              ]),
+              builder: (context, _) {
+                if (!mounted ||
+                    ownerAtOpen != MiauCloud.localAccountRevision.value) {
+                  return const SizedBox.shrink();
+                }
+                final chapters = miauyomiChapters(work.id);
+                if (chapters.isEmpty) return const SizedBox.shrink();
+                return ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  initiallyExpanded: true,
+                  title: const Text('Capítulos lidos no Miauyomi'),
+                  children: [
+                    for (final chapter in chapters)
+                      ListTile(
+                        leading: const Icon(Icons.check_circle_outline),
+                        title: Text(chapter.label),
+                        subtitle: Text(
+                          'Lido em ${MaterialLocalizations.of(context).formatShortDate(chapter.at.toLocal())}',
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          _ => null,
+        },
         onDelete: () => deleteRequested = true,
         nominationEdition: _awardEdition,
         onNominate: _nominateWork,
@@ -1985,7 +2028,18 @@ class _LibraryScreenState extends State<LibraryScreen>
                         itemCount: 5,
                         itemBuilder: (context, index) => KeyedSubtree(
                           key: ValueKey((reloadGeneration, index)),
-                          child: buildPage(context, index),
+                          child:
+                              index == 3 &&
+                                  widget.miauyomiChapterHistory != null
+                              ? ListenableBuilder(
+                                  listenable: Listenable.merge([
+                                    widget.miauyomiChapterHistory,
+                                    MiauCloud.localAccountRevision,
+                                  ]),
+                                  builder: (context, _) =>
+                                      buildPage(context, index),
+                                )
+                              : buildPage(context, index),
                         ),
                       ),
                     ),

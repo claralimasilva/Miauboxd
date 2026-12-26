@@ -29,6 +29,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'miauyomi_chapter_history.dart';
 import 'book_credits_panel.dart';
 import 'book_cover_recovery.dart';
 import 'book_gallery_cover.dart';
