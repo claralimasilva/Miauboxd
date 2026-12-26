@@ -1,5 +1,7 @@
 # Próxima versão
 
+- O formato interno de marcadores EPUB passa a aceitar capítulo, parágrafo e posição exata no texto. Marcadores anteriores por página continuam legíveis.
+
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.

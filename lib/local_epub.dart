@@ -13,6 +13,7 @@ import 'epub_renderer_snapshot.dart';
 import 'local_book_css.dart';
 
 part 'epub_kosync_anchor.dart';
+part 'epub_anchor_codec.dart';
 
 class LocalBookFileMetadata {
   const LocalBookFileMetadata({
