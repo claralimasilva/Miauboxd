@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_native_flow.dart';
 import 'package:miauboxd/epub_native_paginated_viewport.dart';
@@ -25,6 +27,69 @@ EpubNativePageClipBox measuredClip(WidgetTester tester) {
 
   visit(root);
   return result!;
+}
+
+// Independent check of the actual RenderParagraph selection boxes. The
+// fixture is LTR and has unique numbered words; IDs are the paragraph
+// ordinal and full selection-box ordinal under the unchanged layout.
+typedef GlyphBox = ({int block, int ordinal, double top, double bottom});
+
+List<GlyphBox> actualGlyphBoxes(EpubNativePageClipBox clip) {
+  final root = clip.content.currentContext!.findRenderObject()!;
+  final boxes = <GlyphBox>[];
+  var block = 0;
+  void visit(RenderObject object) {
+    if (object is RenderParagraph) {
+      final index = block++;
+      final text = object.text.toPlainText(includeSemanticsLabels: false);
+      final glyphs = object.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: text.length),
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      for (final (ordinal, glyph) in glyphs.indexed) {
+        final top = object.localToGlobal(
+          Offset(0, glyph.top),
+          ancestor: clip,
+        ).dy;
+        final bottom = object.localToGlobal(
+          Offset(0, glyph.bottom),
+          ancestor: clip,
+        ).dy;
+        if (bottom - top > .01) {
+          boxes.add((
+            block: index,
+            ordinal: ordinal,
+            top: top,
+            bottom: bottom,
+          ));
+        }
+      }
+      return;
+    }
+    object.visitChildren(visit);
+  }
+
+  visit(root);
+  return boxes;
+}
+
+List<(int, int)> visibleWholeGlyphBoxes(EpubNativePageClipBox clip) {
+  final visible = <(int, int)>[];
+  for (final box in actualGlyphBoxes(clip)) {
+    // A clipped fragment at either edge is a failure, even if the
+    // paginator's own line bookkeeping claims every marker was painted.
+    if (box.bottom <= .01 || box.top >= clip.paintedBounds.height - .01) {
+      continue;
+    }
+    expect(box.top, greaterThanOrEqualTo(-.01), reason: 'cut at top');
+    expect(
+      box.bottom,
+      lessThanOrEqualTo(clip.paintedBounds.height + .01),
+      reason: 'cut at bottom',
+    );
+    visible.add((box.block, box.ordinal));
+  }
+  return visible;
 }
 
 LocalEpub longBook() => LocalEpub.parse(
@@ -67,8 +132,12 @@ void main() {
         first.measuredLines.length,
         greaterThan(first.paintedLines.length),
       );
-      final expected = first.measuredLines.map((l) => l.anchor!).toSet();
-      expect(expected.length, first.measuredLines.length);
+      final expected = first.measuredLines.map((l) => l.anchor!).toList();
+      expect(expected.toSet().length, expected.length);
+      final expectedGlyphs = actualGlyphBoxes(first)
+          .map((box) => (box.block, box.ordinal))
+          .toList();
+      expect(expectedGlyphs.length, greaterThan(1));
       final start = first.firstPaintedLine;
       final expectedLast = first.measuredLines.last.anchor;
       await tester.drag(page, const Offset(0, -240));
@@ -76,7 +145,8 @@ void main() {
       expect(measuredClip(tester).firstPaintedLine, start);
       expect(writes, isEmpty);
 
-      final seen = <EpubNativeFlowAnchor>{};
+      final seen = <EpubNativeFlowAnchor>[];
+      final seenGlyphs = <(int, int)>[];
       var finished = false;
       for (var i = 0; i < 100; i++) {
         final rendered = measuredClip(tester);
@@ -97,14 +167,25 @@ void main() {
           rendered.paintedBounds.height,
           lessThanOrEqualTo(rendered.size.height),
         );
-        for (final line in rendered.paintedLines) {
-          expect(seen.add(line.anchor!), isTrue, reason: 'duplicate line $i');
+        // Compare against the next source line, not merely a set union:
+        // no reordering, missing first line, or duplicate across turns.
+        expect(firstLine.anchor, expected[seen.length]);
+        final visibleGlyphs = visibleWholeGlyphBoxes(rendered);
+        expect(visibleGlyphs, isNotEmpty);
+        if (i > 0) {
+          final head = actualGlyphBoxes(rendered).firstWhere(
+            (box) => (box.block, box.ordinal) == visibleGlyphs.first,
+          );
+          expect(head.top, closeTo(0, .01));
         }
+        seenGlyphs.addAll(visibleGlyphs);
+        seen.addAll(rendered.paintedLines.map((line) => line.anchor!));
         await tester.drag(page, const Offset(-200, 0));
         await tester.pumpAndSettle();
       }
       expect(finished, isTrue);
       expect(seen, expected);
+      expect(seenGlyphs, expectedGlyphs);
       expect(writes, ['epub-v1:1']);
 
       await tester.drag(page, const Offset(200, 0));
@@ -112,6 +193,7 @@ void main() {
       final prior = measuredClip(tester);
       expect(prior.firstPaintedLine!.section, 0);
       expect(prior.paintedLines.last.anchor, expectedLast);
+      expect(visibleWholeGlyphBoxes(prior).last, expectedGlyphs.last);
       expect(tester.takeException(), isNull);
     });
   }
@@ -141,12 +223,60 @@ void main() {
         current.paintedLines.map((line) => line.anchor),
         contains(target!.anchor),
       );
+      // Confirm the original UTF-16 source glyph, not just a marker returned
+      // by locateEpubNativeLine, is inside the painted viewport.
+      final paragraphs = <RenderParagraph>[];
+      void visit(RenderObject object) {
+        if (object is RenderParagraph) {
+          paragraphs.add(object);
+          return;
+        }
+        object.visitChildren(visit);
+      }
+
+      visit(current.content.currentContext!.findRenderObject()!);
+      final paragraph = paragraphs[marker.block];
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(
+          baseOffset: marker.utf16,
+          extentOffset: marker.utf16 + 1,
+        ),
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      expect(boxes, isNotEmpty);
+      for (final box in boxes) {
+        expect(
+          paragraph.localToGlobal(Offset(0, box.top), ancestor: current).dy,
+          greaterThanOrEqualTo(-.01),
+        );
+        expect(
+          paragraph.localToGlobal(Offset(0, box.bottom), ancestor: current).dy,
+          lessThanOrEqualTo(current.paintedBounds.height + .01),
+        );
+      }
+      expect(visibleWholeGlyphBoxes(current), isNotEmpty);
       expect(writes, isEmpty);
     }
 
     await showEpubControls(tester);
     expect(find.byTooltip('Aparência da leitura'), findsOneWidget);
     expect(measuredClip(tester).size.height, lessThan(originalHeight));
+    containsMarker();
+
+    // Change the book's font size through the real appearance control.
+    await tester.tap(find.byTooltip('Aparência da leitura'));
+    await tester.pumpAndSettle();
+    final fontSlider = find.byWidgetPredicate(
+      (widget) => widget is Slider && widget.min == 14 && widget.max == 34,
+    );
+    expect(fontSlider, findsOneWidget);
+    await tester.ensureVisible(fontSlider);
+    await tester.pumpAndSettle();
+    tester.widget<Slider>(fontSlider).onChanged!(24);
+    await tester.pumpAndSettle();
+    expect(find.text('Tamanho do texto: 24'), findsOneWidget);
+    Navigator.of(tester.element(fontSlider)).pop();
+    await tester.pumpAndSettle();
     containsMarker();
 
     // Accessibility scale and landscape both change the true RenderParagraph
