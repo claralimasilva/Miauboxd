@@ -1142,18 +1142,16 @@ $manifest
 
       final readingSection = find.byKey(const PageStorageKey('epub-text-1'));
       final readingScroll = find
-          .descendant(
-            of: readingSection,
-            matching: find.byType(Scrollable),
-          )
+          .descendant(of: readingSection, matching: find.byType(Scrollable))
           .first;
       final prose = find.descendant(
         of: readingSection,
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Text &&
-              (widget.data ?? widget.textSpan?.toPlainText() ?? '')
-                  .contains('AAAA AAAA AAAA AAAA AAAA'),
+              (widget.data ?? widget.textSpan?.toPlainText() ?? '').contains(
+                'AAAA AAAA AAAA AAAA AAAA',
+              ),
         ),
       );
       expect(prose, findsOneWidget);
@@ -1162,11 +1160,13 @@ $manifest
       // reading viewport before exercising the renderer swap.
       await tester.drag(readingSection, const Offset(0, -350));
       await tester.pumpAndSettle();
-      for (var attempt = 0;
-          attempt < 5 &&
-              tester.getTopLeft(prose).dy >
-                  tester.getTopLeft(readingSection).dy - 8;
-          attempt++) {
+      for (
+        var attempt = 0;
+        attempt < 5 &&
+            tester.getTopLeft(prose).dy >
+                tester.getTopLeft(readingSection).dy - 8;
+        attempt++
+      ) {
         await tester.drag(readingSection, const Offset(0, -160));
         await tester.pumpAndSettle();
       }
