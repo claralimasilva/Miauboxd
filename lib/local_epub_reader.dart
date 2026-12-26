@@ -10,7 +10,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart'
     as reader_gestures
-    show PointerDeviceKind, PointerDownEvent, PointerEvent, PointerMoveEvent;
+    show
+        DragStartBehavior,
+        PointerDeviceKind,
+        PointerDownEvent,
+        PointerEvent,
+        PointerMoveEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show RenderAbstractViewport, RenderParagraph, ScrollDirection;
@@ -26,6 +31,7 @@ import 'epub_renderer_host_android.dart';
 import 'epub_renderer_host_stub.dart'
     if (dart.library.js_interop) 'epub_renderer_host_web.dart';
 import 'cloud_backup.dart';
+import 'epub_native_paginated_viewport.dart';
 import 'epub_reading_viewport.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
@@ -1796,6 +1802,8 @@ class EpubReadingPage extends StatefulWidget {
     EpubSectionTarget? target, {
     bool strictFontAssets = false,
     EpubSnapshotTheme? theme,
+    EpubSnapshotTextSizes? textSizes,
+    double Function(LocalEpubBlock, Map<String, Object>)? sizeForBlock,
     EpubSnapshotBlockStyle Function(
       LocalEpubBlock block,
       Map<String, Object> css,
@@ -1804,6 +1812,7 @@ class EpubReadingPage extends StatefulWidget {
   }) {
     final parts = <EpubSanitizedPart>[];
     final genericFamilies = <int, String>{};
+    final blockSizes = <int, double>{};
     for (final (text, block, css) in page.parts) {
       final role = switch (block) {
         LocalEpubBlock.prose => EpubSnapshotRole.prose,
@@ -1830,6 +1839,8 @@ class EpubReadingPage extends StatefulWidget {
               .where(EpubRendererSnapshot.genericFamilies.contains)
               .firstOrNull;
       if (generic != null) genericFamilies[parts.length] = generic;
+      final size = sizeForBlock?.call(block, css);
+      if (size != null) blockSizes[parts.length] = size;
       parts.add((
         text: text,
         role: role,
@@ -1844,6 +1855,8 @@ class EpubReadingPage extends StatefulWidget {
       fallbackFamilies: genericFamilies,
       target: target,
       theme: theme,
+      textSizes: textSizes,
+      blockSizes: blockSizes,
     );
   }
 
@@ -1864,6 +1877,7 @@ class EpubReadingPage extends StatefulWidget {
     this.loadAndroidPreviewBook,
     this.androidPreviewHostForTesting,
     this.strictAndroidPreview = false,
+    this.nativePageFitForTesting = false,
   });
 
   final String title;
@@ -1884,6 +1898,10 @@ class EpubReadingPage extends StatefulWidget {
   )?
   androidPreviewHostForTesting;
   final bool strictAndroidPreview;
+  // The isolated renderer and exact persisted anchors need their own contract
+  // before this candidate may be exposed in production.
+  @visibleForTesting
+  final bool nativePageFitForTesting;
   final String? volumePreferenceKey;
   final int? volumeOwnerRevision;
   final String? initialLocation;
@@ -1990,11 +2008,24 @@ class _ToggleEpubControls extends Intent {
 class _EpubReadingPageState extends State<EpubReadingPage>
     with WidgetsBindingObserver {
   late final List<_EpubPage> _basePages = _paginate(widget.book);
+  bool get _nativePageFit =>
+      widget.nativePageFitForTesting &&
+      widget.experimentalIsolatedHost == null &&
+      widget.loadAndroidPreviewBook == null &&
+      widget.lookupPosition == null &&
+      widget.prepareSendPosition == null;
+  final _nativePagedSections = <int, GlobalKey<EpubNativePagedSectionState>>{};
+  EpubNativePageState? _nativePageState;
+  int? _nativeEnterAtEnd;
+  double _nativeDragDistance = 0;
   LocalEpub? _previewBook;
   List<_EpubPage>? _previewPages;
   bool _androidFontPreview = false;
   int _previewGeneration = 0;
   int? _previewAnchorRevision;
+  // Consent is an event, not just a coordinate: the same KOSync point may
+  // be requested again after scrolling within an isolated Android section.
+  int _explicitPositionRevision = 0;
   (int, int, int)? _previewEntryAnchor;
   int? _previewEntryRevision;
   int? _nativeKeysPage;
@@ -2498,9 +2529,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   Future<void> _chooseAppearance() async {
     final action = await showModalBottomSheet<_KoSyncReaderAction>(
       context: context,
-      // Preserve the normal sheet; the preview needs more room.
-      isScrollControlled: widget.loadAndroidPreviewBook != null,
-      showDragHandle: true,
+      // Keep modal focus and prevent accidental turns, but leave the text
+      // visible for a live preview of appearance changes.
+      isScrollControlled: true,
+      useSafeArea: true,
+      barrierColor: Colors.transparent,
+      enableDrag: false,
+      showDragHandle: false,
       builder: (context) => StatefulBuilder(
         builder: (context, refresh) {
           void change(VoidCallback edit) {
@@ -2533,16 +2568,45 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ],
           );
 
-          return SafeArea(
+          Widget halfSheet({required Widget child}) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: FractionallySizedBox(
+                key: const ValueKey('epub-appearance-viewport'),
+                heightFactor: 0.5,
+                alignment: Alignment.bottomCenter,
+                child: child,
+              ),
+            ),
+          );
+
+          return halfSheet(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Aparência da leitura',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            'Aparência da leitura',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Fechar aparência',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
                   ),
                   if (widget.lookupPosition != null)
                     ListTile(
@@ -2792,6 +2856,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_offerPosition());
       });
+    }
+  }
+
+  @override
+  void didChangeTextScaleFactor() {
+    // Flutter can compare MediaQueryData by its legacy scalar even when the
+    // nonlinear strategy changes. Re-read the current scaler for the active
+    // preview on a real platform accessibility event, without remounting it.
+    if (mounted && _usesOriginalFonts && _androidFontPreview) {
+      setState(() {});
     }
   }
 
@@ -3064,7 +3138,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (move != true || !valid(turns) || !_controller.hasClients) return;
     final changesSection = _page != target.$1;
     _previewAnchorRevision = _verticalPositionRevision;
-    setState(() => _syncTarget = target);
+    setState(() {
+      _syncTarget = target;
+      _explicitPositionRevision++;
+    });
     if (changesSection) {
       _indexTarget = target.$1;
       _go(target.$1);
@@ -3155,7 +3232,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _indexTarget = null;
     _centerToggle?.cancel();
     _selectedSections.clear();
-    setState(() => _page = index);
+    setState(() {
+      _page = index;
+      if (_nativePageFit) _nativePageState = null;
+    });
     if (_androidFontPreview) {
       _previewStatus.value = 'Aguardando confirmação do renderizador…';
     }
@@ -3167,6 +3247,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   void _go(int index) {
     if (index < 0 || index >= _pages.length || index == _page) return;
     _controller.jumpToPage(index);
+  }
+
+  void _turnPage(int delta) {
+    if (_nativePageFit) {
+      final section = _nativePagedSections[_page]?.currentState;
+      if (section == null || section.turn(delta)) return;
+      _nativeEnterAtEnd = delta < 0 ? _page - 1 : null;
+    }
+    _go(_page + delta);
   }
 
   Future<void> _chooseChapter() async {
@@ -3192,6 +3281,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
     if (!mounted || chosen == null || chosen == _page) return;
     _indexTarget = chosen;
+    if (_nativePageFit) _nativeEnterAtEnd = null;
     _go(chosen);
   }
 
@@ -3257,7 +3347,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
   }
 
-  Widget _pageText(BuildContext context, int index) {
+  Widget _pageText(BuildContext context, int index, double contentWidth) {
     final page = _pages[index];
     final theme = Theme.of(context);
     final style = theme.textTheme.bodyLarge?.copyWith(
@@ -3293,6 +3383,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       style,
                       theme.colorScheme,
                       allowColors,
+                      contentWidth,
+                      MediaQuery.textScalerOf(context),
                       _syncTarget?.$1 == index && _syncTarget?.$2 == part
                           ? _syncText
                           : null,
@@ -3303,6 +3395,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
   }
 
+  double _rawBlockSize(LocalEpubBlock role, Map<String, Object> css) =>
+      _font *
+      ((css['font-size'] as double?) ??
+          (role == LocalEpubBlock.heading ? 1.25 : 1.0));
+
   Widget _styledBlock(
     String text,
     LocalEpubBlock role,
@@ -3310,6 +3407,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     TextStyle? style,
     ColorScheme scheme,
     bool allowColors,
+    double contentWidth,
+    TextScaler scaler,
     Key? syncKey,
   ) {
     final ink = css['color'] as int?;
@@ -3348,7 +3447,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         (role == LocalEpubBlock.heading ? 700 : null);
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,
-      fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
+      fontSize: _rawBlockSize(role, css),
       fontWeight: weight == null
           ? null
           : FontWeight.values[(weight ~/ 100) - 1],
@@ -3363,7 +3462,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           : (css['line-height'] as num?)?.toDouble() ?? _spacing,
     );
     double margin(String edge, [double fallback = 0]) =>
-        (css['margin-$edge'] as num?)?.toDouble() ?? fallback;
+        LocalBookCss.resolveMargin(
+          css['margin-$edge'],
+          fontSize: scaler.scale(_rawBlockSize(role, css)),
+          contentWidth: contentWidth,
+          limit: 96,
+          fallback: fallback,
+        );
     final displayed = role == LocalEpubBlock.listItem ? '• $text' : text;
     final isProse = role == LocalEpubBlock.prose;
     final continuation = css['miau-continuation'] == true;
@@ -3441,7 +3546,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           preferenceKey: widget.volumePreferenceKey,
           ownerRevision: widget.volumeOwnerRevision,
           onTurn: (delta) {
-            if (_controller.hasClients) _go(_page + delta);
+            if (_controller.hasClients) _turnPage(delta);
           },
           builder: _readerScaffold,
         ),
@@ -3458,10 +3563,23 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       builder: (context, viewport) {
         final edges =
             _edgeTurns && viewport.maxWidth >= safeLeft + safeRight + 220;
+        void startDrag(DragStartDetails _) => _nativeDragDistance = 0;
+        void updateDrag(DragUpdateDetails details) =>
+            _nativeDragDistance += details.primaryDelta ?? 0;
+        void endDrag(DragEndDetails _) {
+          if (_nativeDragDistance.abs() > 40 &&
+              !_selectedSections.contains(_page) &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            _turnPage(_nativeDragDistance < 0 ? 1 : -1);
+          }
+        }
+
         Widget tapTarget({required int direction, required Widget child}) {
-          // These translucent siblings enter the arena before the text, but
-          // accept only taps. The text below still gets native long presses,
-          // drag selection on desktop, and scroll recognition.
+          // These translucent siblings enter the arena before SelectionArea.
+          // Its eager touch horizontal recognizer otherwise wins over the
+          // enclosing reader. Only in the gated page-fit mode claim touch
+          // horizontal drags here; leave long presses, desktop selection
+          // and vertical scrolling to the existing recognizers.
           return GestureDetector(
             key: switch (direction) {
               -1 => const ValueKey('epub-turn-left'),
@@ -3471,6 +3589,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             behavior: HitTestBehavior.translucent,
             supportedDevices: const {reader_gestures.PointerDeviceKind.touch},
             excludeFromSemantics: true,
+            dragStartBehavior: reader_gestures.DragStartBehavior.down,
+            onHorizontalDragStart: _nativePageFit ? startDrag : null,
+            onHorizontalDragUpdate: _nativePageFit ? updateDrag : null,
+            onHorizontalDragEnd: _nativePageFit ? endDrag : null,
             onTapUp: (details) {
               if (ModalRoute.of(context)?.isCurrent != true) return;
               if (_selectedSections.contains(_page)) {
@@ -3480,7 +3602,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               }
               if (direction != 0) {
                 _centerToggle?.cancel();
-                if (_controller.hasClients) _go(_page + direction);
+                if (_controller.hasClients) _turnPage(direction);
                 return;
               }
               final width = edges
@@ -3501,7 +3623,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           );
         }
 
-        return Listener(
+        final readingArea = Listener(
           onPointerDown: _watchTouchDown,
           onPointerMove: _watchTouchMove,
           onPointerUp: _finishTouch,
@@ -3531,13 +3653,25 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ],
           ),
         );
+        if (!_nativePageFit) return readingArea;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          supportedDevices: reader_gestures.PointerDeviceKind.values
+              .where((kind) => kind != reader_gestures.PointerDeviceKind.touch)
+              .toSet(),
+          onHorizontalDragStart: startDrag,
+          onHorizontalDragUpdate: updateDrag,
+          onHorizontalDragEnd: endDrag,
+          child: readingArea,
+        );
       },
     );
   }
 
-  Widget _bookPages() => PageView.builder(
+  Widget _bookPages(TextScaler scaler) => PageView.builder(
     controller: _controller,
     itemCount: _pages.length,
+    physics: _nativePageFit ? const NeverScrollableScrollPhysics() : null,
     onPageChanged: _changed,
     itemBuilder: (context, index) => LayoutBuilder(
       key: ValueKey('epub-section-$index'),
@@ -3545,6 +3679,35 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final side = _sideMargin
             .clamp(0.0, constraints.maxWidth / 6)
             .toDouble();
+        final contentWidth = math.min(
+          680.0,
+          math.max(0.0, constraints.maxWidth - 2 * side),
+        );
+        if (_nativePageFit) {
+          if (index != _page) return const SizedBox.shrink();
+          return EpubNativePagedSection(
+            key: _nativePagedSections.putIfAbsent(index, GlobalKey.new),
+            section: index,
+            startAtEnd: _nativeEnterAtEnd == index,
+            onChanged: (value) {
+              if (mounted && index == _page && _nativePageState != value) {
+                setState(() => _nativePageState = value);
+              }
+            },
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(side, _topMargin, side, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: _pageText(context, index, contentWidth),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         final fallback = EpubReadingViewport(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notice) {
@@ -3567,7 +3730,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   constraints: const BoxConstraints(maxWidth: 680),
                   child: Align(
                     alignment: Alignment.topLeft,
-                    child: _pageText(context, index),
+                    child: _pageText(context, index, contentWidth),
                   ),
                 ),
               ),
@@ -3592,12 +3755,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 _bottomMargin != _defaultBottomMargin)) {
           return fallback;
         }
-        if (androidPreviewActive &&
-            MediaQuery.textScalerOf(context).scale(_font) != _font) {
+        // Flutter's TextScaler can be nonlinear on Android. Measure both
+        // native sizes independently; never force the user's scale to 1.
+        final textSizes = androidPreviewActive
+            ? (body: scaler.scale(_font), heading: scaler.scale(_font * 1.25))
+            : null;
+        if (textSizes != null &&
+            !EpubRendererSnapshot.validTextSizes(textSizes)) {
           _reportPreview(
             index,
             generation,
-            'Escala de acessibilidade ativa; leitura normal mantida.',
+            'Escala fora dos limites do renderizador; leitura normal mantida.',
           );
           return fallback;
         }
@@ -3629,7 +3797,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               ? 0.0
               : rawIndent.clamp(0.0, maxIndent).toDouble();
           double edgeMargin(String edge, [double defaultValue = 0]) =>
-              (css['margin-$edge'] as num?)?.toDouble() ?? defaultValue;
+              LocalBookCss.resolveMargin(
+                css['margin-$edge'],
+                fontSize: scaler.scale(_rawBlockSize(role, css)),
+                contentWidth: contentWidth,
+                limit: 96,
+                fallback: defaultValue,
+              );
           final isProse = role == LocalEpubBlock.prose;
           final continuation = css['miau-continuation'] == true;
           final blockBottom = edgeMargin('bottom', _font * 0.65);
@@ -3652,7 +3826,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             leftMargin: isProse
                 ? 0.0
                 : edgeMargin('left').clamp(0.0, 12.0).toDouble(),
-            lineHeight: lineHeight?.clamp(1.2, 2.2).toDouble(),
+            lineHeight: lineHeight?.clamp(1.0, 2.2).toDouble(),
             ink: honorsColor ? candidateInk.toARGB32() : null,
             paper: honorsColor && paper != null
                 ? candidatePaper.toARGB32()
@@ -3685,6 +3859,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   paper: theme.scaffoldBackgroundColor.toARGB32(),
                   dark: theme.brightness == Brightness.dark,
                 )
+              : null,
+          textSizes: textSizes,
+          sizeForBlock: androidPreviewActive
+              ? (role, css) => scaler.scale(_rawBlockSize(role, css))
               : null,
           styleForBlock: androidPreviewActive ? blockStyle : null,
         );
@@ -3771,6 +3949,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 onScroll,
                 onTap,
                 onStatus: onStatus,
+                explicitTargetRevision: _explicitPositionRevision,
+                stillAllowed: () =>
+                    mounted &&
+                    index == _page &&
+                    generation == _previewGeneration &&
+                    widget.positionStillValid?.call() != false,
               );
             }
             return host?.call(context, section, fallback, onScroll, onTap) ??
@@ -3785,8 +3969,23 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     BuildContext context, {
     required bool top,
     required Widget child,
+    double? maxHeight,
   }) {
     final reduced = MediaQuery.disableAnimationsOf(context);
+    // Native-candidate chrome may exceed a tiny accessible landscape viewport.
+    // Keep the controls reachable in their own scroll area, not in the body.
+    if (maxHeight != null) {
+      final scrollable = SingleChildScrollView(child: child);
+      // At the final fallback boundary, changing the footer's height would
+      // move maxScrollExtent and revoke the very condition that shows Finish.
+      // Reserve the same available chrome height for both actions.
+      child = top
+          ? ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: scrollable,
+            )
+          : SizedBox(height: maxHeight, child: scrollable);
+    }
     return TweenAnimationBuilder<double>(
       key: ValueKey(top ? 'epub-chrome-header' : 'epub-chrome-footer'),
       tween: Tween<double>(begin: 0, end: _controlsVisible ? 1 : 0),
@@ -3814,7 +4013,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Widget _readerScaffold(BuildContext context, Widget? volumeSettings) {
-    final end = _page == _pages.length - 1;
+    final end =
+        _page == _pages.length - 1 &&
+        (!_nativePageFit || _nativePageState?.canFinish == true);
     final chapterIndex = _pages[_page].chapter;
     final theme = Theme.of(context);
     final parts = _pages[_page].parts;
@@ -3836,6 +4037,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               _animatedReadingBar(
                 context,
                 top: true,
+                maxHeight: _nativePageFit && viewport.maxHeight < 360
+                    ? viewport.maxHeight * .3
+                    : null,
                 child: Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,
@@ -3908,13 +4112,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                           .clamp(0.0, viewport.maxHeight / 4)
                           .toDouble(),
                     ),
-                    child: _touchReadingAreas(context, _bookPages()),
+                    child: _touchReadingAreas(
+                      context,
+                      _bookPages(MediaQuery.textScalerOf(context)),
+                    ),
                   ),
                 ),
               ),
               _animatedReadingBar(
                 context,
                 top: false,
+                maxHeight: _nativePageFit && viewport.maxHeight < 360
+                    ? viewport.maxHeight * .3
+                    : null,
                 child: Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,
@@ -3927,7 +4137,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       children: [
                         IconButton(
                           tooltip: 'Página anterior',
-                          onPressed: _page == 0 ? null : () => _go(_page - 1),
+                          onPressed:
+                              _page == 0 &&
+                                  (!_nativePageFit ||
+                                      _nativePageState?.hasPrevious != true)
+                              ? null
+                              : () => _turnPage(-1),
                           icon: const Icon(Icons.chevron_left_rounded),
                         ),
                         Expanded(
@@ -3942,6 +4157,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                               onPressed: _saving
                                   ? null
                                   : () async {
+                                      if (_nativePageFit &&
+                                          _nativePagedSections[_page]
+                                                  ?.currentState
+                                                  ?.canFinishNow !=
+                                              true) {
+                                        return;
+                                      }
                                       await _write(100);
                                       if (context.mounted && !_saveError) {
                                         Navigator.pop(context);
@@ -3956,7 +4178,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                         else
                           IconButton(
                             tooltip: 'Próxima página',
-                            onPressed: () => _go(_page + 1),
+                            onPressed: () => _turnPage(1),
                             icon: const Icon(Icons.chevron_right_rounded),
                           ),
                       ],

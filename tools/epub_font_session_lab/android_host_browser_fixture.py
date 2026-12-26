@@ -3,21 +3,38 @@ from pathlib import Path
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-f=FontBuilder(1000,isTTF=True)
-f.setupGlyphOrder(['.notdef','A'])
-f.setupCharacterMap({65:'A'})
-p=TTGlyphPen(None); empty=p.glyph()
-p=TTGlyphPen(None)
-p.moveTo((0,0)); p.lineTo((720,0)); p.lineTo((720,650)); p.lineTo((0,650)); p.closePath()
-f.setupGlyf({'.notdef':empty,'A':p.glyph()})
-f.setupHorizontalMetrics({'.notdef':(760,0),'A':(760,0)})
-f.setupHorizontalHeader(ascent=900,descent=-200)
-f.setupNameTable({'familyName':'MiauLicensedFixture','styleName':'Regular','uniqueFontIdentifier':'MiauLicensedFixture','fullName':'MiauLicensedFixture','psName':'MiauLicensedFixture'})
-f.setupOS2(sTypoAscender=900,sTypoDescender=-200,usWinAscent=900,usWinDescent=200,fsType=4)
-f.setupPost()
-mem=io.BytesIO(); f.save(mem)
+def synthetic_face(label, permission, advance):
+    f=FontBuilder(1000,isTTF=True)
+    f.setupGlyphOrder(['.notdef','A'])
+    f.setupCharacterMap({65:'A'})
+    p=TTGlyphPen(None); empty=p.glyph()
+    p=TTGlyphPen(None)
+    p.moveTo((0,0)); p.lineTo((advance-40,0)); p.lineTo((advance-40,650)); p.lineTo((0,650)); p.closePath()
+    f.setupGlyf({'.notdef':empty,'A':p.glyph()})
+    f.setupHorizontalMetrics({'.notdef':(advance,0),'A':(advance,0)})
+    f.setupHorizontalHeader(ascent=900,descent=-200)
+    f.setupNameTable({'familyName':label,'styleName':'Regular','uniqueFontIdentifier':label,'fullName':label,'psName':label})
+    f.setupOS2(sTypoAscender=900,sTypoDescender=-200,usWinAscent=900,usWinDescent=200,fsType=permission)
+    f.setupPost()
+    mem=io.BytesIO(); f.save(mem)
+    return base64.b64encode(mem.getvalue()).decode()
 
-payload = {"parts":[{"tag":"p","text":"AAAA","alias":"MiauFace1","weight":400} for _ in range(30)],"fonts":[{"alias":"MiauFace1","bytes":base64.b64encode(mem.getvalue()).decode(),"permission":4,"weight":400}],"target":{"block":23,"utf16":1}}
+# Two temporary chapter-label faces plus an editable body face. The nonlinear
+# sizes have already been resolved by Flutter; the Android host uses CSS px.
+fonts = [
+    {"alias": f"MiauFace{i}", "bytes": synthetic_face(f"MiauSynthetic{i}", permission, advance),
+     "permission": permission, "weight": 400}
+    for i, permission, advance in [(1,4,760), (2,4,640), (3,8,520)]
+]
+parts = [{"tag":"p","text":"AAAA","alias":f"MiauFace{i}","weight":400} for i in (1,2)]
+parts += [{"tag":"h2","text":"AAAA","alias":"MiauFace2","weight":400}]
+parts += [{"tag":"p","text":"AAAA","alias":"MiauFace3","weight":400} for _ in range(30)]
+payload = {
+    "parts": parts, "fonts": fonts, "target": {"block":23,"utf16":1},
+    "theme": {"fontSize":24,"effectiveBodySize":48,"effectiveHeadingSize":55.5,
+              "lineHeight":1.8,"sideMargin":18,"topMargin":8,"ink":0xff000000,
+              "paper":0xffffffff,"dark":False},
+}
 payload = base64.b64encode(json.dumps(payload).encode()).decode()
 script = """
 const status = document.querySelector('#status');

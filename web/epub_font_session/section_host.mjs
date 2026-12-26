@@ -24,6 +24,7 @@ export function mountIsolatedSection(container, localDocument, snapshot, callbac
   frame.style.visibility = 'hidden';
   frame.srcdoc = localDocument;
   let offered = false, ready = false, closed = false, removed = false;
+  let pendingReflow = null;
   const destroy = () => {
     if (removed) return;
     removed = true;
@@ -48,6 +49,12 @@ export function mountIsolatedSection(container, localDocument, snapshot, callbac
       ready = true;
       frame.style.visibility = 'visible';
       callbacks.ready?.(detail);
+    } else if (type === 'miau:reflowResult' && ready) {
+      if (pendingReflow !== null && detail?.id === pendingReflow &&
+          typeof detail.applied === 'boolean') {
+        pendingReflow = null;
+        callbacks.reflowResult?.(detail.id, detail.applied);
+      }
     } else if (type === 'miau:userScroll' && offered) {
       callbacks.userScroll?.();
     } else if (type === 'miau:singleTap' && ready) {
@@ -72,5 +79,12 @@ export function mountIsolatedSection(container, localDocument, snapshot, callbac
   }, 2500);
   window.addEventListener('message', onMessage);
   container.append(frame);
+  close.reflow = (id, expires, appearance) => {
+    if (closed || !ready || !Number.isSafeInteger(id) || id < 1) return false;
+    pendingReflow = id;
+    frame.contentWindow.postMessage({type: 'miau:reflow', id, expires,
+      theme: appearance.theme, parts: appearance.parts}, '*');
+    return true;
+  };
   return close;
 }

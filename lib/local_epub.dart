@@ -768,9 +768,12 @@ LocalEpubChapter? _chapter(
 
   final candidates = <(String, String, List<String>, int)>[];
   for (final (path, css) in sheets) {
+    // A shared stylesheet can declare many unused faces before a title.
+    // Rank a wider bounded set by actual chapter use; byte/attempt and
+    // temporary-catalog limits still gate all font loading.
     for (final (name, hrefs, weight) in LocalBookCss.embeddedFaces(
       css,
-    ).take(8)) {
+    ).take(16)) {
       candidates.add((path, name, hrefs, weight));
     }
   }

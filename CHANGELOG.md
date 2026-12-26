@@ -1,5 +1,9 @@
 # Próxima versão
 
+- Quando o EPUB contém estilos compatíveis, o leitor respeita melhor o tamanho relativo dos títulos e o espaçamento declarado no livro, preservando a escala de texto de acessibilidade. O menu A abre em meia tela para acompanhar as alterações na leitura.
+
+- No leitor EPUB para Android, as fontes originais compatíveis também são oferecidas quando o tamanho do texto de acessibilidade está aumentado, sem mudar a preferência do aparelho.
+
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.

@@ -1,3 +1,5 @@
+typedef LocalBookRelativeLength = ({double amount, bool percent});
+
 /// Parses a bounded CSS subset into inert, typed values. No browser or URLs.
 class LocalBookCss {
   static const maxSheetBytes = 24 * 1024;
@@ -220,6 +222,15 @@ class LocalBookCss {
         ),
       );
     }
+    // Resolve relative font-size against the *parent* once, after cascade.
+    final ownSize = result['font-size'];
+    if (ownSize is LocalBookRelativeLength) {
+      final inheritedSize = inherited['font-size'];
+      final parentSize = inheritedSize is double ? inheritedSize : 1.0;
+      result['font-size'] = (parentSize * ownSize.amount)
+          .clamp(0.5, 3.0)
+          .toDouble();
+    }
     return result;
   }
 
@@ -249,10 +260,7 @@ class LocalBookCss {
       final raw = line.substring(separator + 1).trim().toLowerCase();
       if (raw.length > 120) continue;
       if (key == 'margin') {
-        final lengths = raw
-            .split(RegExp(r'\s+'))
-            .map((part) => _length(part, 24))
-            .toList();
+        final lengths = raw.split(RegExp(r'\s+')).map(_marginLength).toList();
         if (lengths.isEmpty || lengths.length > 4 || lengths.contains(null)) {
           continue;
         }
@@ -281,6 +289,7 @@ class LocalBookCss {
               .whereType<String>()
               .firstOrNull,
         'font-weight' => _fontWeight(raw),
+        'font-size' => _fontSize(raw),
         'text-align' =>
           const {
                 'left',
@@ -297,7 +306,7 @@ class LocalBookCss {
         'margin-top' ||
         'margin-bottom' ||
         'margin-left' ||
-        'margin-right' => _length(raw, 24),
+        'margin-right' => _marginLength(raw),
         _ => null,
       };
       if (value != null) {
@@ -341,7 +350,50 @@ class LocalBookCss {
         .firstMatch(value);
     if (match == null) return null;
     final number = double.parse(match[1]!);
-    return (match[2] == '%' ? number / 100 : number).clamp(1.2, 2.2).toDouble();
+    final ratio = match[2] == '%' ? number / 100 : number;
+    return ratio < 1.0 ? 1.2 : ratio.clamp(1.0, 2.2).toDouble();
+  }
+
+  // Keep these lengths inert, not CSS strings. Percent margins are relative
+  // to containing-block width; em margins use the element's actual font size.
+  static LocalBookRelativeLength? _relative(String value) {
+    final match = RegExp(r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)$')
+        .firstMatch(value);
+    if (match == null) return null;
+    final percent = match[2] == '%';
+    final amount = double.parse(match[1]!) / (percent ? 100 : 1);
+    return (amount: amount, percent: percent);
+  }
+
+  static LocalBookRelativeLength? _fontSize(String value) {
+    final length = _relative(value);
+    if (length == null || length.amount < 0.5 || length.amount > 3) {
+      return null;
+    }
+    return length;
+  }
+
+  static Object? _marginLength(String value) {
+    final length = _relative(value);
+    if (length == null) return _length(value, 24);
+    if (length.amount > (length.percent ? 0.5 : 4.0)) return null;
+    return length;
+  }
+
+  static double resolveMargin(
+    Object? value, {
+    required double fontSize,
+    required double contentWidth,
+    required double limit,
+    double fallback = 0,
+  }) {
+    final pixels = switch (value) {
+      LocalBookRelativeLength length =>
+        length.amount * (length.percent ? contentWidth : fontSize),
+      num number => number.toDouble(),
+      _ => fallback,
+    };
+    return pixels.clamp(0.0, limit).toDouble();
   }
 
   static double? _length(String value, double max) {
