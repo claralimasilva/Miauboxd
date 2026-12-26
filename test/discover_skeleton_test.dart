@@ -18,8 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 // BookCatalog tests). Keep every other request on the original MockClient and
 // count every synthetic book chart dispatch as well.
 class _ImmediateBookCharts extends BookCatalog {
-  _ImmediateBookCharts(http.Client client, {this.onBookRequest})
-    : super(client, specializedSources: true);
+  _ImmediateBookCharts(super.client, {this.onBookRequest})
+    : super(specializedSources: true);
 
   final void Function()? onBookRequest;
 
