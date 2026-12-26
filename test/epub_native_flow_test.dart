@@ -68,7 +68,8 @@ class _TestViewportState extends State<_TestViewport> {
 
   EpubNativeFlowAnchor? get firstVisible {
     for (final line in lines) {
-      if (line.bottom > epubNativeGeometryEpsilon && line.top < viewport.size.height) {
+      if (line.bottom > epubNativeGeometryEpsilon &&
+          line.top < viewport.size.height) {
         return line.anchor;
       }
     }
@@ -185,7 +186,8 @@ void main() {
       final sheet = planEpubNativeSheet(relative, viewportHeight);
       expect(sheet.unavailable, isFalse);
       for (final line in relative) {
-        if (line.top >= -epubNativeGeometryEpsilon && line.bottom <= sheet.clipBottom + epubNativeGeometryEpsilon) {
+        if (line.top >= -epubNativeGeometryEpsilon &&
+            line.bottom <= sheet.clipBottom + epubNativeGeometryEpsilon) {
           visible.add(line.anchor!.utf16);
         }
       }
@@ -206,7 +208,10 @@ void main() {
     expect(sheet.next!.anchor, line(2, 40.001, 60).anchor);
     expect(sheet.clipBottom, closeTo(40.001, 0.0001));
     // A substantive overlap still cannot be split safely.
-    expect(planEpubNativeSheet([line(0, 0, 20.5), line(1, 20, 40)], 42).unavailable, isTrue);
+    expect(
+      planEpubNativeSheet([line(0, 0, 20.5), line(1, 20, 40)], 42).unavailable,
+      isTrue,
+    );
   });
 
   test('an impossible viewport is distinct from an unknown layout', () {
@@ -256,7 +261,8 @@ void main() {
           allMeasured.addAll(measured.map((line) => line.anchor!));
           final visibleLines = measured.where(
             (line) =>
-                line.top >= -epubNativeGeometryEpsilon && line.bottom <= sheet.clipBottom + epubNativeGeometryEpsilon,
+                line.top >= -epubNativeGeometryEpsilon &&
+                line.bottom <= sheet.clipBottom + epubNativeGeometryEpsilon,
           );
           expect(visibleLines, isNotEmpty);
           for (final line in visibleLines) {

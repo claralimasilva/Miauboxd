@@ -214,7 +214,8 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   }
 
   void _reportSheet(_Layout layout, int index) {
-    final aligned = (_scroll.offset - layout.sheets[index].offset).abs() <=
+    final aligned =
+        (_scroll.offset - layout.sheets[index].offset).abs() <=
         epubNativeGeometryEpsilon;
     _report((
       hasPrevious: index > 0 || !aligned,
@@ -448,7 +449,8 @@ class EpubNativePageClipBox extends RenderProxyBox {
   EpubNativeFlowAnchor? get visibleSourceLine {
     final top = offset();
     for (final line in _measureLines()) {
-      if (line.bottom > top + epubNativeGeometryEpsilon && line.top < top + size.height) {
+      if (line.bottom > top + epubNativeGeometryEpsilon &&
+          line.top < top + size.height) {
         return line.anchor;
       }
     }
@@ -472,7 +474,9 @@ class EpubNativePageClipBox extends RenderProxyBox {
           .toList();
       final plan = planEpubNativeSheet(relative, size.height);
       if (plan.unavailable) return null;
-      final first = relative.firstWhere((line) => line.bottom > epubNativeGeometryEpsilon);
+      final first = relative.firstWhere(
+        (line) => line.bottom > epubNativeGeometryEpsilon,
+      );
       if (first.anchor == null) return null;
       sheets.add(_Sheet(start, plan.clipBottom, first.anchor!));
       final next = plan.next;
@@ -496,7 +500,10 @@ class EpubNativePageClipBox extends RenderProxyBox {
               .where(
                 (line) =>
                     line.top >= sheet.offset - epubNativeGeometryEpsilon &&
-                    line.bottom <= sheet.offset + sheet.clipBottom + epubNativeGeometryEpsilon,
+                    line.bottom <=
+                        sheet.offset +
+                            sheet.clipBottom +
+                            epubNativeGeometryEpsilon,
               )
               .toList();
     // Reflow may leave the old offset between sheets for one frame. Suppress

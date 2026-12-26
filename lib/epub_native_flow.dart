@@ -183,7 +183,11 @@ int? _lineOffset(RenderParagraph paragraph, String text, ui.Rect band) {
   // Carets on a wrapped boundary can resolve to a neighboring line. Fall
   // back to the rendered glyph selections, not an invented character page.
   if (candidate == null) {
-    for (var offset = 0; offset < text.length; offset = _runeEnd(text, offset)) {
+    for (
+      var offset = 0;
+      offset < text.length;
+      offset = _runeEnd(text, offset)
+    ) {
       if (inBand(offset)) {
         candidate = offset;
         break;
