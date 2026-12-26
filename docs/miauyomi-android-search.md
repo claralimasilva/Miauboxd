@@ -3,7 +3,7 @@
 O contrato do receptor é o PR Miauyomi #28, HEAD c2ff95704e49f78bd8ae04ee97b184b341d5ff05.
 A ação na ficha envia o nome da obra, mesmo quando há um ID público, após confirmação. O contrato de baixo nível ainda aceita ID qualificado (AniList, MAL, Kitsu). IDs são chaves para pesquisa e não comprovam vínculo ou edição. Não há ação open, mutação, login, dados de conta ou fallback de busca. O retorno positivo informa apenas o despacho aceito pelo Android.
 
-A política do emissor exige pacote app.clarals.mangaswipe, versão mínima 89 (2.0.6), um único certificado atual com SHA-256 exato, e Activity exportada e habilitada que responda à ação e URI de pesquisa v1. Versão antiga, aplicativo ausente, assinatura divergente ou rota indisponível retornam false.
+A política do emissor exige pacote app.clarals.mangaswipe, versão mínima 89 (2.0.6), um único certificado atual com SHA-256 exato, e Activity exportada e habilitada que responda à ação e URI de pesquisa v1. O método nativo retorna um estado de despacho tipado, não um booleano: `update_required`, `not_found`, `untrusted` ou `route_unavailable` distinguem essas falhas, e apenas `dispatched` indica que o Android aceitou o Intent. O helper Flutter de compatibilidade considera somente despacho positivo como sucesso.
 
 ## Proveniência do certificado
 
