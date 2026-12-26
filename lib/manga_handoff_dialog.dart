@@ -49,8 +49,9 @@ Future<T?> _showOwnerScopedMangaDialog<T>({
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     builder: (_) => ValueListenableBuilder<int>(
       valueListenable: revision,
-      builder: (context, value, _) =>
-          value == owner && active() ? builder(context) : const SizedBox.shrink(),
+      builder: (context, value, _) => value == owner && active()
+          ? builder(context)
+          : const SizedBox.shrink(),
     ),
   );
   void ownerChanged() {
@@ -87,12 +88,15 @@ Future<MediaEntry?> showMangaHandoffChoice({
       for (final entry in matches)
         SimpleDialogOption(
           onPressed: () {
-            if (revision.value == owner && active()) Navigator.pop(context, entry);
+            if (revision.value == owner && active())
+              Navigator.pop(context, entry);
           },
           child: Text(
-            [entry.title, entry.bookAuthor, entry.id]
-                .where((value) => value.isNotEmpty)
-                .join(' · '),
+            [
+              entry.title,
+              entry.bookAuthor,
+              entry.id,
+            ].where((value) => value.isNotEmpty).join(' · '),
           ),
         ),
     ],
@@ -181,7 +185,8 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
       failed = true;
     }
     if (!mounted || !widget.active()) return;
-    final local = widget.library()
+    final local = widget
+        .library()
         .where(
           (entry) =>
               (isDiscoverComic(entry) &&
@@ -263,18 +268,15 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
               if (!widget.active()) return;
               final title = _query.text.trim();
               if (title.isEmpty) return;
-              Navigator.pop(
-                context,
-                (
-                  entry: MediaEntry(
-                    id: DateTime.now().microsecondsSinceEpoch.toString(),
-                    title: title,
-                    kind: MediaKind.book,
-                    platforms: const ['Quadrinhos'],
-                  ),
-                  fromLibrary: false,
+              Navigator.pop(context, (
+                entry: MediaEntry(
+                  id: DateTime.now().microsecondsSinceEpoch.toString(),
+                  title: title,
+                  kind: MediaKind.book,
+                  platforms: const ['Quadrinhos'],
                 ),
-              );
+                fromLibrary: false,
+              ));
             },
             child: const Text('Criar personalizado'),
           ),
