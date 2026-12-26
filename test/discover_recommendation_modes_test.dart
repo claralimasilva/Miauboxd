@@ -115,11 +115,15 @@ void main() {
     // All categories + one chart remains a horizontal shelf.
     expect(find.byType(DiscoverHorizontalShelf), findsWidgets);
 
-    final category = find.byTooltip('Escolher categoria');
+    // The mode chooser also uses the same tooltip. The first filter
+    // selects an int category; never tap the String chart menu here.
+    final category = find.byType(PopupMenuButton<int>);
     await tester.ensureVisible(category);
     await tester.tap(category.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Séries').last);
+    final seriesOption = find.widgetWithText(PopupMenuItem<int>, 'Séries');
+    expect(seriesOption, findsOneWidget);
+    await tester.tap(seriesOption);
     await tester.pumpAndSettle();
     expect(find.text('Séries — para você'), findsOneWidget);
     expect(find.byType(DiscoverHorizontalShelf), findsNothing);

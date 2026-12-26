@@ -5,11 +5,38 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/catalog_screen.dart';
 import 'package:miauboxd/catalog.dart';
+import 'package:miauboxd/book_catalog.dart';
 import 'package:miauboxd/loading_skeleton.dart';
 import 'package:miauboxd/library.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// The raw BookCatalog has a real-time provider throttle. These widget
+// fixtures exercise navigation and explicit search, not that queue (covered by
+// BookCatalog tests). Keep every other request on the original MockClient and
+// count every synthetic book chart dispatch as well.
+class _ImmediateBookCharts extends BookCatalog {
+  _ImmediateBookCharts(http.Client client, {this.onBookRequest})
+    : super(client, specializedSources: true);
+
+  final void Function()? onBookRequest;
+
+  @override
+  Future<List<BookEdition>> discover(BookDiscovery chart, {int page = 1}) async {
+    onBookRequest?.call();
+    return [];
+  }
+}
+
+Catalog _immediateBookCatalog(
+  http.Client client, {
+  void Function()? onBookRequest,
+}) => Catalog(
+  client,
+  books: _ImmediateBookCharts(client, onBookRequest: onBookRequest),
+);
 
 Future<void> _choosePopular(WidgetTester tester) async {
   await tester.tap(find.byTooltip('Filtros').hitTestable());
@@ -80,9 +107,10 @@ void main() {
   testWidgets(
     'returning to discovery keeps loaded results without new requests',
     (tester) async {
+      SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
       var calls = 0;
-      final catalog = Catalog(
+      final catalog = _immediateBookCatalog(
         MockClient((_) async {
           calls++;
           return http.Response(
@@ -90,6 +118,7 @@ void main() {
             200,
           );
         }),
+        onBookRequest: () => calls++,
       );
       final controller = PageController();
       await tester.pumpWidget(
@@ -110,9 +139,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final initial = calls;
       await _choosePopular(tester);
       expect(find.text('Cached Anime'), findsOneWidget);
-      final initial = calls;
+      expect(calls, initial);
       expect(initial, greaterThan(0));
       controller.jumpToPage(1);
       await tester.pumpAndSettle();
@@ -128,9 +158,10 @@ void main() {
   testWidgets('discovery searches only after explicit submission', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     var calls = 0;
-    final catalog = Catalog(
+    final catalog = _immediateBookCatalog(
       MockClient((_) async {
         calls++;
         return http.Response(
@@ -138,6 +169,7 @@ void main() {
           200,
         );
       }),
+      onBookRequest: () => calls++,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -152,6 +184,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final initial = calls;
+    expect(initial, greaterThan(0));
     await tester.enterText(find.byType(TextField).first, 'Anime');
     await tester.pump(const Duration(seconds: 2));
     expect(calls, initial);
@@ -165,9 +198,10 @@ void main() {
   testWidgets('slow anime section does not show a global progress bar', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({'tmdb': 'test', 'rawg': 'test'});
     final pending = Completer<http.Response>();
-    final catalog = Catalog(
+    final catalog = _immediateBookCatalog(
       MockClient((request) async {
         if (request.url.host == 'graphql.anilist.co') return pending.future;
         return http.Response('{"results":[]}', 200);
@@ -187,7 +221,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    // All-mode now has more earlier shelves. Find the pending anime section
+    // rather than assuming it was mounted on the first viewport.
+    final scroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('discover')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final animeSkeleton = find.byKey(
+      const ValueKey('discover-skeleton:anime:false:'),
+    );
+    await tester.scrollUntilVisible(animeSkeleton, 300, scrollable: scroll);
+    expect(animeSkeleton.hitTestable(), findsOneWidget);
     expect(find.byType(DiscoverSkeleton), findsWidgets);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     pending.complete(
       http.Response(
         '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Anime"},"episodes":12}]}}}',
@@ -195,6 +243,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(animeSkeleton, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     catalog.client.close();
   });
