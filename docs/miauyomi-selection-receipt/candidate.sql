@@ -9,6 +9,36 @@ create function miauboxd_private.miauyomi_edition_generation(owner_id uuid, targ
 returns text language sql stable security invoker set search_path = ''
 as $fn$ select null::text $fn$;
 
+-- Disposable consent epochs; a re-enable never resurrects a receipt/link.
+alter table miauboxd_private.miauyomi_match_consent add column epoch bigint not null default 1;
+alter table miauboxd_private.miauyomi_progress_consent add column epoch bigint not null default 1;
+create function miauboxd_private.bump_miauyomi_consent_epoch()
+returns trigger language plpgsql security invoker set search_path = '' as $fn$
+begin
+  new.epoch := case when old.enabled is distinct from new.enabled then old.epoch + 1 else old.epoch end;
+  return new;
+end
+$fn$;
+revoke all on function miauboxd_private.bump_miauyomi_consent_epoch() from public;
+create trigger match_consent_epoch before update on miauboxd_private.miauyomi_match_consent
+for each row execute function miauboxd_private.bump_miauyomi_consent_epoch();
+create trigger progress_consent_epoch before update on miauboxd_private.miauyomi_progress_consent
+for each row execute function miauboxd_private.bump_miauyomi_consent_epoch();
+grant execute on function miauboxd_private.lock_miauyomi_progress(text,text) to miauboxd_match_consent_writer;
+create or replace function public.miauboxd_miauyomi_match_consent_v1(p_enabled boolean)
+returns boolean language plpgsql volatile security definer set search_path = ''
+as $fn$
+declare
+  owner_id uuid := miauboxd_private.lock_miauyomi_progress('miauboxd','miauboxd_miauyomi_match_consent_v1');
+begin
+  if p_enabled is null then raise invalid_parameter_value; end if;
+  insert into miauboxd_private.miauyomi_match_consent(user_id, enabled)
+  values (owner_id, p_enabled)
+  on conflict (user_id) do update set enabled=excluded.enabled, changed_at=now();
+  return p_enabled;
+end
+$fn$;
+
 -- Only the SHA-256 of a receipt is stored. A receipt is used once link_id is set.
 create table miauboxd_private.miauyomi_selection_receipts (
   receipt_hash bytea primary key,
@@ -19,6 +49,8 @@ create table miauboxd_private.miauyomi_selection_receipts (
   record_id text not null,
   edition_hash bytea not null,
   generation text,
+  match_epoch bigint not null,
+  progress_epoch bigint not null,
   expires_at timestamptz not null,
   link_id uuid
 );
@@ -26,7 +58,8 @@ create index on miauboxd_private.miauyomi_selection_receipts (user_id, work_key)
 alter table miauboxd_private.miauyomi_selection_receipts enable row level security;
 revoke all on miauboxd_private.miauyomi_selection_receipts
   from public, anon, authenticated, service_role;
-alter table miauboxd_private.miauyomi_work_links add column generation text;
+alter table miauboxd_private.miauyomi_work_links add column generation text,
+  add column match_epoch bigint, add column progress_epoch bigint;
 
 -- The lookup owner issues receipts, the progress writer consumes them.
 grant select, insert, delete on miauboxd_private.miauyomi_selection_receipts
@@ -93,10 +126,20 @@ declare
   candidate record;
   target record;
   token text;
+  current_match_epoch bigint;
+  current_progress_epoch bigint;
 begin
   perform miauboxd_private.require_miauyomi_progress(owner_id);
   if p_work_key is null or p_work_key !~ '^[0-9a-f]{64}$' then
     raise invalid_parameter_value;
+  end if;
+
+  select c.epoch into current_match_epoch from miauboxd_private.miauyomi_match_consent c
+  where c.user_id = owner_id and c.enabled;
+  select c.epoch into current_progress_epoch from miauboxd_private.miauyomi_progress_consent c
+  where c.user_id = owner_id and c.enabled;
+  if current_match_epoch is null or current_progress_epoch is null then
+    raise insufficient_privilege using message = 'Monitor consent required';
   end if;
 
   -- A new lookup supersedes unused receipts of the same work. A rejected
@@ -134,12 +177,12 @@ begin
       receipt_expires_at := clock_timestamp() + interval '5 minutes';
       insert into miauboxd_private.miauyomi_selection_receipts(
         receipt_hash, user_id, client_id, session_id, work_key, record_id,
-        edition_hash, generation, expires_at)
+        edition_hash, generation, match_epoch, progress_epoch, expires_at)
       values (sha256(convert_to(token, 'UTF8')), owner_id,
         auth.jwt()->>'client_id', auth.jwt()->>'session_id', p_work_key,
         candidate.record_id, target.edition_hash,
         miauboxd_private.miauyomi_edition_generation(owner_id, candidate.record_id),
-        receipt_expires_at);
+        current_match_epoch, current_progress_epoch, receipt_expires_at);
       selection_receipt := token;
     end if;
     return next;
@@ -179,7 +222,9 @@ begin
      or receipt.client_id is distinct from auth.jwt()->>'client_id'
      or receipt.session_id is distinct from auth.jwt()->>'session_id'
      or receipt.work_key is distinct from p_work_key
-     or receipt.expires_at <= clock_timestamp() then
+     or receipt.expires_at <= clock_timestamp()
+     or receipt.match_epoch is distinct from (select c.epoch from miauboxd_private.miauyomi_match_consent c where c.user_id = owner_id and c.enabled)
+     or receipt.progress_epoch is distinct from (select c.epoch from miauboxd_private.miauyomi_progress_consent c where c.user_id = owner_id and c.enabled) then
     raise sqlstate 'PT409' using message = 'Monitor selection unavailable';
   end if;
 
@@ -196,13 +241,14 @@ begin
     raise sqlstate 'PT409' using message = 'Monitor selection unavailable';
   end if;
 
-  select l.link_id, l.record_id, l.edition_hash, l.generation into link
+  select l.link_id, l.record_id, l.edition_hash, l.generation, l.match_epoch, l.progress_epoch into link
   from miauboxd_private.miauyomi_work_links l
   where l.user_id = owner_id and l.work_key = p_work_key;
   if found then
     -- Also serves the retry of a used receipt, which must yield its own link.
     if link.record_id = receipt.record_id and link.edition_hash = receipt.edition_hash
        and link.generation = receipt.generation
+       and link.match_epoch = receipt.match_epoch and link.progress_epoch = receipt.progress_epoch
        and (receipt.link_id is null or receipt.link_id = link.link_id) then
       update miauboxd_private.miauyomi_selection_receipts r set link_id = link.link_id
       where r.receipt_hash = receipt.receipt_hash;
@@ -216,8 +262,8 @@ begin
   end if;
 
   insert into miauboxd_private.miauyomi_work_links(
-    user_id, work_key, record_id, edition_hash, generation)
-  values (owner_id, p_work_key, receipt.record_id, receipt.edition_hash, receipt.generation)
+    user_id, work_key, record_id, edition_hash, generation, match_epoch, progress_epoch)
+  values (owner_id, p_work_key, receipt.record_id, receipt.edition_hash, receipt.generation, receipt.match_epoch, receipt.progress_epoch)
   returning link_id into link;
   update miauboxd_private.miauyomi_selection_receipts r set link_id = link.link_id
   where r.receipt_hash = receipt.receipt_hash;
@@ -242,7 +288,7 @@ begin
      or p_chapter_label is null or length(p_chapter_label) > 160
      or btrim(p_chapter_label) = '' then raise invalid_parameter_value; end if;
 
-  select l.record_id, l.edition_hash, l.generation into link
+  select l.record_id, l.edition_hash, l.generation, l.match_epoch, l.progress_epoch into link
   from miauboxd_private.miauyomi_work_links l
   where l.user_id = owner_id and l.link_id = p_link_id;
   if not found then raise sqlstate 'PT409' using message = 'Monitor link unavailable'; end if;
@@ -250,6 +296,9 @@ begin
   select t.edition_hash into current_edition
   from miauboxd_private.miauyomi_progress_target(owner_id, link.record_id) t;
   if not found or current_edition is distinct from link.edition_hash
+     or link.match_epoch is null or link.progress_epoch is null
+     or link.match_epoch is distinct from (select c.epoch from miauboxd_private.miauyomi_match_consent c where c.user_id = owner_id and c.enabled)
+     or link.progress_epoch is distinct from (select c.epoch from miauboxd_private.miauyomi_progress_consent c where c.user_id = owner_id and c.enabled)
      or link.generation is null
      or miauboxd_private.miauyomi_edition_generation(owner_id, link.record_id)
         is distinct from link.generation then

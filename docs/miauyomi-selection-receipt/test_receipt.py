@@ -130,6 +130,10 @@ def verify():
         assert call('POST', path, boxd, {'p_enabled': False}) == (200, False)
         denied(confirm(yomi, receipt))
         assert call('POST', path, boxd, {'p_enabled': True}) == (200, True)
+        rejected(confirm(yomi, receipt))
+        receipt = issue(yomi)
+        # An idempotent enable does not invalidate a new selection.
+        assert call('POST', path, boxd, {'p_enabled': True}) == (200, True)
     sql(f"update auth.oauth_consents set revoked_at=now() where client_id='{base.client(1)}' "
         f"and user_id='{base.owner(1)}'")
     denied(confirm(yomi, receipt))
@@ -146,6 +150,16 @@ def verify():
 
     chapter = {'p_link_id': link, 'p_chapter_key': 'b' * 64, 'p_chapter_label': 'Capítulo 1'}
     assert call('POST', base.CHAPTER, yomi, chapter) == (200, True)
+
+    # A previously confirmed link cannot resume after either consent changes.
+    for path in (MATCH_CONSENT, base.CONSENT):
+        assert call('POST', path, boxd, {'p_enabled': False}) == (200, False)
+        assert call('POST', base.CHAPTER, yomi, chapter)[0] in (403, 409)
+        assert call('POST', path, boxd, {'p_enabled': True}) == (200, True)
+        assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
+        rejected(confirm(yomi, receipt))
+        fresh = issue(yomi)
+        rejected(confirm(yomi, fresh), 'Monitor link unavailable')
 
     # A used receipt cannot bring back a removed link.
     sql(f'delete from {LINKS}')

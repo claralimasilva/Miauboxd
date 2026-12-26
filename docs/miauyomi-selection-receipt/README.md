@@ -40,6 +40,8 @@ SHA-256 dele, numa tabela privada, junto de:
 | Geração | `miauyomi_edition_generation`, hoje sempre nula |
 | Validade | 5 minutos |
 
+Cada recibo e vínculo guarda a época de ambos os consentimentos. Os dois RPCs de consentimento usam o mesmo lock por conta. Desativar e reativar invalida definitivamente recibos e vínculos anteriores; um enable repetido sem mudança mantém a época. Vínculo antigo permanece registrado e não é substituído silenciosamente: a interface de desvinculação/revínculo explícito ainda precisa ser implementada sem apagar histórico. Revogação OAuth e restauração hospedada continuam fora da prova.
+
 Registro com ID duplicado, ou alterado durante a consulta, volta sem recibo.
 Recibo desconhecido, alheio, vencido ou desatualizado tem a mesma resposta.
 
