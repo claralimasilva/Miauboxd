@@ -107,4 +107,62 @@ void main() {
     await show(tester, phrase, 550);
     expect(chosen(tester, phrase), TextAlign.start);
   });
+
+  for (final (width, scale) in [
+    (360.0, 1.0),
+    (1100.0, 1.0),
+    (320.0, 2.3),
+  ]) {
+    testWidgets('entry synopsis uses actual paragraph width at $width/$scale', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(fontFamily: 'Nunito'),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<MediaEntry>(
+                  context: context,
+                  builder: (_) => EntryDialog(
+                    kind: MediaKind.film,
+                    entry: MediaEntry(
+                      id: 'synopsis-width',
+                      title: 'Filme de teste',
+                      kind: MediaKind.film,
+                      status: MediaStatus.planned,
+                      synopsis: text,
+                    ),
+                    isSaved: true,
+                  ),
+                ),
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+
+      final synopsis = find.byType(AdaptiveSynopsisText);
+      expect(synopsis, findsOneWidget);
+      final paragraph = find.text(text);
+      expect(paragraph, findsOneWidget);
+      await tester.ensureVisible(paragraph);
+      await tester.pumpAndSettle();
+      final measuredWidth =
+          tester.widget<AdaptiveSynopsisText>(synopsis).availableWidth;
+      expect(measuredWidth, closeTo(tester.getSize(paragraph).width, 0.1));
+      expect(tester.widget<Text>(paragraph).data, text);
+      if (scale > 1.5) {
+        expect(chosen(tester, text), TextAlign.start);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
