@@ -1,0 +1,171 @@
+// Reader QA only: no production bootstrap, library, account or storage.
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'local_epub.dart';
+import 'local_epub_reader.dart';
+
+void main() => runApp(const ReaderQaApp());
+
+const _sha = String.fromEnvironment('READER_QA_SHA');
+const _picker = MethodChannel('com.clara.miauboxd.readerqa/picker');
+const _maxBytes = 32 * 1024 * 1024;
+
+class ReaderQaApp extends StatelessWidget {
+  const ReaderQaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Miauboxd Reader QA',
+    debugShowCheckedModeBanner: false,
+    locale: const Locale('pt', 'BR'),
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: const [Locale('pt', 'BR')],
+    theme: ThemeData(
+      colorSchemeSeed: const Color(0xffc65386),
+      fontFamily: 'Nunito',
+      textTheme: const TextTheme(titleLarge: TextStyle(fontFamily: 'Quicksand')),
+    ),
+    darkTheme: ThemeData(
+      brightness: Brightness.dark,
+      colorSchemeSeed: const Color(0xffc65386),
+      fontFamily: 'Nunito',
+      textTheme: const TextTheme(titleLarge: TextStyle(fontFamily: 'Quicksand')),
+    ),
+    home: const _ReaderQaHome(),
+  );
+}
+
+class _ReaderQaHome extends StatefulWidget {
+  const _ReaderQaHome();
+
+  @override
+  State<_ReaderQaHome> createState() => _ReaderQaHomeState();
+}
+
+class _ReaderQaHomeState extends State<_ReaderQaHome> {
+  Uint8List? _bytes;
+  LocalEpub? _book;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _select() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _bytes = null;
+      _book = null;
+      _error = null;
+    });
+    try {
+      final bytes = await _picker.invokeMethod<Uint8List>('pickEpub');
+      if (bytes == null || !mounted) return;
+      if (bytes.isEmpty || bytes.length > _maxBytes) {
+        throw const FormatException('Arquivo fora do limite.');
+      }
+      final book = await compute(LocalEpub.parse, bytes);
+      if (!mounted) return;
+      setState(() {
+        _bytes = bytes;
+        _book = book;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'Não foi possível abrir. Escolha um EPUB local válido de até 32 MiB.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _open({required bool nativePageFit}) async {
+    final bytes = _bytes;
+    final book = _book;
+    if (bytes == null || book == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => EpubReadingPage(
+            title: nativePageFit ? 'QA · Página nativa' : 'QA · Fontes Android',
+            book: book,
+            initialLocation: null,
+            onChange: (_, _) async {},
+            nativePageFitForTesting: nativePageFit,
+            // Mutually exclusive on purpose: native gate requires null host,
+            // preview loader and KOSync callbacks. Never inject a fake host.
+            loadAndroidPreviewBook: nativePageFit
+                ? null
+                : () => compute(LocalEpub.parseAttachmentForAndroidPreview,
+                    ('local.epub', bytes)),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Miauboxd Reader QA')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Teste isolado, sem conta ou conexão. A posição não é '
+              'sincronizada nem salva na biblioteca oficial.'),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _busy ? null : _select,
+            icon: const Icon(Icons.folder_open_rounded),
+            label: const Text('Escolher EPUB local (até 32 MiB)'),
+          ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null) Text(_error!),
+          if (_book != null) ...[
+            const SizedBox(height: 12),
+            Text(_book!.title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy ? null : () => _open(nativePageFit: true),
+              child: const Text('1 · Paginação nativa'),
+            ),
+            const Text('Teste viradas, fonte maior, margens e linhas completas. '
+                'Não usa o motor de fontes Android.'),
+            const SizedBox(height: 12),
+            FilledButton.tonal(
+              onPressed: _busy ? null : () => _open(nativePageFit: false),
+              child: const Text('2 · Fontes originais Android'),
+            ),
+            const Text('Teste título do capítulo, fonte do corpo e menu A. '
+                'Observe a confirmação do renderizador. Esta rota não usa '
+                'a nova paginação nativa.'),
+            TextButton.icon(
+              onPressed: _busy ? null : () => setState(() {
+                _bytes = null;
+                _book = null;
+              }),
+              icon: const Icon(Icons.clear),
+              label: const Text('Esquecer EPUB'),
+            ),
+          ],
+          const SizedBox(height: 20),
+          const SelectableText('Build: $_sha'),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  void dispose() {
+    _bytes = null;
+    _book = null;
+    super.dispose();
+  }
+}

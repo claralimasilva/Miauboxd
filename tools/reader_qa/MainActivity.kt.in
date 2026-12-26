@@ -1,0 +1,139 @@
+package com.clara.miauboxd.readerqa
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+
+/** QA-only launcher and one-shot local document picker. No persisted URI grants. */
+class MainActivity : FlutterActivity() {
+    private var picker: MethodChannel? = null
+    private var pending: MethodChannel.Result? = null
+    private var focusBars: ReaderFocusBars? = null
+    private var resumed = false
+    @Volatile private var disposed = false
+    companion object {
+        private const val REQUEST_EPUB = 431
+        private const val MAX_BYTES = 32 * 1024 * 1024
+    }
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        engine.platformViewsController.registry.registerViewFactory(
+            "com.clara.miauboxd/epub_font_view",
+            EpubFontViewFactory(engine.dartExecutor.binaryMessenger),
+        )
+        focusBars = ReaderFocusBars(window, engine.dartExecutor.binaryMessenger).also {
+            it.resumed(resumed)
+            it.focused(hasWindowFocus())
+        }
+        picker = MethodChannel(
+            engine.dartExecutor.binaryMessenger,
+            "com.clara.miauboxd.readerqa/picker",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method != "pickEpub" || call.arguments != null) {
+                    result.notImplemented()
+                } else if (pending != null || disposed) {
+                    result.error("BUSY", "Seleção indisponível.", null)
+                } else {
+                    pending = result
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/epub+zip"
+                            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQUEST_EPUB)
+                    } catch (_: Exception) {
+                        pending = null
+                        result.error("PICKER", "Não foi possível abrir o seletor.", null)
+                    }
+                }
+            }
+        }
+    }
+
+    @Deprecated("Single-document QA picker uses Activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_EPUB) return
+        val result = pending ?: return
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            pending = null
+            result.success(null)
+            return
+        }
+        val clip = data?.clipData
+        if (uri.scheme != "content" || (clip != null &&
+                (clip.itemCount != 1 || clip.getItemAt(0).uri != uri))) {
+            pending = null
+            result.error("INPUT", "Escolha um documento local.", null)
+            return
+        }
+        Thread {
+            val bytes = try {
+                readEpub(uri)
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (!disposed && pending === result) {
+                    pending = null
+                    if (bytes == null) {
+                        result.error("INPUT", "EPUB local inválido ou maior que 32 MiB.", null)
+                    } else {
+                        result.success(bytes)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun readEpub(uri: Uri): ByteArray? {
+        return contentResolver.openInputStream(uri)?.use { stream ->
+            val out = ByteArrayOutputStream()
+            val chunk = ByteArray(64 * 1024)
+            while (!disposed) {
+                val count = stream.read(chunk)
+                if (count < 0) break
+                if (count == 0 || count > MAX_BYTES - out.size()) return null
+                out.write(chunk, 0, count)
+            }
+            if (disposed || out.size() == 0) null else out.toByteArray()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        focusBars?.resumed(true)
+    }
+
+    override fun onPause() {
+        resumed = false
+        focusBars?.resumed(false)
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        focusBars?.focused(hasFocus)
+    }
+
+    override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        disposed = true
+        pending = null
+        picker?.setMethodCallHandler(null)
+        picker = null
+        focusBars?.dispose()
+        focusBars = null
+        super.cleanUpFlutterEngine(engine)
+    }
+}

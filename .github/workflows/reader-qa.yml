@@ -1,0 +1,72 @@
+name: Isolated Reader QA APK
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/reader_qa/**'
+      - '.github/workflows/reader-qa.yml'
+permissions:
+  contents: read
+jobs:
+  offline-reader-qa:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: false
+      - name: Verify manifest policy fixtures
+        run: python3 -m unittest discover -s tools/reader_qa -p 'test_*.py'
+      - name: Stage only reviewed reader sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          STAGE="$RUNNER_TEMP/miauboxd-reader-qa"
+          python3 tools/reader_qa/stage.py "$STAGE" | tee "$RUNNER_TEMP/reader-qa-body.txt"
+          echo "STAGE=$STAGE" >> "$GITHUB_ENV"
+      - name: Build isolated AOT APK with disposable debug signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$STAGE"
+          flutter pub get
+          flutter build apk --release --no-pub --dart-define="READER_QA_SHA=$SOURCE_SHA"
+      - name: Verify actual APK, not just source manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$STAGE/build/app/outputs/flutter-apk/app-release.apk"
+          OUT="$RUNNER_TEMP/reader-qa-verified"
+          mkdir "$OUT"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)"
+          test -x "$APKSIGNER" && test -x "$APKANALYZER"
+          "$APKANALYZER" manifest print "$APK" > "$RUNNER_TEMP/reader-qa-manifest.xml"
+          "$APKANALYZER" resources xml --file /res/xml/readerqa_data_extraction.xml "$APK" > "$RUNNER_TEMP/reader-qa-backup.xml"
+          python3 tools/reader_qa/verify.py "$APK" "$GITHUB_WORKSPACE" "$SOURCE_SHA" "$RUNNER_TEMP/reader-qa-manifest.xml" "$RUNNER_TEMP/reader-qa-backup.xml" "$APKSIGNER" "$HOME/.android/debug.keystore" | tee "$OUT/verification.txt"
+          cp "$RUNNER_TEMP/reader-qa-manifest.xml" "$OUT/manifest.xml"
+          cp "$RUNNER_TEMP/reader-qa-backup.xml" "$OUT/backup-exclusion.xml"
+          cp "$RUNNER_TEMP/reader-qa-body.txt" "$OUT/reader-body.txt"
+          cp "$STAGE/pubspec.lock" "$OUT/qa-pubspec.lock"
+          cp "$APK" "$OUT/Miauboxd-Reader-QA-$SOURCE_SHA.apk"
+          (cd "$OUT" && sha256sum "Miauboxd-Reader-QA-$SOURCE_SHA.apk" > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miauboxd-Reader-QA-${{ env.SOURCE_SHA }}
+          path: ${{ runner.temp }}/reader-qa-verified/
+          if-no-files-found: error
+          retention-days: 7
