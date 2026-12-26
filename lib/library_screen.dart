@@ -745,6 +745,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         await chooseLocal(matches);
         return;
       }
+      if (!mounted || !active()) return;
       final selected = await showMangaHandoffLookup(
         context: context,
         revision: MiauCloud.localAccountRevision,
