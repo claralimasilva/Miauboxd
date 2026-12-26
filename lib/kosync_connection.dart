@@ -151,7 +151,7 @@ class KoSyncLocalSettings {
     final result = previous.then<T>((_) => action());
     final tail = result.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     _mutations[_key] = tail;
     unawaited(

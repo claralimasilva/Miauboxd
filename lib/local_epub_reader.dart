@@ -401,7 +401,7 @@ class EpubShelf {
         resumeSettings.isStableAt(resumeSettingsRevision) &&
         resumePrefs.getString(cloudLocalOwnerKey) == resumeOwner &&
         readerLease != null &&
-        store.koSyncLeaseGenerationCurrent(storageKey, readerLease!.generation);
+        store.koSyncLeaseGenerationCurrent(storageKey, readerLease.generation);
 
     Future<bool> resumeConnectionValid() async {
       if (lease == null ||
@@ -465,7 +465,7 @@ class EpubShelf {
       }
       cleanCandidate = KoSyncResumeBaseline.capture(
         token: resumeToken,
-        document: resumeDocument!,
+        document: resumeDocument,
         location: location,
         preview: preview,
       );
@@ -535,7 +535,7 @@ class EpubShelf {
           anchor != null &&
           document == resumeDocument &&
           resumeCredentials != null &&
-          credentials.sameConnection(resumeCredentials!) &&
+          credentials.sameConnection(resumeCredentials) &&
           credentials.autoResumeToken == resumeToken) {
         lastLookup = (destination: destination, preview: preview);
       }
@@ -3260,7 +3260,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         (await widget.mayAutoResume?.call(remote) ?? false);
     // Last synchronous gate: consent can be revoked while awaiting settings
     // or the SQLite lease, including between the future and its continuation.
-    if (!valid(turns) || (automatic && !autoStillValid())) {
+    if (!mounted || !valid(turns) || (automatic && !autoStillValid())) {
       return;
     }
     if (target == (_page, 0, 0)) {
