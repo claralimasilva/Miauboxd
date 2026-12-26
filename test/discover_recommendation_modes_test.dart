@@ -102,8 +102,18 @@ void main() {
     ]);
     await tester.tap(find.byTooltip('Filtros').hitTestable());
     await tester.pumpAndSettle();
+    Future<void> showFiltersAtTop() async {
+      final list = tester.widget<ListView>(
+        find.byKey(const PageStorageKey('discover')),
+      );
+      list.controller!.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+
     Future<void> chooseMode(String current, String next) async {
+      await showFiltersAtTop();
       final chooser = find.widgetWithText(PopupMenuButton<String>, current);
+      expect(chooser.hitTestable(), findsOneWidget);
       await tester.ensureVisible(chooser);
       await tester.tap(chooser.hitTestable());
       await tester.pumpAndSettle();
@@ -117,7 +127,9 @@ void main() {
 
     // The mode chooser also uses the same tooltip. The first filter
     // selects an int category; never tap the String chart menu here.
+    await showFiltersAtTop();
     final category = find.byType(PopupMenuButton<int>);
+    expect(category.hitTestable(), findsOneWidget);
     await tester.ensureVisible(category);
     await tester.tap(category.hitTestable());
     await tester.pumpAndSettle();

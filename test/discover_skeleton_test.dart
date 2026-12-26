@@ -236,7 +236,17 @@ void main() {
       const ValueKey('discover-skeleton:anime:false:'),
     );
     await tester.scrollUntilVisible(animeSkeleton, 300, scrollable: scroll);
-    expect(animeSkeleton.hitTestable(), findsOneWidget);
+    await tester.ensureVisible(animeSkeleton);
+    await tester.pump();
+    expect(pending.isCompleted, isFalse);
+    expect(animeSkeleton, findsOneWidget);
+    final skeletonRect = tester.getRect(animeSkeleton);
+    final viewportRect = tester.getRect(
+      find.byKey(const PageStorageKey('discover')),
+    );
+    expect(skeletonRect.width, greaterThan(0));
+    expect(skeletonRect.height, greaterThan(0));
+    expect(viewportRect.contains(skeletonRect.center), isTrue);
     expect(find.byType(DiscoverSkeleton), findsWidgets);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     pending.complete(
