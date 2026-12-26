@@ -126,7 +126,8 @@ void main() {
       expect(
         first.firstPaintedLine,
         isNotNull,
-        reason: 'initial geometry: ${first.measuredLines.take(12).toList()}; '
+        reason:
+            'initial geometry: ${first.measuredLines.take(12).toList()}; '
             'tight: ${actualGlyphBoxes(first).take(12).toList()}; '
             'middle: ${actualGlyphBoxes(first, heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle).take(12).toList()}',
       );
@@ -177,27 +178,33 @@ void main() {
         final section = tester.state<EpubNativePagedSectionState>(
           find.byType(EpubNativePagedSection),
         );
-        final scroll = tester.state<ScrollableState>(
-          find.descendant(
-            of: find.byType(EpubNativePagedSection),
-            matching: find.byType(Scrollable),
-          ).first,
-        ).position;
+        final scroll = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(EpubNativePagedSection),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
         expect(
           firstLine.anchor,
           expected[seen.length],
-          reason: 'sheet $i; scroll ${scroll.pixels}; '
+          reason:
+              'sheet $i; scroll ${scroll.pixels}; '
               'turns ${section.debugTurnRequests}; last ${section.debugLastTurn}',
         );
         final visibleGlyphs = visibleWholeGlyphBoxes(rendered);
         expect(visibleGlyphs, isNotEmpty);
         if (i > 0) {
-          final head = actualGlyphBoxes(
-            rendered,
-            heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
-          ).firstWhere(
-            (box) => (box.block, box.ordinal) == visibleGlyphs.first,
-          );
+          final head =
+              actualGlyphBoxes(
+                rendered,
+                heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
+              ).firstWhere(
+                (box) => (box.block, box.ordinal) == visibleGlyphs.first,
+              );
           expect(head.top, closeTo(0, .01));
         }
         seenGlyphs.addAll(visibleGlyphs);
