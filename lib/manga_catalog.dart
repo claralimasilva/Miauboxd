@@ -227,19 +227,41 @@ class MangaCatalog {
     return _searchAniList('', page: page);
   }
 
-  Future<List<MediaEntry>> _searchAniList(String q, {int page = 1}) async {
-    final declarations = q.isEmpty ? '' : r',$search:String';
-    final scope = q.isEmpty
-        ? 'sort:POPULARITY_DESC,format_not:NOVEL'
-        : r'search:$search';
+  /// One explicitly requested browse page. Unlike text search, browsing
+  /// follows the source's actual pagination and never fetches ahead.
+  Future<({List<MediaEntry> entries, bool hasNext})> browsePage({
+    required int page,
+    List<String> origins = const [],
+  }) => _aniListPage('', page: page, origins: origins);
+
+  Future<List<MediaEntry>> _searchAniList(String q, {int page = 1}) async =>
+      (await _aniListPage(q, page: page)).entries;
+
+  Future<({List<MediaEntry> entries, bool hasNext})> _aniListPage(
+    String q, {
+    required int page,
+    List<String> origins = const [],
+  }) async {
+    final declarations =
+        (q.isEmpty ? '' : r',$search:String') +
+        (origins.isEmpty ? '' : r',$origins:[CountryCode]');
+    final scope =
+        (q.isEmpty
+            ? 'sort:POPULARITY_DESC,format_not:NOVEL'
+            : r'search:$search') +
+        (origins.isEmpty ? '' : r',countryOfOrigin_in:$origins');
     final response = await _client
         .post(
           Uri.https('graphql.anilist.co', '/'),
           headers: const {'Content-Type': 'application/json'},
           body: jsonEncode({
             'query':
-                'query(\$page:Int$declarations){Page(page:\$page,perPage:10){media($scope,type:MANGA,isAdult:false){id idMal title{romaji english native} description format countryOfOrigin chapters volumes startDate{year} genres tags{name isMediaSpoiler} averageScore siteUrl coverImage{large} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}}}}}',
-            'variables': {'page': page, if (q.isNotEmpty) 'search': q},
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:10){pageInfo{hasNextPage} media($scope,type:MANGA,isAdult:false){id idMal title{romaji english native} description format countryOfOrigin chapters volumes startDate{year} genres tags{name isMediaSpoiler} averageScore siteUrl coverImage{large} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}}}}}',
+            'variables': {
+              'page': page,
+              if (q.isNotEmpty) 'search': q,
+              if (origins.isNotEmpty) 'origins': origins,
+            },
           }),
         )
         .timeout(timeout);
@@ -250,14 +272,20 @@ class MangaCatalog {
     if (decoded is! _JsonMap) {
       throw const FormatException('Invalid AniList page');
     }
-    final rows =
-        ((decoded['data'] as _JsonMap?)?['Page'] as _JsonMap?)?['media'];
+    final result = (decoded['data'] as _JsonMap?)?['Page'] as _JsonMap?;
+    final rows = result?['media'];
     if (rows is! List) throw const FormatException('Invalid AniList page');
-    return rows
-        .whereType<_JsonMap>()
-        .map(_parseAniListManga)
-        .whereType<MediaEntry>()
-        .toList();
+    final info = result?['pageInfo'];
+    return (
+      entries: rows
+          .whereType<_JsonMap>()
+          .map(_parseAniListManga)
+          .whereType<MediaEntry>()
+          .toList(),
+      hasNext: info is _JsonMap && info['hasNextPage'] is bool
+          ? info['hasNextPage'] as bool
+          : rows.isNotEmpty,
+    );
   }
 
   MediaEntry? _parseAniListManga(_JsonMap row) {
