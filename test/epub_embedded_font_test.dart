@@ -1212,6 +1212,13 @@ $manifest
 
       scaler.value = const _NonlinearReaderScaler();
       await tester.pumpAndSettle();
+      // Flutter 3.50.3 compares MediaQueryData with the legacy estimate.
+      // Model the platform accessibility event as well: the estimate stays
+      // at 2, but the actual nonlinear scaling curve changed.
+      final beforeScaleEvent = snapshots.length;
+      tester.binding.handleTextScaleFactorChanged();
+      await tester.pumpAndSettle();
+      expect(snapshots.length, greaterThan(beforeScaleEvent));
       expect(
         find.byKey(const ValueKey('isolated-preview-active')),
         findsOneWidget,
@@ -1299,6 +1306,15 @@ $manifest
       await tester.tap(toggle.hitTestable());
       await tester.pumpAndSettle();
       expect(previewLoads, 2);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      final disposedSnapshotCount = snapshots.length;
+      tester.binding.handleTextScaleFactorChanged();
+      await tester.pumpAndSettle();
+      expect(snapshots.length, disposedSnapshotCount);
+      expect(tester.takeException(), isNull);
+      expect(written, isEmpty);
     },
   );
 

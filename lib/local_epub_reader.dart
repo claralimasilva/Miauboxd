@@ -2839,6 +2839,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   @override
+  void didChangeTextScaleFactor() {
+    // Flutter can compare MediaQueryData by its legacy scalar even when the
+    // nonlinear strategy changes. Re-read the current scaler for the active
+    // preview on a real platform accessibility event, without remounting it.
+    if (mounted && _usesOriginalFonts && _androidFontPreview) {
+      setState(() {});
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
@@ -3596,7 +3606,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
   }
 
-  Widget _bookPages() => PageView.builder(
+  Widget _bookPages(TextScaler scaler) => PageView.builder(
     controller: _controller,
     itemCount: _pages.length,
     onPageChanged: _changed,
@@ -3659,7 +3669,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         }
         // Flutter's TextScaler can be nonlinear on Android. Measure both
         // native sizes independently; never force the user's scale to 1.
-        final scaler = MediaQuery.textScalerOf(context);
         final textSizes = androidPreviewActive
             ? (body: scaler.scale(_font), heading: scaler.scale(_font * 1.25))
             : null;
@@ -3995,7 +4004,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                           .clamp(0.0, viewport.maxHeight / 4)
                           .toDouble(),
                     ),
-                    child: _touchReadingAreas(context, _bookPages()),
+                    child: _touchReadingAreas(
+                      context,
+                      _bookPages(MediaQuery.textScalerOf(context)),
+                    ),
                   ),
                 ),
               ),
