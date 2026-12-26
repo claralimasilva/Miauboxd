@@ -580,7 +580,8 @@ class MangaCatalog {
       }
     }
 
-    if (fetched == null) return entry;
+    // Provider metadata is usable only if it confirms the requested identity.
+    if (fetched == null || !sameCatalogWork(entry, fetched)) return entry;
     var source = entry.source.isNotEmpty ? entry.source : fetched.source;
     final usedTenrai =
         isTenraiSource(fetched.source) &&

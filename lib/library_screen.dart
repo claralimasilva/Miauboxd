@@ -663,14 +663,19 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       _pendingWorkLink = null;
       widget.onSharedDestinationConsumed?.call();
-      final existing = items
-          .where(
-            (item) =>
-                item.kind == work.kind &&
-                catalogIdentifiers(item).contains(work.id),
-          )
-          .firstOrNull;
-      await edit(existing ?? work, null, null, existing == null);
+      if (work.kind == MediaKind.book &&
+          (isMangaWorkLinkId(work.id) || work.id == 'miauyomi:lookup')) {
+        await _openMangaWorkLink(work);
+      } else {
+        final existing = items
+            .where(
+              (item) =>
+                  item.kind == work.kind &&
+                  catalogIdentifiers(item).contains(work.id),
+            )
+            .firstOrNull;
+        await edit(existing ?? work, null, null, existing == null);
+      }
     } on MissingPluginException {
       // Native links are unavailable in this build.
     } catch (error) {
@@ -680,6 +685,97 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
     } finally {
       _readingWorkLink = false;
+    }
+  }
+
+  Future<void> _openMangaWorkLink(MediaEntry work) async {
+    final owner = MiauCloud.localAccountRevision.value;
+    bool active() =>
+        mounted &&
+        owner == MiauCloud.localAccountRevision.value &&
+        !_openingEntry &&
+        !savingProgress &&
+        !settingsOpen &&
+        !_settingsRouteOpen;
+    final client = ApiCacheClient(
+      http.Client(),
+      widget.prefs,
+      isCancelled: () => !active(),
+    );
+    Future<void> chooseLocal(List<MediaEntry> matches) async {
+      if (!active()) return;
+      final selected = await showMangaHandoffChoice(
+        context: context,
+        revision: MiauCloud.localAccountRevision,
+        owner: owner,
+        active: active,
+        matches: matches,
+      );
+      if (!active() || selected == null) return;
+      final current = currentMangaHandoffLocal(items, selected);
+      if (current != null) await edit(current);
+    }
+
+    try {
+      final catalog = Catalog(client);
+      final resolved = await resolveMangaWorkLink(
+        work,
+        items,
+        (entry) => catalog.details(entry),
+      );
+      if (!active()) return;
+      // Re-read the current library after the public lookup.
+      final identity = resolved.candidate ?? work;
+      var matches = items
+          .where(
+            (entry) =>
+                sameCatalogWork(entry, identity) ||
+                resolved.existing.any(
+                  (known) =>
+                      entry.id == known.id && sameCatalogWork(entry, known),
+                ),
+          )
+          .toList();
+      if (matches.length == 1) {
+        final current = currentMangaHandoffLocal(items, matches.single);
+        if (active() && current != null) await edit(current);
+        return;
+      }
+      if (matches.length > 1) {
+        await chooseLocal(matches);
+        return;
+      }
+      if (!mounted || !active()) return;
+      final selected = await showMangaHandoffLookup(
+        context: context,
+        revision: MiauCloud.localAccountRevision,
+        owner: owner,
+        active: active,
+        title: work.title,
+        suggestion: resolved.candidate,
+        library: () => active() ? List.of(items) : const [],
+        search: (term) => active()
+            ? catalog.discoverComics(term)
+            : Future.value(const <MediaEntry>[]),
+      );
+      if (!active() || selected == null) return;
+      if (selected.fromLibrary) {
+        // An explicit local row identifies one record, not a shared catalog
+        // alias. Never silently select a different record or create a new one.
+        final current = currentMangaHandoffLocal(items, selected.entry);
+        if (current != null) await edit(current);
+        return;
+      }
+      matches = items
+          .where((entry) => sameCatalogWork(entry, selected.entry))
+          .toList();
+      if (matches.length > 1) {
+        await chooseLocal(matches);
+        return;
+      }
+      if (active()) await edit(matches.firstOrNull ?? selected.entry);
+    } finally {
+      client.close();
     }
   }
 
