@@ -60,6 +60,49 @@ void main() {
       ['new', 'other'],
     );
   });
+  test('recommendation distinguishes preference evidence from provider order', () {
+    MediaEntry series(String id, String genre, {double rating = 0}) =>
+        MediaEntry(
+          id: id,
+          title: id,
+          kind: MediaKind.series,
+          rating: rating,
+          genres: [genre],
+        );
+    final generic = series('generic', 'Drama');
+    final match = series('match', 'Terror');
+    final known = series('known', 'Terror', rating: 5);
+    final memo = DiscoverModelMemo();
+    final noEvidence = recommendDiscoverResult(
+      [generic, match],
+      [],
+      adaptive: false,
+    );
+    expect(noEvidence.entries, [generic, match]);
+    expect(noEvidence.personalized, isFalse);
+    final sameKindOnly = recommendDiscoverResult(
+      [generic, match],
+      [series('unmatched', 'Comédia', rating: 5)],
+      adaptive: false,
+    );
+    expect(sameKindOnly.entries, [generic, match]);
+    expect(sameKindOnly.personalized, isFalse);
+    final withEvidence = recommendDiscoverResult(
+      [generic, known, match],
+      [known],
+      memo: memo,
+    );
+    expect(withEvidence.entries, [match, generic]);
+    expect(withEvidence.personalized, isTrue);
+    final changedLibrary = recommendDiscoverResult(
+      [generic, match],
+      [series('new-known', 'Drama', rating: 5)],
+      memo: memo,
+    );
+    expect(changedLibrary.entries, [generic, match]);
+    expect(changedLibrary.personalized, isTrue);
+  });
+
   test(
     'subscription filter excludes purchases and accepts provider aliases',
     () {

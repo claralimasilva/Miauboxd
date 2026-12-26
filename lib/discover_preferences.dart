@@ -114,6 +114,24 @@ List<MediaEntry> recommendDiscover(
   DiscoverModelMemo? memo,
   Set<String> favoriteArtists = const {},
 }) {
+  return recommendDiscoverResult(
+    candidates,
+    library,
+    adaptive: adaptive,
+    memo: memo,
+    favoriteArtists: favoriteArtists,
+  ).entries;
+}
+
+/// Report whether preference evidence actually distinguished the available
+/// candidates. A tied score is just the provider's original ordering.
+({List<MediaEntry> entries, bool personalized}) recommendDiscoverResult(
+  Iterable<MediaEntry> candidates,
+  Iterable<MediaEntry> library, {
+  bool adaptive = true,
+  DiscoverModelMemo? memo,
+  Set<String> favoriteArtists = const {},
+}) {
   final known = library.toList();
   final ids = known.expand((entry) => [entry.id, ...entry.externalIds]).toSet();
   final model = adaptive
@@ -174,5 +192,8 @@ List<MediaEntry> recommendDiscover(
     final diff = scores[b]!.compareTo(scores[a]!);
     return diff == 0 ? order[a]!.compareTo(order[b]!) : diff;
   });
-  return result;
+  final personalized =
+      scores.length > 1 &&
+      scores.values.any((value) => (value - scores.values.first).abs() > 1e-9);
+  return (entries: result, personalized: personalized);
 }

@@ -11,6 +11,17 @@ import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+Future<void> _choosePopular(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Filtros').hitTestable());
+  await tester.pumpAndSettle();
+  final chooser = find.widgetWithText(PopupMenuButton<String>, 'Todos os modos');
+  await tester.ensureVisible(chooser);
+  await tester.tap(chooser.hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Populares').last);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('discovery poster shows only title and opens details', (
     tester,
@@ -96,6 +107,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _choosePopular(tester);
       expect(find.text('Cached Anime'), findsOneWidget);
       final initial = calls;
       expect(initial, greaterThan(0));
@@ -218,6 +230,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _choosePopular(tester);
     final title = find.text('Cached Anime');
     await tester.ensureVisible(title);
     await tester.pumpAndSettle();
