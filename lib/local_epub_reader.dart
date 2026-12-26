@@ -3487,10 +3487,23 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       builder: (context, viewport) {
         final edges =
             _edgeTurns && viewport.maxWidth >= safeLeft + safeRight + 220;
+        void startDrag(DragStartDetails _) => _nativeDragDistance = 0;
+        void updateDrag(DragUpdateDetails details) =>
+            _nativeDragDistance += details.primaryDelta ?? 0;
+        void endDrag(DragEndDetails _) {
+          if (_nativeDragDistance.abs() > 40 &&
+              !_selectedSections.contains(_page) &&
+              ModalRoute.of(context)?.isCurrent == true) {
+            _turnPage(_nativeDragDistance < 0 ? 1 : -1);
+          }
+        }
+
         Widget tapTarget({required int direction, required Widget child}) {
-          // These translucent siblings enter the arena before the text, but
-          // accept only taps. The text below still gets native long presses,
-          // drag selection on desktop, and scroll recognition.
+          // These translucent siblings enter the arena before SelectionArea.
+          // Its eager touch horizontal recognizer otherwise wins over the
+          // enclosing reader. Only in the gated page-fit mode claim touch
+          // horizontal drags here; leave long presses, desktop selection
+          // and vertical scrolling to the existing recognizers.
           return GestureDetector(
             key: switch (direction) {
               -1 => const ValueKey('epub-turn-left'),
@@ -3500,6 +3513,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             behavior: HitTestBehavior.translucent,
             supportedDevices: const {reader_gestures.PointerDeviceKind.touch},
             excludeFromSemantics: true,
+            dragStartBehavior: reader_gestures.DragStartBehavior.down,
+            onHorizontalDragStart: _nativePageFit ? startDrag : null,
+            onHorizontalDragUpdate: _nativePageFit ? updateDrag : null,
+            onHorizontalDragEnd: _nativePageFit ? endDrag : null,
             onTapUp: (details) {
               if (ModalRoute.of(context)?.isCurrent != true) return;
               if (_selectedSections.contains(_page)) {
@@ -3563,16 +3580,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         if (!_nativePageFit) return readingArea;
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onHorizontalDragStart: (_) => _nativeDragDistance = 0,
-          onHorizontalDragUpdate: (details) =>
-              _nativeDragDistance += details.primaryDelta ?? 0,
-          onHorizontalDragEnd: (_) {
-            if (_nativeDragDistance.abs() > 40 &&
-                !_selectedSections.contains(_page) &&
-                ModalRoute.of(context)?.isCurrent == true) {
-              _turnPage(_nativeDragDistance < 0 ? 1 : -1);
-            }
-          },
+          supportedDevices: reader_gestures.PointerDeviceKind.values
+              .where((kind) => kind != reader_gestures.PointerDeviceKind.touch)
+              .toSet(),
+          onHorizontalDragStart: startDrag,
+          onHorizontalDragUpdate: updateDrag,
+          onHorizontalDragEnd: endDrag,
           child: readingArea,
         );
       },

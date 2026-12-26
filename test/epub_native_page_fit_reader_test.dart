@@ -108,6 +108,61 @@ Widget reader(List<String> writes, {bool pageFit = true}) => MaterialApp(
 );
 
 void main() {
+  testWidgets('touch page fit turns once and retains native selection', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final writes = <String>[];
+    await tester.pumpWidget(reader(writes));
+    await tester.pumpAndSettle();
+    final section = tester.state<EpubNativePagedSectionState>(
+      find.byType(EpubNativePagedSection),
+    );
+    final initial = measuredClip(tester).firstPaintedLine;
+    expect(initial, isNotNull);
+
+    // A long press must still reach the real SelectionArea under the
+    // foreground touch recognizers.
+    await tester.longPress(find.text('Capítulo um').first);
+    await tester.pumpAndSettle();
+    final selection = tester.state<SelectionAreaState>(
+      find.byType(SelectionArea),
+    );
+    expect(
+      selection.selectableRegion.contextMenuButtonItems.map((item) => item.type),
+      contains(ContextMenuButtonType.copy),
+    );
+    expect(section.debugTurnRequests, 0);
+    selection.selectableRegion.clearSelection();
+    await tester.pumpAndSettle();
+
+    // Even a single accepted movement must count from pointer-down.
+    await tester.drag(
+      page,
+      const Offset(-100, 0),
+      touchSlopX: 0,
+      touchSlopY: 0,
+    );
+    await tester.pumpAndSettle();
+    expect(section.debugTurnRequests, 1);
+    final advanced = measuredClip(tester).firstPaintedLine;
+    expect(advanced, isNot(initial));
+    expect(advanced!.section, 0);
+    await tester.drag(page, const Offset(-25, 0));
+    await tester.pumpAndSettle();
+    expect(section.debugTurnRequests, 1);
+    await tester.drag(page, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(section.debugTurnRequests, 1);
+    await tester.tap(find.byKey(const ValueKey('epub-turn-right')));
+    await tester.pumpAndSettle();
+    expect(section.debugTurnRequests, 2);
+    expect(measuredClip(tester).firstPaintedLine, isNot(advanced));
+    expect(writes, isEmpty);
+  });
+
   for (final size in [const Size(360, 640), const Size(320, 711)]) {
     testWidgets('page fit paints every first chapter line at $size', (
       tester,
