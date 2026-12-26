@@ -565,7 +565,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
 
   bool get _hasCurrentLease =>
       _store == null ||
-      (_storeLease != null && _store!.isCurrent(_identity, _storeLease!));
+      (_storeLease != null && _store.isCurrent(_identity, _storeLease));
 
   @override
   void didChangeDependencies() {
@@ -842,7 +842,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
           _hasCurrentLease &&
           _store != null &&
           _storeLease != null) {
-        await _store!.save(marker, _storeLease!);
+        await _store.save(marker, _storeLease);
       }
     });
     return _saveChain.catchError((Object _) {});
@@ -1331,7 +1331,6 @@ class _ComicZoomablePage extends StatefulWidget {
     required this.fit,
     required this.width,
     this.height,
-    this.minHeight,
     required this.onTapUp,
     required this.onZoomChanged,
     this.imageKey,
@@ -1342,7 +1341,6 @@ class _ComicZoomablePage extends StatefulWidget {
   final BoxFit fit;
   final double width;
   final double? height;
-  final double? minHeight;
   final GestureTapUpCallback onTapUp;
   final ValueChanged<bool> onZoomChanged;
   final GlobalKey? imageKey;
@@ -1449,7 +1447,7 @@ class _ComicZoomablePageState extends State<_ComicZoomablePage> {
     return ConstrainedBox(
       constraints: BoxConstraints(
         minWidth: widget.width,
-        minHeight: widget.minHeight ?? 120,
+        minHeight: 120,
       ),
       child: content,
     );
