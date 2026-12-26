@@ -67,8 +67,11 @@ AAPT2's actual resource table (exact package/name/ID and sole default XML,
 no alternate qualifier or alias), decodes only that packaged entry even if
 AAPT2 shortened its physical filename, and verifies all-domain exclusion rules and rejects permissions other than the app's
 private signature-only internal receiver permission, rejects exported components
-other than the launcher, deep links and backup, checks the exact single signer against the
-newly generated QA public certificate (not HOME's default debug keystore), scans packaged bytes for production config/credential
+other than the launcher, deep links and backup, checks the exact single signer DER bytes returned by the same installed SDK's
+ApkVerifier API against the newly generated QA public certificate (not HOME's
+default debug keystore), rejects rotation/lineage/stamp, and retains CLI
+cryptographic verification. A real SDK synthetic signed-APK probe runs first,
+proving positive and wrong-certificate rejection before compiling Flutter, scans packaged bytes for production config/credential
 markers and exact renderer assets, and verifies the source SHA embedded in
 the application. The artifact is available only after all checks pass; separate
 from official releases and feed, never upload to store. The scanner is defense

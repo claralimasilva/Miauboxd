@@ -40,6 +40,19 @@ jobs:
           echo "STAGE=$STAGE" >> "$GITHUB_ENV"
           test -f "$STAGE-signing.jks"
           echo "READER_QA_KEYSTORE=$STAGE-signing.jks" >> "$GITHUB_ENV"
+      - name: Prove actual SDK certificate verification on synthetic APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)"
+          AAPT2="$(dirname "$APKSIGNER")/aapt2"
+          ANDROID_JAR="$(find "$ANDROID_HOME/platforms" -type f -name android.jar | sort -V | tail -n 1)"
+          test -x "$APKSIGNER" && test -x "$APKANALYZER" && test -x "$AAPT2" && test -f "$ANDROID_JAR"
+          python3 tools/reader_qa/signature_probe.py "$AAPT2" "$APKSIGNER" "$ANDROID_JAR" "$READER_QA_KEYSTORE" | tee "$RUNNER_TEMP/reader-qa-signature-probe.txt"
+          echo "QA_APKSIGNER=$APKSIGNER" >> "$GITHUB_ENV"
+          echo "QA_APKANALYZER=$APKANALYZER" >> "$GITHUB_ENV"
+          echo "QA_AAPT2=$AAPT2" >> "$GITHUB_ENV"
       - name: Build isolated AOT APK with disposable debug signing
         shell: bash
         run: |
@@ -54,10 +67,9 @@ jobs:
           APK="$STAGE/build/app/outputs/flutter-apk/app-release.apk"
           OUT="$RUNNER_TEMP/reader-qa-verified"
           mkdir "$OUT"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -n 1)"
-          AAPT2="$(dirname "$APKSIGNER")/aapt2"
-          test -x "$APKSIGNER" && test -x "$APKANALYZER" && test -x "$AAPT2"
+          APKSIGNER="$QA_APKSIGNER"
+          APKANALYZER="$QA_APKANALYZER"
+          AAPT2="$QA_AAPT2"
           "$APKANALYZER" manifest print "$APK" > "$RUNNER_TEMP/reader-qa-manifest.xml"
           "$AAPT2" dump resources "$APK" > "$RUNNER_TEMP/reader-qa-resources.txt"
           python3 tools/reader_qa/verify.py "$APK" "$GITHUB_WORKSPACE" "$SOURCE_SHA" "$RUNNER_TEMP/reader-qa-manifest.xml" "$RUNNER_TEMP/reader-qa-backup.xml" "$RUNNER_TEMP/reader-qa-resources.txt" "$APKANALYZER" "$APKSIGNER" "$READER_QA_KEYSTORE" | tee "$OUT/verification.txt"
@@ -65,6 +77,7 @@ jobs:
           cp "$RUNNER_TEMP/reader-qa-backup.xml" "$OUT/backup-exclusion.xml"
           cp "$RUNNER_TEMP/reader-qa-resources.txt" "$OUT/resource-table.txt"
           cp "$RUNNER_TEMP/reader-qa-body.txt" "$OUT/reader-body.txt"
+          cp "$RUNNER_TEMP/reader-qa-signature-probe.txt" "$OUT/signature-probe.txt"
           cp "$STAGE/pubspec.lock" "$OUT/qa-pubspec.lock"
           cp "$APK" "$OUT/Miauboxd-Reader-QA-$SOURCE_SHA.apk"
           (cd "$OUT" && sha256sum "Miauboxd-Reader-QA-$SOURCE_SHA.apk" > SHA256SUMS.txt)

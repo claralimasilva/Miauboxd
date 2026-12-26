@@ -145,24 +145,26 @@ def decode_verified_backup_rules(archive_path, apk, apkanalyzer, run=subprocess.
     verify_backup_rules(raw)
     return raw
 
-def verify_signer_output(output, expected):
-    """Verify exact AOSP apksigner verbose signer count and leaf identity."""
-    counts = re.findall(r"(?m)^Number of signers:\s*([0-9]+)\s*$", output)
-    digest_lines = [line for line in output.splitlines()
-                    if "certificate SHA-256 digest:" in line]
-    parsed = [re.fullmatch(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*", line)
-              for line in digest_lines]
-    observed = [match.group(1).lower() for match in parsed if match]
-    if (counts != ["1"] or len(digest_lines) != 1 or observed != [expected]
-            or re.search(r"(?m)^Verified using v3\.1 scheme .*:\s*true\s*$", output)):
-        # Only public SHA-256 certificate fingerprints and numeric counts;
-        # never echo raw tool output or key/config credentials.
-        raise ValueError(
-            f"QA signer mismatch: expected={expected}, "
-            f"observed={observed}, signer_counts={counts}, "
-            f"digest_lines={len(digest_lines)}"
-        )
+def verify_der_response(output, expected):
+    # This is our own Java helper's deliberately fixed single-line response,
+    # not the SDK CLI's human-readable signer formatting.
+    if output != "QA_SIGNER_SHA256=" + expected + "\n":
+        raise ValueError("QA certificate helper did not return exact verified fingerprint")
     return expected
+
+def verify_der_signature(apksigner, apk, expected, run=subprocess.check_output):
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("Invalid expected QA certificate fingerprint")
+    jar = Path(apksigner).parent / "lib/apksigner.jar"
+    helper = Path(__file__).resolve().with_name("VerifyQaApk.java")
+    try:
+        output = run(
+            ["java", "--class-path", str(jar), str(helper), str(apk), expected],
+            text=True,
+        )
+    except subprocess.CalledProcessError:
+        raise ValueError("QA APK DER certificate verification failed") from None
+    return verify_der_response(output, expected)
 
 def verify_signature(apksigner, apk, keystore, run=subprocess.check_output):
     try:
@@ -175,11 +177,10 @@ def verify_signature(apksigner, apk, keystore, run=subprocess.check_output):
     if not cert:
         raise ValueError("Disposable QA public certificate is empty")
     expected = hashlib.sha256(cert).hexdigest()
-    output = run(
-        [str(apksigner), "verify", "--verbose", "--print-certs", str(apk)],
-        text=True,
-    )
-    return verify_signer_output(output, expected)
+    # Keep the SDK CLI's cryptographic verification gate. Its localized/
+    # version-specific display text is irrelevant to signer identity.
+    run([str(apksigner), "verify", str(apk)], text=True)
+    return verify_der_signature(apksigner, apk, expected, run)
 
 def verify_contents(apk, source, sha):
     # The isolated stage excludes the production cloud/integration modules.

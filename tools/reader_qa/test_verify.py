@@ -3,7 +3,7 @@ import io
 import zipfile
 import warnings
 import hashlib
-from verify import verify_manifest, verify_backup_rules, decode_verified_backup_rules, verify_signature, verify_signer_output
+from verify import verify_manifest, verify_backup_rules, decode_verified_backup_rules, verify_signature, verify_der_response
 from stage import bind_qa_signing
 
 BASE = """<manifest package="com.clara.miauboxd.readerqa"
@@ -49,34 +49,39 @@ class SignatureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bind_qa_signing(mutant)
 
-    def test_verifier_matches_exact_certificate_and_verbose_signer_identity(self):
+    def test_verifier_matches_exact_certificate_via_der_helper(self):
         cert = b"synthetic QA public DER bytes"
         expected = hashlib.sha256(cert).hexdigest()
-        good = ("Verified using v3.1 scheme (APK Signature Scheme v3.1): false\n"
-                "Number of signers: 1\n"
-                f"Signer #1 certificate SHA-256 digest: {expected}\n")
         calls = []
         def runner(args, **kwargs):
             calls.append(args)
-            return cert if args[0] == "keytool" else good
+            if args[0] == "keytool":
+                return cert
+            if args[0] == "apksigner":
+                # Unknown display format cannot affect identity proof; only
+                # the exit status and direct apksig X509 verification count.
+                return "some new apksigner display formatting"
+            return "QA_SIGNER_SHA256=" + expected + "\n"
         self.assertEqual(verify_signature("apksigner", "qa.apk", "ephemeral.jks", runner), expected)
         self.assertIn("ephemeral.jks", calls[0])
-        self.assertEqual(calls[1], ["apksigner", "verify", "--verbose", "--print-certs", "qa.apk"])
+        self.assertEqual(calls[1], ["apksigner", "verify", "qa.apk"])
+        self.assertEqual(calls[2][:3], ["java", "--class-path", "lib/apksigner.jar"])
+        self.assertTrue(calls[2][3].endswith("/VerifyQaApk.java"))
+        self.assertEqual(calls[2][-2:], ["qa.apk", expected])
         with self.assertRaises(ValueError):
-            verify_signature("apksigner", "qa.apk", "other.jks",
-                lambda args, **kwargs: b"wrong public certificate" if args[0] == "keytool" else good)
+            verify_signature("apksigner", "qa.apk", "wrong.jks",
+                lambda args, **kwargs: b"wrong cert" if args[0] == "keytool"
+                else "QA_SIGNER_SHA256=" + expected + "\n")
         for bad in (
-            good.replace(expected, "0" * 64),
-            good.replace("Number of signers: 1", "Number of signers: 2"),
-            good + f"Signer #2 certificate SHA-256 digest: {expected}\n",
-            good.replace("Signer #1", "Signer (minSdkVersion=33, maxSdkVersion=99)"),
-            good.replace("false", "true"),
-            good.replace(expected, expected[:-1]),
-            good.replace("Number of signers: 1\n", ""),
-            good + f"Source Stamp Signer certificate SHA-256 digest: {expected}\n",
+            "QA_SIGNER_SHA256=" + "0" * 64 + "\n",
+            "QA_SIGNER_SHA256=" + expected[:-1] + "\n",
+            "QA_SIGNER_SHA256=" + expected + "\nextra",
+            "QA_SIGNER_SHA256=" + expected + "\nQA_SIGNER_SHA256=" + expected + "\n",
+            "Signer #1 certificate SHA-256 digest: " + expected + "\n",
         ):
             with self.assertRaises(ValueError):
-                verify_signer_output(bad, expected)
+                verify_der_response(bad, expected)
+
 
 class ManifestTest(unittest.TestCase):
     def test_offline_isolated_launcher(self):
