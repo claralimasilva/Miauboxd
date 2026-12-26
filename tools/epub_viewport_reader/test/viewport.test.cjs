@@ -234,7 +234,7 @@ test('rolagem contínua mostra o livro inteiro sem salto', opts, async (t) => {
   const seen = chapters.map((blocks) => blocks.map(() => false));
   const opening = await r.frame.evaluate(() => loaded.flatMap((c) => c.blocks
     .flatMap((b, i) => b.getBoundingClientRect().top < height ? [`${c.index}/${i}`] : [])));
-  let most = 0, jumpiest = 0, stuck = 0;
+  let most = -9, jumpiest = 0, stuck = 0;
   for (let i = 0; i < 400 && stuck < 3; i++) {
     const step = await r.frame.evaluate(async () => {
       const before = view.scrollTop;
@@ -249,17 +249,18 @@ test('rolagem contínua mostra o livro inteiro sem salto', opts, async (t) => {
       });
       if (moved) { settle(); }
       await new Promise((done) => setTimeout(done, 40));
-      return {on, moved, most: loaded.length, drift: Math.abs(probe.getBoundingClientRect().top - y)};
+      return {on, moved, extra: loaded.length - (span()[1] - span()[0] + 1), drift: Math.abs(probe.getBoundingClientRect().top - y)};
     });
     step.on.forEach(([c, b]) => { seen[c][b] = true; });
-    most = Math.max(most, step.most);
+    most = Math.max(most, step.extra);
     jumpiest = Math.max(jumpiest, step.drift);
     stuck = step.moved ? 0 : stuck + 1;
   }
   // The opening screen is checked before the first step moves it.
   const missing = seen.flatMap((blocks, c) => blocks.flatMap((ok, b) => ok ? [] : [`${c}/${b}`]));
   assert.deepEqual(missing.filter((id) => !opening.includes(id)), []);
-  assert.ok(most <= 5, `${most} capítulos montados`); // two short ones share the screen
+  // Only what is on screen and one neighbour on each side.
+  assert.ok(most <= 0, `${most} capítulos além do necessário`);
   assert.ok(jumpiest < 1, `salto de ${jumpiest}px`);
   assert.equal(await r.frame.evaluate(() => anchor.chapter), 7);
 });

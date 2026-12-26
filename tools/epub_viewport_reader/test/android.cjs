@@ -13,6 +13,8 @@ const book = JSON.parse(fs.readFileSync(process.env.BOOK));
 const text = book.chapters.map((c) => JSON.parse(c).blocks.map((b) => b[0]).join('')).join('');
 const adb = (...args) => execFileSync('adb', args, {encoding: 'utf8', timeout: 60000}).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Only a run that reaches the end can succeed; a lost connection must not.
+process.exitCode = 1;
 const results = [];
 const check = async (name, run) => {
   try {
@@ -53,6 +55,7 @@ async function connect() {
       contexts.push({id: m.params.context.id, session: m.sessionId});
     }
   };
+  socket.onclose = () => { console.error('FALHOU - a conexão com o WebView caiu'); process.exit(1); };
   const call = (method, params = {}, sessionId) => new Promise((yes) => {
     calls.set(++id, yes);
     socket.send(JSON.stringify({id, method, params, sessionId}));
@@ -62,7 +65,7 @@ async function connect() {
   const run = async (context, f, args) => {
     const {result, error} = await call('Runtime.evaluate', {
       expression: `(${f})(...${JSON.stringify(args)})`, contextId: context.id,
-      awaitPromise: true, returnByValue: true,
+      awaitPromise: true, returnByValue: true, allowUnsafeEvalBlockedByCSP: false,
     }, context.session);
     if (error || result.exceptionDetails) {
       throw Error(error?.message ?? result.exceptionDetails.exception?.description ?? 'evaluate');
@@ -81,8 +84,7 @@ async function connect() {
 
 async function main() {
   fs.mkdirSync(out, {recursive: true});
-  adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
-  adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
+  adb('shell', 'wm', 'user-rotation', 'lock', '0');
   adb('logcat', '-c');
   adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`);
   const page = await connect();
@@ -149,9 +151,10 @@ async function main() {
   await check('girar a tela mantém a posição', async () => {
     const start = await spot();
     for (const [turn, size] of [['1', 'landscape'], ['0', 'portrait']]) {
-      adb('shell', 'settings', 'put', 'system', 'user_rotation', turn);
+      adb('shell', 'wm', 'user-rotation', 'lock', turn);
       for (let i = 0; i < 40 && await page(() => innerWidth > innerHeight) !== (size === 'landscape'); i++) await sleep(250);
-      assert.equal(await page(() => innerWidth > innerHeight), size === 'landscape');
+      assert.equal(await page(() => innerWidth > innerHeight), size === 'landscape',
+        `a tela não girou: ${adb('shell', 'dumpsys window displays | grep -m3 -i rotation')}`);
       await idle();
       const now = await spot();
       assert.deepEqual(now.at, start.at);

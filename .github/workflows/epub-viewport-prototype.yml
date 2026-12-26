@@ -109,11 +109,15 @@ jobs:
           }
           boot -gpu swiftshader_indirect || boot -gpu swiftshader -feature -Vulkan || boot -gpu lavapipe
           adb shell settings put global window_animation_scale 0
+          # A just booted emulator is still busy with its own first start.
+          sleep 45
           adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
           adb install "$RUNNER_TEMP/viewportqa/build/app/outputs/flutter-apk/app-release.apk"
           status=0
           BOOK="$RUNNER_TEMP/book/f.json" ADB_OUT="$RUNNER_TEMP/evidence" timeout 900 node $LAB/test/android.cjs || status=$?
-          adb logcat -d -s flutter:V chromium:V AndroidRuntime:E > "$RUNNER_TEMP/evidence/logcat.txt" || true
+          adb exec-out screencap -p > "$RUNNER_TEMP/evidence/fim.png" || true
+          adb logcat -d > "$RUNNER_TEMP/evidence/logcat.txt" || true
+          grep viewportqa "$RUNNER_TEMP/evidence/logcat.txt" | grep flutter || true
           exit $status
       - uses: actions/upload-artifact@v4
         if: always()

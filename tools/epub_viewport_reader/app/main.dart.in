@@ -28,6 +28,7 @@ class _QaState extends State<_Qa> {
   var _look = const EpubViewportLook();
   EpubViewportPlace? _place;
   String? _error;
+  final _clock = Stopwatch();
 
   @override
   void initState() {
@@ -42,7 +43,12 @@ class _QaState extends State<_Qa> {
       data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
     ));
     if (mounted) setState(() => _book = EpubViewportBook(book));
+    _clock.start();
   }
+
+  // No book text or position: only how opening went.
+  void _log(String what) =>
+      debugPrint('viewportqa $what em ${_clock.elapsedMilliseconds} ms');
 
   void _tap(Offset at) {
     if (_look.mode == EpubViewportMode.pages && at.dx < .3) {
@@ -137,8 +143,14 @@ class _QaState extends State<_Qa> {
                 book: book,
                 look: _look,
                 controller: _controller,
-                onPlace: (place) => _place = place,
-                onFailed: (reason) => setState(() => _error = reason),
+                onPlace: (place) {
+                  if (_place == null) _log('pronto');
+                  _place = place;
+                },
+                onFailed: (reason) {
+                  _log('falhou: $reason');
+                  setState(() => _error = reason);
+                },
                 onTap: _tap,
               ),
       ),
