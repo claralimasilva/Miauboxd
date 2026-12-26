@@ -99,19 +99,19 @@ insert into miauboxd_private.backup_books values
 alter table public.miau_backups add column revision bigint not null default 1;
 create function miauboxd_private.books_client()
 returns boolean language sql stable security invoker set search_path=''
-as $
+as $fn$
   select coalesce(
     (nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-client-info') = 'miauboxd-books-v1',
     false
   );
-$;
+$fn$;
 revoke all on function miauboxd_private.books_client() from public,anon,authenticated;
 grant execute on function miauboxd_private.books_client() to authenticated;
 
 create function public.miauboxd_books_backup_fetch()
 returns table (revision bigint, payload jsonb)
 language plpgsql stable security invoker set search_path = ''
-as $
+as $fn$
 declare
   backup record;
   combined jsonb;
@@ -144,7 +144,7 @@ begin
   end loop;
   return query select backup.revision::bigint, jsonb_set(backup.payload, '{library,entries}', combined);
 end;
-$;
+$fn$;
 revoke all on function public.miauboxd_books_backup_fetch() from public, anon, service_role;
 grant execute on function public.miauboxd_books_backup_fetch() to authenticated;
 
