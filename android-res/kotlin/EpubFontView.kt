@@ -44,6 +44,9 @@ private class EpubFontView(
     private var destroyed = false
     private var started = false
     private var ready = false
+    private var reflowId = 0
+    private var reflowPending = false
+    private var partCount = 0
     private var documentLoaded = false
     private var compactPayload: String? = null
     private var deadline = 0L
@@ -64,6 +67,9 @@ private class EpubFontView(
     init {
         web.settings.apply {
             javaScriptEnabled = true // Fixed app-generated isolated HTML only.
+            // Flutter already incorporates the user's TextScaler in the snapshot.
+            // Don't let WebView multiply effective sizes a second time.
+            textZoom = 100
             blockNetworkLoads = true
             allowFileAccess = false
             allowContentAccess = false
@@ -173,7 +179,9 @@ private class EpubFontView(
             false
         }
         channel.setMethodCallHandler { call, result ->
-            if (call.method != "open" || started || disposed) {
+            if (call.method == "reflow") {
+                requestReflow(call.arguments, result)
+            } else if (call.method != "open" || started || disposed) {
                 result.notImplemented()
             } else {
                 started = true
@@ -284,7 +292,7 @@ private class EpubFontView(
         val rightMargin = requireNotNull(validScalar(style["rightMargin"], 0.0, 48.0))
         val bottomMargin = requireNotNull(validScalar(style["bottomMargin"], 0.0, 96.0))
         val leftMargin = requireNotNull(validScalar(style["leftMargin"], 0.0, 48.0))
-        val lineHeight = style["lineHeight"]?.let { requireNotNull(validScalar(it, 1.2, 2.2)) }
+        val lineHeight = style["lineHeight"]?.let { requireNotNull(validScalar(it, 1.0, 2.2)) }
         val ink = style["ink"]?.let { requireNotNull(validArgb(it)) }
         val paper = style["paper"]?.let { requireNotNull(validArgb(it)) }
         return JSONObject()
@@ -309,6 +317,9 @@ private class EpubFontView(
         val ink = requireNotNull(validArgb(theme["ink"]))
         val paper = requireNotNull(validArgb(theme["paper"]))
         val dark = theme["dark"] as Boolean
+        val bodySize = theme["effectiveBodySize"]
+        val headingSize = theme["effectiveHeadingSize"]
+        require((bodySize == null) == (headingSize == null))
         return JSONObject()
             .put("fontSize", fontSize)
             .put("lineHeight", lineHeight)
@@ -317,6 +328,71 @@ private class EpubFontView(
             .put("ink", ink)
             .put("paper", paper)
             .put("dark", dark)
+            .apply {
+                if (bodySize != null && headingSize != null) {
+                    put("effectiveBodySize", requireNotNull(validScalar(bodySize, 8.0, 96.0)))
+                    put("effectiveHeadingSize", requireNotNull(validScalar(headingSize, 8.0, 120.0)))
+                }
+            }
+    }
+
+    // Only numeric/enum appearance data is accepted; the existing child
+    // retains its own text and already validated temporary faces.
+    private fun requestReflow(input: Any?, result: MethodChannel.Result) {
+        if (!ready || disposed || destroyed || reflowPending) {
+            result.success(false)
+            return
+        }
+        val payload = runCatching {
+            val data = input as Map<*, *>
+            val theme = requireNotNull(prepareTheme(data["theme"]))
+            require(theme.has("effectiveBodySize") && theme.has("effectiveHeadingSize"))
+            val parts = data["parts"] as List<*>
+            require(parts.size == partCount)
+            val appearance = JSONArray()
+            for (entry in parts) {
+                val part = entry as Map<*, *>
+                require(part.keys.all { it == "effectiveSize" || it == "style" })
+                val value = JSONObject()
+                part["effectiveSize"]?.let { value.put("effectiveSize", requireNotNull(validScalar(it, 8.0, 160.0))) }
+                prepareBlockStyle(part["style"])?.let { value.put("style", it) }
+                appearance.put(value)
+            }
+            JSONObject().put("theme", theme).put("parts", appearance).toString()
+                .also { require(it.length <= 240000) }
+        }.getOrNull()
+        if (payload == null) {
+            result.success(false)
+            return
+        }
+        reflowPending = true
+        val id = ++reflowId
+        val end = SystemClock.uptimeMillis() + 1500
+        fun current() = !disposed && !destroyed && ready && reflowPending && id == reflowId
+        fun finish(applied: Boolean?) {
+            if (!current()) return
+            reflowPending = false
+            result.success(applied)
+        }
+        fun pollReflow() {
+            if (!current()) return
+            if (SystemClock.uptimeMillis() >= end) {
+                finish(null) // unknown outcome; Dart will not assume it applied
+                return
+            }
+            web.evaluateJavascript("window.miauTakeLocalReflow?.($id)") { value ->
+                if (!current()) return@evaluateJavascript
+                when (value) {
+                    "true" -> finish(true)
+                    "false" -> finish(false)
+                    else -> clock.postDelayed({ pollReflow() }, 40)
+                }
+            }
+        }
+        web.evaluateJavascript("window.miauRequestLocalReflow?.($id,${JSONObject.quote(payload)})") { accepted ->
+            if (!current()) return@evaluateJavascript
+            if (accepted == "true") pollReflow() else finish(false)
+        }
     }
 
     private fun prepare(input: Any?): String {
@@ -334,6 +410,13 @@ private class EpubFontView(
             val genericFamily = part["genericFamily"] as? String
             val weight = part["weight"] as Int
             val style = prepareBlockStyle(part["style"])
+            val size = part["effectiveSize"]?.let {
+                requireNotNull(validScalar(it, 8.0, 160.0))
+            }
+            if (size != null) {
+                val sizes = payload["theme"] as? Map<*, *>
+                require(sizes != null && sizes["effectiveBodySize"] != null && sizes["effectiveHeadingSize"] != null)
+            }
             require(text.length in 1..20000 && text.length <= textBudget &&
                 tag in setOf("p", "h2", "blockquote") && validAlias(alias) &&
                 weight in setOf(400, 700))
@@ -347,6 +430,7 @@ private class EpubFontView(
                 run.put("genericFamily", genericFamily)
             }
             if (style != null) run.put("style", style)
+            if (size != null) run.put("effectiveSize", size)
             runs.put(run)
         }
         var fontBudget = 3 * 1024 * 1024
@@ -372,6 +456,7 @@ private class EpubFontView(
             json.put("target", JSONObject().put("block", block).put("utf16", utf16))
         }
         prepareTheme(payload["theme"])?.let { json.put("theme", it) }
+        partCount = parts.size
         return Base64.encodeToString(json.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 

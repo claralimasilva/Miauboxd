@@ -1,14 +1,16 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_embedded_font.dart';
+import 'package:miauboxd/epub_renderer_host_android.dart';
+import 'package:miauboxd/epub_renderer_snapshot.dart';
 import 'package:miauboxd/local_book_css.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -129,7 +131,8 @@ Uint8List _book({
 @font-face { font-family: "TitleFace"; font-weight: 700;
   src: url("../Fonts/Missing.ttf"), url("../Fonts/Heading.ttf"); }
 p { font-family: "BodyFace", serif; text-align: justify; text-indent: 20px; }
-p.titcap { text-align: center; text-indent: 0; }
+p.titcap { text-align: center; text-indent: 0; font-size: 2.25em;
+  margin-top: 17%; margin-bottom: 2em; line-height: 1; }
 p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
 '''),
     )
@@ -159,6 +162,19 @@ p.titcap > span { font-family: "TitleFace", monospace; font-weight: 700; }
   // out of native embeddedFonts.
   final bodyAlias = 'miau-file-${sha256.convert(bodyBytes)}';
   return (normalBook, previewBook, bodyAlias);
+}
+
+// A synthetic nonlinear scale: larger headings grow by a smaller factor,
+// just as Android accessibility scaling can do. The legacy scalar is not used.
+class _NonlinearReaderScaler extends TextScaler {
+  const _NonlinearReaderScaler();
+
+  @override
+  double scale(double fontSize) =>
+      fontSize <= 24 ? fontSize * 2 : 48 + (fontSize - 24) * 1.25;
+
+  @override
+  double get textScaleFactor => 2;
 }
 
 void main() {
@@ -812,6 +828,236 @@ $manifest
   });
 
   testWidgets(
+    'Android repeat of the exact confirmed KOSync target reopens once',
+    (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const codec = StandardMethodCodec();
+      final opens = <(int, Object?)>[];
+      final generations = <int>{};
+      final target = (block: 0, utf16: 0);
+      final state = ValueNotifier<(int, EpubSectionTarget?)>((0, target));
+      addTearDown(state.dispose);
+      var userScrolls = 0;
+      MethodChannel channel(int generation) =>
+          MethodChannel('com.clara.miauboxd/epub_font_view/${95 + generation}');
+      for (final generation in [0, 1, 2]) {
+        final native = channel(generation);
+        messenger.setMockMethodCallHandler(native, (call) async {
+          if (call.method == 'open') opens.add((generation, call.arguments));
+          return true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(native, null));
+      }
+      EpubRendererSnapshot section(EpubSectionTarget? position) =>
+          EpubRendererSnapshot.build(
+            [
+              (
+                text: 'A fixture',
+                role: EpubSnapshotRole.prose,
+                assetKey: 'fixture',
+                weight: 400,
+                style: null,
+              ),
+            ],
+            {'fixture': (bytes: Uint8List(24), permission: 4)},
+            target: position,
+          )!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<(int, EpubSectionTarget?)>(
+              valueListenable: state,
+              builder: (context, request, _) => buildIsolatedEpubAndroidSection(
+                context,
+                section(request.$2),
+                const SizedBox.shrink(),
+                () => userScrolls++,
+                (_) {},
+                explicitTargetRevision: request.$1,
+                platformViewForTesting: (generation, open) {
+                  if (generations.add(generation)) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => open(95 + generation),
+                    );
+                  }
+                  return SizedBox(key: ValueKey('repeat-view-$generation'));
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(opens.length, 1);
+      Future<void> event(int generation, String method) async {
+        await messenger.handlePlatformMessage(
+          channel(generation).name,
+          codec.encodeMethodCall(MethodCall(method)),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await event(0, 'ready');
+      await event(0, 'userScroll');
+      expect(userScrolls, 1);
+
+      // No intermediate rebuild cleared the previous target. The coordinate
+      // is identical, but the explicit consent epoch is a new request.
+      state.value = (1, target);
+      await tester.pumpAndSettle();
+      expect(opens.length, 2);
+      expect((opens[1].$2 as Map)['target'], {'block': 0, 'utf16': 0});
+      expect(generations, {0, 1});
+      await event(1, 'ready');
+      await event(1, 'userScroll');
+      expect(userScrolls, 2);
+      state.value = (1, null);
+      await tester.pumpAndSettle();
+      expect(opens.length, 2);
+      expect(generations, {0, 1});
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Android preview reflows in place after user scroll and A sliders',
+    (tester) async {
+      final (normalBook, previewBook, _) = _previewBooks();
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': '{"font":24,"originalFonts":true}',
+      });
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('com.clara.miauboxd/epub_font_view/91');
+      const codec = StandardMethodCodec();
+      final commands = <MethodCall>[];
+      final writes = <String>[];
+      final openedGenerations = <int>{};
+      Completer<bool>? pendingReflow;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        commands.add(call);
+        if (call.method == 'reflow' && pendingReflow != null) {
+          return pendingReflow.future;
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: normalBook,
+            initialLocation: 'epub-v1:1',
+            onChange: (location, _) async => writes.add(location),
+            loadAndroidPreviewBook: () async => previewBook,
+            registerFontForTesting: (_, _) async => true,
+            androidPreviewHostForTesting:
+                (context, snapshot, fallback, scroll, tap, status) {
+                  return buildIsolatedEpubAndroidSection(
+                    context,
+                    snapshot,
+                    fallback,
+                    scroll,
+                    tap,
+                    onStatus: status,
+                    platformViewForTesting: (generation, open) {
+                      if (openedGenerations.add(generation)) {
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => open(91),
+                        );
+                      }
+                      return GestureDetector(
+                        key: ValueKey('fixture-view-$generation'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => tap(const Offset(.5, .5)),
+                      );
+                    },
+                  );
+                },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(commands.where((c) => c.method == 'open').length, 1);
+      Future<void> nativeEvent(String method) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          codec.encodeMethodCall(MethodCall(method)),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await nativeEvent('ready');
+      await nativeEvent('userScroll');
+      await showEpubControls(tester);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+      final margin = find.byKey(const ValueKey('Margem lateral'));
+      await tester.ensureVisible(margin);
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(margin);
+      await tester.tapAt(Offset(bounds.right - 40, bounds.center.dy));
+      await tester.pumpAndSettle();
+      final reflows = commands.where((c) => c.method == 'reflow').toList();
+      expect(reflows, isNotEmpty);
+      final payload = reflows.last.arguments as Map;
+      expect(payload.keys, unorderedEquals(['theme', 'parts']));
+      expect(
+        (payload['parts'] as List).every(
+          (part) => (part as Map).keys.every(
+            (key) => key == 'style' || key == 'effectiveSize',
+          ),
+        ),
+        isTrue,
+      );
+      expect((payload['theme'] as Map)['effectiveBodySize'], 48.0);
+      expect(commands.where((c) => c.method == 'open').length, 1);
+      expect(openedGenerations, {0});
+      expect(writes, isEmpty);
+
+      // Refusal to measure a visible glyph leaves the native surface open;
+      // no fallback/remount or fabricated progress is triggered by the slider.
+      pendingReflow = Completer<bool>();
+      final font = find.byWidgetPredicate(
+        (w) => w is Slider && w.min == 14 && w.max == 34,
+      );
+      await tester.ensureVisible(font);
+      await tester.pumpAndSettle();
+      final fontBounds = tester.getRect(font);
+      await tester.tapAt(Offset(fontBounds.right - 45, fontBounds.center.dy));
+      await tester.pumpAndSettle();
+      expect(
+        commands.where((c) => c.method == 'reflow').length,
+        greaterThan(reflows.length),
+      );
+      expect(commands.where((c) => c.method == 'open').length, 1);
+      expect(openedGenerations, {0});
+      final close = find.byTooltip('Fechar aparência');
+      await tester.ensureVisible(close);
+      await tester.pumpAndSettle();
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      pendingReflow.complete(false);
+      pendingReflow = null;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('fixture-view-0')), findsOneWidget);
+      expect(writes, isEmpty);
+    },
+  );
+
+  testWidgets(
     'enabling and disabling original fonts in menu A persists the preference and preserves custom appearance and position',
     (tester) async {
       final (normalBook, previewBook, bodyAlias) = _previewBooks();
@@ -894,17 +1140,41 @@ $manifest
         findsNothing,
       );
 
+      final readingSection = find.byKey(const PageStorageKey('epub-text-1'));
       final readingScroll = find
-          .descendant(
-            of: find.byKey(const PageStorageKey('epub-text-1')),
-            matching: find.byType(Scrollable),
-          )
+          .descendant(of: readingSection, matching: find.byType(Scrollable))
           .first;
-      await tester.drag(
-        find.byKey(const PageStorageKey('epub-text-1')),
-        const Offset(0, -350),
+      final prose = find.descendant(
+        of: readingSection,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              (widget.data ?? widget.textSpan?.toPlainText() ?? '').contains(
+                'AAAA AAAA AAAA AAAA AAAA',
+              ),
+        ),
       );
+      expect(prose, findsOneWidget);
+      // Relative title size and margins can make a fixed drag stop inside
+      // the title. Establish that the prose actually starts above the
+      // reading viewport before exercising the renderer swap.
+      await tester.drag(readingSection, const Offset(0, -350));
       await tester.pumpAndSettle();
+      for (
+        var attempt = 0;
+        attempt < 5 &&
+            tester.getTopLeft(prose).dy >
+                tester.getTopLeft(readingSection).dy - 8;
+        attempt++
+      ) {
+        await tester.drag(readingSection, const Offset(0, -160));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester.getTopLeft(prose).dy,
+        lessThanOrEqualTo(tester.getTopLeft(readingSection).dy - 8),
+        reason: 'The native reader must have reached the prose block.',
+      );
       final nativeOffset = tester
           .state<ScrollableState>(readingScroll)
           .position
@@ -936,6 +1206,7 @@ $manifest
         findsOneWidget,
       );
       expect(snapshots, isNotEmpty);
+      expect(snapshots.last.target, (block: 1, utf16: 0));
       expect(find.text('Fontes confirmadas neste trecho.'), findsOneWidget);
       reject.value = true;
       await tester.pumpAndSettle();
@@ -952,13 +1223,36 @@ $manifest
       scaler.value = const TextScaler.linear(2);
       await tester.pumpAndSettle();
       expect(
-        find.text('Escala de acessibilidade ativa; leitura normal mantida.'),
+        find.byKey(const ValueKey('isolated-preview-active')),
         findsOneWidget,
       );
+      expect(snapshots.last.textSizes, (body: 48.0, heading: 60.0));
+      expect(snapshots.last.runs[0].tag, 'p');
+      expect(snapshots.last.runs[0].effectiveSize, 108.0);
+      expect(snapshots.last.runs[1].effectiveSize, 48.0);
+      expect(snapshots.last.runs[0].style?.topMargin, closeTo(44.88, .01));
+      expect(snapshots.last.runs[0].style?.bottomMargin, 96.0);
+      expect(snapshots.last.runs[0].alias, isNotNull);
+      expect(snapshots.last.faces.map((f) => f.permission), [4, 0]);
+
+      scaler.value = const _NonlinearReaderScaler();
+      await tester.pumpAndSettle();
+      // Flutter 3.50.3 compares MediaQueryData with the legacy estimate.
+      // Model the platform accessibility event as well: the estimate stays
+      // at 2, but the actual nonlinear scaling curve changed.
+      final beforeScaleEvent = snapshots.length;
+      tester.binding.handleTextScaleFactorChanged();
+      await tester.pumpAndSettle();
+      expect(snapshots.length, greaterThan(beforeScaleEvent));
       expect(
         find.byKey(const ValueKey('isolated-preview-active')),
-        findsNothing,
+        findsOneWidget,
       );
+      expect(snapshots.last.textSizes, (body: 48.0, heading: 55.5));
+      expect(snapshots.last.runs[0].effectiveSize, 85.5);
+      expect(snapshots.last.runs[1].effectiveSize, 48.0);
+      expect(snapshots.last.target, (block: 1, utf16: 0));
+
       scaler.value = TextScaler.noScaling;
       await tester.pumpAndSettle();
       expect(
@@ -1037,6 +1331,15 @@ $manifest
       await tester.tap(toggle.hitTestable());
       await tester.pumpAndSettle();
       expect(previewLoads, 2);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      final disposedSnapshotCount = snapshots.length;
+      tester.binding.handleTextScaleFactorChanged();
+      await tester.pumpAndSettle();
+      expect(snapshots.length, disposedSnapshotCount);
+      expect(tester.takeException(), isNull);
+      expect(written, isEmpty);
     },
   );
 
