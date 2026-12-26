@@ -564,18 +564,21 @@ class EpubNativePageClipBox extends RenderProxyBox {
         height ?? size.height,
         onUnavailable: (reason) => planIssue ??= reason,
       );
-      if (plan.unavailable)
+      if (plan.unavailable) {
         return fail(planIssue ?? EpubNativeFallbackReason.emptySheet);
+      }
       final first = relative.firstWhere(
         (line) => line.bottom > epubNativeGeometryEpsilon,
       );
-      if (first.anchor == null)
+      if (first.anchor == null) {
         return fail(EpubNativeFallbackReason.missingAnchor);
+      }
       sheets.add(_Sheet(start, plan.clipBottom, first.anchor!));
       final next = plan.next;
       if (next == null) return _Layout(lines, sheets);
-      if (next.top <= epubNativeGeometryEpsilon)
+      if (next.top <= epubNativeGeometryEpsilon) {
         return fail(EpubNativeFallbackReason.sheetNotAdvancing);
+      }
       start += next.top;
     }
     return fail(EpubNativeFallbackReason.sheetLimit);
