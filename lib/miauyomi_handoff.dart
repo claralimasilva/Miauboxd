@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'discover_comics.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'social_profile_link.dart';
 
 /// Miauyomi #28 accepts a search only. A catalog ID is never a local link.
@@ -61,6 +62,7 @@ Future<bool> confirmMiauyomiSearch(
           'Nenhum vínculo ou progresso será alterado.',
         ),
       ),
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
