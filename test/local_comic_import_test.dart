@@ -276,11 +276,7 @@ void main() {
       [...header, ..._pngChunk('ABCD', []), ...rest],
       [...header, ...palette, ...palette, ...rest],
       [...header, ...page.sublist(8, 33), ...rest],
-      [
-        ...header,
-        for (var i = 0; i < 8192; i++) ...emptyData,
-        ...rest,
-      ],
+      [...header, for (var i = 0; i < 8192; i++) ...emptyData, ...rest],
     ]) {
       await expectLater(
         _import(_zip([_Member('1.png', invalid)])),
@@ -293,8 +289,16 @@ void main() {
     final extended = _webpChunk('VP8X', [0x30, 0, 0, 0, 1, 0, 0, 2, 0, 0]);
     final frame = _webp.sublist(12);
     for (final chunks in [
-      [...extended, ...frame, ..._webpChunk('ICCP', [0, 0])],
-      [...extended, ...frame, ..._webpChunk('ALPH', [0])],
+      [
+        ...extended,
+        ...frame,
+        ..._webpChunk('ICCP', [0, 0]),
+      ],
+      [
+        ...extended,
+        ...frame,
+        ..._webpChunk('ALPH', [0]),
+      ],
       _webpChunk('VP8L', [0x2f, 1, 0x80, 0, 0x20]),
     ]) {
       await expectLater(
@@ -452,11 +456,7 @@ Uint8List _zip(List<_Member> members) {
 
 List<int> _pngChunk(String kind, List<int> payload) {
   final contents = [...ascii.encode(kind), ...payload];
-  return [
-    ..._be32(payload.length),
-    ...contents,
-    ..._be32(getCrc32(contents)),
-  ];
+  return [..._be32(payload.length), ...contents, ..._be32(getCrc32(contents))];
 }
 
 List<int> _webpChunk(String kind, List<int> payload) => [
