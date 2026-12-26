@@ -1,0 +1,238 @@
+// Drives the QA app on a disposable emulator: real touches through adb, real
+// WebView state through DevTools. ADB_OUT receives the evidence.
+//   BOOK=f.json ADB_OUT=dir node android.cjs
+const {execFileSync, spawn} = require('child_process');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const {walk} = require('./walk.cjs');
+
+const APP = 'com.clara.miauboxd.viewportqa';
+const out = process.env.ADB_OUT;
+const book = JSON.parse(fs.readFileSync(process.env.BOOK));
+const text = book.chapters.map((c) => JSON.parse(c).blocks.map((b) => b[0]).join('')).join('');
+const adb = (...args) => execFileSync('adb', args, {encoding: 'utf8', timeout: 60000}).trim();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = async (name, run) => {
+  try {
+    const note = await run();
+    results.push({name, ok: true, note});
+  } catch (error) {
+    results.push({name, ok: false, note: String(error.message).slice(0, 600)});
+  }
+  const last = results.at(-1);
+  console.log(`${last.ok ? 'ok' : 'FALHOU'} - ${name}${last.note ? ` (${last.note})` : ''}`);
+};
+
+async function connect() {
+  let list = [];
+  for (let i = 0; i < 60; i++) {
+    const socket = adb('shell', 'cat /proc/net/unix').match(/webview_devtools_remote_\d+/)?.[0];
+    if (socket) {
+      adb('forward', 'tcp:9333', `localabstract:${socket}`);
+      list = await fetch('http://127.0.0.1:9333/json/list').then((r) => r.json()).catch(() => []);
+      if (list.some((t) => t.url?.includes('miau-viewport'))) break;
+    }
+    await sleep(1000);
+  }
+  const target = list.find((t) => t.url?.includes('miau-viewport'));
+  assert.ok(target, 'WebView não apareceu no DevTools');
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((yes, no) => { socket.onopen = yes; socket.onerror = no; });
+  const calls = new Map(), contexts = [];
+  let id = 0;
+  socket.onmessage = ({data}) => {
+    const m = JSON.parse(data);
+    if (m.id) { calls.get(m.id)?.(m); calls.delete(m.id); }
+    // The sandboxed frame may live in this target or in its own child session.
+    if (m.method === 'Target.attachedToTarget') {
+      call('Runtime.enable', {}, m.params.sessionId);
+    }
+    if (m.method === 'Runtime.executionContextCreated') {
+      contexts.push({id: m.params.context.id, session: m.sessionId});
+    }
+  };
+  const call = (method, params = {}, sessionId) => new Promise((yes) => {
+    calls.set(++id, yes);
+    socket.send(JSON.stringify({id, method, params, sessionId}));
+  });
+  await call('Target.setAutoAttach', {autoAttach: true, waitForDebuggerOnStart: false, flatten: true});
+  await call('Runtime.enable');
+  const run = async (context, f, args) => {
+    const {result, error} = await call('Runtime.evaluate', {
+      expression: `(${f})(...${JSON.stringify(args)})`, contextId: context.id,
+      awaitPromise: true, returnByValue: true,
+    }, context.session);
+    if (error || result.exceptionDetails) {
+      throw Error(error?.message ?? result.exceptionDetails.exception?.description ?? 'evaluate');
+    }
+    return result.result.value;
+  };
+  for (let i = 0; i < 40; i++) {
+    for (const context of contexts) {
+      const found = await run(context, () => typeof loaded !== 'undefined' && ready, []).catch(() => false);
+      if (found) return (f, ...args) => run(context, f, args);
+    }
+    await sleep(500);
+  }
+  throw Error(`leitor não ficou pronto (${contexts.length} contextos)`);
+}
+
+async function main() {
+  fs.mkdirSync(out, {recursive: true});
+  adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
+  adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
+  adb('logcat', '-c');
+  adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`);
+  const page = await connect();
+  const [w, h] = adb('shell', 'wm', 'size').match(/(\d+)x(\d+)\s*$/).slice(1).map(Number);
+  const idle = async () => {
+    await sleep(700);
+    for (let i = 0; i < 100; i++) {
+      if (await page(() => !moving && !touching && !owed && !jump && !requested.size)) return;
+      await sleep(50);
+    }
+    throw Error('leitor não parou');
+  };
+  const spot = () => page(() => ({at: [anchor.chapter, anchor.block, anchor.offset], mode,
+    page: mode === 'pages' ? shown - find(anchor.chapter).start : null, pages: find(anchor.chapter).pages,
+    seen: (() => { const r = glyph(find(anchor.chapter).blocks[anchor.block], anchor.offset);
+      return r.left >= 0 && r.right <= width && r.top >= 0 && r.bottom <= height; })()}));
+  const go = async (chapter, block, offset = 0) => {
+    await page((at) => commands.go({at}), {chapter, block, offset});
+    await idle();
+  };
+  const shot = (name) => fs.writeFileSync(path.join(out, `${name}.png`),
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], {maxBuffer: 5e7}));
+  await idle();
+  console.log(await page(() => navigator.userAgent), await page(() => [innerWidth, innerHeight, devicePixelRatio]));
+  shot('1-abertura');
+
+  await check('fontes do livro carregadas uma vez', async () => {
+    const fonts = await page(() => {
+      window.seen = {loading: 0, inside: 0, view};
+      document.fonts.addEventListener('loading', () => { seen.loading++; });
+      new MutationObserver((l) => l.forEach((m) => { if (m.target !== strip) seen.inside++; }))
+        .observe(strip, {subtree: true, childList: true, characterData: true, attributes: true});
+      return [...document.fonts].map((f) => f.status);
+    });
+    assert.deepEqual(fonts, ['loaded', 'loaded']);
+  });
+
+  await check('percorre o livro sem cortar, perder ou repetir texto', async () => {
+    const seen = await page(walk);
+    assert.equal(seen.cut, '');
+    assert.equal(seen.empty, 0);
+    assert.ok(seen.read === text.replace(/\s+/g, ''), 'texto diferente do original');
+    assert.ok(seen.most <= 3);
+    return `${seen.pages} páginas`;
+  });
+
+  await check('gesto real vira uma página por vez, sem reconstruir', async () => {
+    await go(1, 1);
+    const before = await page(() => { window.kept = find(1).section; seen.inside = 0; return shown - find(1).start; });
+    for (let i = 1; i <= 6; i++) {
+      adb('shell', 'input', 'swipe', `${w * .85 | 0}`, `${h / 2 | 0}`, `${w * .2 | 0}`, `${h / 2 | 0}`, '120');
+      await idle();
+      assert.equal((await spot()).page, before + i);
+    }
+    // A tap goes through Flutter and back.
+    adb('shell', 'input', 'tap', `${w * .9 | 0}`, `${h / 2 | 0}`);
+    await idle();
+    assert.equal((await spot()).page, before + 7);
+    assert.deepEqual(await page(() => [seen.inside, seen.loading, find(1).section === kept, document.fonts.size]),
+      [0, 0, true, 2]);
+  });
+  shot('2-pagina');
+
+  await check('girar a tela mantém a posição', async () => {
+    const start = await spot();
+    for (const [turn, size] of [['1', 'landscape'], ['0', 'portrait']]) {
+      adb('shell', 'settings', 'put', 'system', 'user_rotation', turn);
+      for (let i = 0; i < 40 && await page(() => innerWidth > innerHeight) !== (size === 'landscape'); i++) await sleep(250);
+      assert.equal(await page(() => innerWidth > innerHeight), size === 'landscape');
+      await idle();
+      const now = await spot();
+      assert.deepEqual(now.at, start.at);
+      assert.ok(now.seen);
+      if (turn === '1') shot('3-paisagem');
+    }
+    assert.deepEqual(await spot(), start);
+  });
+
+  await check('letra, margem e modo mantêm a posição', async () => {
+    const start = await spot();
+    for (const key of ['34/52/pages', '14/4/pages', '24/18/scroll', '24/18/pages']) {
+      await page((look) => commands.look(look), JSON.parse(book.looks[key]));
+      await idle();
+      const now = await spot();
+      assert.deepEqual(now.at, start.at, key);
+      assert.ok(now.seen, key);
+    }
+    shot('4-letra-24');
+    await page((look) => commands.look(look), JSON.parse(book.looks['18/18/pages']));
+    await idle();
+    assert.equal((await spot()).page, start.page);
+  });
+
+  await check('entre capítulos nenhum quadro gravado fica vazio', async () => {
+    await go(5, 0);
+    await page(() => turn(-2, false));
+    await idle();
+    const record = spawn('adb', ['shell', 'screenrecord', '--time-limit', '12', '/sdcard/viradas.mp4']);
+    await sleep(1500);
+    for (let i = 0; i < 4; i++) {
+      adb('shell', 'input', 'swipe', `${w * .85 | 0}`, `${h / 2 | 0}`, `${w * .2 | 0}`, `${h / 2 | 0}`, '150');
+      await sleep(900);
+    }
+    await new Promise((r) => record.on('exit', r));
+    assert.equal((await spot()).at[0], 5);
+    const video = path.join(out, 'viradas.mp4');
+    adb('pull', '/sdcard/viradas.mp4', video);
+    const [vw, vh] = [90, 200];
+    // Middle of the screen only: the system bars always have some ink.
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', video, '-vf',
+      `crop=iw:ih*0.7:0:ih*0.15,scale=${vw}:${vh}`, '-fps_mode', 'passthrough', '-pix_fmt', 'gray',
+      '-f', 'rawvideo', '-'], {maxBuffer: 1e9});
+    const inks = [];
+    for (let at = 0; at + vw * vh <= raw.length; at += vw * vh) {
+      let sum = 0;
+      for (let i = at; i < at + vw * vh; i++) sum += 255 - raw[i];
+      inks.push(sum / (255 * vw * vh));
+    }
+    const least = Math.min(...inks), usual = inks.toSorted((a, b) => a - b)[inks.length >> 1];
+    const note = `${inks.length} quadros, tinta mínima ${(least * 100).toFixed(1)}%, mediana ${(usual * 100).toFixed(1)}%`;
+    assert.ok(inks.length >= 15, note);
+    assert.ok(least > usual * .3, note);
+    return note;
+  });
+
+  await check('rolagem contínua atravessa capítulos com o dedo', async () => {
+    await page((look) => commands.look(look), JSON.parse(book.looks['18/18/scroll']));
+    await go(2, 0);
+    for (let i = 0; i < 5; i++) {
+      adb('shell', 'input', 'swipe', `${w / 2 | 0}`, `${h * .8 | 0}`, `${w / 2 | 0}`, `${h * .25 | 0}`, '250');
+      await idle();
+    }
+    const now = await spot();
+    assert.equal(now.mode, 'scroll');
+    assert.ok(now.at[0] >= 4, JSON.stringify(now));
+    shot('5-rolagem');
+  });
+
+  await check('EPUB sem rede e sem script', async () => {
+    const probe = await page(async () => {
+      const attempt = async (f) => { try { await f(); return true; } catch (_) { return false; } };
+      return [self.origin, await attempt(() => fetch('https://example.invalid/')),
+        await attempt(() => fetch('https://miau-viewport.invalid/host.html')),
+        await attempt(() => (0, eval)('1')), await attempt(() => parent.document.body)];
+    });
+    assert.deepEqual(probe, ['null', false, false, false, false]);
+    assert.ok(!adb('shell', 'dumpsys', 'package', APP).includes('android.permission.INTERNET'));
+  });
+
+  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(results, null, 1));
+  process.exit(results.every((r) => r.ok) ? 0 : 1);
+}
+main().catch((error) => { console.error(error); process.exit(1); });

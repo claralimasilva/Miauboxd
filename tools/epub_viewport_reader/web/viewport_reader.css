@@ -1,0 +1,17 @@
+:root{color-scheme:var(--scheme,light);background:var(--paper,#fff);color:var(--ink,#000)}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:pan-x pan-y;-webkit-text-size-adjust:none;text-size-adjust:none}
+#view{position:fixed;left:0;top:0;height:100%;overflow-anchor:none;scrollbar-width:none;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;outline:none}
+#view::-webkit-scrollbar{display:none}
+section{position:relative;overflow:clip;contain:layout paint style}
+.text{box-sizing:border-box;padding:var(--top) var(--side) var(--bottom);font-family:serif;line-height:var(--leading);overflow-wrap:anywhere;orphans:2;widows:2}
+.text>*{margin:0;padding:0;font-weight:400;min-height:0}
+.text>h2{break-after:avoid}
+.text>.item::before{content:"• "}
+[data-mode=pages] #view{overflow-x:scroll;overflow-y:hidden;scroll-snap-type:x mandatory}
+[data-mode=pages] #strip{display:flex;height:100%;width:max-content}
+[data-mode=pages] section{flex:none;height:100%}
+[data-mode=pages] .text{height:100%;width:var(--width);column-count:1;column-gap:calc(2*var(--side));column-fill:auto}
+.stop{position:absolute;top:0;height:1px;width:var(--width);scroll-snap-align:start;scroll-snap-stop:always;pointer-events:none}
+[data-mode=scroll] #view{overflow-x:hidden;overflow-y:scroll}
+[data-mode=scroll] .stop{display:none}
+[data-mode=scroll] section{width:auto!important}

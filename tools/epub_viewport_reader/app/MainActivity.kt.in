@@ -1,0 +1,23 @@
+package com.clara.miauboxd.viewportqa
+
+import android.os.Bundle
+import android.webkit.WebView
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // The emulator script reads the page through DevTools. This app only
+        // ever holds the synthetic book.
+        WebView.setWebContentsDebuggingEnabled(true)
+    }
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        engine.platformViewsController.registry.registerViewFactory(
+            "com.clara.miauboxd/epub_viewport_view",
+            EpubViewportViewFactory(engine.dartExecutor.binaryMessenger),
+        )
+    }
+}

@@ -1,0 +1,147 @@
+// Separate QA app: one synthetic book, no account, library, storage or network.
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'epub_viewport_book.dart';
+import 'epub_viewport_reader.dart';
+import 'local_epub.dart';
+
+void main() => runApp(
+  MaterialApp(
+    title: 'Miau Viewport QA',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: const Color(0xffc65386)),
+    home: const _Qa(),
+  ),
+);
+
+class _Qa extends StatefulWidget {
+  const _Qa();
+  @override
+  State<_Qa> createState() => _QaState();
+}
+
+class _QaState extends State<_Qa> {
+  final _controller = EpubViewportController();
+  EpubViewportBook? _book;
+  var _look = const EpubViewportLook();
+  EpubViewportPlace? _place;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final data = await rootBundle.load('assets/livro.epub');
+    final book = await compute(LocalEpub.parseAttachmentForAndroidPreview, (
+      'livro.epub',
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    ));
+    if (mounted) setState(() => _book = EpubViewportBook(book));
+  }
+
+  void _tap(Offset at) {
+    if (_look.mode == EpubViewportMode.pages && at.dx < .3) {
+      _controller.turn(-1);
+    } else if (_look.mode == EpubViewportMode.pages && at.dx > .7) {
+      _controller.turn(1);
+    } else {
+      _settings();
+    }
+  }
+
+  void _settings() => showModalBottomSheet<void>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, refresh) {
+        void set(EpubViewportLook look) {
+          setState(() => _look = look);
+          refresh(() {});
+        }
+
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_place case final place?)
+                Text(
+                  'Capítulo ${place.anchor.chapter + 1} · '
+                  '${(place.fraction * 100).toStringAsFixed(1)}%'
+                  '${place.page == null ? '' : ' · página ${place.page! + 1} de ${place.pages}'}',
+                ),
+              SwitchListTile(
+                title: const Text('Rolagem contínua'),
+                value: _look.mode == EpubViewportMode.scroll,
+                onChanged: (on) => set(
+                  _look.copyWith(
+                    mode: on ? EpubViewportMode.scroll : EpubViewportMode.pages,
+                  ),
+                ),
+              ),
+              SwitchListTile(
+                title: const Text('Fontes do livro'),
+                value: _look.originalFonts,
+                onChanged: (on) => set(_look.copyWith(originalFonts: on)),
+              ),
+              Text('Letra ${_look.font.round()}'),
+              Slider(
+                min: 14,
+                max: 34,
+                divisions: 20,
+                value: _look.font,
+                onChanged: (v) => set(_look.copyWith(font: v)),
+              ),
+              Text('Margem ${_look.side.round()}'),
+              Slider(
+                min: 4,
+                max: 52,
+                divisions: 24,
+                value: _look.side,
+                onChanged: (v) => set(_look.copyWith(side: v)),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < _book!.book.chapters.length; i++)
+                    ActionChip(
+                      label: Text('Cap. ${i + 1}'),
+                      onPressed: () => _controller.go(
+                        (chapter: i, paragraph: 0, offset: 0),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final book = _book;
+    return Scaffold(
+      backgroundColor: Color(_look.paper),
+      body: SafeArea(
+        child: _error != null
+            ? Center(child: Text('Leitor indisponível: $_error'))
+            : book == null
+            ? const SizedBox.expand()
+            : EpubViewportReader(
+                book: book,
+                look: _look,
+                controller: _controller,
+                onPlace: (place) => _place = place,
+                onFailed: (reason) => setState(() => _error = reason),
+                onTap: _tap,
+              ),
+      ),
+    );
+  }
+}
