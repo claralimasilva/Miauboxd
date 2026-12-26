@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -24,16 +25,30 @@ final Uint8List _validPngBytes = Uint8List.fromList(const <int>[
   0xAE, 0x42, 0x60, 0x82, // IEND CRC
 ]);
 
+final _nonuniformPages = <(int, int, Uint8List)>[
+  (3, 7, base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAMAAAAHCAAAAADo0qh1AAAADklEQVR4nGNoaGhgwIEBkxwKgWZ6pKYAAAAASUVORK5CYII=')),
+  (9, 2, base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAkAAAACCAAAAACvPakPAAAADklEQVR4nGNogAEGOAsAWhQJAbISPYcAAAAASUVORK5CYII=')),
+  (2, 5, base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAAFCAAAAABK2GJAAAAADUlEQVR4nGNoaGBAQgAljwUBhu0ASAAAAABJRU5ErkJggg==')),
+];
+
 class _SyntheticComicSource implements ComicChapterPageSource {
   _SyntheticComicSource({
     this.title = 'Capítulo Sintético 1',
     required this.pageCount,
-    this.aspectRatio = 0.7,
+    this.nonuniform = false,
+    this.attachmentToken = 'synthetic-attachment',
     this.customLoader,
   });
 
   @override
-  final String chapterId = 'synthetic-cap-1';
+  ComicChapterIdentity get identity => (
+    ownerScope: 'synthetic-owner',
+    workId: 'synthetic-work',
+    editionId: 'synthetic-edition',
+    chapterId: 'synthetic-cap-1',
+    attachmentToken: attachmentToken,
+  );
+  final String attachmentToken;
 
   @override
   final String title;
@@ -41,7 +56,7 @@ class _SyntheticComicSource implements ComicChapterPageSource {
   @override
   final int pageCount;
 
-  final double aspectRatio;
+  final bool nonuniform;
   final Future<Uint8List> Function(int index)? customLoader;
   final List<int> requestedIndices = [];
 
@@ -49,7 +64,8 @@ class _SyntheticComicSource implements ComicChapterPageSource {
   ComicPageDescriptor descriptorAt(int index) => ComicPageDescriptor(
     index: index,
     label: 'pagina_${index + 1}.png',
-    aspectRatio: aspectRatio,
+    width: nonuniform ? _nonuniformPages[index % 3].$1 : 1,
+    height: nonuniform ? _nonuniformPages[index % 3].$2 : 1,
     mimeType: 'image/png',
   );
 
@@ -59,8 +75,26 @@ class _SyntheticComicSource implements ComicChapterPageSource {
     if (customLoader != null) {
       return customLoader!(index);
     }
-    return Uint8List.fromList(_validPngBytes);
+    return Uint8List.fromList(nonuniform ? _nonuniformPages[index % 3].$3 : _validPngBytes);
   }
+}
+
+Future<void> _drainCache(ComicPageMemoryCache cache) async {
+  for (var attempt = 0; attempt < 200 && cache.pendingCount > 0; attempt++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(cache.pendingCount, 0);
+}
+
+Future<void> _settleReader(WidgetTester tester) async {
+  // The engine's static-image codec is asynchronous, not a fake timer.
+  for (var i = 0; i < 30; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 100));
+    if (!tester.binding.hasScheduledFrame &&
+        find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+  }
+  await tester.pumpAndSettle();
 }
 
 Widget _wrapTestApp(
@@ -73,6 +107,7 @@ Widget _wrapTestApp(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('ComicPageMemoryCache', () {
     test(
       'loads only active window on demand and evicts distant pages',
@@ -88,7 +123,7 @@ void main() {
         addTearDown(cache.dispose);
 
         cache.focusOn(0);
-        await pumpEventQueue();
+        await _drainCache(cache);
 
         expect(source.requestedIndices, containsAll([0, 1]));
         expect(source.requestedIndices, isNot(contains(5)));
@@ -96,7 +131,7 @@ void main() {
         expect(cache.cachedIndices.length, lessThanOrEqualTo(3));
 
         cache.focusOn(9);
-        await pumpEventQueue();
+        await _drainCache(cache);
 
         expect(evicted, containsAll([0, 1]));
         expect(cache.bytesFor(0), isNull);
@@ -110,14 +145,14 @@ void main() {
       final source = _SyntheticComicSource(pageCount: 6);
       final cache = ComicPageMemoryCache(
         source: source,
-        maxCachedPages: 6,
+        maxCachedPages: 5,
         prefetchRadius: 1,
         maxCachedBytes: _validPngBytes.length * 2,
       );
       addTearDown(cache.dispose);
 
       cache.focusOn(1);
-      await pumpEventQueue();
+      await _drainCache(cache);
 
       expect(cache.cachedIndices.length, lessThanOrEqualTo(2));
       expect(cache.bytesFor(1), isNotNull);
@@ -146,7 +181,7 @@ void main() {
       cache.focusOn(0);
       cache.focusOn(10);
       completer.complete(Uint8List.fromList(_validPngBytes));
-      await pumpEventQueue();
+      await _drainCache(cache);
 
       expect(cache.bytesFor(0), isNull);
       expect(cache.bytesFor(10), isNotNull);
@@ -203,6 +238,66 @@ void main() {
     });
   });
 
+  test('rejects oversized encoded pages and mismatched decoded dimensions', () async {
+    final oversize = _SyntheticComicSource(pageCount: 1,
+      customLoader: (_) async => Uint8List(ComicPageMemoryCache.maxEncodedPageBytes + 1));
+    final cache = ComicPageMemoryCache(source: oversize);
+    addTearDown(cache.dispose);
+    await cache.ensureLoaded(0);
+    expect(cache.bytesFor(0), isNull);
+    expect(cache.errorFor(0)?.message, contains('limite'));
+    final wrongDimensions = _SyntheticComicSource(pageCount: 1,
+      customLoader: (_) async => _nonuniformPages[0].$3);
+    final wrong = ComicPageMemoryCache(source: wrongDimensions);
+    addTearDown(wrong.dispose);
+    await wrong.ensureLoaded(0);
+    expect(wrong.imageFor(0), isNull);
+    expect(wrong.errorFor(0)?.message, contains('Dimensões'));
+  });
+
+  test('decode budget is hard even for one image; obsolete errors are discarded', () async {
+    final source = _SyntheticComicSource(pageCount: 1, nonuniform: true);
+    final cache = ComicPageMemoryCache(source: source, maxDecodedBytes: 4);
+    addTearDown(cache.dispose);
+    await cache.ensureLoaded(0);
+    expect(cache.cachedDecodedByteCount, lessThanOrEqualTo(4));
+
+    final stale = Completer<Uint8List>();
+    final slow = _SyntheticComicSource(pageCount: 12, customLoader: (index) {
+      if (index == 0) return stale.future;
+      return Future.value(Uint8List.fromList(_validPngBytes));
+    });
+    final queue = ComicPageMemoryCache(source: slow);
+    addTearDown(queue.dispose);
+    queue.focusOn(0);
+    for (var i = 1; i <= 10; i++) {
+      queue.focusOn(i);
+      expect(queue.pendingCount, lessThanOrEqualTo(4));
+    }
+    expect(slow.requestedIndices, [0]);
+    stale.completeError(const FormatException('obsolete'));
+    await _drainCache(queue);
+    expect(queue.errorFor(0), isNull);
+    expect(queue.imageFor(10), isNotNull);
+  });
+
+  test('a reopened attachment fences an earlier marker writer', () async {
+    final source = _SyntheticComicSource(pageCount: 4);
+    final store = InMemoryComicReadingMarkerStore();
+    final old = store.begin(source.identity);
+    final fresh = store.begin(source.identity);
+    final marker = ComicReadingMarker(
+      identity: source.identity,
+      pageIndex: 2,
+      mode: ComicReadingMode.paged,
+      updatedAt: DateTime.utc(2026),
+    );
+    await store.save(marker, fresh);
+    await store.save(marker.copyWith(pageIndex: 0), old);
+    expect((await store.load(source.identity, fresh))?.pageIndex, 2);
+    expect(await store.load(source.identity, old), isNull);
+  });
+
   group('ComicChapterReadingPage', () {
     testWidgets(
       'paged mode fits viewport with no vertical scrolling and supports tap/swipe',
@@ -214,12 +309,12 @@ void main() {
         await tester.pumpWidget(
           _wrapTestApp(ComicChapterReadingPage(source: source)),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         expect(find.byKey(const ValueKey('comic-paged-view')), findsOneWidget);
         expect(find.text('Página 1 de 4'), findsOneWidget);
 
-        final image = tester.widget<Image>(
+        final image = tester.widget<RawImage>(
           find.byKey(const ValueKey('comic-image-0')),
         );
         expect(image.fit, BoxFit.contain);
@@ -229,13 +324,13 @@ void main() {
           find.byKey(const ValueKey('comic-paged-view')),
           const Offset(0, -300),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.text('Página 1 de 4'), findsOneWidget);
 
         // Tap right side advances to page 2.
         await tester.tapAt(const Offset(350, 422));
         await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.text('Página 2 de 4'), findsOneWidget);
 
         // Horizontal swipe advances to page 3.
@@ -243,23 +338,23 @@ void main() {
           find.byKey(const ValueKey('comic-paged-view')),
           const Offset(-320, 0),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.text('Página 3 de 4'), findsOneWidget);
 
         // Tap left side returns to page 2.
         await tester.tapAt(const Offset(40, 422));
         await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.text('Página 2 de 4'), findsOneWidget);
 
         // Tap center toggles chrome off and back on.
         await tester.tapAt(const Offset(195, 422));
         await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.byKey(const ValueKey('comic-page-counter')), findsNothing);
         await tester.tapAt(const Offset(195, 422));
         await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(
           find.byKey(const ValueKey('comic-page-counter')),
           findsOneWidget,
@@ -270,7 +365,7 @@ void main() {
     testWidgets(
       'preserves page position across mode toggle and screen rotation',
       (tester) async {
-        final source = _SyntheticComicSource(pageCount: 6, aspectRatio: 0.7);
+        final source = _SyntheticComicSource(pageCount: 6, nonuniform: true);
         final markerStore = InMemoryComicReadingMarkerStore();
 
         await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -281,32 +376,39 @@ void main() {
             ComicChapterReadingPage(source: source, markerStore: markerStore),
           ),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         // Advance to page 3 (index 2).
         await tester.tap(find.byKey(const ValueKey('comic-next-page')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         await tester.tap(find.byKey(const ValueKey('comic-next-page')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.text('Página 3 de 6'), findsOneWidget);
 
         // Switch to vertical continuous scroll mode.
         await tester.tap(find.byKey(const ValueKey('comic-mode-toggle')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(
           find.byKey(const ValueKey('comic-vertical-view')),
           findsOneWidget,
         );
         expect(find.text('Página 3 de 6'), findsOneWidget);
+        final vertical = find.byKey(const ValueKey('comic-vertical-view'));
+        final visible = find.byKey(const ValueKey('comic-vpage-2'));
+        expect(visible, findsOneWidget);
+        expect(tester.getRect(visible).top,
+            closeTo(tester.getRect(vertical).top, 1));
 
         // Rotate to landscape.
         await tester.binding.setSurfaceSize(const Size(844, 390));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.text('Página 3 de 6'), findsOneWidget);
+        expect(tester.getRect(visible).top,
+            closeTo(tester.getRect(vertical).top, 1));
 
         // Switch back to paged mode while in landscape.
         await tester.tap(find.byKey(const ValueKey('comic-mode-toggle')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         expect(find.byKey(const ValueKey('comic-paged-view')), findsOneWidget);
         expect(find.text('Página 3 de 6'), findsOneWidget);
       },
@@ -326,25 +428,27 @@ void main() {
             ComicChapterReadingPage(source: source, markerStore: markerStore),
           ),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         await tester.tap(find.byKey(const ValueKey('comic-next-page')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         await tester.tap(find.byKey(const ValueKey('comic-next-page')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
         await tester.tap(find.byKey(const ValueKey('comic-mode-toggle')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         expect(find.text('Página 3 de 5'), findsOneWidget);
-        expect(markerStore.peek(source.chapterId)?.pageIndex, 2);
+        await tester.pump(const Duration(milliseconds: 300));
+        await _settleReader(tester);
+        expect(markerStore.peek(source.identity)?.pageIndex, 2);
         expect(
-          markerStore.peek(source.chapterId)?.mode,
+          markerStore.peek(source.identity)?.mode,
           ComicReadingMode.verticalScroll,
         );
 
         // Close reader.
         await tester.pumpWidget(_wrapTestApp(const SizedBox.shrink()));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         // Reopen reader with same marker store.
         await tester.pumpWidget(
@@ -352,13 +456,18 @@ void main() {
             ComicChapterReadingPage(source: source, markerStore: markerStore),
           ),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         expect(
           find.byKey(const ValueKey('comic-vertical-view')),
           findsOneWidget,
         );
         expect(find.text('Página 3 de 5'), findsOneWidget);
+        final vertical = find.byKey(const ValueKey('comic-vertical-view'));
+        final visible = find.byKey(const ValueKey('comic-vpage-2'));
+        expect(visible, findsOneWidget);
+        expect(tester.getRect(visible).top,
+            closeTo(tester.getRect(vertical).top, 1));
       },
     );
 
@@ -372,7 +481,7 @@ void main() {
         await tester.pumpWidget(
           _wrapTestApp(ComicChapterReadingPage(source: source)),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         final zoomFinder = find.byKey(const ValueKey('comic-zoom-0'));
         expect(zoomFinder, findsOneWidget);
@@ -380,7 +489,7 @@ void main() {
         await tester.tap(zoomFinder);
         await tester.pump(const Duration(milliseconds: 50));
         await tester.tap(zoomFinder);
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         final viewer = tester.widget<InteractiveViewer>(zoomFinder);
         expect(
@@ -421,11 +530,11 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         // Advance to the last (failing) page.
         await tester.tap(find.byKey(const ValueKey('comic-next-page')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
         expect(find.text('Página 2 inválida'), findsOneWidget);
         expect(
@@ -435,15 +544,44 @@ void main() {
         expect(find.text('Falha em página'), findsOneWidget);
         expect(completed, isNot(true));
 
-        // Recover and retry: now chapter completes normally.
+        // Recover and retry: completion remains explicit.
         failLastPage = false;
         await tester.tap(find.byKey(const ValueKey('comic-retry-page-2')));
-        await tester.pumpAndSettle();
+        await _settleReader(tester);
 
+        expect(completed, isNot(true));
+        await tester.tap(find.byKey(const ValueKey('comic-finish')));
+        await _settleReader(tester);
         expect(find.text('Capítulo concluído'), findsOneWidget);
         expect(completed, isTrue);
       },
     );
+
+    testWidgets('skipping to the final page never completes and rejects another attachment marker', (
+      tester,
+    ) async {
+      bool? completed;
+      final source = _SyntheticComicSource(pageCount: 4);
+      await tester.pumpWidget(_wrapTestApp(ComicChapterReadingPage(
+        source: source,
+        initialMarker: ComicReadingMarker(
+          identity: _SyntheticComicSource(pageCount: 4,
+              attachmentToken: 'old').identity,
+          pageIndex: 3,
+          mode: ComicReadingMode.paged,
+          updatedAt: DateTime.utc(2026),
+        ),
+        onCompletionChanged: (value) => completed = value,
+      )));
+      await _settleReader(tester);
+      expect(find.text('Página 1 de 4'), findsOneWidget);
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(3);
+      await _settleReader(tester);
+      expect(find.text('Página 4 de 4'), findsOneWidget);
+      expect(find.byKey(const ValueKey('comic-finish')), findsNothing);
+      expect(completed, isNot(true));
+    });
 
     testWidgets('renders empty chapter safely without marking completed', (
       tester,
@@ -462,7 +600,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await _settleReader(tester);
 
       expect(find.text('Nenhuma página disponível'), findsOneWidget);
       expect(completed, isNot(true));
@@ -492,13 +630,13 @@ void main() {
           textScale: 2.0,
         ),
       );
-      await tester.pumpAndSettle();
+      await _settleReader(tester);
 
       expect(tester.takeException(), isNull);
       expect(find.text('Página 1 inválida'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('comic-mode-toggle')));
-      await tester.pumpAndSettle();
+      await _settleReader(tester);
       expect(tester.takeException(), isNull);
     });
   });
