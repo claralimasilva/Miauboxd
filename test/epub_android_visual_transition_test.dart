@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_renderer_host_android.dart';
 import 'package:miauboxd/epub_renderer_snapshot.dart';
@@ -53,8 +53,9 @@ void main() {
 
     Future<void> show(String text) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Builder(
             builder: (context) => buildIsolatedEpubAndroidSection(
               context,
               snapshot(text),
