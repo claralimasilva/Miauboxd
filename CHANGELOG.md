@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Preparação do leitor de quadrinhos: validação local de capítulos em ZIP ou CBZ com páginas JPEG, PNG ou WebP estáticas. A importação ainda não está disponível na interface.
+
 - Adiciona a tela local de leitura de capítulos de **Quadrinhos** com modo por páginas ajustadas à tela e rolagem contínua vertical opcional, zoom, carregamento sob demanda com descarte de páginas distantes, marcador local de posição e aviso claro para páginas inválidas sem concluir o capítulo automaticamente em falha.
 
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
