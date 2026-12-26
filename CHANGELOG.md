@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Na ficha de **Quadrinhos**, aparecem os botões Abrir no Miauyomi (obra já vinculada) e Procurar no Miauyomi. Enquanto o Miauyomi não aceitar o pedido, o app avisa que não está disponível.
+
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
 
 - Em **Buscar capas de livros**, as falhas temporárias agora informam qual fonte falhou e a causa comprovada — limite de consultas (429), tempo esgotado, resposta indisponível (5xx) ou indisponível — mantendo as sugestões já obtidas e os dados salvos em cache sem consultas extras.

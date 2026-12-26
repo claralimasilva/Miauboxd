@@ -83,6 +83,7 @@ import 'profile_summary.dart';
 import 'social_profile_view.dart';
 import 'profile_faq_page.dart';
 import 'social_profile_page.dart';
+import 'miauyomi_handoff.dart';
 import 'social_profile_link.dart';
 import 'manga_handoff_dialog.dart';
 import 'social_search_results.dart';
