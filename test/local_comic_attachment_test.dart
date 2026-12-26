@@ -216,6 +216,7 @@ void main() {
   testWidgets(
     'validated chapter opens bounded reader with explicit completion',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final source = await tester.runAsync(() => _pick(_file(_chapter())));
