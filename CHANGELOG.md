@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em **Buscar**, os filtros de gênero e ano seguem a categoria, o novo filtro Status permite localizar obras pelo andamento e Duração máxima aparece só para filmes, séries e animes. Os cards têm capas e ações alinhadas e uma legenda explica Favoritar e Fixar no Início.
+
 - Em **Revisar capa**, os quatro botões ficam alinhados ao centro, um por linha, com a mesma largura e borda também em Ignorar sugestão.
 
 - Em Início, Filmes e Livros podem ser ordenados pela inclusão na biblioteca. Toque novamente em **Ordem de inclusão** para inverter. O menu Livros também usa os nomes de atividade de leitura.
