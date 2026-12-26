@@ -645,8 +645,11 @@ void main() {
     await tester.tap(originalFonts.hitTestable());
     await tester.pump();
     expect(previewStarted, isTrue);
-    await tester.pageBack();
-    await tester.pump(const Duration(milliseconds: 400));
+    // Pop the modal itself; this bottom sheet has no BackButton widget.
+    Navigator.of(tester.element(originalFonts)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Aparência da leitura'), findsNothing);
+    expect(find.byType(EpubReadingPage), findsOneWidget);
     decision.complete(true);
     await tester.pump();
     expect(writes, isEmpty);
