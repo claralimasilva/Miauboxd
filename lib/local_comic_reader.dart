@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show RenderImage;
+import 'package:flutter/rendering.dart' show RenderImage, RenderBox;
 
 import 'package:flutter/material.dart';
 
@@ -105,6 +105,7 @@ abstract interface class ComicReadingMarkerStore {
   /// Fence previous readers of this immutable attachment. The eventual
   /// durable adapter must enforce the lease at commit, not just before I/O.
   Object begin(ComicChapterIdentity identity);
+  bool isCurrent(ComicChapterIdentity identity, Object lease);
   Future<ComicReadingMarker?> load(ComicChapterIdentity identity, Object lease);
   Future<void> save(ComicReadingMarker marker, Object lease);
 }
@@ -120,6 +121,10 @@ class InMemoryComicReadingMarkerStore implements ComicReadingMarkerStore {
     _leases[identity] = lease;
     return lease;
   }
+
+  @override
+  bool isCurrent(ComicChapterIdentity identity, Object lease) =>
+      identical(_leases[identity], lease);
 
   @override
   Future<ComicReadingMarker?> load(ComicChapterIdentity identity, Object lease) async =>
@@ -469,8 +474,6 @@ class ComicChapterReadingPage extends StatefulWidget {
     this.maxCachedPages = 5,
     this.prefetchRadius = 1,
     this.maxCachedBytes = 24 * 1024 * 1024,
-    this.onCompletionChanged,
-    this.onMarkerChanged,
     this.cache,
   });
 
@@ -481,8 +484,6 @@ class ComicChapterReadingPage extends StatefulWidget {
   final int maxCachedPages;
   final int prefetchRadius;
   final int maxCachedBytes;
-  final ValueChanged<bool>? onCompletionChanged;
-  final ValueChanged<ComicReadingMarker>? onMarkerChanged;
 
   /// Optional externally owned cache (useful for diagnostics/tests).
   final ComicPageMemoryCache? cache;
@@ -523,6 +524,18 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   final _displayedPages = <int>{};
   final _imageKeys = <int, GlobalKey>{};
   bool _displayProofPending = false;
+  final _viewportKey = GlobalKey();
+  ModalRoute<dynamic>? _route;
+  bool _restorePending = false;
+
+  bool get _hasCurrentLease => _store == null ||
+      (_storeLease != null && _store!.isCurrent(_identity, _storeLease!));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
 
   @override
   void initState() {
@@ -558,12 +571,17 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     }
 
     _lifecycle = AppLifecycleListener(
-      onPause: () {
-        unawaited(_persistMarker());
+      onStateChange: (state) {
+        if (state == AppLifecycleState.resumed && mounted) {
+          setState(() {});
+          _scheduleDisplayProof();
+        }
+        if (state == AppLifecycleState.paused) unawaited(_persistMarker());
       },
     );
 
     if (marker == null && _store != null) {
+      _restorePending = true;
       unawaited(_restoreMarkerFromStore());
     }
   }
@@ -594,7 +612,8 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     try {
       final revision = _interactionRevision;
       final restored = await _store!.load(_identity, _storeLease!);
-      if (!mounted || _sourceChanged || revision != _interactionRevision ||
+      if (!mounted || _sourceChanged || !_hasCurrentLease ||
+          revision != _interactionRevision ||
           restored == null || restored.identity != _identity) return;
       final targetPage = _clampPageIndex(restored.pageIndex);
       final targetMode = restored.mode;
@@ -615,6 +634,8 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       _scheduleJumpToCurrentPage();
     } catch (_) {
       // Failing to load a local test marker must never block reading.
+    } finally {
+      _restorePending = false;
     }
   }
 
@@ -638,7 +659,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     _scheduleDisplayProof();
   }
 
-  bool get _canFinish => !_sourceChanged &&
+  bool get _canFinish => !_sourceChanged && _hasCurrentLease &&
       _mode == ComicReadingMode.paged &&
       _currentPageIndex == _source.pageCount - 1 &&
       _source.pageCount > 0 &&
@@ -647,17 +668,58 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       _pageIsDisplayed(_currentPageIndex);
 
   bool _pageIsDisplayed(int index) {
-    if (_sourceChanged || _source.identity != _identity ||
-        _mode != ComicReadingMode.paged) return false;
-    final controller = _pageController;
-    if (controller == null || !controller.hasClients ||
-        controller.position.isScrollingNotifier.value ||
-        ((controller.page ?? -1) - index).abs() > .01) return false;
+    if (_sourceChanged || !_hasCurrentLease ||
+        _source.identity != _identity || _isZoomed ||
+        _route?.isCurrent != true ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        _mode != ComicReadingMode.paged || !_pagedPositionReached(index)) {
+      return false;
+    }
     final image = _cache.imageFor(index);
     final render = _imageKeys[index]?.currentContext?.findRenderObject();
-    return image != null &&
-        render is RenderImage && render.attached && render.hasSize &&
-        render.image?.isCloneOf(image) == true;
+    final viewport = _viewportKey.currentContext?.findRenderObject();
+    if (image == null || render is! RenderImage || viewport is! RenderBox ||
+        render.image?.isCloneOf(image) != true) return false;
+    final bounds = _globalRect(render);
+    final visible = _globalRect(viewport);
+    if (bounds == null || visible == null) return false;
+    // Verify the whole fitted raster, not merely that a RenderImage was built.
+    final fitted = applyBoxFit(BoxFit.contain,
+        Size(image.width.toDouble(), image.height.toDouble()), bounds.size);
+    final raster = Alignment.center.inscribe(fitted.destination, bounds);
+    return raster.width > 0 && raster.height > 0 &&
+        visible.inflate(.5).contains(raster.topLeft) &&
+        raster.right <= visible.right + .5 && raster.bottom <= visible.bottom + .5;
+  }
+
+  Rect? _globalRect(RenderBox box) {
+    if (!box.attached || !box.hasSize || box.size.isEmpty ||
+        !box.size.isFinite) return null;
+    final topLeft = box.localToGlobal(Offset.zero);
+    final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
+    final rect = Rect.fromPoints(topLeft, bottomRight);
+    if ((rect.width - box.size.width).abs() > .5 ||
+        (rect.height - box.size.height).abs() > .5) return null;
+    return rect.isFinite && !rect.isEmpty ? rect : null;
+  }
+
+  bool _pagedPositionReached(int index) {
+    final controller = _pageController;
+    return !_isProgrammaticJump && controller != null && controller.hasClients &&
+        controller.position.hasContentDimensions &&
+        !controller.position.isScrollingNotifier.value &&
+        ((controller.page ?? -1) - index).abs() <= .01;
+  }
+
+  bool _verticalPositionReached() {
+    final controller = _scrollController;
+    final size = _lastViewportSize;
+    if (_isProgrammaticJump || controller == null || !controller.hasClients ||
+        !controller.position.hasContentDimensions || size == null ||
+        size.isEmpty || !size.isFinite) return false;
+    final target = _offsetForPage(_currentPageIndex, size.width) +
+        _pageFraction * _pageHeight(_currentPageIndex, size.width);
+    return (controller.offset - target).abs() <= .5;
   }
 
   void _scheduleDisplayProof() {
@@ -675,12 +737,15 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   void _finish() {
     if (!_canFinish || _completed) return;
     setState(() => _completed = true);
-    widget.onCompletionChanged?.call(true);
+    // Local pilot status only. No external completion callback bypasses lease.
   }
 
   Future<void> _persistMarker() {
-    if (_sourceChanged || _source.identity != _identity ||
-        _source.pageCount <= 0) return Future.value();
+    if (_sourceChanged || !_hasCurrentLease || _restorePending ||
+        _source.identity != _identity || _source.pageCount <= 0 ||
+        (_mode == ComicReadingMode.paged
+            ? !_pagedPositionReached(_currentPageIndex)
+            : !_verticalPositionReached())) return Future.value();
     final marker = ComicReadingMarker(
       identity: _identity,
       pageIndex: _currentPageIndex,
@@ -688,10 +753,9 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       mode: _mode,
       updatedAt: DateTime.now().toUtc(),
     );
-    if (mounted) widget.onMarkerChanged?.call(marker);
     // Serialize writes for this immutable reader scope, preserving order.
     _saveChain = _saveChain.catchError((Object _) {}).then((_) async {
-      if (!_sourceChanged && _store != null && _storeLease != null) {
+      if (!_sourceChanged && _hasCurrentLease && _store != null && _storeLease != null) {
         await _store!.save(marker, _storeLease!);
       }
     });
@@ -731,7 +795,6 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       _initControllersForMode();
     });
     _scheduleJumpToCurrentPage();
-    unawaited(_persistMarker());
   }
 
   void _goToPage(int index) {
@@ -781,7 +844,9 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         if (!aligned && mode == ComicReadingMode.verticalScroll) {
           _handleVerticalScroll();
         }
+        setState(() {});
         _scheduleDisplayProof();
+        if (aligned) unawaited(_persistMarker());
       });
     }
 
@@ -905,9 +970,12 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
                   if (pageCount <= 0) {
                     return _EmptyChapterView(title: _source.title);
                   }
-                  return _mode == ComicReadingMode.paged
-                      ? _buildPagedReader(viewportSize)
-                      : _buildVerticalReader(viewportSize);
+                  return SizedBox.expand(
+                    key: _viewportKey,
+                    child: _mode == ComicReadingMode.paged
+                        ? _buildPagedReader(viewportSize)
+                        : _buildVerticalReader(viewportSize),
+                  );
                 },
               ),
             ),
@@ -923,7 +991,10 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     final controller = _pageController!;
     return NotificationListener<ScrollEndNotification>(
       onNotification: (notice) {
-        if (notice.depth == 0) _scheduleDisplayProof();
+        if (notice.depth == 0) {
+          _scheduleDisplayProof();
+          unawaited(_persistMarker());
+        }
         return false;
       },
       child: PageView.builder(
@@ -1127,6 +1198,19 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
                   ),
                 ],
               ),
+              // Reserve the same space throughout paged mode. Revealing the
+              // action must not shrink the viewport and invalidate its proof.
+              if (_mode == ComicReadingMode.paged)
+                SizedBox(
+                  height: 56,
+                  child: _canFinish && !_completed
+                      ? FilledButton(
+                          key: const ValueKey('comic-finish'),
+                          onPressed: _finish,
+                          child: const Text('Concluir capítulo'),
+                        )
+                      : null,
+                ),
             ],
           ),
         ),

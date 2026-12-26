@@ -299,6 +299,11 @@ void main() {
   });
 
   group('ComicChapterReadingPage', () {
+    setUp(() {
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+    });
     testWidgets(
       'paged mode fits viewport with no vertical scrolling and supports tap/swipe',
       (tester) async {
@@ -508,7 +513,6 @@ void main() {
       'shows invalid page error and never marks chapter completed on failure',
       (tester) async {
         var failLastPage = true;
-        bool? completed;
         final source = _SyntheticComicSource(
           pageCount: 2,
           customLoader: (index) async {
@@ -526,7 +530,6 @@ void main() {
           _wrapTestApp(
             ComicChapterReadingPage(
               source: source,
-              onCompletionChanged: (value) => completed = value,
             ),
           ),
         );
@@ -542,25 +545,23 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Falha em página'), findsOneWidget);
-        expect(completed, isNot(true));
+        expect(find.text('Capítulo concluído'), findsNothing);
 
         // Recover and retry: completion remains explicit.
         failLastPage = false;
         await tester.tap(find.byKey(const ValueKey('comic-retry-page-2')));
         await _settleReader(tester);
 
-        expect(completed, isNot(true));
+        expect(find.text('Capítulo concluído'), findsNothing);
         await tester.tap(find.byKey(const ValueKey('comic-finish')));
         await _settleReader(tester);
         expect(find.text('Capítulo concluído'), findsOneWidget);
-        expect(completed, isTrue);
       },
     );
 
     testWidgets('skipping to the final page never completes and rejects another attachment marker', (
       tester,
     ) async {
-      bool? completed;
       final source = _SyntheticComicSource(pageCount: 4);
       await tester.pumpWidget(_wrapTestApp(ComicChapterReadingPage(
         source: source,
@@ -571,7 +572,6 @@ void main() {
           mode: ComicReadingMode.paged,
           updatedAt: DateTime.utc(2026),
         ),
-        onCompletionChanged: (value) => completed = value,
       )));
       await _settleReader(tester);
       expect(find.text('Página 1 de 4'), findsOneWidget);
@@ -580,13 +580,88 @@ void main() {
       await _settleReader(tester);
       expect(find.text('Página 4 de 4'), findsOneWidget);
       expect(find.byKey(const ValueKey('comic-finish')), findsNothing);
-      expect(completed, isNot(true));
+      expect(find.text('Capítulo concluído'), findsNothing);
+    });
+
+    testWidgets('a mounted page under another route cannot gain display credit', (
+      tester,
+    ) async {
+      final completion = Completer<Uint8List>();
+      final source = _SyntheticComicSource(
+        pageCount: 1,
+        customLoader: (_) => completion.future,
+      );
+      await tester.pumpWidget(_wrapTestApp(ComicChapterReadingPage(source: source)));
+      await tester.pump();
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(navigator.push<void>(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Outra tela')),
+      )));
+      await tester.pumpAndSettle();
+      completion.complete(Uint8List.fromList(_validPngBytes));
+      await _settleReader(tester);
+      expect(find.byKey(const ValueKey('comic-finish'), skipOffstage: false),
+          findsNothing);
+      navigator.pop();
+      await _settleReader(tester);
+      expect(find.byKey(const ValueKey('comic-finish')), findsOneWidget);
+    });
+
+    testWidgets('a superseded reader cannot finish or overwrite its newer lease', (
+      tester,
+    ) async {
+      final source = _SyntheticComicSource(pageCount: 2);
+      final store = InMemoryComicReadingMarkerStore();
+      await tester.pumpWidget(_wrapTestApp(ComicChapterReadingPage(
+        source: source,
+        markerStore: store,
+      )));
+      await _settleReader(tester);
+      await tester.tap(find.byKey(const ValueKey('comic-next-page')));
+      await _settleReader(tester);
+      final finish = find.byKey(const ValueKey('comic-finish'));
+      expect(finish, findsOneWidget);
+      final fresh = store.begin(source.identity);
+      await store.save(ComicReadingMarker(
+        identity: source.identity,
+        pageIndex: 0,
+        mode: ComicReadingMode.paged,
+        updatedAt: DateTime.utc(2026),
+      ), fresh);
+      // The rendered button may be stale until next build: invocation itself
+      // must check the lease. No external callback exists in this pilot.
+      await tester.tap(finish);
+      await _settleReader(tester);
+      expect(find.text('Capítulo concluído'), findsNothing);
+      await tester.pumpWidget(_wrapTestApp(const SizedBox.shrink()));
+      await _settleReader(tester);
+      expect(store.peek(source.identity)?.pageIndex, 0);
+    });
+
+    testWidgets('a requested page is not saved or credited before the viewport reaches it', (
+      tester,
+    ) async {
+      final source = _SyntheticComicSource(pageCount: 3);
+      final store = InMemoryComicReadingMarkerStore();
+      await tester.pumpWidget(_wrapTestApp(ComicChapterReadingPage(
+        source: source,
+        markerStore: store,
+      )));
+      await _settleReader(tester);
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      final oldMarker = store.peek(source.identity);
+      // No frame: the controller has not reached page 3.
+      slider.onChanged!(2);
+      expect(store.peek(source.identity)?.pageIndex, oldMarker?.pageIndex);
+      // Closing before the scheduled jump cannot persist the desired index.
+      await tester.pumpWidget(_wrapTestApp(const SizedBox.shrink()));
+      await _settleReader(tester);
+      expect(store.peek(source.identity)?.pageIndex, oldMarker?.pageIndex);
     });
 
     testWidgets('renders empty chapter safely without marking completed', (
       tester,
     ) async {
-      bool? completed;
       final source = _SyntheticComicSource(pageCount: 0);
 
       await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -596,14 +671,13 @@ void main() {
         _wrapTestApp(
           ComicChapterReadingPage(
             source: source,
-            onCompletionChanged: (value) => completed = value,
-          ),
+              ),
         ),
       );
       await _settleReader(tester);
 
       expect(find.text('Nenhuma página disponível'), findsOneWidget);
-      expect(completed, isNot(true));
+      expect(find.text('Capítulo concluído'), findsNothing);
     });
 
     testWidgets('has no overflow at 320 dp width with 2x text scale', (
