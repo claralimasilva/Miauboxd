@@ -108,11 +108,13 @@ bool _sameLine(ui.Rect a, ui.Rect b) =>
     (a.bottom - b.bottom).abs() <= _epsilon;
 
 /// The engine exposes two different geometries for the *same* layout:
-/// includeLineSpacingMiddle is a partition of the logical line bands; tight
-/// contains the actual glyph boxes. Max-height selection boxes are not a
-/// partition: joining them by overlap can collapse a whole paragraph at 2x.
-/// Do not assume physically overlapping glyphs can be divided safely.
-List<ui.Rect> _paragraphBands(RenderParagraph paragraph, String text) {
+/// Use the middle-spacing geometry to identify each logical line, not as its
+/// painted extent: adjacent bands can overlap after engine rounding at 2x.
+/// Measure the union of tight glyph boxes for the clip. The planner still
+/// rejects physically overlapping lines rather than cutting either glyph.
+typedef _ParagraphBand = ({ui.Rect nominal, ui.Rect glyphs});
+
+List<_ParagraphBand> _paragraphBands(RenderParagraph paragraph, String text) {
   final selection = TextSelection(baseOffset: 0, extentOffset: text.length);
   final nominal = paragraph.getBoxesForSelection(
     selection,
@@ -124,7 +126,7 @@ List<ui.Rect> _paragraphBands(RenderParagraph paragraph, String text) {
   );
   if (nominal.length != glyphs.length) return const [];
 
-  final bands = <ui.Rect>[];
+  final bands = <_ParagraphBand>[];
   for (var i = 0; i < nominal.length; i++) {
     final line = nominal[i].toRect();
     final glyph = glyphs[i].toRect();
@@ -140,16 +142,19 @@ List<ui.Rect> _paragraphBands(RenderParagraph paragraph, String text) {
         glyph.bottom > line.bottom + _epsilon) {
       return const [];
     }
-    final index = bands.indexWhere((band) => _sameLine(band, line));
+    final index = bands.indexWhere((band) => _sameLine(band.nominal, line));
     if (index == -1) {
-      bands.add(line);
+      bands.add((nominal: line, glyphs: glyph));
     } else {
       // Several horizontal runs may share one line. Equal vertical bounds
       // prove this identity; overlap alone never does.
-      bands[index] = bands[index].expandToInclude(line);
+      bands[index] = (
+        nominal: bands[index].nominal.expandToInclude(line),
+        glyphs: bands[index].glyphs.expandToInclude(glyph),
+      );
     }
   }
-  bands.sort((a, b) => a.top.compareTo(b.top));
+  bands.sort((a, b) => a.nominal.top.compareTo(b.nominal.top));
   return bands;
 }
 
@@ -255,15 +260,15 @@ List<EpubNativeLine> measureEpubNativeLines(
         }
         for (final band in bands) {
           final offset = includeAnchors
-              ? _lineOffset(object, text, band)
+              ? _lineOffset(object, text, band.nominal)
               : null;
           final anchor = offset != null && seen.add((ordinal, offset))
               ? (section: section.index, block: ordinal, utf16: offset)
               : null;
           result.add((
             anchor: anchor,
-            top: origin.dy + band.top,
-            bottom: origin.dy + band.bottom,
+            top: origin.dy + band.glyphs.top,
+            bottom: origin.dy + band.glyphs.bottom,
           ));
         }
         return;

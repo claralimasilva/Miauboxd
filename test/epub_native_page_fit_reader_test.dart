@@ -198,13 +198,9 @@ void main() {
         final visibleGlyphs = visibleWholeGlyphBoxes(rendered);
         expect(visibleGlyphs, isNotEmpty);
         if (i > 0) {
-          final head =
-              actualGlyphBoxes(
-                rendered,
-                heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
-              ).firstWhere(
-                (box) => (box.block, box.ordinal) == visibleGlyphs.first,
-              );
+          final head = actualGlyphBoxes(rendered).firstWhere(
+            (box) => (box.block, box.ordinal) == visibleGlyphs.first,
+          );
           expect(head.top, closeTo(0, .01));
         }
         seenGlyphs.addAll(visibleGlyphs);
