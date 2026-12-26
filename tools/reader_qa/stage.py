@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = Path(__file__).resolve().parent
 EXPECTED = {
-    "lib/local_epub_reader.dart": "1665ec1bab0d7ee29e03c40a12f557189e918f0f",
+    "lib/local_epub_reader.dart": "c28edba05d568307ce80f07e1918988d47ffb7aa",
     "lib/reader_volume_keys.dart": "f97290d910eb03923cc5eb501e559a9120c2638e",
     "lib/local_epub.dart": "3d09566176048e2b8d8f7342cff31dbe592268bc",
     "lib/epub_kosync_anchor.dart": "d3eb0c65b7698dc20e0e8b6e5ff6b0356db4bd3e",
@@ -24,8 +24,8 @@ EXPECTED = {
     "lib/epub_renderer_snapshot.dart": "f062bb7b16e1f6007de5aa9c0ee0ff8f10a01e51",
     "lib/local_book_css.dart": "d996911bd8d546fee2b64dc98fc65a571c2b607b",
     "lib/epub_reading_viewport.dart": "c03710203ccafc3bb18166c1d246800eb99dfc28",
-    "lib/epub_native_paginated_viewport.dart": "285ce6599e06cda4ed0d367ca661edd283df279e",
-    "lib/epub_native_flow.dart": "ac269a7d8e894f39ef29422d87dcde7686179b68",
+    "lib/epub_native_paginated_viewport.dart": "c4ad259acdce7ea40ae74bbbcced36b5f2da302e",
+    "lib/epub_native_flow.dart": "d5354363dacc7029cb5d83d08d2b08e2e14dbe01",
     "lib/epub_renderer_host_android.dart": "09319ac3fee77e093cb105fbfee3323708f5d3ce",
     "lib/miau_spacing.dart": "a7d9d047d38e7669908d2b706c043538b12ce92f",
     "android-res/kotlin/EpubFontView.kt": "e46bbc1404d7fe0b56dea90ed0dc5f849f6ec753",
