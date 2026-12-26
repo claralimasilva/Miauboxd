@@ -38,7 +38,7 @@ jobs:
         with: {name: viewport-synthetic-book, path: '${{ runner.temp }}/book', retention-days: 3}
   chromium:
     needs: messages
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,7 @@ jobs:
             HUGE="$RUNNER_TEMP/book/huge.json" node --test --test-reporter=spec $LAB/test/viewport.test.cjs
   android:
     needs: messages
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -89,12 +89,25 @@ jobs:
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-$API;google_apis;x86_64"
           (yes || true) | "$tools/sdkmanager" "emulator" "platform-tools" "$image" >/dev/null
+          # avdmanager and the emulator disagree on the default folder.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/evidence"
           echo no | "$tools/avdmanager" create avd -n leitor -k "$image" -d pixel_5
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          "$ANDROID_HOME/emulator/emulator" -avd leitor -no-window -no-audio -no-boot-anim \
-            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 300 adb wait-for-device
-          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb start-server
+          boot() {
+            "$ANDROID_HOME/emulator/emulator" -avd leitor -no-window -no-audio -no-boot-anim \
+              -no-snapshot "$@" >> "$RUNNER_TEMP/emulator.log" 2>&1 &
+            local pid=$!
+            for _ in $(seq 1 100); do
+              kill -0 $pid 2>/dev/null || { echo "emulator stopped: $*"; return 1; }
+              [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { echo "booted: $*"; return 0; }
+              sleep 3
+            done
+            kill $pid; wait $pid || true
+            return 1
+          }
+          boot -gpu swiftshader_indirect || boot -gpu swiftshader -feature -Vulkan || boot -gpu lavapipe
           adb shell settings put global window_animation_scale 0
           adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
           adb install "$RUNNER_TEMP/viewportqa/build/app/outputs/flutter-apk/app-release.apk"
