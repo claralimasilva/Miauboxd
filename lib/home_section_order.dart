@@ -198,14 +198,27 @@ List<HomeOrder> homeOrders(MediaKind kind) => [
   ],
 ];
 
-String homeOrderLabel(HomeOrder order, MediaKind kind) => switch (order) {
-  HomeOrder.original => 'Ordem original',
+String homeOrderLabel(
+  HomeOrder order,
+  MediaKind kind, {
+  bool wishlist = false,
+}) => switch (order) {
+  HomeOrder.original =>
+    !wishlist && (kind == MediaKind.film || kind == MediaKind.book)
+        ? 'Ordem de inclusão'
+        : 'Ordem original',
   HomeOrder.recent =>
     kind == MediaKind.game
         ? 'Jogado mais recentemente'
+        : kind == MediaKind.book && !wishlist
+        ? 'Leitura mais recente'
         : 'Assistido mais recentemente',
   HomeOrder.oldest =>
-    kind == MediaKind.game ? 'Jogado há mais tempo' : 'Assistido há mais tempo',
+    kind == MediaKind.game
+        ? 'Jogado há mais tempo'
+        : kind == MediaKind.book && !wishlist
+        ? 'Leitura há mais tempo'
+        : 'Assistido há mais tempo',
   HomeOrder.title => 'Ordem alfabética (A–Z)',
   HomeOrder.titleDescending => 'Ordem alfabética (Z–A)',
   HomeOrder.rating => 'Maior nota pessoal',
@@ -239,6 +252,12 @@ HomeOrder readWishlistOrder(SharedPreferences prefs, bool game) {
 
 HomeOrder readHomeOrder(SharedPreferences prefs, MediaKind kind) {
   final value = prefs.getString(homeOrderKey(kind));
+  // Filmes e Livros reaproveitam os dois sentidos da sequência da biblioteca.
+  // O enum já existe na Lista; as preferências de cada seção são independentes.
+  if ((kind == MediaKind.film || kind == MediaKind.book) &&
+      value == HomeOrder.newestAdded.name) {
+    return HomeOrder.newestAdded;
+  }
   return homeOrders(kind).where((order) => order.name == value).firstOrNull ??
       HomeOrder.original;
 }
@@ -329,6 +348,21 @@ class HomeSectionOrderButton extends StatelessWidget {
   final bool wishlist;
   final String? tooltip;
 
+  bool get _toggleInclusion =>
+      !wishlist && (kind == MediaKind.film || kind == MediaKind.book);
+
+  bool get _inclusionSelected =>
+      value == HomeOrder.original || value == HomeOrder.newestAdded;
+
+  HomeOrder _menuSelection(HomeOrder order) {
+    if (_toggleInclusion && order == HomeOrder.original) {
+      return value == HomeOrder.original
+          ? HomeOrder.newestAdded
+          : HomeOrder.original;
+    }
+    return order;
+  }
+
   @override
   Widget build(BuildContext context) => PopupMenuButton<HomeOrder>(
     tooltip:
@@ -354,18 +388,38 @@ class HomeSectionOrderButton extends StatelessWidget {
           ? null
           : Theme.of(context).colorScheme.primary,
     ),
-    initialValue: value,
-    onSelected: onChanged,
+    initialValue: _toggleInclusion && _inclusionSelected
+        ? HomeOrder.original
+        : value,
+    onSelected: (order) => onChanged(_menuSelection(order)),
     itemBuilder: (_) => [
       for (final order in (wishlist ? wishlistOrders(kind) : homeOrders(kind)))
         CheckedPopupMenuItem<HomeOrder>(
           value: order,
-          checked: order == value,
-          child: Text(
-            wishlist && order == HomeOrder.original
-                ? 'Ordem de inclusão'
-                : homeOrderLabel(order, kind),
-          ),
+          checked:
+              order == value ||
+              (_toggleInclusion &&
+                  order == HomeOrder.original &&
+                  _inclusionSelected),
+          child: _toggleInclusion && order == HomeOrder.original
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(homeOrderLabel(order, kind)),
+                    Text(
+                      value == HomeOrder.newestAdded
+                          ? 'Mais novas primeiro'
+                          : 'Mais antigas primeiro',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                )
+              : Text(
+                  wishlist && order == HomeOrder.original
+                      ? 'Ordem de inclusão'
+                      : homeOrderLabel(order, kind, wishlist: wishlist),
+                ),
         ),
     ],
   );

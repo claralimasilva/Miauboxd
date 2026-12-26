@@ -33,6 +33,7 @@ import 'igdb_panel.dart';
 import 'igdb.dart';
 import 'discover_community.dart';
 import 'discover_comics.dart';
+import 'discover_section_heading.dart';
 import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
@@ -1831,12 +1832,24 @@ class _DiscoverPageState extends State<DiscoverPage>
   ApiCacheClient? searchClient;
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
+  final comicBrowseHasNext = <String, bool>{};
+  final _visibleShelfIds = <String, Set<String>>{};
+  final _beforeAppendIds = <String, Set<String>>{};
+  final _presentedShelves = <String>{};
+  int _shelfAppendToken = 0;
   final cache = <String, List<MediaEntry>>{};
   final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
   MediaKind? category;
   bool _showComics = false;
   DiscoverComicSubtype? _comicSubtype;
+
+  List<String> get _comicOrigins => switch (_comicSubtype) {
+    DiscoverComicSubtype.manga => const ['JP'],
+    DiscoverComicSubtype.manhwa => const ['KR'],
+    DiscoverComicSubtype.manhua => const ['CN', 'TW'],
+    _ => const [],
+  };
   bool busy = true;
   final loading = <String>{};
   DateTime? _lastManualRefresh;
@@ -2302,7 +2315,10 @@ class _DiscoverPageState extends State<DiscoverPage>
       return '${kind.name}:true:premieres:$search';
     }
     return switch (chart) {
-      'comics' => 'book:comics:$search',
+      'comics' =>
+        _showComics && search.isEmpty && _comicOrigins.isNotEmpty
+            ? 'book:comics:$search:${_comicOrigins.join(",")}'
+            : 'book:comics:$search',
       'seasons' => '${kind.name}:true:seasons:$search',
       'trending' => '${kind.name}:false:trend:$search',
       'recent' => '${kind.name}:true:$search',
@@ -2312,7 +2328,8 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Future<void> _refreshCatalog() async {
     if (busy || usersOnly || artistsOnly) return;
-    final scope = '$selectedSearchCategory:$mode:$submitted';
+    final scope =
+        '$selectedSearchCategory:$mode:$submitted:${_comicOrigins.join(",")}';
     final now = DateTime.now();
     final last = _lastManualRefresh;
     if (_lastManualScope == scope &&
@@ -2331,6 +2348,12 @@ class _DiscoverPageState extends State<DiscoverPage>
     bool append = false,
     bool revalidate = false,
   }) async {
+    if (!append) {
+      _visibleShelfIds.clear();
+      _beforeAppendIds.clear();
+      _presentedShelves.clear();
+      _shelfAppendToken++;
+    }
     final request = ++generation;
     offerGeneration++;
     onlySubscriptions = false;
@@ -2410,13 +2433,27 @@ class _DiscoverPageState extends State<DiscoverPage>
       }
       try {
         final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
-        if (chart == 'comics' && sectionPage > 5) {
+        final dedicatedComicBrowse =
+            chart == 'comics' && showComics && search.isEmpty;
+        if (chart == 'comics' &&
+            ((!dedicatedComicBrowse && sectionPage > 5) ||
+                (dedicatedComicBrowse &&
+                    append &&
+                    comicBrowseHasNext[key] == false))) {
           if (mounted && request == generation) {
             setState(() => loading.remove(key));
           }
           return;
         }
-        final entries = chart == 'comics'
+        final comicPage = dedicatedComicBrowse
+            ? await requestCatalog.discoverComicBrowsePage(
+                page: sectionPage,
+                origins: _comicOrigins,
+              )
+            : null;
+        final entries = comicPage != null
+            ? comicPage.entries
+            : chart == 'comics'
             ? await requestCatalog.discoverComics(search, page: sectionPage)
             : search.isNotEmpty &&
                   (kind == MediaKind.film || kind == MediaKind.series)
@@ -2456,10 +2493,13 @@ class _DiscoverPageState extends State<DiscoverPage>
           cache.remove(key);
           cache[key] = uniqueCatalogWorks(combined);
           cachedPages[key] = sectionPage;
+          if (comicPage != null) comicBrowseHasNext[key] = comicPage.hasNext;
+          if (comicPage == null && !append) comicBrowseHasNext.remove(key);
           while (cache.length > maxCachedSections) {
             final oldest = cache.keys.first;
             cache.remove(oldest);
             cachedPages.remove(oldest);
+            comicBrowseHasNext.remove(oldest);
             errors.remove(oldest);
           }
           errors.remove(key);
@@ -2599,7 +2639,14 @@ class _DiscoverPageState extends State<DiscoverPage>
     final candidates = cachedComics != null
         ? uniqueCatalogWorks([...raw, ...cachedComics])
         : raw;
-    final filtered = candidates.where((entry) {
+    final ranked = comics && submitted.isNotEmpty
+        ? rankComicSearchResults(
+            submitted,
+            candidates,
+            browsed: cache[_chartKey(kind, 'comics', category, '')] ?? const [],
+          )
+        : candidates;
+    final filtered = ranked.where((entry) {
       if ((submitted.isEmpty && isDiscoverHidden(entry, _hidden)) ||
           (hideSpecials && isAnimeSpecial(entry))) {
         return false;
@@ -2640,6 +2687,18 @@ class _DiscoverPageState extends State<DiscoverPage>
             favoriteArtists: favoriteArtistIds,
           )
         : filtered;
+    final shelfId = '$key:${comics ? 'comics' : 'works'}';
+    if (category == null && !_showComics) {
+      _visibleShelfIds[shelfId] = entries.map((entry) => entry.id).toSet();
+    }
+    final beforeAppend = _beforeAppendIds[shelfId];
+    final firstNew =
+        beforeAppend == null ||
+            sectionLoading ||
+            _presentedShelves.contains(shelfId)
+        ? -1
+        : entries.indexWhere((entry) => !beforeAppend.contains(entry.id));
+    final appendToken = _shelfAppendToken;
     final label = submitted.isNotEmpty
         ? 'resultados'
         : chart == 'seasons'
@@ -2663,14 +2722,15 @@ class _DiscoverPageState extends State<DiscoverPage>
       key: comics ? ValueKey('discover-comics-section:$key') : null,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 16),
-        Text(
-          '${comics ? 'Quadrinhos' : searchCategories[workSearchCategory(kind)]} — $label',
-          style: Theme.of(context).textTheme.titleMedium,
+        DiscoverSectionHeading(
+          '${comics ? (_showComics ? _comicSubtype?.label ?? 'Quadrinhos' : 'Quadrinhos') : searchCategories[workSearchCategory(kind)]} — $label',
         ),
         if (dedicatedBrowse)
-          const Text(
-            'Fonte: AniList. Outros quadrinhos podem aparecer na busca.',
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Fonte: AniList. Outros quadrinhos podem aparecer na busca.',
+            ),
           ),
         if (problem != null)
           Padding(
@@ -2697,7 +2757,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             (sectionLoading || (!sectionCached && busy)))
           DiscoverSkeleton(
             key: ValueKey('discover-skeleton:$key'),
-            searchGrid: category != null && submitted.isNotEmpty,
+            searchGrid: category != null || _showComics,
           ),
         if (entries.isNotEmpty && sectionLoading)
           const Padding(
@@ -2719,7 +2779,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 );
               }
 
-              if (desktop || (category != null && submitted.isNotEmpty)) {
+              if (desktop || category != null || _showComics) {
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -2744,16 +2804,18 @@ class _DiscoverPageState extends State<DiscoverPage>
                   ((constraints.maxWidth - 2 * discoverCardSpacing) / 3)
                       .clamp(84.0, 160.0)
                       .toDouble();
-              return SizedBox(
-                height: width * 1.5,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: entries.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: discoverCardSpacing),
-                  itemBuilder: (context, i) =>
-                      SizedBox(width: width, child: cardAt(context, i)),
-                ),
+              return DiscoverHorizontalShelf(
+                key: PageStorageKey('discover-horizontal:$shelfId'),
+                width: width,
+                itemCount: entries.length,
+                itemBuilder: cardAt,
+                firstNewIndex: firstNew < 0 ? null : firstNew,
+                appendToken: appendToken,
+                onPresented: () {
+                  if (appendToken == _shelfAppendToken) {
+                    _presentedShelves.add(shelfId);
+                  }
+                },
               );
             },
           ),
@@ -3120,11 +3182,19 @@ class _DiscoverPageState extends State<DiscoverPage>
                     for (final subtype in DiscoverComicSubtype.values)
                       subtype.name: subtype.label,
                   },
-                  onChanged: (value) => setState(() {
-                    _comicSubtype = DiscoverComicSubtype.values
-                        .where((subtype) => subtype.name == value)
-                        .firstOrNull;
-                  }),
+                  onChanged: (value) {
+                    final previousOrigins = _comicOrigins.join(',');
+                    setState(() {
+                      _comicSubtype = DiscoverComicSubtype.values
+                          .where((subtype) => subtype.name == value)
+                          .firstOrNull;
+                      page = 1;
+                    });
+                    if (submitted.isEmpty &&
+                        previousOrigins != _comicOrigins.join(',')) {
+                      load();
+                    }
+                  },
                 ),
               ),
             if (advancedFilters && !_showComics)
@@ -3270,26 +3340,60 @@ class _DiscoverPageState extends State<DiscoverPage>
                   ],
             if (!_isGutenbergBrowseMode &&
                 (_showComics
-                    ? (cachedPages[_chartKey(
-                                MediaKind.book,
-                                'comics',
-                                category,
-                                submitted,
-                              )] ??
-                              0) <
-                          5
+                    ? (submitted.isEmpty
+                          ? comicBrowseHasNext[_chartKey(
+                                  MediaKind.book,
+                                  'comics',
+                                  category,
+                                  submitted,
+                                )] !=
+                                false
+                          : (cachedPages[_chartKey(
+                                      MediaKind.book,
+                                      'comics',
+                                      category,
+                                      submitted,
+                                    )] ??
+                                    0) <
+                                5)
                     : category != MediaKind.book || submitted.isEmpty))
               TextButton(
                 onPressed: busy
                     ? null
                     : () {
+                        _beforeAppendIds.clear();
+                        _presentedShelves.clear();
+                        _shelfAppendToken++;
+                        if (category == null && !_showComics) {
+                          _beforeAppendIds.addEntries(
+                            _visibleShelfIds.entries.map(
+                              (entry) => MapEntry(entry.key, {...entry.value}),
+                            ),
+                          );
+                        }
                         page++;
                         load(append: true);
                       },
-                child: const Text('Carregar mais'),
+                child: Text(busy ? 'Carregando…' : 'Carregar mais'),
               ),
-            const Text(
-              'Dados: TMDB, AniList, Tenrai / MyAnimeList, Kitsu, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+            if (_showComics &&
+                submitted.isEmpty &&
+                comicBrowseHasNext[_chartKey(
+                      MediaKind.book,
+                      'comics',
+                      category,
+                      submitted,
+                    )] ==
+                    false)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: Text('Fim dos resultados disponíveis nesta fonte.'),
+              ),
+            const Padding(
+              padding: EdgeInsets.only(top: 20),
+              child: Text(
+                'Dados: TMDB, AniList, Tenrai / MyAnimeList, Kitsu, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+              ),
             ),
           ],
         ],
@@ -3313,6 +3417,108 @@ class _DiscoverPageState extends State<DiscoverPage>
       ],
     );
   }
+}
+
+/// A compact shelf only used in the general mobile view. Advances once per
+/// explicit load-more token, including when a lazy shelf is mounted later.
+class DiscoverHorizontalShelf extends StatefulWidget {
+  const DiscoverHorizontalShelf({
+    super.key,
+    required this.width,
+    required this.itemCount,
+    required this.itemBuilder,
+    required this.appendToken,
+    required this.onPresented,
+    this.firstNewIndex,
+  });
+
+  final double width;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final int? firstNewIndex;
+  final int appendToken;
+  final VoidCallback onPresented;
+
+  @override
+  State<DiscoverHorizontalShelf> createState() =>
+      _DiscoverHorizontalShelfState();
+}
+
+class _DiscoverHorizontalShelfState extends State<DiscoverHorizontalShelf> {
+  final _controller = ScrollController();
+  int? _presentedToken;
+  int _callbackGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _presentNewItems();
+  }
+
+  @override
+  void didUpdateWidget(covariant DiscoverHorizontalShelf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.appendToken != oldWidget.appendToken ||
+        widget.firstNewIndex != oldWidget.firstNewIndex) {
+      _presentNewItems();
+    }
+  }
+
+  void _presentNewItems() {
+    final callback = ++_callbackGeneration;
+    final index = widget.firstNewIndex;
+    final token = widget.appendToken;
+    if (index == null ||
+        index < 0 ||
+        index >= widget.itemCount ||
+        _presentedToken == token) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          callback != _callbackGeneration ||
+          widget.appendToken != token ||
+          !_controller.hasClients) {
+        return;
+      }
+      final position = _controller.position;
+      final target = (index * (widget.width + discoverCardSpacing))
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble();
+      _presentedToken = token;
+      widget.onPresented();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.jumpTo(target);
+      } else {
+        unawaited(
+          _controller.animateTo(
+            target,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: widget.width * 1.5,
+    child: ListView.separated(
+      controller: _controller,
+      scrollDirection: Axis.horizontal,
+      itemCount: widget.itemCount,
+      separatorBuilder: (_, _) => const SizedBox(width: discoverCardSpacing),
+      itemBuilder: (context, i) =>
+          SizedBox(width: widget.width, child: widget.itemBuilder(context, i)),
+    ),
+  );
 }
 
 class DiscoverSkeleton extends StatelessWidget {

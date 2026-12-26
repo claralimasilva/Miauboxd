@@ -2,6 +2,17 @@ import 'library.dart';
 
 enum LibrarySort { title, rating, activity, progress }
 
+bool libraryBrowserSupportsDuration(MediaKind? kind) =>
+    kind == MediaKind.film ||
+    kind == MediaKind.series ||
+    kind == MediaKind.anime;
+
+List<MediaStatus> libraryBrowserStatuses(MediaKind? kind) => [
+  for (final status in MediaStatus.values)
+    if (status != MediaStatus.notGame || kind == null || kind == MediaKind.game)
+      status,
+];
+
 double libraryProgress(MediaEntry item) {
   if (item.status == MediaStatus.completed) return 1;
   if (item.total <= 0) return 0;
@@ -30,6 +41,7 @@ List<MediaEntry> queryLibrary(
   String? year,
   double? minimumRating,
   int? maximumMinutes,
+  MediaStatus? status,
   LibrarySort sort = LibrarySort.title,
 }) {
   final term = query.trim().toLowerCase();
@@ -40,6 +52,7 @@ List<MediaEntry> queryLibrary(
             (genre == null || item.genres.contains(genre)) &&
             (year == null || item.releaseYear == year) &&
             (minimumRating == null || item.rating >= minimumRating) &&
+            (status == null || item.status == status) &&
             (maximumMinutes == null ||
                 (item.runtimeMinutes != null &&
                     item.runtimeMinutes! > 0 &&

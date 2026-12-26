@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/home_section_order.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/library_index.dart';
 
 void main() {
   test('planned films come first without losing the chosen sort', () {
@@ -26,6 +27,210 @@ void main() {
       [plannedB, plannedZ, watching],
     );
   });
+
+  test('film inclusion uses persisted sequence and respects filters', () async {
+    SharedPreferences.setMockInitialValues({
+      homeOrderKey(MediaKind.film): HomeOrder.newestAdded.name,
+      homeOrderKey(MediaKind.game): HomeOrder.newestAdded.name,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    MediaEntry film(String id, String title, MediaStatus status, int year) =>
+        MediaEntry(
+          id: id,
+          title: title,
+          kind: MediaKind.film,
+          status: status,
+          releaseYear: '$year',
+        );
+    final old = film('z', 'Z', MediaStatus.planned, 2026);
+    final active = film('m', 'M', MediaStatus.active, 2002);
+    final newer = film('a', 'A', MediaStatus.planned, 1990);
+    final completed = film('other', 'O', MediaStatus.completed, 2025);
+    final game = MediaEntry(id: 'g', title: 'G', kind: MediaKind.game);
+    final persisted = [old, active, newer, completed, game];
+    final index = LibraryIndex(persisted);
+    final visible = index.homeCandidates(kinds: {MediaKind.film});
+    expect(
+      sortHomeCategoryEntries(
+        visible,
+        HomeOrder.original,
+        prioritizePlannedFilms: true,
+      ),
+      [old, newer, active],
+    );
+    expect(
+      sortHomeCategoryEntries(
+        visible,
+        readHomeOrder(prefs, MediaKind.film),
+        prioritizePlannedFilms: true,
+      ),
+      [newer, old, active],
+    );
+    expect(
+      sortHomeCategoryEntries(
+        visible,
+        HomeOrder.release,
+        prioritizePlannedFilms: true,
+      ),
+      [old, newer, active],
+    );
+    expect(persisted, [old, active, newer, completed, game]);
+    expect(readHomeOrder(prefs, MediaKind.game), HomeOrder.original);
+    expect(
+      homeOrderLabel(HomeOrder.original, MediaKind.game),
+      'Ordem original',
+    );
+    expect(wishlistOrders(MediaKind.series), contains(HomeOrder.newestAdded));
+    await prefs.setString(
+      homeOrderKey(MediaKind.film),
+      HomeOrder.original.name,
+    );
+    await prefs.reload();
+    expect(readHomeOrder(prefs, MediaKind.film), HomeOrder.original);
+  });
+
+  test(
+    'books use reading activity and preserve persisted inclusion order',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        homeOrderKey(MediaKind.book): HomeOrder.newestAdded.name,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final first = MediaEntry(
+        id: 'a',
+        title: 'Z',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
+        history: [
+          ActivityRecord(DateTime(2026, 5), null, 'Progresso de leitura'),
+        ],
+      );
+      final second = MediaEntry(
+        id: 'b',
+        title: 'A',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
+        history: [
+          ActivityRecord(DateTime(2026, 1), null, 'Progresso de leitura'),
+        ],
+      );
+      final noDate = MediaEntry(
+        id: 'c',
+        title: 'C',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
+        releaseYear: '2026',
+      );
+      final source = [first, second, noDate];
+      expect(readHomeOrder(prefs, MediaKind.book), HomeOrder.newestAdded);
+      expect(sortHomeEntries(source, HomeOrder.original), source);
+      expect(sortHomeEntries(source, HomeOrder.newestAdded), [
+        noDate,
+        second,
+        first,
+      ]);
+      expect(sortHomeEntries(source, HomeOrder.recent), [
+        first,
+        second,
+        noDate,
+      ]);
+      expect(sortHomeEntries(source, HomeOrder.oldest), [
+        second,
+        first,
+        noDate,
+      ]);
+      expect(
+        homeOrderLabel(HomeOrder.recent, MediaKind.book),
+        'Leitura mais recente',
+      );
+      expect(
+        homeOrderLabel(HomeOrder.oldest, MediaKind.book),
+        'Leitura há mais tempo',
+      );
+      expect(
+        homeOrderLabel(HomeOrder.recent, MediaKind.book, wishlist: true),
+        'Assistido mais recentemente',
+      );
+    },
+  );
+
+  for (final kind in [MediaKind.film, MediaKind.book]) {
+    testWidgets('${kind.name} inclusion menu toggles one checked option', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var current = HomeOrder.original;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => HomeSectionOrderButton(
+                kind: kind,
+                value: current,
+                onChanged: (order) => setState(() => current = order),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> open() async {
+        await tester.tap(
+          find.byTooltip(
+            kind == MediaKind.film ? 'Ordenar filmes' : 'Ordenar livros',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> select(String label) async {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(find.text('Ordem de inclusão'), findsOneWidget);
+      expect(find.text('Mais antigas primeiro'), findsOneWidget);
+      expect(find.text('Adições mais recentes'), findsNothing);
+      if (kind == MediaKind.book) {
+        expect(find.text('Leitura mais recente'), findsOneWidget);
+        expect(find.text('Leitura há mais tempo'), findsOneWidget);
+      }
+      await select('Ordem de inclusão');
+      expect(current, HomeOrder.newestAdded);
+      await open();
+      expect(find.text('Mais novas primeiro'), findsOneWidget);
+      expect(
+        tester
+            .widget<CheckedPopupMenuItem<HomeOrder>>(
+              find.ancestor(
+                of: find.text('Ordem de inclusão'),
+                matching: find.byType(CheckedPopupMenuItem<HomeOrder>),
+              ),
+            )
+            .checked,
+        isTrue,
+      );
+      await select('Ordem de inclusão');
+      expect(current, HomeOrder.original);
+      await open();
+      await select('Ordem alfabética (A–Z)');
+      expect(current, HomeOrder.title);
+      await open();
+      await select('Ordem de inclusão');
+      expect(current, HomeOrder.original);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('each Home category can collapse independently of visibility', () async {
     SharedPreferences.setMockInitialValues({

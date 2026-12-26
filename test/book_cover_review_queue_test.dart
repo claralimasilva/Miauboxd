@@ -43,6 +43,68 @@ void expectPreviewDecode(WidgetTester tester, Finder images, double height) {
 }
 
 void main() {
+  for (final (width, scale) in [(420.0, 1.0), (320.0, 2.0), (1100.0, 1.0)]) {
+    testWidgets(
+      'review actions stack centrally at width $width and scale $scale',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final queue = BookCoverReviewQueue()
+          ..add(BookCoverReview(book('A'), []));
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: SocialNotificationsPage(
+              user: null,
+              coverReviews: queue,
+              onChooseCover: (_, _) async => false,
+              onSearchReviewedBook: (_, _) async => false,
+              onPickCoverGallery: (_, _) async => false,
+              onOpenCoverReview: (_) async => false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Capas sem reconhecimento'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, 'Livro A'));
+        await tester.pumpAndSettle();
+        final actions = [
+          for (final label in [
+            'Buscar capa e sinopse',
+            'Adicionar imagem',
+            'Abrir ficha do livro',
+            'Ignorar sugestão',
+          ])
+            find.ancestor(
+              of: find.text(label),
+              matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+            ),
+        ];
+        final rects = [for (final action in actions) tester.getRect(action)];
+        final center = tester.getRect(find.byType(PageView)).center.dx;
+        for (var i = 0; i < rects.length; i++) {
+          expect(rects[i].width, closeTo(rects.first.width, 0.1));
+          expect(rects[i].center.dx, closeTo(center, 0.1));
+          expect(rects[i].height, greaterThanOrEqualTo(48));
+          if (scale == 1) {
+            expect(rects[i].height, closeTo(rects.first.height, 0.1));
+          }
+          if (i > 0) {
+            expect(rects[i].top - rects[i - 1].bottom, closeTo(8, 0.1));
+          }
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        queue.dispose();
+      },
+    );
+  }
+
   test('persists only minimal identity and verified options per owner', () {
     final queue = BookCoverReviewQueue();
     final a = book('A');
@@ -290,11 +352,15 @@ void main() {
       await tester.drag(find.byType(PageView), const Offset(-500, 0));
       await tester.pumpAndSettle();
       expect(find.text('Livro 2 de 3'), findsOneWidget);
+      await tester.ensureVisible(find.text('Abrir ficha do livro'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Abrir ficha do livro'));
       await tester.pumpAndSettle();
       expect(find.text('Livro 2 de 3'), findsOneWidget);
       expect(queue.contains('B'), isTrue);
       manual = true;
+      await tester.ensureVisible(find.text('Abrir ficha do livro'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Abrir ficha do livro'));
       await tester.pumpAndSettle();
       expect(find.text('Livro 3 de 3'), findsOneWidget);
@@ -304,7 +370,11 @@ void main() {
         120,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('Ignorar sugestão'));
+      final ignore = find.text('Ignorar sugestão');
+      await tester.ensureVisible(ignore);
+      await tester.pumpAndSettle();
+      expect(ignore.hitTestable(), findsOneWidget);
+      await tester.tap(ignore.hitTestable());
       await tester.pumpAndSettle();
       expect(queue.rows, isEmpty);
       expect(find.text('Sugestões ignoradas.'), findsOneWidget);
@@ -346,6 +416,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Livro 1 de 3'), findsOneWidget);
       expect(find.textContaining('Não houve correspondência'), findsNothing);
+      await tester.ensureVisible(find.text('Abrir ficha do livro'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Abrir ficha do livro'));
       await tester.pumpAndSettle();
       expect(find.text('Livro 1 de 3'), findsOneWidget);

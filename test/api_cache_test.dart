@@ -1,3 +1,5 @@
+import 'dart:async' show TimeoutException;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -494,8 +496,52 @@ void main() {
         .get(Uri.https('queue.example', '/second'))
         .timeout(const Duration(milliseconds: 500));
     expect(blocked.statusCode, 429);
+    expect(blocked.headers['x-miau-local-quota'], '1');
     expect(calls, 1);
   });
+
+  test(
+    'local budget and cooldown label stale data without a network request',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var now = DateTime.utc(2044, 1, 1);
+      var calls = 0;
+      final client = ApiCacheClient(
+        MockClient((_) async {
+          calls++;
+          return http.Response('{"items":[]}', 200);
+        }),
+        prefs,
+        allowSharedFallback: false,
+        clock: () => now,
+      );
+      addTearDown(client.close);
+      final budget = Uri.https('cover-budget.example', '/books');
+      final cooldown = Uri.https('cover-cooldown.example', '/books');
+      expect((await client.get(budget)).statusCode, 200);
+      expect((await client.get(cooldown)).statusCode, 200);
+      expect(calls, 2);
+
+      now = now.add(const Duration(days: 8));
+      await prefs.setInt('api_budget_limit:cover-budget.example', 0);
+      await prefs.setInt(
+        'api_cooldown_v1:cover-cooldown.example',
+        now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+      );
+      for (final uri in [budget, cooldown]) {
+        final stale = await client.get(uri);
+        expect(stale.body, '{"items":[]}');
+        expect(stale.headers['x-miau-stale'], 'true');
+        expect(stale.headers['x-miau-stale-reason'], 'local_quota');
+        final uncached = await client.get(uri.replace(path: '/another'));
+        expect(uncached.statusCode, 429);
+        expect(uncached.headers['x-miau-local-quota'], '1');
+      }
+      expect(calls, 2);
+    },
+  );
+
   test('provider circuit opens after three consecutive failures', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -512,13 +558,70 @@ void main() {
     addTearDown(client.close);
     final uri = Uri.https('breaker.example', '/data');
     for (var i = 0; i < 3; i++) {
-      expect((await client.get(uri)).statusCode, 503);
+      final response = await client.get(uri);
+      expect(response.statusCode, 503);
+      expect(response.headers['x-miau-circuit-paused'], isNull);
     }
-    expect((await client.get(uri)).statusCode, 503);
+    final paused = await client.get(uri);
+    expect(paused.statusCode, 503);
+    expect(paused.headers['x-miau-circuit-paused'], '1');
     expect(calls, 3);
     now = now.add(const Duration(minutes: 3));
     expect((await client.get(uri)).statusCode, 200);
     expect(calls, 4);
+  });
+  test('stale cache reports proven cause for 429, 5xx and timeout without guessing paused circuit', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var now = DateTime.utc(2043, 1, 1);
+    var mode = 'seed';
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        return switch (mode) {
+          'seed' => http.Response('{"items":[]}', 200),
+          '429' => http.Response('', 429),
+          '503' => http.Response('', 503),
+          'timeout' => throw TimeoutException('slow'),
+          _ => throw http.ClientException('offline'),
+        };
+      }),
+      prefs,
+      allowSharedFallback: false,
+      clock: () => now,
+    );
+    addTearDown(client.close);
+    final uriA = Uri.https('stale-reason-a.example', '/books');
+    final uriB = Uri.https('stale-reason-b.example', '/books');
+    final uriC = Uri.https('stale-reason-c.example', '/books');
+    final uriD = Uri.https('stale-reason-d.example', '/books');
+    for (final uri in [uriA, uriB, uriC, uriD]) {
+      expect((await client.get(uri)).statusCode, 200);
+    }
+    now = now.add(const Duration(days: 8));
+    mode = '429';
+    final stale429 = await client.get(uriA);
+    expect(stale429.headers['x-miau-stale'], 'true');
+    expect(stale429.headers['x-miau-stale-reason'], 'rate_limited');
+    // The subsequent locally enforced cooldown is not another provider 429.
+    expect(
+      (await client.get(uriA)).headers['x-miau-stale-reason'],
+      'local_quota',
+    );
+
+    mode = '503';
+    final stale503 = await client.get(uriB);
+    expect(stale503.headers['x-miau-stale'], 'true');
+    expect(stale503.headers['x-miau-stale-reason'], 'server_error');
+
+    mode = 'timeout';
+    final staleTimeout = await client.get(uriC);
+    expect(staleTimeout.headers['x-miau-stale'], 'true');
+    expect(staleTimeout.headers['x-miau-stale-reason'], 'timeout');
+
+    mode = 'offline';
+    final staleOffline = await client.get(uriD);
+    expect(staleOffline.headers['x-miau-stale'], 'true');
+    expect(staleOffline.headers['x-miau-stale-reason'], isNull);
   });
   test('malformed cache entry is replaced by a valid response', () async {
     SharedPreferences.setMockInitialValues({});

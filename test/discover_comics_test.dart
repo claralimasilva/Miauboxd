@@ -14,6 +14,208 @@ import 'package:miauboxd/manga_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Todos advances a loaded shelf to newly appended comics', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1100);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _PaginatedDiscoverCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('discover')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final more = find.text('Carregar mais');
+    await tester.scrollUntilVisible(more, 350, scrollable: scroll);
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more.hitTestable());
+    await tester.pumpAndSettle();
+    expect(catalog.comicLoads, 2);
+    final heading = find.text('Quadrinhos — populares');
+    await tester.scrollUntilVisible(heading, -250, scrollable: scroll);
+    await tester.ensureVisible(heading);
+    await tester.pumpAndSettle();
+    final shelf = find.byKey(
+      const ValueKey('discover-comics-section:book:comics:'),
+    );
+    final list = find.descendant(
+      of: shelf,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is ListView && widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(tester.widget<ListView>(list).controller!.offset, greaterThan(0));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'general shelf advances once to new items, also on late mounting',
+    (tester) async {
+      var presented = 0;
+      Widget host(int count, int token, int? first) => MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 320,
+              child: DiscoverHorizontalShelf(
+                key: const PageStorageKey('fixture-shelf'),
+                width: 100,
+                itemCount: count,
+                itemBuilder: (_, i) => Text('Item $i'),
+                firstNewIndex: first,
+                appendToken: token,
+                onPresented: () => presented++,
+              ),
+            ),
+          ),
+        ),
+      );
+      double offset() =>
+          tester.widget<ListView>(find.byType(ListView)).controller!.offset;
+      await tester.pumpWidget(host(3, 0, null));
+      await tester.pumpAndSettle();
+      expect(offset(), 0);
+      expect(presented, 0);
+      await tester.pumpWidget(host(6, 1, 3));
+      await tester.pumpAndSettle();
+      expect(offset(), greaterThan(0));
+      expect(find.text('Item 3').hitTestable(), findsOneWidget);
+      expect(presented, 1);
+      final controller = tester
+          .widget<ListView>(find.byType(ListView))
+          .controller!;
+      controller.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(host(6, 1, 3));
+      await tester.pumpAndSettle();
+      expect(offset(), 0);
+      expect(presented, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(host(6, 2, 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Item 3').hitTestable(), findsOneWidget);
+      expect(presented, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'selected comics append a second vertical row, general shelf stays horizontal',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(420, 1100);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final catalog = _PaginatedDiscoverCatalog();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DiscoverPage(
+              savedIds: const {},
+              deferDetails: true,
+              catalogOverride: catalog,
+              onSelect: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discover')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Quadrinhos — populares'),
+        300,
+        scrollable: scroll,
+      );
+      await tester.pumpAndSettle();
+      final shelf = find.byKey(
+        const ValueKey('discover-comics-section:book:comics:'),
+      );
+      final horizontal = find.byWidgetPredicate(
+        (widget) =>
+            widget is ListView && widget.scrollDirection == Axis.horizontal,
+      );
+      expect(find.descendant(of: shelf, matching: horizontal), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byTooltip('Escolher categoria'),
+        -300,
+        scrollable: scroll,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Escolher categoria'));
+      await tester.tap(find.byTooltip('Escolher categoria').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quadrinhos').last);
+      await tester.pumpAndSettle();
+      final grid = find.descendant(of: shelf, matching: find.byType(GridView));
+      expect(grid, findsOneWidget);
+      expect(find.descendant(of: shelf, matching: horizontal), findsNothing);
+      expect(
+        tester.widget<GridView>(grid).childrenDelegate.estimatedChildCount,
+        3,
+      );
+      expect(catalog.comicLoads, 1);
+      final more = find.text('Carregar mais');
+      await tester.scrollUntilVisible(more, 250, scrollable: scroll);
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      expect(more.hitTestable(), findsOneWidget);
+      await tester.tap(more.hitTestable());
+      await tester.pumpAndSettle();
+      expect(catalog.comicLoads, 2);
+      expect(
+        tester.widget<GridView>(grid).childrenDelegate.estimatedChildCount,
+        6,
+      );
+      final first = find.byWidgetPredicate(
+        (widget) =>
+            widget is DiscoverPosterCard && widget.entry.id == 'webtoon',
+      );
+      final second = find.byWidgetPredicate(
+        (widget) =>
+            widget is DiscoverPosterCard && widget.entry.id == 'page2-0',
+      );
+      expect(
+        tester.getTopLeft(second).dy,
+        greaterThan(tester.getTopLeft(first).dy),
+      );
+      expect(
+        tester.getTopLeft(second).dx,
+        closeTo(tester.getTopLeft(first).dx, 0.1),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   test('uses explicit formats, including overlapping webtoon subtypes', () {
     Set<DiscoverComicSubtype> classify(List<String> labels) =>
         discoverComicSubtypes(
@@ -315,6 +517,97 @@ void main() {
     },
   );
 
+  testWidgets('Manhwas use their own pages past the former five-page limit', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(430, 1200);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _DiscoverCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> choose(String tooltip, String label) async {
+      await tester.ensureVisible(find.byTooltip(tooltip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(tooltip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Escolher categoria', 'Quadrinhos');
+    await choose('Escolher subtipo', 'Manhwas');
+    expect(catalog.originRequests.length, 1);
+    expect(catalog.originRequests.single.$1, 1);
+    expect(catalog.originRequests.single.$2, ['KR']);
+    expect(find.text('Manhwas — populares'), findsOneWidget);
+    for (var page = 2; page <= 6; page++) {
+      final more = find.text('Carregar mais');
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey('discover')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(more, 250, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      expect(catalog.originRequests.last.$1, page);
+      expect(catalog.originRequests.last.$2, ['KR']);
+    }
+    expect(catalog.originRequests.length, 6);
+    expect(find.text('Carregar mais'), findsNothing);
+    expect(
+      find.text('Fim dos resultados disponíveis nesta fonte.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test(
+    'country-scoped AniList browse uses one request and source pageInfo',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['query'], contains('countryOfOrigin_in:'));
+        expect(body['variables'], {
+          'page': 6,
+          'origins': ['KR'],
+        });
+        return http.Response(
+          '{"data":{"Page":{"pageInfo":{"hasNextPage":false},"media":[{"id":9,"title":{"romaji":"Fictitious"},"format":"MANGA","countryOfOrigin":"KR"}]}}}',
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final page = await Catalog(client)
+          .discoverComicBrowsePage(page: 6, origins: ['KR']);
+      expect(calls, 1);
+      expect(page.hasNext, isFalse);
+      expect(discoverComicSubtypes(page.entries.single), {
+        DiscoverComicSubtype.manhwa,
+      });
+    },
+  );
+
   testWidgets('general charts retain comics from their own book chart', (
     tester,
   ) async {
@@ -404,6 +697,30 @@ class _DiscoverCatalog extends Catalog {
   );
 
   int comicLoads = 0;
+  final originRequests = <(int, List<String>)>[];
+
+  @override
+  Future<({List<MediaEntry> entries, bool hasNext})> discoverComicBrowsePage({
+    required int page,
+    List<String> origins = const [],
+  }) async {
+    originRequests.add((page, origins));
+    if (origins.isNotEmpty) {
+      return (
+        entries: [
+          MediaEntry(
+            id: 'korean-page-$page',
+            title: 'Manhwa fictício $page',
+            kind: MediaKind.book,
+            platforms: ['Manhwa'],
+          ),
+        ],
+        hasNext: page < 6,
+      );
+    }
+    return (entries: await discoverComics('', page: page), hasNext: true);
+  }
+
   int readingLoads = 0;
 
   @override
@@ -477,6 +794,23 @@ class _DiscoverCatalog extends Catalog {
         kind: MediaKind.book,
         platforms: classifyMangaPlatforms(format: 'MANGA'),
       ),
+    ];
+  }
+}
+
+class _PaginatedDiscoverCatalog extends _DiscoverCatalog {
+  @override
+  Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
+    if (page == 1) return super.discoverComics(query, page: page);
+    comicLoads++;
+    return [
+      for (var i = 0; i < 3; i++)
+        MediaEntry(
+          id: 'page$page-$i',
+          title: 'Quadrinho página $page — $i',
+          kind: MediaKind.book,
+          platforms: ['Mangá'],
+        ),
     ];
   }
 }

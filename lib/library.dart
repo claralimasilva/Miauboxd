@@ -32,6 +32,7 @@ class MediaEntry {
     this.source = '',
     this.sourceUrl = '',
     this.externalIds = const [],
+    this.comicCatalogTitles = const [],
     this.releaseYear = '',
     this.runtimeMinutes,
     this.bookAuthor = '',
@@ -92,6 +93,9 @@ class MediaEntry {
   final String source;
   final String sourceUrl;
   final List<String> externalIds;
+
+  /// Official catalog titles used for comic search, never as identity keys.
+  final List<String> comicCatalogTitles;
   final String releaseYear;
   final int? runtimeMinutes;
   final String bookAuthor;

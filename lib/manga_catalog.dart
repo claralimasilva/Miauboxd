@@ -134,6 +134,25 @@ class MangaCatalog {
     return first.isNotEmpty ? first : _clean(fallback);
   }
 
+  static List<String> _officialComicTitles(
+    List<String> formats,
+    Iterable<Object?> values,
+  ) {
+    if (formats.isEmpty ||
+        formats.contains('Light Novel') ||
+        formats.contains('Novel')) {
+      return const [];
+    }
+    return values
+        .map(_clean)
+        .where((title) => title.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
+  static Iterable<Object?> _titleList(Object? value) =>
+      value is List ? value : const [];
+
   static String _score(Object? value, String source, int scale) {
     if (value is! num || value <= 0) return '';
     return scale == 100
@@ -227,19 +246,41 @@ class MangaCatalog {
     return _searchAniList('', page: page);
   }
 
-  Future<List<MediaEntry>> _searchAniList(String q, {int page = 1}) async {
-    final declarations = q.isEmpty ? '' : r',$search:String';
-    final scope = q.isEmpty
-        ? 'sort:POPULARITY_DESC,format_not:NOVEL'
-        : r'search:$search';
+  /// One explicitly requested browse page. Unlike text search, browsing
+  /// follows the source's actual pagination and never fetches ahead.
+  Future<({List<MediaEntry> entries, bool hasNext})> browsePage({
+    required int page,
+    List<String> origins = const [],
+  }) => _aniListPage('', page: page, origins: origins);
+
+  Future<List<MediaEntry>> _searchAniList(String q, {int page = 1}) async =>
+      (await _aniListPage(q, page: page)).entries;
+
+  Future<({List<MediaEntry> entries, bool hasNext})> _aniListPage(
+    String q, {
+    required int page,
+    List<String> origins = const [],
+  }) async {
+    final declarations =
+        (q.isEmpty ? '' : r',$search:String') +
+        (origins.isEmpty ? '' : r',$origins:[CountryCode]');
+    final scope =
+        (q.isEmpty
+            ? 'sort:POPULARITY_DESC,format_not:NOVEL'
+            : r'search:$search') +
+        (origins.isEmpty ? '' : r',countryOfOrigin_in:$origins');
     final response = await _client
         .post(
           Uri.https('graphql.anilist.co', '/'),
           headers: const {'Content-Type': 'application/json'},
           body: jsonEncode({
             'query':
-                'query(\$page:Int$declarations){Page(page:\$page,perPage:10){media($scope,type:MANGA,isAdult:false){id idMal title{romaji english native} description format countryOfOrigin chapters volumes startDate{year} genres tags{name isMediaSpoiler} averageScore siteUrl coverImage{large} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}}}}}',
-            'variables': {'page': page, if (q.isNotEmpty) 'search': q},
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:10){pageInfo{hasNextPage} media($scope,type:MANGA,isAdult:false){id idMal title{romaji english native} description format countryOfOrigin chapters volumes startDate{year} genres tags{name isMediaSpoiler} averageScore siteUrl coverImage{large} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}}}}}',
+            'variables': {
+              'page': page,
+              if (q.isNotEmpty) 'search': q,
+              if (origins.isNotEmpty) 'origins': origins,
+            },
           }),
         )
         .timeout(timeout);
@@ -250,14 +291,20 @@ class MangaCatalog {
     if (decoded is! _JsonMap) {
       throw const FormatException('Invalid AniList page');
     }
-    final rows =
-        ((decoded['data'] as _JsonMap?)?['Page'] as _JsonMap?)?['media'];
+    final result = (decoded['data'] as _JsonMap?)?['Page'] as _JsonMap?;
+    final rows = result?['media'];
     if (rows is! List) throw const FormatException('Invalid AniList page');
-    return rows
-        .whereType<_JsonMap>()
-        .map(_parseAniListManga)
-        .whereType<MediaEntry>()
-        .toList();
+    final info = result?['pageInfo'];
+    return (
+      entries: rows
+          .whereType<_JsonMap>()
+          .map(_parseAniListManga)
+          .whereType<MediaEntry>()
+          .toList(),
+      hasNext: info is _JsonMap && info['hasNextPage'] is bool
+          ? info['hasNextPage'] as bool
+          : rows.isNotEmpty,
+    );
   }
 
   MediaEntry? _parseAniListManga(_JsonMap row) {
@@ -324,6 +371,12 @@ class MangaCatalog {
       bookAuthor: authors.take(2).join(', '),
       synopsis: _clean(row['description']),
       poster: validCatalogPoster(cover) ? cover : '',
+      comicCatalogTitles: _officialComicTitles(platforms, [
+        title,
+        titleMap['romaji'],
+        titleMap['english'],
+        titleMap['native'],
+      ]),
       source: 'AniList',
       sourceUrl: siteUrl.isNotEmpty ? siteUrl : 'https://anilist.co/manga/$id',
       externalRating: _score(row['averageScore'], 'AniList', 100),
@@ -410,6 +463,15 @@ class MangaCatalog {
       bookAuthor: authors.join(', '),
       synopsis: _clean(row['synopsis']),
       poster: validCatalogPoster(cover) ? cover : '',
+      comicCatalogTitles: _officialComicTitles(platforms, [
+        title,
+        row['title_english'],
+        row['title_japanese'],
+        ..._titleList(row['title_synonyms']),
+        ..._titleList(row['titles'])
+            .whereType<_JsonMap>()
+            .map((row) => row['title']),
+      ]),
       source: tenraiApiSource,
       sourceUrl: url.isNotEmpty ? url : 'https://myanimelist.net/manga/$malId',
       externalRating: _score(row['score'], 'MAL', 10),
@@ -467,6 +529,11 @@ class MangaCatalog {
     );
     final slug = _clean(attrs['slug']);
     final avg = num.tryParse(_clean(attrs['averageRating']));
+    final platforms = classifyMangaPlatforms(
+      kitsuSubtype: _clean(attrs['subtype']),
+      chapters: _posInt(attrs['chapterCount']),
+      volumes: _posInt(attrs['volumeCount']),
+    );
 
     return MediaEntry(
       id: 'kitsu:manga:$kitsuId',
@@ -475,17 +542,18 @@ class MangaCatalog {
       kind: MediaKind.book,
       synopsis: _clean(attrs['synopsis'] ?? attrs['description']),
       poster: validCatalogPoster(cover) ? cover : '',
+      comicCatalogTitles: _officialComicTitles(platforms, [
+        title,
+        ...titles.values,
+        ..._titleList(attrs['abbreviatedTitles']),
+      ]),
       source: 'Kitsu',
       sourceUrl: slug.isNotEmpty
           ? 'https://kitsu.app/manga/$slug'
           : 'https://kitsu.app/manga/$kitsuId',
       externalRating: _score(avg, 'Kitsu', 100),
       releaseYear: _year(attrs['startDate']),
-      platforms: classifyMangaPlatforms(
-        kitsuSubtype: _clean(attrs['subtype']),
-        chapters: _posInt(attrs['chapterCount']),
-        volumes: _posInt(attrs['volumeCount']),
-      ),
+      platforms: platforms,
     );
   }
 
@@ -552,7 +620,8 @@ class MangaCatalog {
       }
     }
 
-    if (fetched == null) return entry;
+    // Provider metadata is usable only if it confirms the requested identity.
+    if (fetched == null || !sameCatalogWork(entry, fetched)) return entry;
     var source = entry.source.isNotEmpty ? entry.source : fetched.source;
     final usedTenrai =
         isTenraiSource(fetched.source) &&
@@ -599,6 +668,10 @@ class MangaCatalog {
           ? entry.sourceUrl
           : fetched.sourceUrl,
       externalIds: mergedExternalIds,
+      comicCatalogTitles: {
+        ...entry.comicCatalogTitles,
+        ...fetched.comicCatalogTitles,
+      }.toList(),
       releaseYear: entry.releaseYear.trim().isNotEmpty
           ? entry.releaseYear
           : fetched.releaseYear,
