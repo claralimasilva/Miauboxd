@@ -82,9 +82,12 @@ void main() {
     expect(sent, 0);
   });
 
-  test('ID público não prova vínculo e ambiguidades procuram título', () {
+  test('a busca usa o nome mesmo com ID público único', () {
     expect(miauyomiButtonLabel, 'Procurar no Miauyomi');
-    expect(miauyomiHandoffFor(comic(ext: ['mal:manga:42'])), id);
+    expect(miauyomiHandoffFor(comic(ext: ['mal:manga:42'])), (
+      kind: MiauyomiSearchKind.title,
+      value: 'Obra Fictícia',
+    ));
     expect(miauyomiHandoffFor(comic(ext: ['mal:manga:42', 'kitsu:manga:42'])), (
       kind: MiauyomiSearchKind.title,
       value: 'Obra Fictícia',
@@ -135,5 +138,58 @@ void main() {
     await tester.tap(find.text('Procurar'));
     await tester.pumpAndSettle();
     expect(confirmed, isTrue);
+  });
+  test('retornos nativos distinguem ausência, atualização e assinatura', () async {
+    for (final item in {
+      'not_found': MiauyomiDispatchResult.notFound,
+      'update_required': MiauyomiDispatchResult.updateRequired,
+      'untrusted': MiauyomiDispatchResult.untrusted,
+      'route_unavailable': MiauyomiDispatchResult.routeUnavailable,
+      'launch_failed': MiauyomiDispatchResult.launchFailed,
+      'dispatched': MiauyomiDispatchResult.dispatched,
+    }.entries) {
+      messenger.setMockMethodCallHandler(channel, (_) async => item.key);
+      expect(await dispatchMiauyomi(channel, title, confirmed: true), item.value);
+    }
+  });
+
+  testWidgets('download oficial exige clique e não aparece em assinatura divergente', (
+    tester,
+  ) async {
+    final opened = <Uri>[];
+    MiauyomiDispatchResult status = MiauyomiDispatchResult.notFound;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) => TextButton(
+        onPressed: () => showMiauyomiDispatchFailure(
+          context, status, openDownload: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+        child: const Text('Falha'),
+      )),
+    ));
+    await tester.tap(find.text('Falha'));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    expect(find.text('Baixar Miauyomi'), findsOneWidget);
+    await tester.tap(find.text('Baixar Miauyomi'));
+    await tester.pumpAndSettle();
+    expect(opened, [Uri.parse(miauyomiOfficialDownload)]);
+    expect(opened.single.query, isEmpty);
+    status = MiauyomiDispatchResult.updateRequired;
+    await tester.tap(find.text('Falha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Atualizar Miauyomi'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(1));
+    status = MiauyomiDispatchResult.untrusted;
+    await tester.tap(find.text('Falha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Baixar Miauyomi'), findsNothing);
+    expect(find.text('Atualizar Miauyomi'), findsNothing);
+    expect(find.textContaining('assinatura oficial'), findsOneWidget);
+    expect(opened, hasLength(1));
   });
 }

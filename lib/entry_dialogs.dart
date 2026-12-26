@@ -1318,20 +1318,13 @@ class _EntryDialogState extends State<EntryDialog> {
         onPressed: () async {
           final confirmed = await confirmMiauyomiSearch(context, handoff);
           if (!confirmed || !mounted) return;
-          final messenger = ScaffoldMessenger.of(context);
-          final dispatched = await launchMiauyomi(
+          final result = await dispatchMiauyomi(
             androidServices,
             handoff,
             confirmed: true,
           );
-          if (!dispatched && mounted) {
-            messenger.showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Pesquisa indisponível. Confira se o Miauyomi oficial está instalado e atualizado.',
-                ),
-              ),
-            );
+          if (mounted && result != MiauyomiDispatchResult.dispatched) {
+            await showMiauyomiDispatchFailure(context, result);
           }
         },
         icon: const Icon(Icons.menu_book_rounded),

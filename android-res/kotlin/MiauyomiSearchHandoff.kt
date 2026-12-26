@@ -2,6 +2,7 @@ package com.clara.miauboxd
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -50,13 +51,13 @@ internal object MiauyomiSearchHandoff {
     }
 
     @Suppress("DEPRECATION")
-    private fun trustedReceiver(pm: PackageManager): Boolean {
+    private fun receiverStatus(pm: PackageManager): String {
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
             else PackageManager.GET_SIGNATURES
         val info = try {
             pm.getPackageInfo(PACKAGE, flags)
         } catch (_: PackageManager.NameNotFoundException) {
-            return false
+            return "not_found"
         }
         val version = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
             else info.versionCode.toLong()
@@ -66,25 +67,37 @@ internal object MiauyomiSearchHandoff {
             val digest = MessageDigest.getInstance("SHA-256").digest(signer.toByteArray())
             digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         }?.toTypedArray()
-        return MiauyomiReceiverTrust.accepts(version, fingerprints)
+        // Do not offer the official-update button for an untrusted signer,
+        // including a malicious package that claims an old version.
+        return MiauyomiReceiverTrust.status(version, fingerprints)
     }
 
     @Suppress("DEPRECATION")
-    fun dispatch(activity: Activity, action: String?, kind: String?, value: String?): Boolean {
-        val uri = requestUri(action, kind, value) ?: return false
+    fun dispatch(activity: Activity, action: String?, kind: String?, value: String?): String {
+        val uri = requestUri(action, kind, value) ?: return "invalid_request"
         val intent = Intent(ACTION, uri).setPackage(PACKAGE)
         return try {
             val pm = activity.packageManager
-            if (!trustedReceiver(pm)) return false
+            val status = receiverStatus(pm)
+            if (status != "trusted") return status
             val target = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo ?: return false
-            if (target.packageName != PACKAGE || !target.exported || !target.enabled) return false
+                ?.activityInfo ?: return "route_unavailable"
+            if (target.packageName != PACKAGE || !target.exported || !target.enabled ||
+                !target.applicationInfo.enabled || target.name.isNullOrBlank()) return "route_unavailable"
+
+            // Use the exact resolved component after verifying the official
+            // package and filter; never resolve another app or the browser.
+            val currentStatus = receiverStatus(pm)
+            if (currentStatus != "trusted") return currentStatus
+            intent.component = ComponentName(target.packageName, target.name)
             activity.startActivity(intent)
-            true
+            "dispatched"
         } catch (_: ActivityNotFoundException) {
-            false
+            "route_unavailable"
         } catch (_: SecurityException) {
-            false
+            "launch_failed"
+        } catch (_: RuntimeException) {
+            "launch_failed"
         }
     }
 }
