@@ -17,33 +17,135 @@ f.setupOS2(sTypoAscender=900,sTypoDescender=-200,usWinAscent=900,usWinDescent=20
 f.setupPost()
 mem=io.BytesIO(); f.save(mem)
 
-payload = {"parts":[{"tag":"p","text":"AAAA","alias":"MiauFace1","weight":400} for _ in range(30)],"fonts":[{"alias":"MiauFace1","bytes":base64.b64encode(mem.getvalue()).decode(),"permission":4,"weight":400}],"target":{"block":23,"utf16":1}}
-payload = base64.b64encode(json.dumps(payload).encode()).decode()
+texts = ["  😀e\u0301 A", "A " * 1200] + ["AAAA"] * 28
+payload = {
+    "parts": [
+        {"tag": "p", "text": text, "alias": "MiauFace1", "weight": 400}
+        for text in texts
+    ],
+    "fonts": [{
+        "alias": "MiauFace1",
+        "bytes": base64.b64encode(mem.getvalue()).decode(),
+        "permission": 4,
+        "weight": 400,
+    }],
+    "target": {"block": 23, "utf16": 1},
+}
+def encode(snapshot):
+    return base64.b64encode(json.dumps(snapshot).encode()).decode()
+
 script = """
 const status = document.querySelector('#status');
-const payload=PAYLOAD;
-for(let offset=0;offset<payload.length;offset+=256) {
- if(!window.miauAppendLocalSection(payload.slice(offset,offset+256))) throw Error('chunk rejected');
+const disabled = new URL(location.href).searchParams.has('disabled');
+const payload = disabled ? LEGACY : ENABLED;
+const generation = 17;
+let requestId = 0;
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const assert = (condition, message) => { if (!condition) throw Error(message); };
+const equal = (actual, block, utf16, message) =>
+  assert(actual?.block === block && actual?.utf16 === utf16,
+    message + ' (' + JSON.stringify(actual) + ')');
+async function until(read) {
+  for (let i = 0; i < 80; i++) {
+    const value = read();
+    if (value !== null) return value;
+    await delay(25);
+  }
+  throw Error('timed out');
 }
-window.miauFinishLocalSection();
-const check=setInterval(()=>{
- const state=document.documentElement.dataset.miauState;
- if(state==='fallback') { clearInterval(check); status.textContent='FAIL fallback'; }
- if(state==='ready') {
-   clearInterval(check);
-   const view = document.querySelector('iframe');
-   if(!view || document.fonts.size !== 0) {
-     status.textContent='FAIL missing isolated view';
-     return;
-   }
-   window.miauCloseLocalSection();
-   setTimeout(()=>{
-     status.textContent=document.querySelector('iframe')
-       ? 'FAIL retained view'
-       : 'PASS Android payload bootstrap, locator, and teardown in Chromium';
-   },400);
- }
-},60);
-""".replace("PAYLOAD",json.dumps(payload))
+function ask(target = null) {
+  const id = ++requestId;
+  assert(window.miauRequestLocalMarker(generation, id, target), 'request rejected: ' + id);
+  return id;
+}
+async function take(id) {
+  const result = await until(() => window.miauTakeLocalMarker(generation, id));
+  assert(result.generation === generation && result.requestId === id, 'response identity');
+  assert(window.miauTakeLocalMarker(generation, id) === null, 'response was not drained');
+  return result.marker;
+}
+
+try {
+  for (let offset = 0; offset < payload.length; offset += 256) {
+    assert(window.miauAppendLocalSection(payload.slice(offset, offset + 256)), 'chunk rejected');
+  }
+  window.miauFinishLocalSection();
+  const state = await until(() => {
+    const value = document.documentElement.dataset.miauState;
+    return value === 'loading' ? null : value;
+  });
+  const view = document.querySelector('iframe');
+  assert(state === 'ready' && view && document.fonts.size === 0, 'isolated view/font readiness');
+  assert(view.getAttribute('sandbox') === 'allow-scripts' && view.contentDocument === null,
+    'iframe lost its opaque origin');
+  const frameWindow = view.contentWindow;
+  if (disabled) {
+    assert(!window.miauRequestLocalMarker(generation, 1, null), 'opt-in absent');
+  } else {
+    const initial = await take(ask());
+    assert(initial?.block > 1 && initial.block <= 23, 'original locator was not revealed');
+
+    equal(await take(ask({block: 0, utf16: 2})), 0, 2, 'emoji reveal');
+    const capture = ask();
+    // Ignore replies from a different window/origin or for the wrong generation/ID.
+    for (const [source, origin, gen, id] of [
+      [window, 'null', generation, capture],
+      [frameWindow, location.origin, generation, capture],
+      [frameWindow, 'null', generation + 1, capture],
+      [frameWindow, 'null', generation, capture - 1],
+    ]) {
+      window.dispatchEvent(new MessageEvent('message', {
+        source, origin,
+        data: {type: 'miau:markerResult', detail: {
+          generation: gen, requestId: id, marker: {block: 29, utf16: 0},
+        }},
+      }));
+    }
+    equal(await take(capture), 0, 2, 'first complete glyph skips collapsed whitespace');
+    assert(!window.miauRequestLocalMarker(generation + 1, requestId + 1, null), 'foreign generation');
+    assert(!window.miauRequestLocalMarker(generation, requestId, null), 'duplicate ID');
+    assert(!window.miauRequestLocalMarker(generation, 1.5, null), 'fractional ID');
+    for (const target of [
+      {block: -1, utf16: 0}, {block: 30, utf16: 0}, {block: 0, utf16: -1},
+      {block: 0, utf16: 3}, {block: 0, utf16: 8}, {block: 0, utf16: 2.5},
+    ]) {
+      assert(!window.miauRequestLocalMarker(generation, requestId + 1, target),
+        'invalid UTF-16 marker accepted: ' + JSON.stringify(target));
+    }
+    assert(await take(ask({block: 0, utf16: 0})) === null, 'collapsed whitespace');
+    assert(await take(ask({block: 0, utf16: 5})) === null, 'combining mark was treated as a glyph');
+    equal(await take(ask({block: 0, utf16: 4})), 0, 4, 'composed grapheme reveal');
+
+    const stale = ask({block: 29, utf16: 0});
+    const current = ask({block: 1, utf16: 1400});
+    equal(await take(current), 1, 1400, 'intra-block reveal after supersession');
+    assert(window.miauTakeLocalMarker(generation, stale) === null, 'stale result survived');
+    const wrapped = await take(ask());
+    assert(wrapped?.block === 1 && wrapped.utf16 > 0 && wrapped.utf16 <= 1400,
+      'capture should find the first fully visible line within the same block');
+
+    equal(await take(ask({block: 29, utf16: 0})), 29, 0, 'end-of-document scroll clamp');
+    assert(document.querySelector('iframe') === view && view.contentWindow === frameWindow,
+      'revealing replaced the iframe');
+    view.style.height = '8px';
+    await delay(80);
+    assert(await take(ask()) === null, 'partially clipped glyph was captured');
+    assert(await take(ask({block: 29, utf16: 0})) === null, 'clipped glyph was reported as revealed');
+    const pending = ask();
+    window.miauCloseLocalSection();
+    assert(window.miauTakeLocalMarker(generation, pending) === null, 'closed mailbox retained result');
+  }
+  window.miauCloseLocalSection();
+  await until(() => document.querySelector('iframe') ? null : true);
+  status.textContent = 'PASS Android isolated EPUB marker';
+} catch (error) {
+  status.textContent = 'FAIL ' + error.message;
+}
+""".replace("LEGACY", json.dumps(encode(payload))).replace(
+    "ENABLED", json.dumps(encode({**payload, "generation": 17})),
+)
 Path("android_smoke.mjs").write_text(script)
-Path("smoke.html").write_text(Path("host.html").read_text() + '<pre id=status>RUNNING</pre><script src="/android_smoke.mjs" type="module"></script>')
+Path("smoke.html").write_text(
+    Path("host.html").read_text()
+    + '<pre id=status>RUNNING</pre><script src="./android_smoke.mjs" type="module"></script>'
+)

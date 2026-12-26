@@ -2,6 +2,136 @@
 const session = new TransientFontSession();
 let started = false;
 let closing = false;
+let markerGeneration;
+let parentOrigin;
+let lastMarkerRequest = 0;
+let scrollIntent = 0;
+const blocks = [];
+let segmenter;
+
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const viewport = (clip) => {
+  const visual = window.visualViewport;
+  const root = document.documentElement;
+  const left = visual?.offsetLeft ?? 0;
+  const top = visual?.offsetTop ?? 0;
+  return {
+    left: Math.max(left, clip?.left ?? 0),
+    top: Math.max(top, clip?.top ?? 0),
+    right: Math.min(root.clientWidth, left + (visual?.width ?? innerWidth), clip?.right ?? Infinity),
+    bottom: Math.min(root.clientHeight, top + (visual?.height ?? innerHeight), clip?.bottom ?? Infinity),
+  };
+};
+const layout = () => JSON.stringify([
+  viewport(), scrollX, scrollY, document.documentElement.scrollHeight,
+  document.documentElement.scrollWidth,
+]);
+async function settledLayout() {
+  // Force layout before awaiting any fonts selected by the rendered text.
+  layout();
+  await document.fonts.ready;
+  await nextFrame();
+  const previous = layout();
+  await nextFrame();
+  return document.fonts.status === 'loaded' && layout() === previous;
+}
+
+const hasArea = rect => rect.width > 0 && rect.height > 0;
+const intersects = (a, b) =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const contained = (rect, clip) =>
+  rect.left >= clip.left && rect.right <= clip.right &&
+  rect.top >= clip.top && rect.bottom <= clip.bottom;
+const whitespace = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}]+$/u;
+
+function glyphRange(range, node, start, end) {
+  range.setStart(node, start);
+  range.setEnd(node, end);
+  return [...range.getClientRects()].filter(hasArea);
+}
+
+function glyphRect(range, node, segments, segment) {
+  const {index, segment: text} = segment;
+  if (whitespace.test(text)) return null;
+  const end = index + text.length;
+  const boxes = glyphRange(range, node, index, end);
+  if (boxes.length !== 1 || /[\ud800-\udfff]/u.test(text)) return null;
+  const rect = boxes[0];
+  // A split ligature can give two offsets the same box. Reject shared
+  // geometry rather than claiming that half of a ligature is a glyph.
+  for (const offset of [index - 1, end]) {
+    const neighbor = segments.containing(offset);
+    if (!neighbor || whitespace.test(neighbor.segment)) continue;
+    const neighbors = glyphRange(range, node, neighbor.index, neighbor.index + neighbor.segment.length);
+    if (neighbors.some(box => intersects(rect, box))) return null;
+  }
+  return rect;
+}
+
+function isPainted(block) {
+  const style = getComputedStyle(block);
+  // Android applies the fixed palette or an ARGB color via CSSOM.
+  return style.visibility === 'visible' && style.opacity !== '0' &&
+    !/^rgba\(.*,\s*0\)$/.test(style.color);
+}
+
+function exactMarker(target, clip) {
+  const range = document.createRange();
+  const first = target ? target.block : 0;
+  const last = target ? first + 1 : blocks.length;
+  if (!segmenter || !Number.isSafeInteger(first) || first < 0 || last > blocks.length) return null;
+  for (let block = first; block < last; block++) {
+    const element = blocks[block];
+    const node = element.firstChild;
+    if (!node || !isPainted(element)) continue;
+    // Skip offscreen blocks before segmenting their text.
+    if (!target && !intersects(element.getBoundingClientRect(), clip)) continue;
+    const segments = segmenter.segment(node.data);
+    if (target) {
+      if (!validOffset(node.data, target.utf16)) return null;
+      const segment = segments.containing(target.utf16);
+      if (segment?.index !== target.utf16) return null;
+      const rect = glyphRect(range, node, segments, segment);
+      return rect ? {marker: target, rect} : null;
+    }
+    for (const segment of segments) {
+      if (whitespace.test(segment.segment)) continue;
+      const boxes = glyphRange(range, node, segment.index, segment.index + segment.segment.length);
+      if (!boxes.some(box => contained(box, clip))) continue;
+      const rect = glyphRect(range, node, segments, segment);
+      // The first candidate has ambiguous geometry. Don't substitute a later one.
+      return rect ? {marker: {block, utf16: segment.index}, rect} : null;
+    }
+  }
+  return null;
+}
+
+async function handleMarker({generation, requestId, target, clip: outerClip}) {
+  if (closing || generation !== markerGeneration || !Number.isSafeInteger(requestId) ||
+      requestId <= lastMarkerRequest || !outerClip ||
+      !['left', 'top', 'right', 'bottom'].every(key => Number.isFinite(outerClip[key]))) return;
+  lastMarkerRequest = requestId;
+  const intent = scrollIntent;
+  const current = () => !closing && requestId === lastMarkerRequest && intent === scrollIntent;
+  let marker = null;
+  if (await settledLayout() && current()) {
+    const clip = viewport(outerClip);
+    let found = exactMarker(target, clip);
+    if (target && found && !contained(found.rect, clip) && clip.left < clip.right &&
+        clip.top < clip.bottom) {
+      scrollTo({
+        top: scrollY + found.rect.top - (clip.top + clip.bottom) / 2,
+        left: scrollX + found.rect.left - (clip.left + clip.right) / 2,
+        behavior: 'instant',
+      });
+      found = await settledLayout() && current() ? exactMarker(target, viewport(outerClip)) : null;
+    }
+    if (found && contained(found.rect, viewport(outerClip))) marker = found.marker;
+  }
+  if (!closing && requestId === lastMarkerRequest) {
+    send('miau:markerResult', {generation, requestId, marker: current() ? marker : null});
+  }
+}
 const send = (type, detail) => parent.postMessage({type, detail}, '*');
 const validOffset = (text, offset) =>
   Number.isInteger(offset) && offset >= 0 && offset < text.length &&
@@ -43,6 +173,10 @@ const validBlockStyle = (style) =>
 
 addEventListener('message', async (event) => {
   if (event.source !== parent || !event.data || typeof event.data !== 'object') return;
+  if (event.data.type === 'miau:marker') {
+    if (markerGeneration && event.origin === parentOrigin) await handleMarker(event.data);
+    return;
+  }
   if (event.data.type === 'miau:close') {
     closing = true;
     document.body.replaceChildren();
@@ -51,7 +185,7 @@ addEventListener('message', async (event) => {
   }
   if (started || closing || event.data.type !== 'miau:section') return;
   started = true;
-  const {parts, fonts, target, theme} = event.data;
+  const {parts, fonts, target, theme, generation} = event.data;
   if (!Array.isArray(parts) || !parts.length || parts.length > 500 ||
       !validTheme(theme) ||
       parts.some((part) => !part || typeof part.text !== 'string' ||
@@ -76,7 +210,6 @@ addEventListener('message', async (event) => {
   }
   const column = theme ? document.createElement('div') : document.body;
   if (theme) column.className = 'miau-column';
-  const blocks = [];
   for (const part of parts) {
     const node = document.createElement(part.tag);
     node.textContent = part.text;
@@ -116,6 +249,13 @@ addEventListener('message', async (event) => {
       }
     }
   }
+  if (Number.isSafeInteger(generation) && generation > 0) {
+    parentOrigin = event.origin;
+    if (typeof Intl.Segmenter === 'function') {
+      segmenter = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
+    }
+    markerGeneration = generation;
+  }
   send('miau:ready', {revealed, faces: [...available]});
 });
 const markUserScroll = (event) => {
@@ -124,8 +264,16 @@ const markUserScroll = (event) => {
     touch = null;
     cancelTap();
   }
+  scrollIntent++;
   send('miau:userScroll');
 };
+const markerViewportChanged = () => {
+  if (markerGeneration && !closing) send('miau:markerViewportChanged');
+};
+addEventListener('scroll', markerViewportChanged, {passive: true});
+addEventListener('resize', markerViewportChanged);
+globalThis.visualViewport?.addEventListener('scroll', markerViewportChanged, {passive: true});
+globalThis.visualViewport?.addEventListener('resize', markerViewportChanged);
 addEventListener('wheel', markUserScroll, {passive:true});
 addEventListener('touchmove', markUserScroll, {passive:true});
 addEventListener('keydown', (event) => {

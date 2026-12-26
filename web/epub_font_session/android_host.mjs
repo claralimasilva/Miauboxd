@@ -6,6 +6,27 @@ let close;
 let closed = false;
 let pending = '';
 let touch = null;
+let requestMarker;
+let markerResult = null;
+const invalidateMarker = () => {
+  if (markerResult) markerResult.marker = null;
+};
+addEventListener('scroll', invalidateMarker, {passive: true});
+addEventListener('resize', invalidateMarker);
+// A fixed, pull-only mailbox for the opt-in Android preview contract.
+globalThis.miauRequestLocalMarker = (generation, requestId, target) => {
+  const accepted = requestMarker?.(generation, requestId, target, result => {
+    markerResult = result;
+  }) === true;
+  if (accepted) markerResult = null;
+  return accepted;
+};
+globalThis.miauTakeLocalMarker = (generation, requestId) => {
+  if (markerResult?.generation !== generation || markerResult?.requestId !== requestId) return null;
+  const result = markerResult;
+  markerResult = null;
+  return result;
+};
 // Only the fixed top document can drain this mailbox; no JS→native bridge.
 globalThis.miauTakeLocalTouch = () => {
   const value = touch;
@@ -36,10 +57,20 @@ globalThis.miauFinishLocalSection = () => {
     close = globalThis.miauMountIsolatedEpub(
       container, snapshot,
       () => { if (!closed) document.documentElement.dataset.miauState = 'ready'; },
-      () => { if (!closed) document.documentElement.dataset.miauState = 'fallback'; },
-      () => {},
+      () => {
+        requestMarker = undefined;
+        markerResult = null;
+        if (!closed) document.documentElement.dataset.miauState = 'fallback';
+      },
+      invalidateMarker,
       (x, y) => { if (!closed) touch = [x, y]; },
       true, // Android preview only: all requested faces must load.
+      Number.isSafeInteger(snapshot.generation) && snapshot.generation > 0
+        ? {
+          connect: request => { if (!closed) requestMarker = request; },
+          invalidate: invalidateMarker,
+        }
+        : undefined,
     );
   } catch (_) {
     document.documentElement.dataset.miauState = 'fallback';
@@ -48,6 +79,8 @@ globalThis.miauFinishLocalSection = () => {
 globalThis.miauCloseLocalSection = () => {
   closed = true;
   touch = null;
+  requestMarker = undefined;
+  markerResult = null;
   pending = '';
   close?.();
   close = null;

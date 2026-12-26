@@ -39,7 +39,7 @@ export function allRequiredFacesReady(snapshot, result) {
 }
 
 const sourceDocuments = new Map();
-globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap, strictFaces = false) => {
+globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap, strictFaces = false, markers) => {
   let cancelled = false;
   let close;
   container.style.cssText = 'width:100%;height:100%;pointer-events:none';
@@ -81,6 +81,8 @@ globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, on
         container.style.pointerEvents = 'auto';
         onReady();
       },
+      connectMarkers: strictFaces ? markers?.connect : undefined,
+      markerViewportChanged: strictFaces ? markers?.invalidate : undefined,
       fallback,
       userScroll: () => { if (!cancelled) onScroll(); },
       singleTap: (x, y) => { if (!cancelled) onSingleTap?.(x, y); },

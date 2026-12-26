@@ -25,10 +25,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
-internal class EpubFontViewFactory(private val messenger: BinaryMessenger) :
+internal class EpubFontViewFactory(
+    private val messenger: BinaryMessenger,
+    private val exactMarkersEnabled: Boolean = false,
+) :
     PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-        EpubFontView(context, messenger, viewId)
+        EpubFontView(context, messenger, viewId, exactMarkersEnabled)
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -36,10 +39,16 @@ private class EpubFontView(
     private val context: Context,
     messenger: BinaryMessenger,
     id: Int,
+    private val exactMarkersEnabled: Boolean,
 ) : PlatformView {
     private val channel = MethodChannel(messenger, "com.clara.miauboxd/epub_font_view/$id")
     private val clock = Handler(Looper.getMainLooper())
     private val web = WebView(context)
+    // These methods stay disabled on the registered production factory.
+    private val markerGeneration = id.toLong() + 1
+    private var markerTexts = emptyList<String>()
+    private var markerRequestId = 0L
+    private var markerReply: MethodChannel.Result? = null
     private var disposed = false
     private var destroyed = false
     private var started = false
@@ -173,7 +182,9 @@ private class EpubFontView(
             false
         }
         channel.setMethodCallHandler { call, result ->
-            if (call.method != "open" || started || disposed) {
+            if (exactMarkersEnabled && call.method in MARKER_METHODS) {
+                requestExactMarker(call.method, call.arguments, result)
+            } else if (call.method != "open" || started || disposed) {
                 result.notImplemented()
             } else {
                 started = true
@@ -194,9 +205,85 @@ private class EpubFontView(
         web.loadUrl(ENTRY)
     }
 
+    private data class Marker(val block: Int, val utf16: Int) {
+        fun json() = JSONObject().put("block", block).put("utf16", utf16)
+        fun asMap() = mapOf("block" to block, "utf16" to utf16)
+    }
+
+    private fun validateMarker(block: Any?, utf16: Any?): Marker? {
+        if (block !is Int || utf16 !is Int) return null
+        val text = markerTexts.getOrNull(block) ?: return null
+        if (utf16 !in text.indices || Character.codePointAt(text, utf16) in 0xd800..0xdfff) return null
+        return Marker(block, utf16)
+    }
+
+    private fun finishMarker(marker: Marker? = null) {
+        val result = markerReply
+        markerReply = null
+        result?.success(marker?.asMap())
+    }
+
+    private fun requestExactMarker(method: String, args: Any?, result: MethodChannel.Result) {
+        if (!ready || disposed || destroyed || web.url != ENTRY || markerRequestId >= MAX_JS_INTEGER) {
+            result.success(null)
+            return
+        }
+        val target = when (method) {
+            "captureExactMarker" -> null
+            else -> {
+                val input = args as? Map<*, *>
+                validateMarker(input?.get("block"), input?.get("utf16")) ?: run {
+                    result.success(null)
+                    return
+                }
+            }
+        }
+        finishMarker()
+        markerReply = result
+        val id = ++markerRequestId
+        val expires = SystemClock.uptimeMillis() + 1200
+        fun current() = !disposed && !destroyed && markerReply != null && markerRequestId == id
+        fun read() {
+            if (!current()) return
+            web.evaluateJavascript("window.miauTakeLocalMarker($markerGeneration,$id)") { raw ->
+                if (!current()) return@evaluateJavascript
+                if (SystemClock.uptimeMillis() >= expires || web.url != ENTRY) {
+                    finishMarker()
+                    return@evaluateJavascript
+                }
+                val response = runCatching { JSONObject(raw.orEmpty()) }.getOrNull()
+                if (response == null) {
+                    clock.postDelayed({ read() }, 32)
+                    return@evaluateJavascript
+                }
+                fun exactId(key: String, expected: Long): Boolean = when (val value = response.opt(key)) {
+                    is Int -> value.toLong() == expected
+                    is Long -> value == expected
+                    else -> false
+                }
+                if (!exactId("generation", markerGeneration) || !exactId("requestId", id)) {
+                    finishMarker()
+                    return@evaluateJavascript
+                }
+                val payload = response.optJSONObject("marker")
+                val marker = validateMarker(payload?.opt("block"), payload?.opt("utf16"))
+                finishMarker(marker?.takeIf { target == null || it == target })
+            }
+        }
+        // Only bounded integers and a native-generated marker object enter this fixed call.
+        val marker = target?.json()?.toString() ?: "null"
+        clock.postDelayed({ if (current()) finishMarker() }, 1200)
+        web.evaluateJavascript("window.miauRequestLocalMarker($markerGeneration,$id,$marker)") { raw ->
+            if (current()) {
+                if (raw == "true") read() else finishMarker()
+            }
+        }
+    }
+
     private fun reportUserScroll(): Boolean {
         if (!ready || disposed || destroyed) return false
         pendingTouch++
+        finishMarker()
         channel.invokeMethod("userScroll", null)
         return true
     }
@@ -372,6 +459,10 @@ private class EpubFontView(
             json.put("target", JSONObject().put("block", block).put("utf16", utf16))
         }
         prepareTheme(payload["theme"])?.let { json.put("theme", it) }
+        if (exactMarkersEnabled) {
+            markerTexts = parts.map { (it as Map<*, *>)["text"] as String }
+            json.put("generation", markerGeneration)
+        }
         return Base64.encodeToString(json.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 
@@ -381,6 +472,8 @@ private class EpubFontView(
         if (disposed) return
         disposed = true
         compactPayload = null
+        finishMarker()
+        markerTexts = emptyList()
         clock.removeCallbacksAndMessages(null)
         channel.setMethodCallHandler(null)
         if (destroyed) return
@@ -393,6 +486,8 @@ private class EpubFontView(
     private fun destroyWebView() {
         if (destroyed) return
         destroyed = true
+        finishMarker()
+        markerTexts = emptyList()
         (web.parent as? ViewGroup)?.removeView(web)
         web.removeAllViews()
         web.destroy()
@@ -405,6 +500,8 @@ private class EpubFontView(
     )
 
     companion object {
+        private const val MAX_JS_INTEGER = 9_007_199_254_740_991L
+        private val MARKER_METHODS = setOf("captureExactMarker", "revealExactMarker")
         private const val HOST = "miau-epub.invalid"
         private const val ENTRY = "https://miau-epub.invalid/host.html"
         private val SCROLL_KEYS = setOf(

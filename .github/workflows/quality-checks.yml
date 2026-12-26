@@ -188,7 +188,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow
+      - run: python -m pip install Pillow fonttools
       - run: bash scripts/bootstrap-web.sh
       - run: flutter build web --release --base-href /
       - run: python3 scripts/prepare-pwa-cache.py
@@ -199,18 +199,24 @@ jobs:
           test -s build/web/sqlite3.wasm
           test -s build/web/sqflite_sw.js
           test -s build/web/manifest.json
-      - name: Browser smoke test (database startup and reload)
+      - name: Browser smoke tests (database and isolated EPUB preview)
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/miau-browser" playwright@1.58.2
           "$RUNNER_TEMP/miau-browser/node_modules/.bin/playwright" install --with-deps chromium
           mkdir -p "$RUNNER_TEMP/miau-site"
           cp -a build/web/. "$RUNNER_TEMP/miau-site/"
+          marker_fixture="$RUNNER_TEMP/miau-site/android-epub-fixture"
+          mkdir -p "$marker_fixture"
+          cp web/epub_font_session/* "$marker_fixture/"
+          (cd "$marker_fixture" && python3 "$GITHUB_WORKSPACE/tools/epub_font_session_lab/android_host_browser_fixture.py")
           python3 -m http.server 8765 --directory "$RUNNER_TEMP/miau-site" &
           server=$!
           trap 'kill "$server" || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           NODE_PATH="$RUNNER_TEMP/miau-browser/node_modules" node scripts/web-smoke.cjs
+          NODE_PATH="$RUNNER_TEMP/miau-browser/node_modules" node tools/epub_font_session_lab/android_host_browser_check.cjs \
+            http://127.0.0.1:8765/android-epub-fixture/smoke.html
       - uses: actions/upload-artifact@v4
         with:
           name: miauboxd-web-preview
