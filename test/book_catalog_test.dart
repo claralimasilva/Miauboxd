@@ -261,10 +261,7 @@ void main() {
         BookCoverFailureKind.other,
       );
       expect(classifyCoverHttpFailure(400), BookCoverFailureKind.other);
-      expect(
-        classifyCoverHttpFailure(429),
-        BookCoverFailureKind.rateLimited,
-      );
+      expect(classifyCoverHttpFailure(429), BookCoverFailureKind.rateLimited);
       expect(
         classifyCoverHttpFailure(
           429,
