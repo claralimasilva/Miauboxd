@@ -1,4 +1,5 @@
 import 'library.dart';
+import 'discover_comics.dart';
 
 /// Public invitation URLs contain only a validated social handle, never account
 /// IDs, session tokens or credentials.
@@ -23,6 +24,38 @@ String profileInvitation(String username) {
 
 String profileShareMessage(String username) =>
     'Veja o perfil @$username no Miauboxd: ${profileShareUrl(username)}';
+
+/// A native Miauyomi handoff carries an explicitly selected public manga ID.
+bool isMangaWorkLinkId(String id) =>
+    RegExp(r'^(mal|anilist|kitsu):manga:[1-9][0-9]{0,8}$').hasMatch(id);
+
+/// A missing or incompatible source response must never create a remote
+/// match. Only a confirmed catalog identity and comic format can be added.
+Future<({List<MediaEntry> existing, MediaEntry? candidate})>
+resolveMangaWorkLink(
+  MediaEntry requested,
+  List<MediaEntry> library,
+  Future<MediaEntry> Function(MediaEntry) fetch,
+) async {
+  final empty = (existing: <MediaEntry>[], candidate: null as MediaEntry?);
+  if (requested.kind != MediaKind.book || !isMangaWorkLinkId(requested.id)) {
+    return empty;
+  }
+  List<MediaEntry> matches(MediaEntry entry) =>
+      library.where((item) => sameCatalogWork(item, entry)).toList();
+  final direct = matches(requested);
+  if (direct.isNotEmpty) return (existing: direct, candidate: null);
+  final verified = await fetch(requested);
+  if (verified.sourceUrl.isEmpty ||
+      !sameCatalogWork(requested, verified) ||
+      !isDiscoverComic(verified)) {
+    return empty;
+  }
+  final aliases = matches(verified);
+  return aliases.isEmpty
+      ? (existing: <MediaEntry>[], candidate: verified)
+      : (existing: aliases, candidate: null);
+}
 
 /// Only public catalog identities travel in a work link, never personal status,
 /// rating, review, progress, credentials or local library IDs.
@@ -79,7 +112,10 @@ MediaEntry? parseSharedWorkLink(String raw) {
   final id = params['w']!.single;
   final title = params['t']!.single.trim();
   if (kind == null ||
-      !validWorkLinkId(kind, id) ||
+      (!validWorkLinkId(kind, id) &&
+          !(custom &&
+              kind == MediaKind.book &&
+              (isMangaWorkLinkId(id) || id == 'miauyomi:lookup'))) ||
       title.isEmpty ||
       title.runes.length > 160 ||
       title.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
@@ -95,6 +131,8 @@ MediaEntry? parseSharedWorkLink(String raw) {
       'tvmaze' => 'TVmaze',
       'mal' => 'MyAnimeList',
       'anilist' => 'AniList',
+      'kitsu' => 'Kitsu',
+      'miauyomi' => 'Miauyomi',
       _ => 'RAWG',
     },
     externalIds: [id],
