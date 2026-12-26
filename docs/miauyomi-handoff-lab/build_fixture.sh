@@ -15,8 +15,9 @@ done
 test -f "$jar"
 test "$(git -C "$root" hash-object android-res/kotlin/MiauyomiSearchHandoff.kt)" = 22f8273b6179e736b5837ccbc05c9517dd1c153f
 test "$(git -C "$root" hash-object android-res/java/MiauyomiReceiverTrust.java)" = 8ddb5437e682ed7e55a52d20832810384d86b2f0
-test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/HandoffLabSender.kt)" = 5618f240afe0358f6c2a44d7458c550dd10d9e56
-test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/LabReceiver.kt)" = 713cce5fee6e914afbe5638a8e02831bfe086ed1
+test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/HandoffLabSender.kt)" = a324791b4d0c69514ecb849f43955875fd3bc7e1
+test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/LabReceiver.kt)" = ed62ab4aef8fdf088132bdfe1c5b48750fb3541c
+test "$(git -C "$root" hash-object docs/miauyomi-handoff-lab/MiauboxdSearchTaskRouter.kt)" = 462861ae7da797774f3fff04dc000638bdc3d35f
 keystore="$out/fixture.p12"
 keytool -genkeypair -noprompt -keystore "$keystore" -storetype PKCS12 \
   -storepass android -keypass android -alias synthetic -keyalg RSA -keysize 2048 \
@@ -30,7 +31,7 @@ for app in sender receiver; do
       "$root/android-res/kotlin/MiauyomiSearchHandoff.kt" "$lab/HandoffLabSender.kt"
     jar uf "$dir/code.jar" -C "$dir/classes" .
   else
-    kotlinc -jvm-target 1.8 -cp "$jar" -include-runtime -d "$dir/code.jar" "$lab/LabReceiver.kt"
+    kotlinc -jvm-target 1.8 -cp "$jar" -include-runtime -d "$dir/code.jar" "$lab/LabReceiver.kt" "$lab/MiauboxdSearchTaskRouter.kt"
   fi
   "$bt/d8" --min-api 24 --lib "$jar" --output "$dir/dex" "$dir/code.jar"
   "$bt/aapt2" link -I "$jar" --manifest "$lab/$app.xml" --min-sdk-version 24 \

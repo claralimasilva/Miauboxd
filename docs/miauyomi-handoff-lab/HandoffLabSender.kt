@@ -34,7 +34,7 @@ class HandoffLabSender : Activity() {
                     request.setPackage("com.clara.handofflab.receiver")
                     request.component = ComponentName(
                         "com.clara.handofflab.receiver",
-                        "com.clara.handofflab.receiver.LabMainActivity",
+                        "com.clara.handofflab.receiver.LabEntryActivity",
                     )
                     startActivity(request)
                 }

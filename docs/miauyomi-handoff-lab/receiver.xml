@@ -9,12 +9,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <activity android:name=".LabEntryActivity" android:exported="true"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="app.clarals.mangaswipe.action.SEARCH_FROM_MIAUBOXD" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="miauyomi" android:host="miauboxd" android:path="/v1/search" />
             </intent-filter>
         </activity>
+        <activity android:name=".LabSearchActivity" android:exported="false"
+            android:launchMode="singleTop" android:taskAffinity="com.clara.handofflab.receiver.miauboxdSearch" />
         <activity android:name=".LabReaderActivity" android:exported="false"
             android:launchMode="singleTask" />
     </application>

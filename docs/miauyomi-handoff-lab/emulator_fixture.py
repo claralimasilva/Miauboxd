@@ -11,6 +11,9 @@ RECEIVER = "com.clara.handofflab.receiver"
 SENDER_COMPONENT = SENDER + "/com.clara.miauboxd.HandoffLabSender"
 MAIN_COMPONENT = RECEIVER + "/.LabMainActivity"
 READER_COMPONENT = RECEIVER + "/.LabReaderActivity"
+SEARCH_COMPONENT = RECEIVER + "/.LabSearchActivity"
+ENTRY_COMPONENT = RECEIVER + "/.LabEntryActivity"
+MAIN_ROOT = "MAIN ROOT=true"
 FIRST = "Primeira ação 🌙"
 SECOND = "Segunda ação 🌙"
 THIRD = "Terceira ação 🌙"
@@ -84,6 +87,10 @@ def classify_component(text):
         return "fixture-main"
     if READER_COMPONENT in text or RECEIVER + "/com.clara.handofflab.receiver.LabReaderActivity" in text:
         return "fixture-reader"
+    if SEARCH_COMPONENT in text or RECEIVER + "/com.clara.handofflab.receiver.LabSearchActivity" in text:
+        return "fixture-search"
+    if ENTRY_COMPONENT in text or RECEIVER + "/com.clara.handofflab.receiver.LabEntryActivity" in text:
+        return "fixture-entry"
     return "other" if text.strip() else "unavailable"
 
 
@@ -107,9 +114,9 @@ def diagnostics():
             print("DIAGNOSTIC fixture process", name,
                   bool(re.fullmatch(r"[0-9 ]+", proc.stdout.strip())), flush=True)
         root = snapshot()
-        expected = {FIRST, SECOND, THIRD, POSITION}
-        expected.update("ROOT=true; query=" + title + "; deliveries=" + str(i)
-                        for i, title in enumerate((FIRST, SECOND, THIRD), 1))
+        expected = {FIRST, SECOND, THIRD, POSITION, MAIN_ROOT}
+        expected.update("SEARCH ROOT=" + root + "; query=" + title + "; deliveries=1"
+                        for root in ("true", "false") for title in (FIRST, SECOND, THIRD))
         nodes = list(root.iter("node"))
         for package, name in ((SENDER, "sender"), (RECEIVER, "receiver")):
             own = [node for node in nodes if node.get("package") == package]
@@ -142,7 +149,7 @@ def diagnostics():
                 error = re.search(r"(?:AndroidRuntime\s*:\s*|Caused by:\s*)((?:java|kotlin|android)\.[A-Za-z0-9_.$]*(?:Exception|Error))\b", line)
                 if error:
                     print("DIAGNOSTIC exception-class:", error.group(1), flush=True)
-                frame = re.search(r"\bat (com\.clara\.(?:miauboxd\.HandoffLabSender|miauboxd\.MiauyomiSearchHandoff|handofflab\.receiver\.Lab(?:Main|Reader)Activity)[A-Za-z0-9_.$]*\.[A-Za-z0-9_<>$]+\([A-Za-z0-9_.]+:[0-9]+\))", line)
+                frame = re.search(r"\bat (com\.clara\.(?:miauboxd\.HandoffLabSender|miauboxd\.MiauyomiSearchHandoff|handofflab\.receiver\.Lab(?:Main|Reader|Entry|Search)Activity)[A-Za-z0-9_.$]*\.[A-Za-z0-9_<>$]+\([A-Za-z0-9_.]+:[0-9]+\))", line)
                 if frame:
                     print("DIAGNOSTIC fixture-frame:", frame.group(1), flush=True)
     except Exception as error:
@@ -173,42 +180,62 @@ def run_experiment(apk_dir):
         require("Success" in adb("install", str(apk_dir / (name + ".apk"))), "Fixture install failed")
     open_sender()
     sender = one_record(SENDER_COMPONENT)
-    require(not activity_records(MAIN_COMPONENT), "Receiver not cold")
+    require(not activity_records(MAIN_COMPONENT) and not activity_records(SEARCH_COMPONENT), "Receiver not cold")
     tap(FIRST)
-    require(wait_text("ROOT=true; query=" + FIRST + "; deliveries=1") is not None,
+    require(wait_text("SEARCH ROOT=true; query=" + FIRST + "; deliveries=1") is not None,
             "COLD FAILED: exact first query not shown")
+    cold = one_record(SEARCH_COMPONENT)
+    require(cold[1] != sender[1], "COLD FAILED: search shares sender task")
+    require(not activity_records(MAIN_COMPONENT), "COLD FAILED: duplicate main created")
+    print("COLD PASS: dedicated search root; exact first query; real production Intent helper", flush=True)
+
+    # Keep cold search task alive while normal launcher creates its own root.
+    receipt = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+                  "-c", "android.intent.category.LAUNCHER", "-f", "0x30000000",
+                  "-n", MAIN_COMPONENT)
+    require(re.search(r"(?m)^Status:\s*ok\s*$", receipt), "NORMAL LAUNCHER FAILED: start status")
+    require(wait_text(MAIN_ROOT) is not None, "NORMAL LAUNCHER FAILED: Main is not root")
     root = one_record(MAIN_COMPONENT)
-    require(root[1] != sender[1], "COLD FAILED: receiver shares sender task")
-    print("COLD PASS: separate task; exact first query; real production Intent property checks", flush=True)
+    require(root[1] not in (cold[1], sender[1]), "NORMAL LAUNCHER FAILED: shared cold task")
+    require(cold in activity_records(SEARCH_COMPONENT), "NORMAL LAUNCHER FAILED: cold search discarded")
+    print("NORMAL LAUNCHER PASS: own root while cold search task is retained", flush=True)
 
     open_sender()
     tap(SECOND)
-    require(wait_text("ROOT=true; query=" + SECOND + "; deliveries=2") is not None,
+    require(wait_text("SEARCH ROOT=false; query=" + SECOND + "; deliveries=1") is not None,
             "WARM ROOT FAILED: exact second query not shown")
-    require(one_record(MAIN_COMPONENT) == root, "WARM ROOT FAILED: receiver recreated")
-    print("WARM ROOT PASS: same root receives second query", flush=True)
+    require(one_record(MAIN_COMPONENT) == root, "WARM ROOT FAILED: Main recreated")
+    warm_searches = {record for record in activity_records(SEARCH_COMPONENT) if record[1] == root[1]}
+    require(len(warm_searches) == 1, "WARM ROOT FAILED: search not above Main")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    require(wait_text(MAIN_ROOT) is not None and one_record(MAIN_COMPONENT) == root,
+            "WARM ROOT FAILED: Back did not restore same Main")
+    require(not (activity_records(SEARCH_COMPONENT) & warm_searches),
+            "WARM ROOT FAILED: private search remained after Back")
+    print("WARM ROOT PASS: exact second query above same Main, Back restores Main", flush=True)
 
     tap("Abrir leitor sintético")
     require(wait_text(POSITION) is not None, "LIVE READER setup failed")
     reader = one_record(READER_COMPONENT)
-    print("LIVE READER setup: same_task=" + str(reader[1] == root[1]), flush=True)
+    require(reader[1] == root[1], "LIVE READER setup: reader not in Main task")
     open_sender()
     tap(THIRD)
-    delivered = wait_text("ROOT=true; query=" + THIRD + "; deliveries=3") is not None
+    delivered = wait_text("SEARCH ROOT=false; query=" + THIRD + "; deliveries=1") is not None
     reader_retained = activity_records(READER_COMPONENT) == {reader}
     root_retained = activity_records(MAIN_COMPONENT) == {root}
-    # Never clear/reorder/force-stop a task to make this pass. If the third
-    # query becomes visible, normal Back must return to the retained reader.
+    live_searches = {record for record in activity_records(SEARCH_COMPONENT) if record[1] == reader[1]}
+    above_reader = len(live_searches) == 1
     if delivered:
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
     position_visible = wait_text(POSITION, seconds=5) is not None
-    if reader_retained:
-        reader_retained = activity_records(READER_COMPONENT) == {reader}
+    reader_retained = reader_retained and activity_records(READER_COMPONENT) == {reader}
+    search_popped = not (activity_records(SEARCH_COMPONENT) & live_searches)
     print(f"LIVE READER: query_delivered={delivered}; same_root={root_retained}; "
-          f"same_reader={reader_retained}; position_visible={position_visible}", flush=True)
-    require(delivered and root_retained and reader_retained and position_visible,
+          f"same_reader={reader_retained}; search_above_reader={above_reader}; "
+          f"position_visible={position_visible}; search_popped={search_popped}", flush=True)
+    require(delivered and root_retained and reader_retained and above_reader and position_visible and search_popped,
             "LIVE READER FAILED: same reader and exact new search not both proved")
-    print("LIVE READER PASS: exact third query and same reader position retained", flush=True)
+    print("LIVE READER PASS: exact third query, Back to same reader position", flush=True)
 
 
 def main():
