@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.clara.handofflab.receiver">
+    <application android:label="Handoff QA Receiver" android:allowBackup="false"
+        android:fullBackupContent="false" android:usesCleartextTraffic="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".LabMainActivity" android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="app.clarals.mangaswipe.action.SEARCH_FROM_MIAUBOXD" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="miauyomi" android:host="miauboxd" android:path="/v1/search" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".LabReaderActivity" android:exported="false"
+            android:launchMode="singleTask" />
+    </application>
+</manifest>
