@@ -354,6 +354,14 @@ class MainActivity : FlutterActivity() {
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "openMiauyomi" -> result.success(
+                            MiauyomiSearchHandoff.dispatch(
+                                this,
+                                call.argument<String>("action"),
+                                call.argument<String>("kind"),
+                                call.argument<String>("value"),
+                            ),
+                        )
                         "publishHomeWidgets" -> {
                             MiauHomeWidget.publish(this, call.argument<String>("json") ?: "{}")
                             result.success(true)

@@ -1,0 +1,139 @@
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/miauyomi_handoff.dart';
+
+MediaEntry comic({
+  String title = ' Obra Fictícia ',
+  List<String> ext = const [],
+}) => MediaEntry(
+  id: 'local:1',
+  kind: MediaKind.book,
+  title: title,
+  platforms: const ['Quadrinhos'],
+  externalIds: ext,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('test/miauyomi');
+  const title = (kind: MiauyomiSearchKind.title, value: 'Obra & 漫畫');
+  const id = (kind: MiauyomiSearchKind.id, value: 'mal:manga:42');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  test('sem rota nativa não simula busca', () async {
+    expect(await launchMiauyomi(channel, title, confirmed: true), isFalse);
+  });
+
+  test('envia somente ação de busca e valor confirmado', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    expect(await launchMiauyomi(channel, title, confirmed: false), isFalse);
+    expect(calls, isEmpty);
+    expect(await launchMiauyomi(channel, title, confirmed: true), isTrue);
+    expect(await launchMiauyomi(channel, id, confirmed: true), isTrue);
+    expect(calls.map((call) => call.method), [
+      miauyomiHandoffMethod,
+      miauyomiHandoffMethod,
+    ]);
+    expect(calls.map((call) => call.arguments), [
+      {'action': 'search', 'kind': 'title', 'value': title.value},
+      {'action': 'search', 'kind': 'id', 'value': id.value},
+    ]);
+  });
+
+  test('retorno nativo indisponível e erro não simulam sucesso', () async {
+    messenger.setMockMethodCallHandler(channel, (_) async => false);
+    expect(await launchMiauyomi(channel, id, confirmed: true), isFalse);
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      throw PlatformException(code: 'UNAVAILABLE');
+    });
+    expect(await launchMiauyomi(channel, id, confirmed: true), isFalse);
+  });
+
+  test('desktop e iOS não oferecem ou enviam busca', () async {
+    var sent = 0;
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      sent++;
+      return true;
+    });
+    for (final platform in [
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(miauyomiAndroidAvailable, isFalse);
+      expect(await launchMiauyomi(channel, id, confirmed: true), isFalse);
+    }
+    expect(sent, 0);
+  });
+
+  test('ID público não prova vínculo e ambiguidades procuram título', () {
+    expect(miauyomiButtonLabel, 'Procurar no Miauyomi');
+    expect(miauyomiHandoffFor(comic(ext: ['mal:manga:42'])), id);
+    expect(miauyomiHandoffFor(comic(ext: ['mal:manga:42', 'kitsu:manga:42'])), (
+      kind: MiauyomiSearchKind.title,
+      value: 'Obra Fictícia',
+    ));
+    expect(miauyomiHandoffFor(comic()), (
+      kind: MiauyomiSearchKind.title,
+      value: 'Obra Fictícia',
+    ));
+    expect(
+      miauyomiHandoffFor(
+        MediaEntry(id: 'x', kind: MediaKind.game, title: 'Jogo'),
+      ),
+      isNull,
+    );
+  });
+
+  test('títulos inválidos e IDs não qualificados são recusados', () async {
+    expect(miauyomiHandoffFor(comic(title: '')), isNull);
+    expect(miauyomiHandoffFor(comic(title: 'A\nB')), isNull);
+    final invalidId = (kind: MiauyomiSearchKind.id, value: 'mal:anime:42');
+    expect(await launchMiauyomi(channel, invalidId, confirmed: true), isFalse);
+  });
+
+  testWidgets('confirmar ou cancelar mostra exatamente o valor a enviar', (
+    tester,
+  ) async {
+    var confirmed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              confirmed = await confirmMiauyomiSearch(context, title);
+            },
+            child: const Text('Busca'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Busca'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(title.value), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(confirmed, isFalse);
+    await tester.tap(find.text('Busca'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Procurar'));
+    await tester.pumpAndSettle();
+    expect(confirmed, isTrue);
+  });
+}

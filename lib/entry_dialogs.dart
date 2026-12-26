@@ -1309,6 +1309,37 @@ class _EntryDialogState extends State<EntryDialog> {
     super.dispose();
   }
 
+  Widget _miauyomiButton(MiauyomiHandoff handoff) => Align(
+    alignment: Alignment.centerLeft,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: OutlinedButton.icon(
+        key: const ValueKey('miauyomi-handoff'),
+        onPressed: () async {
+          final confirmed = await confirmMiauyomiSearch(context, handoff);
+          if (!confirmed || !mounted) return;
+          final messenger = ScaffoldMessenger.of(context);
+          final dispatched = await launchMiauyomi(
+            androidServices,
+            handoff,
+            confirmed: true,
+          );
+          if (!dispatched && mounted) {
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Pesquisa indisponível. Confira se o Miauyomi oficial está instalado e atualizado.',
+                ),
+              ),
+            );
+          }
+        },
+        icon: const Icon(Icons.menu_book_rounded),
+        label: const Text(miauyomiButtonLabel),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -1702,6 +1733,10 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
       ],
+      if (miauyomiAndroidAvailable &&
+          currentEntry != null &&
+          miauyomiHandoffFor(currentEntry!) != null)
+        _miauyomiButton(miauyomiHandoffFor(currentEntry!)!),
     ];
     final statusSelector = MiauStatusSelector(
       kind: widget.kind,
