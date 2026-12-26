@@ -48,8 +48,18 @@ def resolve_backup_resource(reference, resource_dump):
     if len(matches) != 1:
         raise ValueError("Cannot uniquely resolve QA backup resource")
     resource_id, values = matches[0]
-    if values != ["() (file) res/xml/readerqa_data_extraction.xml type=XML"]:
+    if len(values) != 1:
+        raise ValueError("QA backup resource must have exactly one default XML")
+    value = re.fullmatch(
+        r"\(\) \(file\) (res/(?:xml/readerqa_data_extraction|[A-Za-z0-9_-]{1,20})\.xml) type=XML",
+        values[0],
+    )
+    if value is None:
         raise ValueError("QA backup resource is not the sole reviewed default XML")
+    # AAPT2 release optimization may shorten the *physical* path; identity
+    # remains the uniquely mapped package/name/id. The returned path is the
+    # only XML that may be decoded and must still pass all exclusion checks.
+    resource_path = value.group(1)
     named = (
         "@xml/readerqa_data_extraction",
         "@" + PACKAGE + ":xml/readerqa_data_extraction",
@@ -57,6 +67,7 @@ def resolve_backup_resource(reference, resource_dump):
     numeric = re.fullmatch(r"@(?:ref/)?(0x[0-9a-fA-F]{8})", reference or "")
     if reference not in named and (numeric is None or numeric.group(1).lower() != resource_id):
         raise ValueError("Manifest references a different/unresolved backup resource")
+    return resource_path
 
 def verify_manifest(raw, resource_dump):
 
@@ -79,7 +90,7 @@ def verify_manifest(raw, resource_dump):
             continue
         if value != "false":
             raise ValueError("Unsafe application attribute: " + name)
-    resolve_backup_resource(attr(app, "dataExtractionRules"), resource_dump)
+    backup_path = resolve_backup_resource(attr(app, "dataExtractionRules"), resource_dump)
     for name in ("sharedUserId", "manageSpaceActivity", "backupAgent"):
         if attr(app, name) is not None:
             raise ValueError("Unexpected application capability: " + name)
@@ -108,6 +119,7 @@ def verify_manifest(raw, resource_dump):
         ("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")
     ]:
         raise ValueError("QA launcher must not accept deep links or shared files")
+    return backup_path
 
 def verify_backup_rules(raw):
     root = ET.fromstring(raw)
@@ -120,6 +132,18 @@ def verify_backup_rules(raw):
             raise ValueError("Unexpected backup inclusion")
         if {child.get("domain") for child in section} != domains or len(section) != len(domains):
             raise ValueError("Backup resource does not exclude all local storage")
+
+def decode_verified_backup_rules(archive_path, apk, apkanalyzer, run=subprocess.check_output):
+    # Resolve before decoding. Never accept a separately supplied XML file.
+    with zipfile.ZipFile(apk) as archive:
+        if archive.namelist().count(archive_path) != 1:
+            raise ValueError("Mapped backup XML missing or duplicated in APK")
+        if archive.getinfo(archive_path).file_size > 64 * 1024:
+            raise ValueError("Mapped backup XML unexpectedly large")
+    raw = run([str(apkanalyzer), "resources", "xml", "--file",
+               "/" + archive_path, str(apk)])
+    verify_backup_rules(raw)
+    return raw
 
 def verify_signature(apksigner, apk, keystore):
     cert = subprocess.check_output([
@@ -192,15 +216,17 @@ def verify_contents(apk, source, sha):
     return True
 
 if __name__ == "__main__":
-    apk, source, sha, manifest, rules, resources, apksigner, keystore = sys.argv[1:]
+    apk, source, sha, manifest, rules, resources, apkanalyzer, apksigner, keystore = sys.argv[1:]
     apk, source, manifest = Path(apk), Path(source), Path(manifest)
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Invalid source SHA")
-    verify_manifest(manifest.read_bytes(), Path(resources).read_text())
-    verify_backup_rules(Path(rules).read_bytes())
+    backup_path = verify_manifest(manifest.read_bytes(), Path(resources).read_text())
+    backup_rules = decode_verified_backup_rules(backup_path, apk, apkanalyzer)
+    Path(rules).write_bytes(backup_rules)
     signature = verify_signature(apksigner, apk, Path(keystore))
     verify_contents(apk, source, sha)
     print("Verified package:", PACKAGE)
+    print("Verified resolved backup XML:", backup_path)
     print("Verified source SHA:", sha)
     print("Verified QA certificate SHA-256:", signature)
     print("Verified APK SHA-256:", hashlib.sha256(apk.read_bytes()).hexdigest())

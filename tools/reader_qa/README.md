@@ -59,8 +59,9 @@ The job uses read-only repository access, no repository secrets or credential
 persistence, a generated debug certificate and a separate application ID. It
 builds a release/AOT APK to avoid debug-only network permission. Verification
 checks the actual merged APK manifest, resolves the manifest's backup reference against
-AAPT2's actual resource table (exact default XML, no alternate qualifier or
-alias), decodes its all-domain exclusion rules and rejects permissions other than the app's
+AAPT2's actual resource table (exact package/name/ID and sole default XML,
+no alternate qualifier or alias), decodes only that packaged entry even if
+AAPT2 shortened its physical filename, and verifies all-domain exclusion rules and rejects permissions other than the app's
 private signature-only internal receiver permission, rejects exported components
 other than the launcher, deep links and backup, checks signer against the
 runner's debug certificate, scans packaged bytes for production config/credential
