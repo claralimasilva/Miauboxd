@@ -103,6 +103,35 @@ void main() {
     expect(changedLibrary.personalized, isTrue);
   });
 
+  test('near-tied recommendation scores preserve provider order', () {
+    MediaEntry series(String id, String genre, {double rating = 0}) =>
+        MediaEntry(
+          id: id,
+          title: id,
+          kind: MediaKind.series,
+          rating: rating,
+          genres: [genre],
+        );
+    final lower = series('lower', 'Drama');
+    final higher = series('higher', 'Terror');
+    final known = [
+      series('known-drama', 'Drama', rating: 4.0),
+      series('known-terror', 'Terror', rating: 4.0000000001),
+    ];
+    for (final candidates in [
+      [lower, higher],
+      [higher, lower],
+    ]) {
+      final result = recommendDiscoverResult(
+        candidates,
+        known,
+        adaptive: false,
+      );
+      expect(result.personalized, isFalse);
+      expect(result.entries, candidates);
+    }
+  });
+
   test(
     'subscription filter excludes purchases and accepts provider aliases',
     () {

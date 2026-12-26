@@ -187,13 +187,15 @@ List<MediaEntry> recommendDiscover(
       }
     }
   }
-  final order = {for (final (index, entry) in result.indexed) entry: index};
-  result.sort((a, b) {
-    final diff = scores[b]!.compareTo(scores[a]!);
-    return diff == 0 ? order[a]!.compareTo(order[b]!) : diff;
-  });
   final personalized =
       scores.length > 1 &&
       scores.values.any((value) => (value - scores.values.first).abs() > 1e-9);
+  if (personalized) {
+    final order = {for (final (index, entry) in result.indexed) entry: index};
+    result.sort((a, b) {
+      final diff = scores[b]!.compareTo(scores[a]!);
+      return diff == 0 ? order[a]!.compareTo(order[b]!) : diff;
+    });
+  }
   return (entries: result, personalized: personalized);
 }
