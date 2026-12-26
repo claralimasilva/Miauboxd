@@ -566,18 +566,22 @@ void main() {
       final bytes = epub();
       final book = LocalEpub.parse(bytes);
       final writes = <(String, int?)>[];
-      await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
-        title: 'Leitura',
-        book: book,
-        initialLocation: 'epub-v1:0',
-        onChange: (location, percent) async { writes.add((location, percent)); },
-        lookupPosition: () async => (
-          anchor: (chapter: 1, paragraph: 0, offset: 0),
-          fraction: .2,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Leitura',
+            book: book,
+            initialLocation: 'epub-v1:0',
+            onChange: (location, percent) async {
+              writes.add((location, percent));
+            },
+            lookupPosition: () async =>
+                (anchor: (chapter: 1, paragraph: 0, offset: 0), fraction: .2),
+            mayAutoResume: (_) async => opted,
+            autoResumeStillValid: () => true,
+          ),
         ),
-        mayAutoResume: (_) async => opted,
-        autoResumeStillValid: () => true,
-      )));
+      );
       await tester.pumpAndSettle();
       if (opted) {
         expect(find.text('Ir para a posição'), findsNothing);
@@ -590,23 +594,30 @@ void main() {
       }
     });
   }
-  testWidgets('revoked resume consent during async decision cannot move', (tester) async {
+  testWidgets('revoked resume consent during async decision cannot move', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final book = LocalEpub.parse(epub());
     final decision = Completer<bool>();
     var currentConsent = true;
     final writes = <(String, int?)>[];
-    await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
-      title: 'Leitura',
-      book: book,
-      initialLocation: 'epub-v1:0',
-      onChange: (location, percent) async { writes.add((location, percent)); },
-      lookupPosition: () async => (
-        anchor: (chapter: 1, paragraph: 0, offset: 0), fraction: .2,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Leitura',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (location, percent) async {
+            writes.add((location, percent));
+          },
+          lookupPosition: () async =>
+              (anchor: (chapter: 1, paragraph: 0, offset: 0), fraction: .2),
+          mayAutoResume: (_) => decision.future,
+          autoResumeStillValid: () => currentConsent,
+        ),
       ),
-      mayAutoResume: (_) => decision.future,
-      autoResumeStillValid: () => currentConsent,
-    )));
+    );
     await tester.pumpAndSettle();
     currentConsent = false;
     decision.complete(true);
@@ -614,47 +625,63 @@ void main() {
     expect(writes, isEmpty);
     expect(find.text('Ir para a posição'), findsNothing);
   });
-  testWidgets('font preview activation during resume decision blocks native jump', (tester) async {
-    SharedPreferences.setMockInitialValues({
-      'epub_reader_appearance_v1': '{"bookStyle":true,"originalFonts":false}',
-    });
-    final book = LocalEpub.parse(epub());
-    final decision = Completer<bool>();
-    final preview = Completer<LocalEpub?>();
-    var checked = false;
-    var previewStarted = false;
-    final writes = <String>[];
-    await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
-      title: 'Leitura', book: book, initialLocation: 'epub-v1:0',
-      onChange: (location, _) async { writes.add(location); },
-      lookupPosition: () async => (
-        anchor: (chapter: 1, paragraph: 0, offset: 0), fraction: .2,
-      ),
-      mayAutoResume: (_) { checked = true; return decision.future; },
-      autoResumeStillValid: () => true,
-      loadAndroidPreviewBook: () { previewStarted = true; return preview.future; },
-    )));
-    await tester.pumpAndSettle();
-    expect(checked, isTrue);
-    expect(previewStarted, isFalse);
-    await showEpubControls(tester);
-    await tester.tap(find.byTooltip('Aparência da leitura'));
-    await tester.pumpAndSettle();
-    final originalFonts = find.text('Fonte original do EPUB');
-    await tester.ensureVisible(originalFonts);
-    await tester.tap(originalFonts.hitTestable());
-    await tester.pump();
-    expect(previewStarted, isTrue);
-    // Pop the modal itself; this bottom sheet has no BackButton widget.
-    Navigator.of(tester.element(originalFonts)).pop();
-    await tester.pumpAndSettle();
-    expect(find.text('Aparência da leitura'), findsNothing);
-    expect(find.byType(EpubReadingPage), findsOneWidget);
-    decision.complete(true);
-    await tester.pump();
-    expect(writes, isEmpty);
-    expect(find.text('Ir para a posição'), findsNothing);
-    preview.complete(null);
-    await tester.pumpAndSettle();
-  });
+  testWidgets(
+    'font preview activation during resume decision blocks native jump',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': '{"bookStyle":true,"originalFonts":false}',
+      });
+      final book = LocalEpub.parse(epub());
+      final decision = Completer<bool>();
+      final preview = Completer<LocalEpub?>();
+      var checked = false;
+      var previewStarted = false;
+      final writes = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Leitura',
+            book: book,
+            initialLocation: 'epub-v1:0',
+            onChange: (location, _) async {
+              writes.add(location);
+            },
+            lookupPosition: () async =>
+                (anchor: (chapter: 1, paragraph: 0, offset: 0), fraction: .2),
+            mayAutoResume: (_) {
+              checked = true;
+              return decision.future;
+            },
+            autoResumeStillValid: () => true,
+            loadAndroidPreviewBook: () {
+              previewStarted = true;
+              return preview.future;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(checked, isTrue);
+      expect(previewStarted, isFalse);
+      await showEpubControls(tester);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+      final originalFonts = find.text('Fonte original do EPUB');
+      await tester.ensureVisible(originalFonts);
+      await tester.tap(originalFonts.hitTestable());
+      await tester.pump();
+      expect(previewStarted, isTrue);
+      // Pop the modal itself; this bottom sheet has no BackButton widget.
+      Navigator.of(tester.element(originalFonts)).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Aparência da leitura'), findsNothing);
+      expect(find.byType(EpubReadingPage), findsOneWidget);
+      decision.complete(true);
+      await tester.pump();
+      expect(writes, isEmpty);
+      expect(find.text('Ir para a posição'), findsNothing);
+      preview.complete(null);
+      await tester.pumpAndSettle();
+    },
+  );
 }

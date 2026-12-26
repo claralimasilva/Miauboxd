@@ -527,13 +527,20 @@ CREATE TABLE local_book_covers (
       'THEN kosync_reader_lease ELSE NULL END WHERE id = ?'
       '${expectedAttachmentToken == null ? '' : ' AND attachment_token = ?'}'
       '${koSyncReaderLease == null ? '' : ' AND kosync_reader_lease = ?'}',
-      [location, koSyncReaderLease, id, ?expectedAttachmentToken, ?koSyncReaderLease],
+      [
+        location,
+        koSyncReaderLease,
+        id,
+        ?expectedAttachmentToken,
+        ?koSyncReaderLease,
+      ],
     );
     return updated == 1;
   }
 
   /// Consume the clean checkpoint and claim a reader atomically.
-  Future<({String lease, String? baseline, Object generation})?> beginKoSyncReader(
+  Future<({String lease, String? baseline, Object generation})?>
+  beginKoSyncReader(
     String bookId,
     String attachmentToken,
     String? expectedLocation,
@@ -541,7 +548,9 @@ CREATE TABLE local_book_covers (
     final id = _key(bookId);
     final generation = _invalidateKoSyncLease(id);
     final random = Random.secure();
-    final lease = base64UrlEncode(List.generate(24, (_) => random.nextInt(256)));
+    final lease = base64UrlEncode(
+      List.generate(24, (_) => random.nextInt(256)),
+    );
     return (await _open()).transaction((txn) async {
       final rows = await txn.query(
         'epub_documents',
@@ -558,7 +567,11 @@ CREATE TABLE local_book_covers (
         whereArgs: [id, attachmentToken, expectedLocation],
       );
       return count == 1
-          ? (lease: lease, baseline: row['kosync_baseline'] as String?, generation: generation)
+          ? (
+              lease: lease,
+              baseline: row['kosync_baseline'] as String?,
+              generation: generation,
+            )
           : null;
     });
   }
@@ -567,13 +580,12 @@ CREATE TABLE local_book_covers (
     String bookId,
     String attachmentToken,
     String lease,
-  ) async =>
-      (await (await _open()).query(
-        'epub_documents',
-        columns: ['id'],
-        where: 'id = ? AND attachment_token = ? AND kosync_reader_lease = ?',
-        whereArgs: [_key(bookId), attachmentToken, lease],
-      )).isNotEmpty;
+  ) async => (await (await _open()).query(
+    'epub_documents',
+    columns: ['id'],
+    where: 'id = ? AND attachment_token = ? AND kosync_reader_lease = ?',
+    whereArgs: [_key(bookId), attachmentToken, lease],
+  )).isNotEmpty;
 
   Future<bool> finishKoSyncReader(
     String bookId,
@@ -589,7 +601,8 @@ CREATE TABLE local_book_covers (
     final count = await (await _open()).update(
       'epub_documents',
       {'kosync_baseline': cleanBaseline, 'kosync_reader_lease': null},
-      where: 'id = ? AND attachment_token = ? AND kosync_reader_lease = ?'
+      where:
+          'id = ? AND attachment_token = ? AND kosync_reader_lease = ?'
           '${cleanBaseline == null ? '' : ' AND location = ?'}',
       whereArgs: [
         _key(bookId),

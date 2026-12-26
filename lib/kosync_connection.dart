@@ -149,18 +149,27 @@ class KoSyncLocalSettings {
     _revisions[_key] = mutationRevision + 1;
     final previous = _mutations[_key] ?? Future<void>.value();
     final result = previous.then<T>((_) => action());
-    final tail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    final tail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
     _mutations[_key] = tail;
-    unawaited(tail.whenComplete(() {
-      if (identical(_mutations[_key], tail)) _mutations.remove(_key);
-    }));
+    unawaited(
+      tail.whenComplete(() {
+        if (identical(_mutations[_key], tail)) _mutations.remove(_key);
+      }),
+    );
     return result;
   }
 
-  static bool _sameSnapshot(KoSyncCredentials? first, KoSyncCredentials? second) =>
-      first == null ? second == null :
-      second != null && first.sameConnection(second) &&
-      first.autoResumeToken == second.autoResumeToken;
+  static bool _sameSnapshot(
+    KoSyncCredentials? first,
+    KoSyncCredentials? second,
+  ) => first == null
+      ? second == null
+      : second != null &&
+            first.sameConnection(second) &&
+            first.autoResumeToken == second.autoResumeToken;
 
   /// Random local pseudonym for this installation and owner, never a device
   /// serial, account identifier, or KOSync username.
@@ -198,8 +207,8 @@ class KoSyncLocalSettings {
         server: server,
         user: user,
         key: key,
-        autoResumeToken: token is String &&
-                RegExp(r'^[a-f0-9]{32}$').hasMatch(token)
+        autoResumeToken:
+            token is String && RegExp(r'^[a-f0-9]{32}$').hasMatch(token)
             ? token
             : null,
       );
@@ -216,7 +225,8 @@ class KoSyncLocalSettings {
       'server': config.server.toString(),
       'user': config.user,
       'key': config.key,
-      if (config.autoResumeToken != null) 'autoResumeToken': config.autoResumeToken,
+      if (config.autoResumeToken != null)
+        'autoResumeToken': config.autoResumeToken,
     }),
   );
 
@@ -231,7 +241,9 @@ class KoSyncLocalSettings {
     final fresh = await read();
     if (!_sameSnapshot(fresh, captured)) return null;
     final next = verified.withAutoResume(
-      fresh != null && fresh.sameConnection(verified) ? fresh.autoResumeToken : null,
+      fresh != null && fresh.sameConnection(verified)
+          ? fresh.autoResumeToken
+          : null,
     );
     await _saveUnlocked(next);
     return next;
@@ -246,9 +258,10 @@ class KoSyncLocalSettings {
     final random = Random.secure();
     final token = enabled
         ? fresh.autoResumeToken ??
-            List.generate(16, (_) => random.nextInt(256))
-                .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-                .join()
+              List.generate(
+                16,
+                (_) => random.nextInt(256),
+              ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()
         : null;
     final updated = fresh.withAutoResume(token);
     await _saveUnlocked(updated);

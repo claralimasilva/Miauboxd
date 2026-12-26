@@ -367,8 +367,16 @@ void main() {
     final first = (await store.beginKoSyncReader(id, token, location))!;
     expect(first.baseline, isNull);
     expect(store.koSyncLeaseGenerationCurrent(id, first.generation), isTrue);
-    expect(await store.finishKoSyncReader(id, token, first.lease,
-      cleanLocation: location, cleanBaseline: 'fixture'), isTrue);
+    expect(
+      await store.finishKoSyncReader(
+        id,
+        token,
+        first.lease,
+        cleanLocation: location,
+        cleanBaseline: 'fixture',
+      ),
+      isTrue,
+    );
     await store.close();
     final second = (await store.beginKoSyncReader(id, token, location))!;
     expect(second.baseline, 'fixture');
@@ -376,29 +384,70 @@ void main() {
     // The old reader is invalidated before the database transaction completes.
     expect(store.koSyncLeaseGenerationCurrent(id, second.generation), isFalse);
     final concurrent = (await claiming)!;
-    expect(store.koSyncLeaseGenerationCurrent(id, concurrent.generation), isTrue);
+    expect(
+      store.koSyncLeaseGenerationCurrent(id, concurrent.generation),
+      isTrue,
+    );
     expect(concurrent.baseline, isNull);
     expect(await store.koSyncReaderCurrent(id, token, second.lease), isFalse);
-    expect(await store.updateLocation(id, 'epub-v1:9',
-      expectedAttachmentToken: token, koSyncReaderLease: second.lease), isFalse);
+    expect(
+      await store.updateLocation(
+        id,
+        'epub-v1:9',
+        expectedAttachmentToken: token,
+        koSyncReaderLease: second.lease,
+      ),
+      isFalse,
+    );
     expect((await store.read(id))!.location, location);
-    expect(await store.koSyncReaderCurrent(id, token, concurrent.lease), isTrue);
-    expect(await store.finishKoSyncReader(id, token, second.lease,
-      cleanLocation: location, cleanBaseline: 'stale'), isFalse);
+    expect(
+      await store.koSyncReaderCurrent(id, token, concurrent.lease),
+      isTrue,
+    );
+    expect(
+      await store.finishKoSyncReader(
+        id,
+        token,
+        second.lease,
+        cleanLocation: location,
+        cleanBaseline: 'stale',
+      ),
+      isFalse,
+    );
     final updating = store.updateLocation(id, location);
-    expect(store.koSyncLeaseGenerationCurrent(id, concurrent.generation), isFalse);
+    expect(
+      store.koSyncLeaseGenerationCurrent(id, concurrent.generation),
+      isFalse,
+    );
     await updating;
-    expect(await store.koSyncReaderCurrent(id, token, concurrent.lease), isFalse);
+    expect(
+      await store.koSyncReaderCurrent(id, token, concurrent.lease),
+      isFalse,
+    );
     final crashed = (await store.beginKoSyncReader(id, token, location))!;
     expect(crashed.baseline, isNull);
     await store.close();
     final reopened = (await store.beginKoSyncReader(id, token, location))!;
     expect(reopened.baseline, isNull);
     final replacing = store.save(id, synthetic(22), filename: 'Other.epub');
-    expect(store.koSyncLeaseGenerationCurrent(id, reopened.generation), isFalse);
+    expect(
+      store.koSyncLeaseGenerationCurrent(id, reopened.generation),
+      isFalse,
+    );
     await replacing;
-    expect(await store.finishKoSyncReader(id, token, reopened.lease,
-      cleanLocation: location, cleanBaseline: 'wrong'), isFalse);
-    expect(await store.beginKoSyncReader('owner-b:book', token, location), isNull);
+    expect(
+      await store.finishKoSyncReader(
+        id,
+        token,
+        reopened.lease,
+        cleanLocation: location,
+        cleanBaseline: 'wrong',
+      ),
+      isFalse,
+    );
+    expect(
+      await store.beginKoSyncReader('owner-b:book', token, location),
+      isNull,
+    );
   });
 }

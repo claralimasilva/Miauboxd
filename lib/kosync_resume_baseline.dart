@@ -35,9 +35,15 @@ class KoSyncResumeBaseline {
         !hex.hasMatch(document) ||
         !RegExp(r'^epub-v1:[0-9]{1,8}$').hasMatch(location) ||
         preview.status != KoSyncPreviewStatus.found ||
-        pointer == null || pointer.isEmpty || pointer.length > 2048 ||
-        fraction == null || !fraction.isFinite || fraction < 0 || fraction > 1 ||
-        updatedAt == null || updatedAt.millisecondsSinceEpoch <= 0) {
+        pointer == null ||
+        pointer.isEmpty ||
+        pointer.length > 2048 ||
+        fraction == null ||
+        !fraction.isFinite ||
+        fraction < 0 ||
+        fraction > 1 ||
+        updatedAt == null ||
+        updatedAt.millisecondsSinceEpoch <= 0) {
       return null;
     }
     return KoSyncResumeBaseline(
@@ -64,8 +70,12 @@ class KoSyncResumeBaseline {
     if (raw == null || raw.length > 4096) return null;
     try {
       final value = jsonDecode(raw);
-      if (value is! Map<String, dynamic> || value['v'] != 1 ||
-          value['stamp'] is! int || value['fraction'] is! num) return null;
+      if (value is! Map<String, dynamic> ||
+          value['v'] != 1 ||
+          value['stamp'] is! int ||
+          value['fraction'] is! num) {
+        return null;
+      }
       return capture(
         token: value['token'] as String,
         document: value['document'] as String,
@@ -109,8 +119,10 @@ bool canResumeKoSyncAutomatically({
   );
   if (observed == null) return false;
   if (localLocation == null && baseline == null) return true;
-  if (baseline == null || baseline.token != token ||
-      baseline.document != document || baseline.location != localLocation) {
+  if (baseline == null ||
+      baseline.token != token ||
+      baseline.document != document ||
+      baseline.location != localLocation) {
     return false;
   }
   // Equal timestamp with a different marker is ambiguous (seconds resolution).

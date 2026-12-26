@@ -14,15 +14,25 @@ void main() {
   );
   final old = marker(1000, 'old', .8);
   final baseline = KoSyncResumeBaseline.capture(
-    token: token, document: doc, location: location, preview: old,
+    token: token,
+    document: doc,
+    location: location,
+    preview: old,
   )!;
 
-  bool may(KoSyncPreview remote, {String? local = location,
-    KoSyncResumeBaseline? checkpoint, String epoch = token,
-    String document = doc}) => canResumeKoSyncAutomatically(
-      localLocation: local, token: epoch, document: document,
-      baseline: checkpoint, fresh: remote,
-    );
+  bool may(
+    KoSyncPreview remote, {
+    String? local = location,
+    KoSyncResumeBaseline? checkpoint,
+    String epoch = token,
+    String document = doc,
+  }) => canResumeKoSyncAutomatically(
+    localLocation: local,
+    token: epoch,
+    document: document,
+    baseline: checkpoint,
+    fresh: remote,
+  );
 
   test('clean sequential resume follows server receipt, not furthest page', () {
     final decoded = KoSyncResumeBaseline.decode(baseline.encode())!;
@@ -39,8 +49,12 @@ void main() {
     expect(may(old, checkpoint: baseline, epoch: doc), isFalse);
     expect(may(old, checkpoint: baseline, document: token), isFalse);
     expect(KoSyncResumeBaseline.decode('{}'), isNull);
-    final noStamp = (status: KoSyncPreviewStatus.found,
-      pointer: 'old', fraction: .8, updatedAt: null);
+    final noStamp = (
+      status: KoSyncPreviewStatus.found,
+      pointer: 'old',
+      fraction: .8,
+      updatedAt: null,
+    );
     expect(may(noStamp, local: null), isFalse);
   });
 }

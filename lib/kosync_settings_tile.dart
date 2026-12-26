@@ -135,7 +135,8 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
             : null;
       });
     } catch (_) {
-      if (mounted) setState(() => _message = 'Não foi possível salvar o ajuste.');
+      if (mounted)
+        setState(() => _message = 'Não foi possível salvar o ajuste.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
