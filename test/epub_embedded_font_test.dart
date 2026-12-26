@@ -1140,17 +1140,41 @@ $manifest
         findsNothing,
       );
 
+      final readingSection = find.byKey(const PageStorageKey('epub-text-1'));
       final readingScroll = find
           .descendant(
-            of: find.byKey(const PageStorageKey('epub-text-1')),
+            of: readingSection,
             matching: find.byType(Scrollable),
           )
           .first;
-      await tester.drag(
-        find.byKey(const PageStorageKey('epub-text-1')),
-        const Offset(0, -350),
+      final prose = find.descendant(
+        of: readingSection,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              (widget.data ?? widget.textSpan?.toPlainText() ?? '')
+                  .contains('AAAA AAAA AAAA AAAA AAAA'),
+        ),
       );
+      expect(prose, findsOneWidget);
+      // Relative title size and margins can make a fixed drag stop inside
+      // the title. Establish that the prose actually starts above the
+      // reading viewport before exercising the renderer swap.
+      await tester.drag(readingSection, const Offset(0, -350));
       await tester.pumpAndSettle();
+      for (var attempt = 0;
+          attempt < 5 &&
+              tester.getTopLeft(prose).dy >
+                  tester.getTopLeft(readingSection).dy - 8;
+          attempt++) {
+        await tester.drag(readingSection, const Offset(0, -160));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        tester.getTopLeft(prose).dy,
+        lessThanOrEqualTo(tester.getTopLeft(readingSection).dy - 8),
+        reason: 'The native reader must have reached the prose block.',
+      );
       final nativeOffset = tester
           .state<ScrollableState>(readingScroll)
           .position
@@ -1182,6 +1206,7 @@ $manifest
         findsOneWidget,
       );
       expect(snapshots, isNotEmpty);
+      expect(snapshots.last.target, (block: 1, utf16: 0));
       expect(find.text('Fontes confirmadas neste trecho.'), findsOneWidget);
       reject.value = true;
       await tester.pumpAndSettle();
