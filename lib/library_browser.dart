@@ -4,7 +4,7 @@ extension _LibraryBrowser on _LibraryScreenState {
   Future<void> openLibraryBrowser() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _LibraryBrowserPage(
+        builder: (_) => LibraryBrowserPage(
           entries: () => List.of(items),
           pinned: pinnedIds,
           onPin: (ids) async {
@@ -40,8 +40,9 @@ extension _LibraryBrowser on _LibraryScreenState {
   }
 }
 
-class _LibraryBrowserPage extends StatefulWidget {
-  const _LibraryBrowserPage({
+class LibraryBrowserPage extends StatefulWidget {
+  const LibraryBrowserPage({
+    super.key,
     required this.entries,
     required this.pinned,
     required this.onPin,
@@ -64,10 +65,10 @@ class _LibraryBrowserPage extends StatefulWidget {
   final Future<void> Function(MediaEntry)? onArtistWork;
 
   @override
-  State<_LibraryBrowserPage> createState() => _LibraryBrowserPageState();
+  State<LibraryBrowserPage> createState() => _LibraryBrowserPageState();
 }
 
-class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
+class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
   String query = '';
   String peopleQuery = '';
   final peopleCache = PeopleSearchCache();
@@ -111,7 +112,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     setState(() {
       query = value.trim();
       peopleQuery = query;
-      searchCategory = searchCategoryForQuery(query, searchCategory);
+      _setCategory(searchCategoryForQuery(query, searchCategory));
       if (externalOnly) {
         selecting = false;
         selected.clear();
@@ -121,7 +122,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
 
   void changeCategory(int value) {
     setState(() {
-      searchCategory = value;
+      _setCategory(value);
       if (query.trim().startsWith('@') && !usersOnly) {
         query = '';
         searchField.clear();
@@ -160,6 +161,27 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   String? year;
   double? rating;
   int? minutes;
+  MediaStatus? status;
+
+  void _setCategory(int value) {
+    if (searchCategory == value) return;
+    searchCategory = value;
+    genre = null;
+    year = null;
+    minutes = null;
+    status = null;
+  }
+
+  String _statusLabel(MediaStatus value, MediaKind? kind) => kind != null
+      ? statusLabel(kind, value)
+      : switch (value) {
+          MediaStatus.planned => 'Quero começar',
+          MediaStatus.active => 'Em progresso',
+          MediaStatus.completed => 'Concluído',
+          MediaStatus.paused => 'Pausado',
+          MediaStatus.dropped => 'Abandonado',
+          MediaStatus.notGame => 'Não é um jogo',
+        };
   LibrarySort sort = LibrarySort.title;
   int layout = 0;
   bool expanded = false;
@@ -214,6 +236,17 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
         : () => perform(() => widget.onFavorite({item.id}, !item.favorite)),
   );
 
+  Widget _actionLegend(IconData icon, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 16),
+      const SizedBox(width: 4),
+      Flexible(
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ),
+    ],
+  );
+
   void toggle(String id) => setState(() {
     if (!selected.add(id)) selected.remove(id);
   });
@@ -238,44 +271,52 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     String Function(T) display,
     ValueChanged<T?> changed,
   ) {
-    return DropdownButtonFormField<T>(
-      initialValue: value,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        DropdownMenuItem<T>(child: const Text('Todos')),
-        for (final option in values)
-          DropdownMenuItem(value: option, child: Text(display(option))),
-      ],
-      onChanged: changed,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: MiauSpacing.buttonGap),
+      child: DropdownButtonFormField<T>(
+        key: ValueKey((searchCategory, label, value)),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          DropdownMenuItem<T>(child: const Text('Todos')),
+          for (final option in values)
+            DropdownMenuItem(value: option, child: Text(display(option))),
+        ],
+        onChanged: changed,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final entries = widget.entries();
-    final genres = entries.expand((item) => item.genres).toSet().toList()
+    final kind = searchCategoryWork(searchCategory);
+    final scoped = kind == null
+        ? entries
+        : entries.where((item) => item.kind == kind).toList();
+    final genres = scoped.expand((item) => item.genres).toSet().toList()
       ..sort();
     final years =
-        entries
+        scoped
             .map((item) => item.releaseYear)
-            .where((year) => year.isNotEmpty)
+            .where((value) => value.isNotEmpty)
             .toSet()
             .toList()
           ..sort();
+    final statuses = libraryBrowserStatuses(kind);
+    final showDuration = libraryBrowserSupportsDuration(kind);
+    final activeGenre = genres.contains(genre) ? genre : null;
+    final activeYear = years.contains(year) ? year : null;
+    final activeStatus = statuses.contains(status) ? status : null;
     final visible = queryLibrary(
-      searchCategory > 0 && !externalOnly
-          ? entries
-                .where(
-                  (item) => item.kind == searchCategoryWork(searchCategory),
-                )
-                .toList()
-          : entries,
+      scoped,
       query: query,
-      genre: genre,
-      year: year,
+      genre: activeGenre,
+      year: activeYear,
       minimumRating: rating,
-      maximumMinutes: minutes,
+      maximumMinutes: showDuration ? minutes : null,
+      status: activeStatus,
       sort: sort,
     );
     final planned = visible
@@ -291,14 +332,14 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       children: [
         filter<String>(
           'Gênero',
-          genres.contains(genre) ? genre : null,
+          activeGenre,
           genres,
           (v) => v,
           (v) => setState(() => genre = v),
         ),
         filter<String>(
           'Ano',
-          years.contains(year) ? year : null,
+          activeYear,
           years,
           (v) => v,
           (v) => setState(() => year = v),
@@ -310,16 +351,32 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
           (v) => v.toString(),
           (v) => setState(() => rating = v),
         ),
-        filter<int>(
-          'Duração máxima',
-          minutes,
-          [30, 60, 90, 120, 180],
-          (v) => '$v min',
-          (v) => setState(() => minutes = v),
+        filter<MediaStatus>(
+          'Status',
+          activeStatus,
+          statuses,
+          (v) => _statusLabel(v, kind),
+          (v) => setState(() => status = v),
         ),
+        if (showDuration)
+          filter<int>(
+            'Duração máxima',
+            minutes,
+            [30, 60, 90, 120, 180],
+            (v) => '$v min',
+            (v) => setState(() => minutes = v),
+          ),
       ],
     );
 
+    final titleStyle = Theme.of(context).textTheme.bodyMedium;
+    final measure = TextPainter(
+      text: TextSpan(text: 'M\nM', style: titleStyle),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: Directionality.of(context),
+    )..layout();
+    final titleHeight = measure.height;
+    measure.dispose();
     return Scaffold(
       appBar: AppBar(
         title: Text(selecting ? '${selected.length} selecionados' : 'Buscar'),
@@ -382,8 +439,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                 runSpacing: MiauSpacing.buttonGap,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  // Keeps its natural width, but shrinks with enlarged text.
-                  IntrinsicWidth(
+                  // Constrain the expanded dropdown even with 200% text.
+                  SizedBox(
+                    width: min(220.0, MediaQuery.sizeOf(context).width - 40),
                     child: DropdownButton<LibrarySort>(
                       isExpanded: true,
                       value: sort,
@@ -446,6 +504,19 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                 ],
               ),
             ),
+            if (!selecting && visible.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    _actionLegend(Icons.favorite_border_rounded, 'Favoritar'),
+                    _actionLegend(Icons.push_pin_outlined, 'Fixar no Início'),
+                  ],
+                ),
+              ),
             if (expanded && !wideFilters) Flexible(child: filters()),
             if (selecting)
               Wrap(
@@ -513,67 +584,97 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                       : visible.isEmpty && !mixedSearch
                       ? const Center(child: Text('Nenhuma obra encontrada.'))
                       : layout == 1 && !mixedSearch
-                      ? GridView.builder(
-                          padding: const EdgeInsets.all(12),
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 150,
-                                mainAxisExtent: 230,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
-                              ),
-                          itemCount: visible.length,
-                          itemBuilder: (_, i) {
-                            final item = visible[i];
-                            return Card(
-                              child: InkWell(
-                                onTap: busy ? null : () => open(item),
-                                child: Column(
-                                  children: [
-                                    MediaPoster(
-                                      url: item.poster,
-                                      height: 112,
-                                      kind: item.kind,
-                                    ),
-                                    Text(
-                                      item.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    if (selecting)
-                                      Icon(
-                                        selected.contains(item.id)
-                                            ? Icons.check_box
-                                            : Icons.check_box_outline_blank,
-                                      )
-                                    else
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          favoriteButton(item),
-                                          IconButton(
-                                            tooltip: pinned.contains(item.id)
-                                                ? 'Desafixar'
-                                                : 'Fixar no Início',
-                                            onPressed: busy
-                                                ? null
-                                                : () => changePins({
-                                                    item.id,
-                                                  }, !pinned.contains(item.id)),
-                                            icon: Icon(
-                                              pinned.contains(item.id)
-                                                  ? Icons.push_pin
-                                                  : Icons.push_pin_outlined,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                  ],
+                      ? LayoutBuilder(
+                          builder: (context, constraints) => GridView.builder(
+                            padding: const EdgeInsets.all(12),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: max(
+                                    1,
+                                    (constraints.maxWidth - 16) ~/ 132,
+                                  ),
+                                  mainAxisExtent: 212 + titleHeight,
+                                  crossAxisSpacing: 8,
+                                  mainAxisSpacing: 8,
                                 ),
-                              ),
-                            );
-                          },
+                            itemCount: visible.length,
+                            itemBuilder: (_, i) {
+                              final item = visible[i];
+                              return Card(
+                                margin: EdgeInsets.zero,
+                                child: InkWell(
+                                  onTap: busy ? null : () => open(item),
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      4,
+                                      8,
+                                      4,
+                                      8,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        MediaPoster(
+                                          url: item.poster,
+                                          height: 132,
+                                          kind: item.kind,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        SizedBox(
+                                          height: titleHeight,
+                                          width: double.infinity,
+                                          child: Text(
+                                            item.title,
+                                            style: titleStyle,
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        if (selecting)
+                                          SizedBox(
+                                            height: 48,
+                                            child: Icon(
+                                              selected.contains(item.id)
+                                                  ? Icons.check_box
+                                                  : Icons
+                                                        .check_box_outline_blank,
+                                            ),
+                                          )
+                                        else
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              favoriteButton(item),
+                                              IconButton(
+                                                tooltip:
+                                                    pinned.contains(item.id)
+                                                    ? 'Desafixar'
+                                                    : 'Fixar no Início',
+                                                onPressed: busy
+                                                    ? null
+                                                    : () => changePins(
+                                                        {item.id},
+                                                        !pinned.contains(
+                                                          item.id,
+                                                        ),
+                                                      ),
+                                                icon: Icon(
+                                                  pinned.contains(item.id)
+                                                      ? Icons.push_pin
+                                                      : Icons.push_pin_outlined,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
