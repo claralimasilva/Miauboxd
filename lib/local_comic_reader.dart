@@ -127,8 +127,10 @@ class InMemoryComicReadingMarkerStore implements ComicReadingMarkerStore {
       identical(_leases[identity], lease);
 
   @override
-  Future<ComicReadingMarker?> load(ComicChapterIdentity identity, Object lease) async =>
-      identical(_leases[identity], lease) ? _markers[identity] : null;
+  Future<ComicReadingMarker?> load(
+    ComicChapterIdentity identity,
+    Object lease,
+  ) async => identical(_leases[identity], lease) ? _markers[identity] : null;
 
   @override
   Future<void> save(ComicReadingMarker marker, Object lease) async {
@@ -202,28 +204,42 @@ class ComicPageMemoryCache extends ChangeNotifier {
     this.maxDecodedBytes = 48 * 1024 * 1024,
     this.onEvict,
   }) {
-    if (maxCachedPages < 1 || maxCachedPages > 5 ||
-        prefetchRadius < 0 || prefetchRadius > 2 ||
-        maxCachedBytes < 1 || maxCachedBytes > 24 * 1024 * 1024 ||
-        maxDecodedBytes < 4 || maxDecodedBytes > 48 * 1024 * 1024 ||
-        source.pageCount < 0 || source.pageCount > 250) {
+    if (maxCachedPages < 1 ||
+        maxCachedPages > 5 ||
+        prefetchRadius < 0 ||
+        prefetchRadius > 2 ||
+        maxCachedBytes < 1 ||
+        maxCachedBytes > 24 * 1024 * 1024 ||
+        maxDecodedBytes < 4 ||
+        maxDecodedBytes > 48 * 1024 * 1024 ||
+        source.pageCount < 0 ||
+        source.pageCount > 250) {
       throw ArgumentError('Limites de leitura inválidos.');
     }
     _identity = source.identity;
-    if ([_identity.ownerScope, _identity.workId, _identity.editionId,
-         _identity.chapterId, _identity.attachmentToken]
-        .any((part) => part.isEmpty || part.length > 256)) {
+    if ([
+      _identity.ownerScope,
+      _identity.workId,
+      _identity.editionId,
+      _identity.chapterId,
+      _identity.attachmentToken,
+    ].any((part) => part.isEmpty || part.length > 256)) {
       throw ArgumentError('Identidade de capítulo inválida.');
     }
-    descriptors = List.unmodifiable(List.generate(source.pageCount, (index) {
-      final d = source.descriptorAt(index);
-      if (d.index != index || d.width <= 0 || d.height <= 0 ||
-          d.width > maxSourceDimension || d.height > maxSourceDimension ||
-          d.width * d.height > maxSourcePixels) {
-        throw ArgumentError('Dimensões declaradas inválidas.');
-      }
-      return d;
-    }));
+    descriptors = List.unmodifiable(
+      List.generate(source.pageCount, (index) {
+        final d = source.descriptorAt(index);
+        if (d.index != index ||
+            d.width <= 0 ||
+            d.height <= 0 ||
+            d.width > maxSourceDimension ||
+            d.height > maxSourceDimension ||
+            d.width * d.height > maxSourcePixels) {
+          throw ArgumentError('Dimensões declaradas inválidas.');
+        }
+        return d;
+      }),
+    );
   }
 
   static const maxEncodedPageBytes = 12 * 1024 * 1024;
@@ -250,7 +266,8 @@ class ComicPageMemoryCache extends ChangeNotifier {
   bool _disposed = false;
 
   bool _wanted(int index) =>
-      !_disposed && source.identity == _identity &&
+      !_disposed &&
+      source.identity == _identity &&
       source.pageCount == descriptors.length &&
       (index - _activeCenter).abs() <= prefetchRadius;
 
@@ -293,7 +310,8 @@ class ComicPageMemoryCache extends ChangeNotifier {
       return;
     }
     if (!_wanted(index)) return;
-    if (!forceRetry && (_entries.containsKey(index) || _errors.containsKey(index))) {
+    if (!forceRetry &&
+        (_entries.containsKey(index) || _errors.containsKey(index))) {
       return;
     }
     final existing = _pending[index];
@@ -308,17 +326,20 @@ class ComicPageMemoryCache extends ChangeNotifier {
 
   void _work() {
     if (_disposed || _running != null || _pending.isEmpty) return;
-    final next = _pending.keys.reduce((a, b) =>
-        (a - _activeCenter).abs() <= (b - _activeCenter).abs() ? a : b);
+    final next = _pending.keys.reduce(
+      (a, b) => (a - _activeCenter).abs() <= (b - _activeCenter).abs() ? a : b,
+    );
     final request = _pending[next]!;
     _running = next;
-    unawaited(_loadInternal(next).whenComplete(() {
-      if (identical(_pending[next], request)) _pending.remove(next);
-      if (!request.isCompleted) request.complete();
-      _running = null;
-      _safeNotify();
-      _work();
-    }));
+    unawaited(
+      _loadInternal(next).whenComplete(() {
+        if (identical(_pending[next], request)) _pending.remove(next);
+        if (!request.isCompleted) request.complete();
+        _running = null;
+        _safeNotify();
+        _work();
+      }),
+    );
   }
 
   Future<void> _loadInternal(int index) async {
@@ -350,16 +371,21 @@ class ComicPageMemoryCache extends ChangeNotifier {
       if (declared.width != width || declared.height != height) {
         throw const FormatException('Dimensões divergentes da página.');
       }
-      if (width <= 0 || height <= 0 ||
-          width > maxSourceDimension || height > maxSourceDimension ||
+      if (width <= 0 ||
+          height <= 0 ||
+          width > maxSourceDimension ||
+          height > maxSourceDimension ||
           width * height > maxSourcePixels) {
         throw const FormatException('Dimensões de imagem acima do limite.');
       }
       final allowedPixels = math.min(maxDecodePixels, maxDecodedBytes ~/ 4);
-      final scale = math.min(1.0, math.min(
-        math.sqrt(allowedPixels / (width * height)),
-        4096 / math.max(width, height),
-      ));
+      final scale = math.min(
+        1.0,
+        math.min(
+          math.sqrt(allowedPixels / (width * height)),
+          4096 / math.max(width, height),
+        ),
+      );
       final targetWidth = math.max(1, (width * scale).floor());
       final targetHeight = math.max(1, (height * scale).floor());
       if (targetWidth * targetHeight > allowedPixels) {
@@ -367,9 +393,15 @@ class ComicPageMemoryCache extends ChangeNotifier {
       }
       if ((targetWidth / targetHeight - width / height).abs() >
           (width / height) * .05) {
-        throw const FormatException('Orçamento insuficiente para preservar a proporção.');
+        throw const FormatException(
+          'Orçamento insuficiente para preservar a proporção.',
+        );
       }
-      if (!_reserve(index, bytes.lengthInBytes, targetWidth * targetHeight * 4)) {
+      if (!_reserve(
+        index,
+        bytes.lengthInBytes,
+        targetWidth * targetHeight * 4,
+      )) {
         return; // Prefetch must never evict the current page to fit.
       }
       codec = await descriptor.instantiateCodec(
@@ -384,7 +416,8 @@ class ComicPageMemoryCache extends ChangeNotifier {
       if (!_wanted(index)) return;
       final decodedBytes = image.width * image.height * 4;
       if (decodedBytes > maxDecodedBytes ||
-          image.width > targetWidth || image.height > targetHeight) {
+          image.width > targetWidth ||
+          image.height > targetHeight) {
         throw const FormatException('Imagem excede o limite decodificado.');
       }
       if (!_reserve(index, bytes.lengthInBytes, decodedBytes)) return;
@@ -395,9 +428,12 @@ class ComicPageMemoryCache extends ChangeNotifier {
       _errors.remove(index);
     } catch (error) {
       if (_wanted(index)) {
-        _setError(index, error is FormatException
-            ? error.message
-            : 'Não foi possível decodificar a página.');
+        _setError(
+          index,
+          error is FormatException
+              ? error.message
+              : 'Não foi possível decodificar a página.',
+        );
       }
     } finally {
       image?.dispose();
@@ -413,8 +449,10 @@ class ComicPageMemoryCache extends ChangeNotifier {
         _totalBytes + encoded > maxCachedBytes ||
         _totalDecodedBytes + decoded > maxDecodedBytes) {
       if (_entries.isEmpty) return false;
-      final farthest = _entries.keys.reduce((a, b) =>
-          (a - _activeCenter).abs() >= (b - _activeCenter).abs() ? a : b);
+      final farthest = _entries.keys.reduce(
+        (a, b) =>
+            (a - _activeCenter).abs() >= (b - _activeCenter).abs() ? a : b,
+      );
       if (farthest == _activeCenter && incoming != _activeCenter) return false;
       _removeEntry(farthest);
     }
@@ -422,10 +460,7 @@ class ComicPageMemoryCache extends ChangeNotifier {
   }
 
   void _setError(int index, String message) {
-    _errors[index] = ComicPageError(
-      pageIndex: index,
-      message: message,
-    );
+    _errors[index] = ComicPageError(pageIndex: index, message: message);
     _safeNotify();
   }
 
@@ -528,7 +563,8 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   ModalRoute<dynamic>? _route;
   bool _restorePending = false;
 
-  bool get _hasCurrentLease => _store == null ||
+  bool get _hasCurrentLease =>
+      _store == null ||
       (_storeLease != null && _store!.isCurrent(_identity, _storeLease!));
 
   @override
@@ -612,14 +648,22 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     try {
       final revision = _interactionRevision;
       final restored = await _store!.load(_identity, _storeLease!);
-      if (!mounted || _sourceChanged || !_hasCurrentLease ||
+      if (!mounted ||
+          _sourceChanged ||
+          !_hasCurrentLease ||
           revision != _interactionRevision ||
-          restored == null || restored.identity != _identity) return;
+          restored == null ||
+          restored.identity != _identity) {
+        return;
+      }
       final targetPage = _clampPageIndex(restored.pageIndex);
       final targetMode = restored.mode;
       final fraction = _validFraction(restored.pageFraction);
-      if (targetPage == _currentPageIndex && targetMode == _mode &&
-          fraction == _pageFraction) return;
+      if (targetPage == _currentPageIndex &&
+          targetMode == _mode &&
+          fraction == _pageFraction) {
+        return;
+      }
       setState(() {
         _currentPageIndex = targetPage;
         _pageFraction = fraction;
@@ -659,7 +703,9 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     _scheduleDisplayProof();
   }
 
-  bool get _canFinish => !_sourceChanged && _hasCurrentLease &&
+  bool get _canFinish =>
+      !_sourceChanged &&
+      _hasCurrentLease &&
       _mode == ComicReadingMode.paged &&
       _currentPageIndex == _source.pageCount - 1 &&
       _source.pageCount > 0 &&
@@ -668,44 +714,64 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       _pageIsDisplayed(_currentPageIndex);
 
   bool _pageIsDisplayed(int index) {
-    if (_sourceChanged || !_hasCurrentLease ||
-        _source.identity != _identity || _isZoomed ||
+    if (_sourceChanged ||
+        !_hasCurrentLease ||
+        _source.identity != _identity ||
+        _isZoomed ||
         _route?.isCurrent != true ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-        _mode != ComicReadingMode.paged || !_pagedPositionReached(index)) {
+        _mode != ComicReadingMode.paged ||
+        !_pagedPositionReached(index)) {
       return false;
     }
     final image = _cache.imageFor(index);
     final render = _imageKeys[index]?.currentContext?.findRenderObject();
     final viewport = _viewportKey.currentContext?.findRenderObject();
-    if (image == null || render is! RenderImage || viewport is! RenderBox ||
-        render.image?.isCloneOf(image) != true) return false;
+    if (image == null ||
+        render is! RenderImage ||
+        viewport is! RenderBox ||
+        render.image?.isCloneOf(image) != true) {
+      return false;
+    }
     final bounds = _globalRect(render);
     final visible = _globalRect(viewport);
     if (bounds == null || visible == null) return false;
     // Verify the whole fitted raster, not merely that a RenderImage was built.
-    final fitted = applyBoxFit(BoxFit.contain,
-        Size(image.width.toDouble(), image.height.toDouble()), bounds.size);
+    final fitted = applyBoxFit(
+      BoxFit.contain,
+      Size(image.width.toDouble(), image.height.toDouble()),
+      bounds.size,
+    );
     final raster = Alignment.center.inscribe(fitted.destination, bounds);
-    return raster.width > 0 && raster.height > 0 &&
+    return raster.width > 0 &&
+        raster.height > 0 &&
         visible.inflate(.5).contains(raster.topLeft) &&
-        raster.right <= visible.right + .5 && raster.bottom <= visible.bottom + .5;
+        raster.right <= visible.right + .5 &&
+        raster.bottom <= visible.bottom + .5;
   }
 
   Rect? _globalRect(RenderBox box) {
-    if (!box.attached || !box.hasSize || box.size.isEmpty ||
-        !box.size.isFinite) return null;
+    if (!box.attached ||
+        !box.hasSize ||
+        box.size.isEmpty ||
+        !box.size.isFinite) {
+      return null;
+    }
     final topLeft = box.localToGlobal(Offset.zero);
     final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
     final rect = Rect.fromPoints(topLeft, bottomRight);
     if ((rect.width - box.size.width).abs() > .5 ||
-        (rect.height - box.size.height).abs() > .5) return null;
+        (rect.height - box.size.height).abs() > .5) {
+      return null;
+    }
     return rect.isFinite && !rect.isEmpty ? rect : null;
   }
 
   bool _pagedPositionReached(int index) {
     final controller = _pageController;
-    return !_isProgrammaticJump && controller != null && controller.hasClients &&
+    return !_isProgrammaticJump &&
+        controller != null &&
+        controller.hasClients &&
         controller.position.hasContentDimensions &&
         !controller.position.isScrollingNotifier.value &&
         ((controller.page ?? -1) - index).abs() <= .01;
@@ -714,10 +780,17 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   bool _verticalPositionReached() {
     final controller = _scrollController;
     final size = _lastViewportSize;
-    if (_isProgrammaticJump || controller == null || !controller.hasClients ||
-        !controller.position.hasContentDimensions || size == null ||
-        size.isEmpty || !size.isFinite) return false;
-    final target = _offsetForPage(_currentPageIndex, size.width) +
+    if (_isProgrammaticJump ||
+        controller == null ||
+        !controller.hasClients ||
+        !controller.position.hasContentDimensions ||
+        size == null ||
+        size.isEmpty ||
+        !size.isFinite) {
+      return false;
+    }
+    final target =
+        _offsetForPage(_currentPageIndex, size.width) +
         _pageFraction * _pageHeight(_currentPageIndex, size.width);
     return (controller.offset - target).abs() <= .5;
   }
@@ -727,9 +800,12 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     _displayProofPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _displayProofPending = false;
-      if (!mounted || _sourceChanged ||
+      if (!mounted ||
+          _sourceChanged ||
           !_pageIsDisplayed(_currentPageIndex) ||
-          !_displayedPages.add(_currentPageIndex)) return;
+          !_displayedPages.add(_currentPageIndex)) {
+        return;
+      }
       setState(() {});
     });
   }
@@ -741,21 +817,31 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   }
 
   Future<void> _persistMarker() {
-    if (_sourceChanged || !_hasCurrentLease || _restorePending ||
-        _source.identity != _identity || _source.pageCount <= 0 ||
+    if (_sourceChanged ||
+        !_hasCurrentLease ||
+        _restorePending ||
+        _source.identity != _identity ||
+        _source.pageCount <= 0 ||
         (_mode == ComicReadingMode.paged
             ? !_pagedPositionReached(_currentPageIndex)
-            : !_verticalPositionReached())) return Future.value();
+            : !_verticalPositionReached())) {
+      return Future.value();
+    }
     final marker = ComicReadingMarker(
       identity: _identity,
       pageIndex: _currentPageIndex,
-      pageFraction: _mode == ComicReadingMode.verticalScroll ? _pageFraction : 0,
+      pageFraction: _mode == ComicReadingMode.verticalScroll
+          ? _pageFraction
+          : 0,
       mode: _mode,
       updatedAt: DateTime.now().toUtc(),
     );
     // Serialize writes for this immutable reader scope, preserving order.
     _saveChain = _saveChain.catchError((Object _) {}).then((_) async {
-      if (!_sourceChanged && _hasCurrentLease && _store != null && _storeLease != null) {
+      if (!_sourceChanged &&
+          _hasCurrentLease &&
+          _store != null &&
+          _storeLease != null) {
         await _store!.save(marker, _storeLease!);
       }
     });
@@ -825,11 +911,16 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         } else {
           final controller = _scrollController;
           final size = _lastViewportSize;
-          if (controller != null && controller.hasClients && size != null &&
+          if (controller != null &&
+              controller.hasClients &&
+              size != null &&
               controller.position.hasContentDimensions) {
-            final target = _offsetForPage(page, size.width) +
+            final target =
+                _offsetForPage(page, size.width) +
                 fraction * _pageHeight(page, size.width);
-            controller.jumpTo(target.clamp(0.0, controller.position.maxScrollExtent));
+            controller.jumpTo(
+              target.clamp(0.0, controller.position.maxScrollExtent),
+            );
             aligned = (controller.offset - target).abs() <= .01;
           }
         }
@@ -854,8 +945,10 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   }
 
   double _pageHeight(int index, double viewportWidth) =>
-      (viewportWidth / _cache.descriptors[index].aspectRatio)
-          .clamp(1.0, 16384.0);
+      (viewportWidth / _cache.descriptors[index].aspectRatio).clamp(
+        1.0,
+        16384.0,
+      );
 
   double _offsetForPage(int index, double viewportWidth) {
     var offset = 0.0;
@@ -866,13 +959,23 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   }
 
   void _handleVerticalScroll() {
-    if (_isProgrammaticJump || _mode != ComicReadingMode.verticalScroll ||
-        _sourceChanged) return;
+    if (_isProgrammaticJump ||
+        _mode != ComicReadingMode.verticalScroll ||
+        _sourceChanged) {
+      return;
+    }
     final controller = _scrollController;
     final size = _lastViewportSize;
-    if (controller == null || !controller.hasClients || size == null ||
-        _source.pageCount <= 0) return;
-    final offset = controller.offset.clamp(0.0, controller.position.maxScrollExtent);
+    if (controller == null ||
+        !controller.hasClients ||
+        size == null ||
+        _source.pageCount <= 0) {
+      return;
+    }
+    final offset = controller.offset.clamp(
+      0.0,
+      controller.position.maxScrollExtent,
+    );
     var cursor = 0.0;
     for (var i = 0; i < _source.pageCount; i++) {
       final height = _pageHeight(i, size.width);
@@ -998,32 +1101,32 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         return false;
       },
       child: PageView.builder(
-      key: const ValueKey('comic-paged-view'),
-      controller: controller,
-      scrollDirection: Axis.horizontal,
-      physics: _isZoomed
-          ? const NeverScrollableScrollPhysics()
-          : const PageScrollPhysics(),
-      itemCount: widget.source.pageCount,
-      onPageChanged: (index) {
-        if (_isProgrammaticJump) return;
-        _onPageIndexChanged(index);
-      },
-      itemBuilder: (context, index) => _ComicZoomablePage(
-        key: ValueKey('comic-page-$index-$_zoomResetToken'),
-        cache: _cache,
-        index: index,
-        imageKey: _imageKeys.putIfAbsent(index, GlobalKey.new),
-        fit: BoxFit.contain,
-        width: viewportSize.width,
-        height: viewportSize.height,
-        onTapUp: (details) => _handleTapUp(details, viewportSize.width),
-        onZoomChanged: (zoomed) {
-          if (index == _currentPageIndex && zoomed != _isZoomed) {
-            setState(() => _isZoomed = zoomed);
-          }
+        key: const ValueKey('comic-paged-view'),
+        controller: controller,
+        scrollDirection: Axis.horizontal,
+        physics: _isZoomed
+            ? const NeverScrollableScrollPhysics()
+            : const PageScrollPhysics(),
+        itemCount: widget.source.pageCount,
+        onPageChanged: (index) {
+          if (_isProgrammaticJump) return;
+          _onPageIndexChanged(index);
         },
-      ),
+        itemBuilder: (context, index) => _ComicZoomablePage(
+          key: ValueKey('comic-page-$index-$_zoomResetToken'),
+          cache: _cache,
+          index: index,
+          imageKey: _imageKeys.putIfAbsent(index, GlobalKey.new),
+          fit: BoxFit.contain,
+          width: viewportSize.width,
+          height: viewportSize.height,
+          onTapUp: (details) => _handleTapUp(details, viewportSize.width),
+          onZoomChanged: (zoomed) {
+            if (index == _currentPageIndex && zoomed != _isZoomed) {
+              setState(() => _isZoomed = zoomed);
+            }
+          },
+        ),
       ),
     );
   }
@@ -1032,7 +1135,8 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     final controller = _scrollController!;
     final endPadding = math.max(
       0.0,
-      viewportSize.height - _pageHeight(_source.pageCount - 1, viewportSize.width),
+      viewportSize.height -
+          _pageHeight(_source.pageCount - 1, viewportSize.width),
     );
     return ListView.builder(
       key: const ValueKey('comic-vertical-view'),
