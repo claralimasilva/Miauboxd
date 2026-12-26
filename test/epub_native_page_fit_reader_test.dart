@@ -127,12 +127,17 @@ void main() {
       await tester.pumpWidget(reader(writes));
       await tester.pumpAndSettle();
       final first = measuredClip(tester);
-      expect(first.firstPaintedLine, isNotNull);
+      expect(
+        first.firstPaintedLine,
+        isNotNull,
+        reason: 'initial geometry: ${first.measuredLines.take(12).toList()}',
+      );
       expect(
         first.measuredLines.length,
         greaterThan(first.paintedLines.length),
       );
-      final expected = first.measuredLines.map((l) => l.anchor!).toList();
+      final expectedGeometry = List<EpubNativeLine>.of(first.measuredLines);
+      final expected = expectedGeometry.map((l) => l.anchor!).toList();
       expect(expected.toSet().length, expected.length);
       final expectedGlyphs = actualGlyphBoxes(first)
           .map((box) => (box.block, box.ordinal))
@@ -156,6 +161,8 @@ void main() {
           break;
         }
         expect(rendered.paintedLines.isNotEmpty, isTrue);
+        // A scroll-only turn must not move a line in content coordinates.
+        expect(rendered.measuredLines, expectedGeometry, reason: 'sheet $i');
         final firstLine = rendered.paintedLines.first;
         final lastLine = rendered.paintedLines.last;
         final firstPageOrigin = i == 0 ? 0.0 : firstLine.top;

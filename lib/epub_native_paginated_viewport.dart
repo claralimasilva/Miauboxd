@@ -2,7 +2,7 @@
 // and must not use it for an isolated platform renderer without equivalent
 // line geometry.
 import 'package:flutter/rendering.dart'
-    show ClipRectLayer, PaintingContext, RenderProxyBox;
+    show ClipRectLayer, PaintingContext, RenderBox, RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
 import 'epub_native_flow.dart';
@@ -78,6 +78,7 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   bool _fallbackCapturePending = false;
   bool _fallbackMarkerKnown = false;
   bool _jumping = false;
+  double? _supportedHeight;
 
   EpubNativePageClipBox? get _clip =>
       _bounds.currentContext?.findRenderObject() as EpubNativePageClipBox?;
@@ -172,7 +173,7 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
         _fallbackCapturePending = false;
         _captureFallbackMarker();
       }
-      final layout = _clip?._layout();
+      final layout = _clip?._layout(height: _supportedHeight);
       final index = _fallbackMarkerKnown && layout != null
           ? layout.containing(_anchor!)
           : null;
@@ -318,6 +319,9 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      // The warning belongs only to continuous fallback. Probe re-entry
+      // against the height of the supported, warning-free viewport.
+      _supportedHeight = constraints.maxHeight;
       _scheduleRefresh();
       return Column(
         children: [
@@ -346,7 +350,6 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
               key: _bounds,
               section: widget.section,
               content: _content,
-              offset: () => _scroll.hasClients ? _scroll.offset : 0,
               unsupported: _unsupported,
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onScroll,
@@ -386,18 +389,16 @@ class _NativeClip extends SingleChildRenderObjectWidget {
     super.key,
     required this.section,
     required this.content,
-    required this.offset,
     required this.unsupported,
     required super.child,
   });
   final int section;
   final GlobalKey content;
-  final double Function() offset;
   final bool unsupported;
 
   @override
   EpubNativePageClipBox createRenderObject(BuildContext context) =>
-      EpubNativePageClipBox(section, content, offset, unsupported);
+      EpubNativePageClipBox(section, content, unsupported);
 
   @override
   void updateRenderObject(
@@ -407,7 +408,6 @@ class _NativeClip extends SingleChildRenderObjectWidget {
     renderObject
       ..section = section
       ..content = content
-      ..offset = offset
       ..unsupported = unsupported
       ..markNeedsPaint();
   }
@@ -419,35 +419,44 @@ class EpubNativePageClipBox extends RenderProxyBox {
   EpubNativePageClipBox(
     this.section,
     this.content,
-    this.offset,
     this.unsupported,
   );
   int section;
   GlobalKey content;
-  double Function() offset;
   bool unsupported;
   Rect paintedBounds = Rect.zero;
   EpubNativeFlowAnchor? firstPaintedLine;
   List<EpubNativeLine> paintedLines = const [];
   List<EpubNativeLine> measuredLines = const [];
 
-  List<EpubNativeLine> _measureLines() {
+  RenderBox? get _contentBox {
     final root = content.currentContext?.findRenderObject();
-    if (!hasSize || root == null || !root.attached) return const [];
-    final scroll = offset();
-    return measureEpubNativeLines(this, [(index: section, root: root)])
-        .map(
-          (line) => (
-            anchor: line.anchor,
-            top: line.top + scroll,
-            bottom: line.bottom + scroll,
-          ),
-        )
-        .toList();
+    if (!hasSize || root is! RenderBox || !root.attached || !root.hasSize) {
+      return null;
+    }
+    return root;
+  }
+
+  List<EpubNativeLine> _measureLines() {
+    final root = _contentBox;
+    if (root == null) return const [];
+    // The content is the first, unshifted child of the vertical Column.
+    // Its line coordinates must not depend on the mutable scroll position
+    // or the viewport/sliver paint transform. Measure the native layout in
+    // that content coordinate system, without adding/subtracting scroll.
+    return measureEpubNativeLines(root, [(index: section, root: root)]);
+  }
+
+  double? get _contentOffset {
+    final root = _contentBox;
+    if (root == null) return null;
+    final origin = root.localToGlobal(Offset.zero, ancestor: this);
+    return origin.isFinite ? -origin.dy : null;
   }
 
   EpubNativeFlowAnchor? get visibleSourceLine {
-    final top = offset();
+    final top = _contentOffset;
+    if (top == null) return null;
     for (final line in _measureLines()) {
       if (line.bottom > top + epubNativeGeometryEpsilon &&
           line.top < top + size.height) {
@@ -457,7 +466,7 @@ class EpubNativePageClipBox extends RenderProxyBox {
     return null;
   }
 
-  _Layout? _layout() {
+  _Layout? _layout({double? height}) {
     final lines = _measureLines();
     if (lines.isEmpty || lines.any((line) => line.anchor == null)) return null;
     final sheets = <_Sheet>[];
@@ -472,7 +481,7 @@ class EpubNativePageClipBox extends RenderProxyBox {
             ),
           )
           .toList();
-      final plan = planEpubNativeSheet(relative, size.height);
+      final plan = planEpubNativeSheet(relative, height ?? size.height);
       if (plan.unavailable) return null;
       final first = relative.firstWhere(
         (line) => line.bottom > epubNativeGeometryEpsilon,
@@ -490,10 +499,11 @@ class EpubNativePageClipBox extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final layout = unsupported ? null : _layout();
-    final index = layout?.indexAt(this.offset());
+    final top = _contentOffset;
+    final index = top == null ? null : layout?.indexAt(top);
     final sheet = index == null ? null : layout!.sheets[index];
     firstPaintedLine = sheet?.anchor;
-    measuredLines = layout?.lines ?? const [];
+    measuredLines = layout?.lines ?? _measureLines();
     paintedLines = sheet == null
         ? const []
         : measuredLines
