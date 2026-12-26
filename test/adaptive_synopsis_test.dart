@@ -108,11 +108,7 @@ void main() {
     expect(chosen(tester, phrase), TextAlign.start);
   });
 
-  for (final (width, scale) in [
-    (360.0, 1.0),
-    (1100.0, 1.0),
-    (320.0, 2.3),
-  ]) {
+  for (final (width, scale) in [(360.0, 1.0), (1100.0, 1.0), (320.0, 2.3)]) {
     testWidgets('entry synopsis uses actual paragraph width at $width/$scale', (
       tester,
     ) async {
@@ -155,8 +151,9 @@ void main() {
       expect(paragraph, findsOneWidget);
       await tester.ensureVisible(paragraph);
       await tester.pumpAndSettle();
-      final measuredWidth =
-          tester.widget<AdaptiveSynopsisText>(synopsis).availableWidth;
+      final measuredWidth = tester
+          .widget<AdaptiveSynopsisText>(synopsis)
+          .availableWidth;
       expect(measuredWidth, closeTo(tester.getSize(paragraph).width, 0.1));
       expect(tester.widget<Text>(paragraph).data, text);
       if (scale > 1.5) {
