@@ -145,19 +145,41 @@ def decode_verified_backup_rules(archive_path, apk, apkanalyzer, run=subprocess.
     verify_backup_rules(raw)
     return raw
 
-def verify_signature(apksigner, apk, keystore):
-    cert = subprocess.check_output([
-        "keytool", "-exportcert", "-keystore", str(keystore),
-        "-storepass", "android", "-alias", "androiddebugkey",
-    ])
-    expected = hashlib.sha256(cert).hexdigest()
-    output = subprocess.check_output(
-        [str(apksigner), "verify", "--print-certs", str(apk)], text=True
-    )
-    signers = re.findall(r"Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]+)", output)
-    if [s.lower() for s in signers] != [expected]:
-        raise ValueError("APK is not signed with exactly the local QA debug certificate")
+def verify_signer_output(output, expected):
+    """Verify exact AOSP apksigner verbose signer count and leaf identity."""
+    counts = re.findall(r"(?m)^Number of signers:\s*([0-9]+)\s*$", output)
+    digest_lines = [line for line in output.splitlines()
+                    if "certificate SHA-256 digest:" in line]
+    parsed = [re.fullmatch(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*", line)
+              for line in digest_lines]
+    observed = [match.group(1).lower() for match in parsed if match]
+    if (counts != ["1"] or len(digest_lines) != 1 or observed != [expected]
+            or re.search(r"(?m)^Verified using v3\.1 scheme .*:\s*true\s*$", output)):
+        # Only public SHA-256 certificate fingerprints and numeric counts;
+        # never echo raw tool output or key/config credentials.
+        raise ValueError(
+            f"QA signer mismatch: expected={expected}, "
+            f"observed={observed}, signer_counts={counts}, "
+            f"digest_lines={len(digest_lines)}"
+        )
     return expected
+
+def verify_signature(apksigner, apk, keystore, run=subprocess.check_output):
+    try:
+        cert = run([
+            "keytool", "-exportcert", "-keystore", str(keystore),
+            "-storetype", "PKCS12", "-storepass", "android", "-alias", "androiddebugkey",
+        ], stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        raise ValueError("Unable to read disposable QA public certificate") from None
+    if not cert:
+        raise ValueError("Disposable QA public certificate is empty")
+    expected = hashlib.sha256(cert).hexdigest()
+    output = run(
+        [str(apksigner), "verify", "--verbose", "--print-certs", str(apk)],
+        text=True,
+    )
+    return verify_signer_output(output, expected)
 
 def verify_contents(apk, source, sha):
     # The isolated stage excludes the production cloud/integration modules.

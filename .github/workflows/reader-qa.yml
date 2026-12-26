@@ -38,6 +38,8 @@ jobs:
           STAGE="$RUNNER_TEMP/miauboxd-reader-qa"
           python3 tools/reader_qa/stage.py "$STAGE" | tee "$RUNNER_TEMP/reader-qa-body.txt"
           echo "STAGE=$STAGE" >> "$GITHUB_ENV"
+          test -f "$STAGE-signing.jks"
+          echo "READER_QA_KEYSTORE=$STAGE-signing.jks" >> "$GITHUB_ENV"
       - name: Build isolated AOT APK with disposable debug signing
         shell: bash
         run: |
@@ -58,7 +60,7 @@ jobs:
           test -x "$APKSIGNER" && test -x "$APKANALYZER" && test -x "$AAPT2"
           "$APKANALYZER" manifest print "$APK" > "$RUNNER_TEMP/reader-qa-manifest.xml"
           "$AAPT2" dump resources "$APK" > "$RUNNER_TEMP/reader-qa-resources.txt"
-          python3 tools/reader_qa/verify.py "$APK" "$GITHUB_WORKSPACE" "$SOURCE_SHA" "$RUNNER_TEMP/reader-qa-manifest.xml" "$RUNNER_TEMP/reader-qa-backup.xml" "$RUNNER_TEMP/reader-qa-resources.txt" "$APKANALYZER" "$APKSIGNER" "$HOME/.android/debug.keystore" | tee "$OUT/verification.txt"
+          python3 tools/reader_qa/verify.py "$APK" "$GITHUB_WORKSPACE" "$SOURCE_SHA" "$RUNNER_TEMP/reader-qa-manifest.xml" "$RUNNER_TEMP/reader-qa-backup.xml" "$RUNNER_TEMP/reader-qa-resources.txt" "$APKANALYZER" "$APKSIGNER" "$READER_QA_KEYSTORE" | tee "$OUT/verification.txt"
           cp "$RUNNER_TEMP/reader-qa-manifest.xml" "$OUT/manifest.xml"
           cp "$RUNNER_TEMP/reader-qa-backup.xml" "$OUT/backup-exclusion.xml"
           cp "$RUNNER_TEMP/reader-qa-resources.txt" "$OUT/resource-table.txt"

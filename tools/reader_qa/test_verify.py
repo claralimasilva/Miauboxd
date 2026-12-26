@@ -2,7 +2,9 @@ import unittest
 import io
 import zipfile
 import warnings
-from verify import verify_manifest, verify_backup_rules, decode_verified_backup_rules
+import hashlib
+from verify import verify_manifest, verify_backup_rules, decode_verified_backup_rules, verify_signature, verify_signer_output
+from stage import bind_qa_signing
 
 BASE = """<manifest package="com.clara.miauboxd.readerqa"
  xmlns:android="http://schemas.android.com/apk/res/android">
@@ -22,6 +24,59 @@ Package name=com.clara.miauboxd.readerqa id=7f
     resource 0x7f120001 xml/other_backup
       () (file) res/xml/other_backup.xml type=XML
 """
+
+class SignatureTest(unittest.TestCase):
+    def test_bind_generated_gradle_to_explicit_qa_debug_key(self):
+        # Shape from Flutter 3.50.3 generated Kotlin template.
+        template = """android {
+    namespace = "com.clara.miauboxd.readerqa"
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+"""
+        bound = bind_qa_signing(template)
+        self.assertIn('storeFile = project.file(System.getenv("READER_QA_KEYSTORE")', bound)
+        self.assertIn('storeType = "PKCS12"', bound)
+        self.assertEqual(bound.count('signingConfig = signingConfigs.getByName("debug")'), 1)
+        for mutant in (
+            template.replace('getByName("debug")', 'getByName("release")'),
+            template.replace("android {", "different {"),
+            template + template,
+        ):
+            with self.assertRaises(ValueError):
+                bind_qa_signing(mutant)
+
+    def test_verifier_matches_exact_certificate_and_verbose_signer_identity(self):
+        cert = b"synthetic QA public DER bytes"
+        expected = hashlib.sha256(cert).hexdigest()
+        good = ("Verified using v3.1 scheme (APK Signature Scheme v3.1): false\n"
+                "Number of signers: 1\n"
+                f"Signer #1 certificate SHA-256 digest: {expected}\n")
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            return cert if args[0] == "keytool" else good
+        self.assertEqual(verify_signature("apksigner", "qa.apk", "ephemeral.jks", runner), expected)
+        self.assertIn("ephemeral.jks", calls[0])
+        self.assertEqual(calls[1], ["apksigner", "verify", "--verbose", "--print-certs", "qa.apk"])
+        with self.assertRaises(ValueError):
+            verify_signature("apksigner", "qa.apk", "other.jks",
+                lambda args, **kwargs: b"wrong public certificate" if args[0] == "keytool" else good)
+        for bad in (
+            good.replace(expected, "0" * 64),
+            good.replace("Number of signers: 1", "Number of signers: 2"),
+            good + f"Signer #2 certificate SHA-256 digest: {expected}\n",
+            good.replace("Signer #1", "Signer (minSdkVersion=33, maxSdkVersion=99)"),
+            good.replace("false", "true"),
+            good.replace(expected, expected[:-1]),
+            good.replace("Number of signers: 1\n", ""),
+            good + f"Source Stamp Signer certificate SHA-256 digest: {expected}\n",
+        ):
+            with self.assertRaises(ValueError):
+                verify_signer_output(bad, expected)
 
 class ManifestTest(unittest.TestCase):
     def test_offline_isolated_launcher(self):

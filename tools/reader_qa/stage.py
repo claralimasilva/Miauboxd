@@ -162,6 +162,43 @@ def checked(path):
         raise ValueError("Reviewed reader input changed: " + path)
     return data
 
+def bind_qa_signing(gradle_text):
+    """Binding inside the generated QA project only; no official Gradle edits."""
+    expected = 'signingConfig = signingConfigs.getByName("debug")'
+    if gradle_text.count(expected) != 1 or gradle_text.count("android {\n") != 1:
+        raise ValueError("Unexpected generated Android debug signing configuration")
+    injected = '''android {
+    signingConfigs.getByName("debug").apply {
+        storeFile = project.file(System.getenv("READER_QA_KEYSTORE") ?: error("QA signing key missing"))
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+        storeType = "PKCS12"
+    }
+'''
+    result = gradle_text.replace("android {\n", injected, 1)
+    if result.count(expected) != 1 or result.count("READER_QA_KEYSTORE") != 1:
+        raise ValueError("QA signing configuration not uniquely bound")
+    return result
+
+def generate_qa_debug_keystore(destination):
+    key = destination.with_name(destination.name + "-signing.jks")
+    if key.exists():
+        raise ValueError("QA signing keystore must be newly generated")
+    # Standard disposable Android debug credentials, never production or user
+    # secrets. Suppress keytool's command/diagnostic output; do not upload key.
+    result = subprocess.run([
+        "keytool", "-genkeypair", "-noprompt", "-keystore", str(key),
+        "-storetype", "PKCS12", "-alias", "androiddebugkey",
+        "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650",
+        "-dname", "CN=Miauboxd Reader QA Debug,O=Local QA,C=BR",
+        "-storepass", "android", "-keypass", "android",
+    ], capture_output=True)
+    if result.returncode != 0 or not key.is_file():
+        raise ValueError("Could not generate disposable QA debug keystore")
+    key.chmod(0o600)
+    return key
+
 def stage(destination):
     destination = destination.resolve()
     if destination == ROOT or ROOT in destination.parents or destination.exists():
@@ -225,11 +262,10 @@ def stage(destination):
         )
         if count != 1:
             raise ValueError("Unexpected generated Android Gradle " + field)
-    # Flutter's fresh project uses debug signing for release; never load a
-    # production keystore, properties file, Firebase config, or secret.
-    if 'signingConfig = signingConfigs.getByName("debug")' not in text:
-        raise ValueError("Generated project no longer uses debug signing")
-    gradle.write_text(text)
+    # Bind the generated release variant's existing debug signing assignment
+    # to our newly generated disposable QA certificate, not HOME's default.
+    gradle.write_text(bind_qa_signing(text))
+    generate_qa_debug_keystore(destination)
     (android / "src/main/AndroidManifest.xml").write_text(MANIFEST)
     for flavor in ("debug", "profile"):
         # The generated template adds INTERNET in these manifests. No such

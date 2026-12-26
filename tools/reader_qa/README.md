@@ -3,7 +3,7 @@
 The dedicated workflow checks out the exact requested SHA, stages a fresh
 Flutter project outside the repository, and only uploads an Actions artifact
 after verification. Application ID `com.clara.miauboxd.readerqa`, label
-`Miauboxd Reader QA`: separate Android sandbox and debug signing. Release AOT
+`Miauboxd Reader QA`: separate Android sandbox and explicit disposable debug signing. Release AOT
 is used only for the standalone QA artifact; no production release script,
 production signing, version feed, credentials, Firebase, notification services,
 OAuth integration, real account, library or backup is included.
@@ -56,15 +56,19 @@ for reader appearance are private to this package.
 ## Safety gates
 
 The job uses read-only repository access, no repository secrets or credential
-persistence, a generated debug certificate and a separate application ID. It
+persistence, a newly generated ephemeral QA debug certificate explicitly bound to the
+  generated Gradle debug signing config and a separate application ID. The key
+  stays outside the stage/artifact and is never uploaded. Each QA build has a new signing key, so
+  replacing a previously installed QA build may require uninstalling only the
+  QA app; the official Miauboxd remains unaffected. It
 builds a release/AOT APK to avoid debug-only network permission. Verification
 checks the actual merged APK manifest, resolves the manifest's backup reference against
 AAPT2's actual resource table (exact package/name/ID and sole default XML,
 no alternate qualifier or alias), decodes only that packaged entry even if
 AAPT2 shortened its physical filename, and verifies all-domain exclusion rules and rejects permissions other than the app's
 private signature-only internal receiver permission, rejects exported components
-other than the launcher, deep links and backup, checks signer against the
-runner's debug certificate, scans packaged bytes for production config/credential
+other than the launcher, deep links and backup, checks the exact single signer against the
+newly generated QA public certificate (not HOME's default debug keystore), scans packaged bytes for production config/credential
 markers and exact renderer assets, and verifies the source SHA embedded in
 the application. The artifact is available only after all checks pass; separate
 from official releases and feed, never upload to store. The scanner is defense
