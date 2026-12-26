@@ -59,7 +59,9 @@ Future<ComicChapterPageSource?> pickLocalComicChapterSource({
     // #248 accepts up to 256 pages; #247 deliberately supports up to 250.
     // Never silently drop pages or mark an incomplete chapter as complete.
     if (chapter.pages.length > 250) {
-      throw const FormatException('O leitor aceita capítulos de até 250 páginas.');
+      throw const FormatException(
+        'O leitor aceita capítulos de até 250 páginas.',
+      );
     }
 
     final random = Random.secure();
