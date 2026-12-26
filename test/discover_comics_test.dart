@@ -639,7 +639,7 @@ void main() {
         .first;
     await tester.tap(find.byTooltip('Filtros').hitTestable());
     await tester.pumpAndSettle();
-    var current = 'Populares';
+    var current = 'Todos os modos';
     for (final (mode, label, chartKey, id) in [
       (
         'Em alta',
