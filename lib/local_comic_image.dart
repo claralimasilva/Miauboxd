@@ -29,19 +29,24 @@ void _checkImageSize(int width, int height, int remainingPixels) {
   }
 }
 
+// Inspect every page before allocating decoded pixels for any of them.
+(int, int) _inspectImage(Uint8List bytes, LocalComicImageFormat format) =>
+    switch (format) {
+      LocalComicImageFormat.jpeg => _checkJpeg(bytes, _maxPagePixels),
+      LocalComicImageFormat.png => _pngHeaderSize(bytes, _maxPagePixels),
+      LocalComicImageFormat.webp => _checkWebP(bytes, _maxPagePixels),
+    };
+
 Future<(int, int)> _verifyImage(
   Uint8List bytes,
   LocalComicImageFormat format,
-  int remainingPixels,
+  (int, int) headerSize,
 ) async {
-  switch (format) {
-    case LocalComicImageFormat.jpeg:
-      _checkJpeg(bytes, remainingPixels);
-    case LocalComicImageFormat.png:
-      _checkPng(bytes, remainingPixels);
-    case LocalComicImageFormat.webp:
-      _checkWebP(bytes, remainingPixels);
+  if (format == LocalComicImageFormat.png) {
+    _checkPng(bytes, _maxPagePixels);
   }
+  // JPEG/WebP bitstream validity additionally depends on the platform codec;
+  // the container checks are not a separate full entropy decoder.
 
   ui.ImmutableBuffer? buffer;
   ui.ImageDescriptor? descriptor;
@@ -52,7 +57,12 @@ Future<(int, int)> _verifyImage(
     descriptor = await ui.ImageDescriptor.encoded(buffer);
     final width = descriptor.width;
     final height = descriptor.height;
-    _checkImageSize(width, height, remainingPixels);
+    _checkImageSize(width, height, _maxPagePixels);
+    // EXIF orientation can swap dimensions, but cannot exceed the preflight
+    // pixel budget or substitute a different-sized frame.
+    if ((width, height) != headerSize && (height, width) != headerSize) {
+      _invalidImage();
+    }
     codec = await descriptor.instantiateCodec();
     if (codec.frameCount != 1) {
       _invalidImage();
@@ -72,7 +82,7 @@ Future<(int, int)> _verifyImage(
   }
 }
 
-void _checkJpeg(Uint8List bytes, int remainingPixels) {
+(int, int) _checkJpeg(Uint8List bytes, int remainingPixels) {
   if (bytes.length < 4 || bytes[0] != 0xff || bytes[1] != 0xd8) {
     _invalidImage();
   }
@@ -80,7 +90,7 @@ void _checkJpeg(Uint8List bytes, int remainingPixels) {
   var offset = 2;
   var inScan = false;
   var sawScan = false;
-  var sawFrame = false;
+  (int, int)? frameSize;
   while (offset < bytes.length) {
     if (inScan) {
       while (offset < bytes.length && bytes[offset] != 0xff) {
@@ -100,8 +110,11 @@ void _checkJpeg(Uint8List bytes, int remainingPixels) {
     if (inScan && (marker == 0 || (marker >= 0xd0 && marker <= 0xd7))) {
       continue;
     }
-    if (marker == 0xd9 && sawScan && offset == bytes.length) {
-      return;
+    if (marker == 0xd9 &&
+        sawScan &&
+        offset == bytes.length &&
+        frameSize != null) {
+      return frameSize;
     }
     if (marker < 0xc0 ||
         (marker >= 0xd0 && marker <= 0xd9) ||
@@ -128,18 +141,14 @@ void _checkJpeg(Uint8List bytes, int remainingPixels) {
       0xcf,
     };
     if (frameMarkers.contains(marker)) {
-      if (sawFrame || length < 8) {
+      if (frameSize != null || length < 8) {
         _invalidImage();
       }
-      _checkImageSize(
-        data.getUint16(offset + 5),
-        data.getUint16(offset + 3),
-        remainingPixels,
-      );
-      sawFrame = true;
+      frameSize = (data.getUint16(offset + 5), data.getUint16(offset + 3));
+      _checkImageSize(frameSize.$1, frameSize.$2, remainingPixels);
     }
     inScan = marker == 0xda;
-    if (inScan && (!sawFrame || length < 6)) {
+    if (inScan && (frameSize == null || length < 6)) {
       _invalidImage();
     }
     sawScan |= inScan;
@@ -148,7 +157,7 @@ void _checkJpeg(Uint8List bytes, int remainingPixels) {
   _invalidImage();
 }
 
-void _checkPng(Uint8List bytes, int remainingPixels) {
+(int, int) _pngHeaderSize(Uint8List bytes, int remainingPixels) {
   final data = ByteData.sublistView(bytes);
   if (bytes.length < 33 ||
       data.getUint32(0) != 0x89504e47 ||
@@ -160,6 +169,14 @@ void _checkPng(Uint8List bytes, int remainingPixels) {
   final width = data.getUint32(16);
   final height = data.getUint32(20);
   _checkImageSize(width, height, remainingPixels);
+  return (width, height);
+}
+
+const _maxImageChunks = 8192;
+
+void _checkPng(Uint8List bytes, int remainingPixels) {
+  final (width, height) = _pngHeaderSize(bytes, remainingPixels);
+  final data = ByteData.sublistView(bytes);
   final depth = bytes[24];
   final channels = switch (bytes[25]) {
     0 when const {1, 2, 4, 8, 16}.contains(depth) => 1,
@@ -175,9 +192,15 @@ void _checkPng(Uint8List bytes, int remainingPixels) {
   }
 
   final compressed = BytesBuilder(copy: false);
+  var sawImageData = false;
   var closedImageData = false;
+  var sawPalette = false;
+  var chunks = 0;
   var offset = 8;
   while (offset + 12 <= bytes.length) {
+    if (++chunks > _maxImageChunks) {
+      _invalidImage();
+    }
     final length = data.getUint32(offset);
     final kind = data.getUint32(offset + 4);
     final payload = offset + 8;
@@ -188,6 +211,21 @@ void _checkPng(Uint8List bytes, int remainingPixels) {
       _invalidImage();
     }
 
+    // PNG chunk names are ASCII letters; the third letter is reserved.
+    for (var i = offset + 4; i < payload; i++) {
+      final letter = bytes[i];
+      if (!((letter >= 65 && letter <= 90) ||
+          (letter >= 97 && letter <= 122))) {
+        _invalidImage();
+      }
+    }
+    if ((bytes[offset + 6] & 32) != 0) {
+      _invalidImage();
+    }
+    if (sawImageData && kind != 0x49444154) {
+      closedImageData = true;
+    }
+
     switch (kind) {
       case 0x49484452: // IHDR
         if (offset != 8) {
@@ -196,13 +234,26 @@ void _checkPng(Uint8List bytes, int remainingPixels) {
       case 0x6163544c || 0x6663544c || 0x66644154: // APNG
       case 0x69434350 || 0x7a545874 || 0x69545874: // Compressed metadata
         _invalidImage();
-      case 0x49444154: // IDAT
-        if (closedImageData) {
+      case 0x504c5445: // PLTE
+        if (sawPalette ||
+            sawImageData ||
+            bytes[25] == 0 ||
+            bytes[25] == 4 ||
+            length == 0 ||
+            length % 3 != 0 ||
+            length > 768 ||
+            (bytes[25] == 3 && length ~/ 3 > (1 << depth))) {
           _invalidImage();
         }
+        sawPalette = true;
+      case 0x49444154: // IDAT
+        if (closedImageData || (bytes[25] == 3 && !sawPalette)) {
+          _invalidImage();
+        }
+        sawImageData = true;
         compressed.add(Uint8List.sublistView(bytes, payload, crcOffset));
       case 0x49454e44: // IEND
-        if (length != 0 || crcOffset + 4 != bytes.length) {
+        if (!sawImageData || length != 0 || crcOffset + 4 != bytes.length) {
           _invalidImage();
         }
         _checkPngPixels(
@@ -214,8 +265,9 @@ void _checkPng(Uint8List bytes, int remainingPixels) {
         );
         return;
       default:
-        if (compressed.isNotEmpty) {
-          closedImageData = true;
+        // Unknown critical chunks cannot be safely interpreted.
+        if ((bytes[offset + 4] & 32) == 0) {
+          _invalidImage();
         }
     }
     offset = crcOffset + 4;
@@ -278,7 +330,7 @@ void _checkPngPixels(
   }
 }
 
-void _checkWebP(Uint8List bytes, int remainingPixels) {
+(int, int) _checkWebP(Uint8List bytes, int remainingPixels) {
   final data = ByteData.sublistView(bytes);
   if (bytes.length < 20 ||
       data.getUint32(0) != 0x52494646 || // RIFF
@@ -290,9 +342,15 @@ void _checkWebP(Uint8List bytes, int remainingPixels) {
   var offset = 12;
   (int, int)? canvasSize;
   (int, int)? frameSize;
+  var sawIcc = false;
+  var sawAlpha = false;
+  var chunks = 0;
   int u24(int start) =>
       bytes[start] | (bytes[start + 1] << 8) | (bytes[start + 2] << 16);
   while (offset + 8 <= bytes.length) {
+    if (++chunks > _maxImageChunks) {
+      _invalidImage();
+    }
     final kind = data.getUint32(offset);
     final length = data.getUint32(offset + 4, Endian.little);
     final payload = offset + 8;
@@ -309,6 +367,18 @@ void _checkWebP(Uint8List bytes, int remainingPixels) {
           _invalidImage();
         }
         canvasSize = (u24(payload + 4) + 1, u24(payload + 7) + 1);
+      case 0x49434350: // ICCP
+        // Reconstruction/color correction chunks have ordered placement,
+        // unlike metadata and unknown chunks (WebP RIFF specification).
+        if (canvasSize == null || sawIcc || sawAlpha || frameSize != null) {
+          _invalidImage();
+        }
+        sawIcc = true;
+      case 0x414c5048: // ALPH
+        if (canvasSize == null || sawAlpha || frameSize != null || length < 1) {
+          _invalidImage();
+        }
+        sawAlpha = true;
       case 0x56503820: // VP8 lossy key frame
         if (frameSize != null ||
             length < 10 ||
@@ -321,10 +391,18 @@ void _checkWebP(Uint8List bytes, int remainingPixels) {
           data.getUint16(payload + 8, Endian.little) & 0x3fff,
         );
       case 0x5650384c: // VP8L lossless frame
-        if (frameSize != null || length < 5 || bytes[payload] != 0x2f) {
+        if (frameSize != null ||
+            sawAlpha ||
+            length < 5 ||
+            bytes[payload] != 0x2f) {
           _invalidImage();
         }
         final header = data.getUint32(payload + 1, Endian.little);
+        // VP8L bitstream version must be zero. VP8X reserved fields are
+        // intentionally ignored, as required for readers by the RIFF spec.
+        if ((header >> 29) != 0) {
+          _invalidImage();
+        }
         frameSize = ((header & 0x3fff) + 1, ((header >> 14) & 0x3fff) + 1);
     }
     offset = next;
@@ -335,4 +413,5 @@ void _checkWebP(Uint8List bytes, int remainingPixels) {
     _invalidImage();
   }
   _checkImageSize(frameSize.$1, frameSize.$2, remainingPixels);
+  return frameSize;
 }

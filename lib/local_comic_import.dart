@@ -81,16 +81,21 @@ Future<LocalComicChapter> importLocalComicChapter({
   final zip = _ComicZip(bytes);
   final entries = zip.readDirectory()
     ..sort((a, b) => _comparePageNames(a.name, b.name));
-  final pages = <LocalComicPage>[];
+  final pending = <(_ComicZipEntry, Uint8List, (int, int))>[];
   var pixels = 0;
   for (final entry in entries) {
     final image = zip.readPage(entry);
-    final size = await _verifyImage(
-      image,
-      entry.format!,
-      _maxChapterPixels - pixels,
-    );
+    final size = _inspectImage(image, entry.format!);
     pixels += size.$1 * size.$2;
+    if (pixels > _maxChapterPixels) {
+      throw const FormatException('O capítulo ultrapassa o limite de pixels.');
+    }
+    pending.add((entry, image, size));
+  }
+
+  final pages = <LocalComicPage>[];
+  for (final (entry, image, headerSize) in pending) {
+    final size = await _verifyImage(image, entry.format!, headerSize);
     pages.add(
       LocalComicPage._(
         entry.name,

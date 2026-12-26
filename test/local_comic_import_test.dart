@@ -233,6 +233,77 @@ void main() {
     },
   );
 
+  test('rejects aggregate pixel budget before decoding any page', () async {
+    // 22 individually allowed 12MP headers exceed 256MP in aggregate.
+    // The tiny placeholder IDATs are intentionally not valid for these
+    // dimensions: the distinct aggregate error proves preflight ran first.
+    final members = List.generate(
+      22,
+      (i) => _Member('$i.png', _png(width: 4000, height: 3000)),
+    );
+    expect(_zip(members).length, lessThan(4096));
+    await expectLater(
+      _import(_zip(members)),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          'O capítulo ultrapassa o limite de pixels.',
+        ),
+      ),
+    );
+  });
+
+  test('PNG critical chunk order and empty IDAT are checked', () async {
+    final page = _png();
+    final header = page.sublist(0, 33);
+    final rest = page.sublist(33);
+    final emptyData = _pngChunk('IDAT', []);
+    final metadata = _pngChunk('tEXt', [107, 0, 118]);
+    final palette = _pngChunk('PLTE', [0, 0, 0]);
+    final contiguous = [...header, ...emptyData, ...rest];
+    expect(
+      (await _import(_zip([_Member('1.png', contiguous)]))).pages,
+      hasLength(1),
+    );
+    final validPalette = [...header, ...palette, ...rest];
+    expect(
+      (await _import(_zip([_Member('1.png', validPalette)]))).pages,
+      hasLength(1),
+    );
+    for (final invalid in [
+      [...header, ...emptyData, ...metadata, ...rest],
+      [...header, ..._pngChunk('ABCD', []), ...rest],
+      [...header, ...palette, ...palette, ...rest],
+      [...header, ...page.sublist(8, 33), ...rest],
+      [
+        ...header,
+        for (var i = 0; i < 8192; i++) ...emptyData,
+        ...rest,
+      ],
+    ]) {
+      await expectLater(
+        _import(_zip([_Member('1.png', invalid)])),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('WebP reconstruction chunks cannot follow the image', () async {
+    final extended = _webpChunk('VP8X', [0x30, 0, 0, 0, 1, 0, 0, 2, 0, 0]);
+    final frame = _webp.sublist(12);
+    for (final chunks in [
+      [...extended, ...frame, ..._webpChunk('ICCP', [0, 0])],
+      [...extended, ...frame, ..._webpChunk('ALPH', [0])],
+      _webpChunk('VP8L', [0x2f, 1, 0x80, 0, 0x20]),
+    ]) {
+      await expectLater(
+        _import(_zip([_Member('1.webp', _webpContainer(chunks))])),
+        throwsFormatException,
+      );
+    }
+  });
+
   test(
     'checks actual image type, pixel data and static image containers',
     () async {
@@ -379,21 +450,35 @@ Uint8List _zip(List<_Member> members) {
   return local.takeBytes();
 }
 
+List<int> _pngChunk(String kind, List<int> payload) {
+  final contents = [...ascii.encode(kind), ...payload];
+  return [
+    ..._be32(payload.length),
+    ...contents,
+    ..._be32(getCrc32(contents)),
+  ];
+}
+
+List<int> _webpChunk(String kind, List<int> payload) => [
+  ...ascii.encode(kind),
+  ..._le32(payload.length),
+  ...payload,
+  if (payload.length.isOdd) 0,
+];
+
+List<int> _webpContainer(List<int> chunks) => [
+  ...ascii.encode('RIFF'),
+  ..._le32(4 + chunks.length),
+  ...ascii.encode('WEBP'),
+  ...chunks,
+];
+
 List<int> _png({
   int width = 2,
   int height = 3,
   List<int>? pixels,
   bool animated = false,
 }) {
-  List<int> chunk(String kind, List<int> payload) {
-    final contents = [...ascii.encode(kind), ...payload];
-    return [
-      ..._be32(payload.length),
-      ...contents,
-      ..._be32(getCrc32(contents)),
-    ];
-  }
-
   return [
     137,
     80,
@@ -403,10 +488,10 @@ List<int> _png({
     10,
     26,
     10,
-    ...chunk('IHDR', [..._be32(width), ..._be32(height), 8, 2, 0, 0, 0]),
-    if (animated) ...chunk('acTL', [..._be32(1), ..._be32(0)]),
-    ...chunk('IDAT', zlib.encode(pixels ?? List.filled(21, 0))),
-    ...chunk('IEND', []),
+    ..._pngChunk('IHDR', [..._be32(width), ..._be32(height), 8, 2, 0, 0, 0]),
+    if (animated) ..._pngChunk('acTL', [..._be32(1), ..._be32(0)]),
+    ..._pngChunk('IDAT', zlib.encode(pixels ?? List.filled(21, 0))),
+    ..._pngChunk('IEND', []),
   ];
 }
 
