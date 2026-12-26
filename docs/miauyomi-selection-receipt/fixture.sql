@@ -3,3 +3,4 @@
 \ir ../miauyomi-chapter-contract/fixture.sql
 \ir ../miauyomi-monitor-candidate/candidate.sql
 \ir candidate.sql
+\ir projection.sql
