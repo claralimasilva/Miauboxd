@@ -369,7 +369,7 @@ class EpubShelf {
     final resumeSettings = KoSyncLocalSettings(resumeOwner ?? 'device');
     final resumeSettingsRevision = resumeSettings.mutationRevision;
     KoSyncCredentials? resumeCredentials;
-    ({String lease, String? baseline})? readerLease;
+    ({String lease, String? baseline, Object generation})? readerLease;
     String? resumeDocument;
     if (isEpub && epub != null && epub.spine.isNotEmpty && current()) {
       try {
@@ -397,7 +397,9 @@ class EpubShelf {
     bool cleanClose = false;
     bool resumeStillValid() =>
         current() && resumeSettings.isStableAt(resumeSettingsRevision) &&
-        resumePrefs.getString(cloudLocalOwnerKey) == resumeOwner;
+        resumePrefs.getString(cloudLocalOwnerKey) == resumeOwner &&
+        readerLease != null &&
+        store.koSyncLeaseGenerationCurrent(storageKey, readerLease!.generation);
 
     Future<bool> resumeConnectionValid() async {
       if (lease == null || resumeToken == null || resumeDocument == null ||
@@ -3160,6 +3162,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final turns = _turns;
     final verticalRevision = _verticalPositionRevision;
     final generation = _sendGeneration;
+    final previewGeneration = _previewGeneration;
+    bool autoStillValid() =>
+        _previewGeneration == previewGeneration && !_androidFontPreview &&
+        widget.experimentalIsolatedHost == null &&
+        (widget.autoResumeStillValid?.call() ?? false);
     bool valid(int expectedTurns) =>
         mounted &&
         !_sendingPosition &&
@@ -3209,7 +3216,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     // Last synchronous gate: consent can be revoked while awaiting settings
     // or the SQLite lease, including between the future and its continuation.
     if (!valid(turns) ||
-        (automatic && !(widget.autoResumeStillValid?.call() ?? false))) return;
+        (automatic && !autoStillValid())) return;
     if (target == (_page, 0, 0)) {
       // The current section alone cannot establish the vertical position.
       // Keep automatic opening unchanged; manual lookup needs evidence that
@@ -3256,7 +3263,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       ),
     );
     if (move != true || !valid(turns) || !_controller.hasClients ||
-        (automatic && !(widget.autoResumeStillValid?.call() ?? false))) return;
+        (automatic && !autoStillValid())) return;
     final changesSection = _page != target.$1;
     _previewAnchorRevision = _verticalPositionRevision;
     setState(() => _syncTarget = target);
@@ -3278,7 +3285,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final revealTurns = turns + (changesSection ? 1 : 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (valid(revealTurns) &&
-          (!automatic || (widget.autoResumeStillValid?.call() ?? false))) {
+          (!automatic || autoStillValid())) {
         _revealPosition(target);
         if (target.$2 == 0 && target.$3 == 0) _recordCleanKoSync(remote);
       }

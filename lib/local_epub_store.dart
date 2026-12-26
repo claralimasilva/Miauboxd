@@ -57,6 +57,17 @@ class LocalEpubStore {
   final String? _databasePath;
   Future<Database>? _opening;
 
+  // In-memory guard closes the event-loop gap between an awaited SQLite
+  // check and the corresponding navigation. Keyed by opaque scoped book ID:
+  // replacement of an attachment invalidates its predecessor as well.
+  static final _koSyncLeaseGenerations = <String, Object>{};
+
+  Object _invalidateKoSyncLease(String id) =>
+      _koSyncLeaseGenerations[id] = Object();
+
+  bool koSyncLeaseGenerationCurrent(String bookId, Object generation) =>
+      identical(_koSyncLeaseGenerations[_key(bookId)], generation);
+
   Future<Database> _open() {
     return _opening ??= _connect().catchError((Object e, StackTrace st) {
       _opening = null;
@@ -459,6 +470,7 @@ CREATE TABLE local_book_covers (
     final attachmentToken = base64UrlEncode(
       List<int>.generate(24, (_) => random.nextInt(256)),
     );
+    _invalidateKoSyncLease(id);
     await (await _open()).transaction((txn) async {
       final total = await txn.rawQuery(
         'SELECT COALESCE(SUM(byte_count + COALESCE(length(chosen_cover), 0)), 0) AS total '
@@ -507,7 +519,8 @@ CREATE TABLE local_book_covers (
     if (utf8.encode(location).length > maxLocationBytes) {
       throw ArgumentError('Posição de leitura grande demais.');
     }
-    // Any write from another reader invalidates the clean marker.
+    // Any non-leased write can supersede a reader's checkpoint.
+    if (koSyncReaderLease == null) _invalidateKoSyncLease(id);
     final updated = await (await _open()).rawUpdate(
       'UPDATE epub_documents SET location = ?, kosync_baseline = NULL, '
       'kosync_reader_lease = CASE WHEN kosync_reader_lease = ? '
@@ -520,12 +533,13 @@ CREATE TABLE local_book_covers (
   }
 
   /// Consume the clean checkpoint and claim a reader atomically.
-  Future<({String lease, String? baseline})?> beginKoSyncReader(
+  Future<({String lease, String? baseline, Object generation})?> beginKoSyncReader(
     String bookId,
     String attachmentToken,
     String? expectedLocation,
   ) async {
     final id = _key(bookId);
+    final generation = _invalidateKoSyncLease(id);
     final random = Random.secure();
     final lease = base64UrlEncode(List.generate(24, (_) => random.nextInt(256)));
     return (await _open()).transaction((txn) async {
@@ -544,7 +558,7 @@ CREATE TABLE local_book_covers (
         whereArgs: [id, attachmentToken, expectedLocation],
       );
       return count == 1
-          ? (lease: lease, baseline: row['kosync_baseline'] as String?)
+          ? (lease: lease, baseline: row['kosync_baseline'] as String?, generation: generation)
           : null;
     });
   }
@@ -595,6 +609,7 @@ CREATE TABLE local_book_covers (
     required Future<bool> Function() current,
   }) async {
     final id = _key(bookId);
+    _invalidateKoSyncLease(id);
     try {
       return await (await _open()).transaction((txn) async {
         if (!await current()) return false;
@@ -613,6 +628,7 @@ CREATE TABLE local_book_covers (
 
   Future<void> delete(String bookId) async {
     final id = _key(bookId);
+    _invalidateKoSyncLease(id);
     await (await _open()).delete(
       'epub_documents',
       where: 'id = ?',

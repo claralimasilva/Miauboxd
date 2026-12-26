@@ -92,3 +92,5 @@ devices and explicit owner opt-in. No change to stock server, no remote write
 on close, and no new real endpoint in this pilot.
 
 The owner settings writer is serialized across dialog/reader instances. A mutation invalidates pending resume decisions before secure-storage I/O, with a final synchronous guard before navigation. Stale leased writers cannot modify a newer reader's local checkpoint. This is deliberately not the normal Android font-preview/paginated reader path; that requires a persistent exact anchor shared by the real renderer and page/scroll position before safe automatic resume is possible.
+
+The in-process opaque book generation also invalidates synchronous navigation eligibility before any competing lease claim, unleased location write, attachment replacement or removal reaches SQLite. The preview generation, active renderer and owner/consent guards are checked again after async decision and before native jump or frame reveal.
