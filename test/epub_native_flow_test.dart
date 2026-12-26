@@ -161,28 +161,71 @@ class _TestViewportState extends State<_TestViewport> {
 
 void main() {
   test('fallback diagnostics report precise existing planner rejection', () {
-    final cases = <({List<EpubNativeLine> lines,double height,EpubNativeFallbackReason reason})>[
-      (lines: [line(0,0,10)],height:0,reason:EpubNativeFallbackReason.viewportUnavailable),
-      (lines: [line(0,0,0)],height:100,reason:EpubNativeFallbackReason.nonPositiveLine),
-      (lines: [line(0,0,20),line(1,19,40)],height:100,reason:EpubNativeFallbackReason.overlappingLines),
-      (lines: [line(0,-2,20)],height:100,reason:EpubNativeFallbackReason.firstLineOutside),
-      (lines: [line(0,0,200)],height:100,reason:EpubNativeFallbackReason.oversizedLine),
-      (lines: [line(0,120,140)],height:100,reason:EpubNativeFallbackReason.firstLineAfterLimit),
-      (lines: <EpubNativeLine>[],height:100,reason:EpubNativeFallbackReason.emptySheet),
-    ];
+    final cases =
+        <
+          ({
+            List<EpubNativeLine> lines,
+            double height,
+            EpubNativeFallbackReason reason,
+          })
+        >[
+          (
+            lines: [line(0, 0, 10)],
+            height: 0,
+            reason: EpubNativeFallbackReason.viewportUnavailable,
+          ),
+          (
+            lines: [line(0, 0, 0)],
+            height: 100,
+            reason: EpubNativeFallbackReason.nonPositiveLine,
+          ),
+          (
+            lines: [line(0, 0, 20), line(1, 19, 40)],
+            height: 100,
+            reason: EpubNativeFallbackReason.overlappingLines,
+          ),
+          (
+            lines: [line(0, -2, 20)],
+            height: 100,
+            reason: EpubNativeFallbackReason.firstLineOutside,
+          ),
+          (
+            lines: [line(0, 0, 200)],
+            height: 100,
+            reason: EpubNativeFallbackReason.oversizedLine,
+          ),
+          (
+            lines: [line(0, 120, 140)],
+            height: 100,
+            reason: EpubNativeFallbackReason.firstLineAfterLimit,
+          ),
+          (
+            lines: <EpubNativeLine>[],
+            height: 100,
+            reason: EpubNativeFallbackReason.emptySheet,
+          ),
+        ];
     for (final fixture in cases) {
       final reasons = <EpubNativeFallbackReason>[];
-      final before = planEpubNativeSheet(fixture.lines,fixture.height);
-      final diagnostic = planEpubNativeSheet(fixture.lines,fixture.height,onUnavailable:reasons.add);
-      expect(diagnostic,before);
-      expect(diagnostic.unavailable,true);
-      expect(reasons,[fixture.reason]);
+      final before = planEpubNativeSheet(fixture.lines, fixture.height);
+      final diagnostic = planEpubNativeSheet(
+        fixture.lines,
+        fixture.height,
+        onUnavailable: reasons.add,
+      );
+      expect(diagnostic, before);
+      expect(diagnostic.unavailable, true);
+      expect(reasons, [fixture.reason]);
     }
     final reasons = <EpubNativeFallbackReason>[];
-    final plan = planEpubNativeSheet([line(0,0,20),line(1,100,120)],80,onUnavailable:reasons.add);
-    expect(plan.unavailable,false);
-    expect(plan.next!.anchor,line(1,100,120).anchor);
-    expect(reasons,isEmpty);
+    final plan = planEpubNativeSheet(
+      [line(0, 0, 20), line(1, 100, 120)],
+      80,
+      onUnavailable: reasons.add,
+    );
+    expect(plan.unavailable, false);
+    expect(plan.next!.anchor, line(1, 100, 120).anchor);
+    expect(reasons, isEmpty);
   });
 
   test('layout bands partition all lines without losing the clipped line', () {

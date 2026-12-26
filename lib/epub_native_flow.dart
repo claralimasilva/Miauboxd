@@ -57,8 +57,9 @@ enum EpubNativeFallbackReason {
   anchorNotFound,
 }
 
-typedef EpubNativeDiagnosticSink =
-    void Function(EpubNativeFallbackReason reason);
+typedef EpubNativeDiagnosticSink = void Function(
+  EpubNativeFallbackReason reason,
+);
 
 /// The beginning of the first line not fitting the viewport is the beginning
 /// of the next sheet. Gaps between text blocks never count as another sheet.
@@ -89,11 +90,13 @@ EpubNativeSheet planEpubNativeSheet(
         !line.bottom.isFinite ||
         line.bottom <= line.top ||
         line.top < previousBottom - _epsilon) {
-      onUnavailable?.call(!line.top.isFinite || !line.bottom.isFinite
-          ? EpubNativeFallbackReason.nonFiniteLine
-          : line.bottom <= line.top
-              ? EpubNativeFallbackReason.nonPositiveLine
-              : EpubNativeFallbackReason.overlappingLines);
+      onUnavailable?.call(
+        !line.top.isFinite || !line.bottom.isFinite
+            ? EpubNativeFallbackReason.nonFiniteLine
+            : line.bottom <= line.top
+            ? EpubNativeFallbackReason.nonPositiveLine
+            : EpubNativeFallbackReason.overlappingLines,
+      );
       return (
         clipBottom: height,
         next: null,
@@ -123,9 +126,11 @@ EpubNativeSheet planEpubNativeSheet(
       if (!seen) {
         // No complete line fits, or an unseen gap exceeds the viewport.
         // An oversized line may fall back; do not clip away the content.
-        onUnavailable?.call(line.bottom - line.top > height + _epsilon
-            ? EpubNativeFallbackReason.oversizedLine
-            : EpubNativeFallbackReason.firstLineAfterLimit);
+        onUnavailable?.call(
+          line.bottom - line.top > height + _epsilon
+              ? EpubNativeFallbackReason.oversizedLine
+              : EpubNativeFallbackReason.firstLineAfterLimit,
+        );
         return (
           clipBottom: height,
           next: null,
@@ -190,16 +195,18 @@ List<_ParagraphBand> _paragraphBands(
         line.height <= _epsilon ||
         glyph.top < line.top - _epsilon ||
         glyph.bottom > line.bottom + _epsilon) {
-      onIssue?.call(!line.isFinite || !glyph.isFinite
-          ? EpubNativeFallbackReason.selectionBoxNonFinite
-          : nominal[i].direction != glyphs[i].direction
-              ? EpubNativeFallbackReason.selectionBoxDirection
-              : (line.left - glyph.left).abs() > _epsilon ||
-                    (line.right - glyph.right).abs() > _epsilon
-                  ? EpubNativeFallbackReason.selectionBoxHorizontal
-                  : line.height <= _epsilon
-                      ? EpubNativeFallbackReason.nominalBoxNonPositive
-                      : EpubNativeFallbackReason.glyphOutsideNominal);
+      onIssue?.call(
+        !line.isFinite || !glyph.isFinite
+            ? EpubNativeFallbackReason.selectionBoxNonFinite
+            : nominal[i].direction != glyphs[i].direction
+            ? EpubNativeFallbackReason.selectionBoxDirection
+            : (line.left - glyph.left).abs() > _epsilon ||
+                  (line.right - glyph.right).abs() > _epsilon
+            ? EpubNativeFallbackReason.selectionBoxHorizontal
+            : line.height <= _epsilon
+            ? EpubNativeFallbackReason.nominalBoxNonPositive
+            : EpubNativeFallbackReason.glyphOutsideNominal,
+      );
       return const [];
     }
     final index = bands.indexWhere((band) => _sameLine(band.nominal, line));
@@ -309,10 +316,16 @@ List<EpubNativeLine> measureEpubNativeLines(
         final origin = object.localToGlobal(ui.Offset.zero, ancestor: viewport);
         if (!origin.isFinite) return;
         EpubNativeFallbackReason? bandIssue;
-        final bands = _paragraphBands(object, text, (issue) => bandIssue ??= issue);
+        final bands = _paragraphBands(
+          object,
+          text,
+          (issue) => bandIssue ??= issue,
+        );
         if (bands.isEmpty && text.trim().isNotEmpty) {
           if (object.size.height > _epsilon) {
-            onIssue?.call(bandIssue ?? EpubNativeFallbackReason.emptySelectionBoxes);
+            onIssue?.call(
+              bandIssue ?? EpubNativeFallbackReason.emptySelectionBoxes,
+            );
             result.add((
               anchor: null,
               top: origin.dy,
@@ -329,9 +342,11 @@ List<EpubNativeLine> measureEpubNativeLines(
               ? (section: section.index, block: ordinal, utf16: offset)
               : null;
           if (includeAnchors && anchor == null) {
-            onIssue?.call(offset == null
-                ? EpubNativeFallbackReason.unresolvedLineOffset
-                : EpubNativeFallbackReason.duplicateLineOffset);
+            onIssue?.call(
+              offset == null
+                  ? EpubNativeFallbackReason.unresolvedLineOffset
+                  : EpubNativeFallbackReason.duplicateLineOffset,
+            );
           }
           result.add((
             anchor: anchor,

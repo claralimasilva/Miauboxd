@@ -3692,7 +3692,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             key: _nativePagedSections.putIfAbsent(index, GlobalKey.new),
             section: index,
             startAtEnd: _nativeEnterAtEnd == index,
-            showDiagnosticsForTesting: widget.nativePageFitDiagnosticsForTesting,
+            showDiagnosticsForTesting:
+                widget.nativePageFitDiagnosticsForTesting,
             onChanged: (value) {
               if (mounted && index == _page && _nativePageState != value) {
                 setState(() => _nativePageState = value);
