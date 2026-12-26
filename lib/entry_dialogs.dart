@@ -1327,7 +1327,9 @@ class _EntryDialogState extends State<EntryDialog> {
           if (!dispatched && mounted) {
             messenger.showSnackBar(
               const SnackBar(
-                content: Text('Pesquisa indisponível. Confira se o Miauyomi oficial está instalado e atualizado.'),
+                content: Text(
+                  'Pesquisa indisponível. Confira se o Miauyomi oficial está instalado e atualizado.',
+                ),
               ),
             );
           }

@@ -46,7 +46,9 @@ Future<bool> confirmMiauyomiSearch(
   MiauyomiHandoff request,
 ) async {
   if (!miauyomiAndroidAvailable || !_validHandoff(request)) return false;
-  final label = request.kind == MiauyomiSearchKind.id ? 'o ID público' : 'o título';
+  final label = request.kind == MiauyomiSearchKind.id
+      ? 'o ID público'
+      : 'o título';
   final value = request.value;
   final confirmed = await showDialog<bool>(
     context: context,
@@ -83,10 +85,11 @@ Future<bool> launchMiauyomi(
     return false;
   }
   try {
-    final dispatched = await channel.invokeMethod<bool>(
-      miauyomiHandoffMethod,
-      {'action': 'search', 'kind': request.kind.name, 'value': request.value},
-    );
+    final dispatched = await channel.invokeMethod<bool>(miauyomiHandoffMethod, {
+      'action': 'search',
+      'kind': request.kind.name,
+      'value': request.value,
+    });
     return dispatched == true;
   } on MissingPluginException {
     return false;
