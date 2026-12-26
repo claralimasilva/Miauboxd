@@ -52,3 +52,41 @@ percentual, com a autenticação local e um identificador aleatório de
 instalação por conta. Não envia livro, título, anotações ou metadados.
 O identificador amostrado serve para interoperabilidade, não comprova a
 igualdade integral dos arquivos. O fluxo não atende a PDF ou HTML avulso.
+
+
+## Optional local automatic resume pilot
+
+The local switch defaults OFF, scoped to the current KOSync settings owner,
+server and account. Enabling it creates a random epoch; disabling, removing
+or changing the connection invalidates previously recorded checkpoints. No
+credentials, epoch or checkpoint are exported.
+
+Only native EPUB section starts are eligible. The reader still persists
+`epub-v1:<section>`, not an in-section vertical offset. It does not claim
+exact rendering of an interior KOReader pointer, PDF, isolated renderer or
+font-preview mode. A fresh authenticated GET and a validated structural
+anchor are required. First use with no local position may automatically move;
+an existing local position without a clean checkpoint, a divergent marker
+at equal server timestamp, an older marker or any invalid response requires
+the existing explicit prompt (or preserves position if unavailable).
+
+After an exact native start is agreed or a manual send is read back, a clean
+checkpoint can be kept only on orderly exit without intervening navigation,
+vertical scroll, preview/session changes or save failure. A local atomic
+lease consumes the checkpoint on open; another reader, attachment replacement,
+owner switch or crash invalidates it. Reopening without local changes can
+resume a newer server-accepted marker even when its percentage is lower.
+The KOSync document identifier remains the existing sampled file hash, not
+a cryptographic proof of identical EPUB bytes across devices; use the same EPUB.
+
+Server timestamps are receipt time, not the time a device was actually read.
+Standard KOReader sync server `update_progress` does auth then unconditional
+Redis HSET, writing `os.time()`. No compare-and-swap, revision or idempotency
+exists in that protocol (upstream syncs_controller.lua). Automatic exit PUT
+therefore remains disabled, as in the previous safety contract. An immediate
+GET compared against a baseline before a PUT, with no offline replay/retry,
+would reduce stale writes but does not eliminate another writer between
+GET and PUT. The safe next step is a compatible server extension with atomic
+conditional revision/update and idempotency, plus tests on two isolated
+devices and explicit owner opt-in. No change to stock server, no remote write
+on close, and no new real endpoint in this pilot.

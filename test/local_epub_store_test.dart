@@ -358,4 +358,34 @@ void main() {
       expect(await store.readBookCover(key), orderedEquals([4, 5, 6]));
     },
   );
+  test('clean KOSync marker is consumed and leases never survive interference', () async {
+    const id = 'owner-a:book';
+    const location = 'epub-v1:2';
+    await store.save(id, synthetic(11), filename: 'One.epub');
+    await store.updateLocation(id, location);
+    final token = (await store.header(id))!.attachmentToken;
+    final first = (await store.beginKoSyncReader(id, token, location))!;
+    expect(first.baseline, isNull);
+    expect(await store.finishKoSyncReader(id, token, first.lease,
+      cleanLocation: location, cleanBaseline: 'fixture'), isTrue);
+    await store.close();
+    final second = (await store.beginKoSyncReader(id, token, location))!;
+    expect(second.baseline, 'fixture');
+    final concurrent = (await store.beginKoSyncReader(id, token, location))!;
+    expect(concurrent.baseline, isNull);
+    expect(await store.koSyncReaderCurrent(id, token, second.lease), isFalse);
+    expect(await store.finishKoSyncReader(id, token, second.lease,
+      cleanLocation: location, cleanBaseline: 'stale'), isFalse);
+    await store.updateLocation(id, location);
+    expect(await store.koSyncReaderCurrent(id, token, concurrent.lease), isFalse);
+    final crashed = (await store.beginKoSyncReader(id, token, location))!;
+    expect(crashed.baseline, isNull);
+    await store.close();
+    final reopened = (await store.beginKoSyncReader(id, token, location))!;
+    expect(reopened.baseline, isNull);
+    await store.save(id, synthetic(22), filename: 'Other.epub');
+    expect(await store.finishKoSyncReader(id, token, reopened.lease,
+      cleanLocation: location, cleanBaseline: 'wrong'), isFalse);
+    expect(await store.beginKoSyncReader('owner-b:book', token, location), isNull);
+  });
 }

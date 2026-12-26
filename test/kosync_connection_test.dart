@@ -103,4 +103,21 @@ void main() {
     expect(await KoSyncLocalSettings('first').deviceId(), first);
     expect(await KoSyncLocalSettings('second').deviceId(), isNot(first));
   });
+  test('auto-resume is off until opt-in and epochs rotate after revocation', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final settings = KoSyncLocalSettings('owner-test');
+    final config = KoSyncCredentials.fromPassword(
+      Uri.parse('https://sync.example.invalid/'), 'fixture', 'password',
+    );
+    await settings.save(config);
+    expect((await settings.read())!.autoResumeToken, isNull);
+    final enabled = (await settings.setAutoResume(config, true))!;
+    expect(enabled.autoResumeToken, hasLength(32));
+    final disabled = (await settings.setAutoResume(enabled, false))!;
+    expect(disabled.autoResumeToken, isNull);
+    expect(await settings.setAutoResume(enabled, true), isNull);
+    final again = (await settings.setAutoResume(disabled, true))!;
+    expect(again.autoResumeToken, isNot(enabled.autoResumeToken));
+    expect(await KoSyncLocalSettings('another-owner').read(), isNull);
+  });
 }

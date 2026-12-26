@@ -560,4 +560,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(submitted, 0);
   });
+  for (final opted in [false, true]) {
+    testWidgets('clean auto-resume opening decision ($opted)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final bytes = epub();
+      final book = LocalEpub.parse(bytes);
+      final writes = <(String, int?)>[];
+      await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
+        title: 'Leitura',
+        book: book,
+        initialLocation: 'epub-v1:0',
+        onChange: (location, percent) async { writes.add((location, percent)); },
+        lookupPosition: () async => (
+          anchor: (chapter: 1, paragraph: 0, offset: 0),
+          fraction: .2,
+        ),
+        mayAutoResume: (_) async => opted,
+      )));
+      await tester.pumpAndSettle();
+      if (opted) {
+        expect(find.text('Ir para a posição'), findsNothing);
+        expect(writes, contains(('epub-v1:1', null)));
+      } else {
+        expect(find.text('Ir para a posição'), findsOneWidget);
+        await tester.tap(find.text('Ficar aqui'));
+        await tester.pumpAndSettle();
+        expect(writes, isEmpty);
+      }
+    });
+  }
 }

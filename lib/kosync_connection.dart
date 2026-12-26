@@ -36,11 +36,23 @@ class KoSyncCredentials {
     required this.server,
     required this.user,
     required this.key,
+    this.autoResumeToken,
   });
 
   final Uri server;
   final String user;
   final String key;
+  final String? autoResumeToken;
+
+  KoSyncCredentials withAutoResume(String? token) => KoSyncCredentials(
+    server: server,
+    user: user,
+    key: key,
+    autoResumeToken: token,
+  );
+
+  bool sameConnection(KoSyncCredentials other) =>
+      server == other.server && user == other.user && key == other.key;
 
   factory KoSyncCredentials.fromPassword(
     Uri server,
@@ -154,7 +166,16 @@ class KoSyncLocalSettings {
           !RegExp(r'^[a-f0-9]{32}$').hasMatch(key)) {
         return null;
       }
-      return KoSyncCredentials(server: server, user: user, key: key);
+      final token = value['autoResumeToken'];
+      return KoSyncCredentials(
+        server: server,
+        user: user,
+        key: key,
+        autoResumeToken: token is String &&
+                RegExp(r'^[a-f0-9]{32}$').hasMatch(token)
+            ? token
+            : null,
+      );
     } on FormatException {
       return null;
     } on TypeError {
@@ -168,8 +189,28 @@ class KoSyncLocalSettings {
       'server': config.server.toString(),
       'user': config.user,
       'key': config.key,
+      if (config.autoResumeToken != null) 'autoResumeToken': config.autoResumeToken,
     }),
   );
+
+  Future<KoSyncCredentials?> setAutoResume(
+    KoSyncCredentials captured,
+    bool enabled,
+  ) async {
+    final fresh = await read();
+    if (fresh == null || !fresh.sameConnection(captured) ||
+        fresh.autoResumeToken != captured.autoResumeToken) return null;
+    final random = Random.secure();
+    final token = enabled
+        ? fresh.autoResumeToken ??
+            List.generate(16, (_) => random.nextInt(256))
+                .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+                .join()
+        : null;
+    final updated = fresh.withAutoResume(token);
+    await save(updated);
+    return updated;
+  }
 
   Future<void> remove() => storage.delete(key: _key);
 }

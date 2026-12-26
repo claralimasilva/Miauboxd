@@ -70,7 +70,7 @@ class LocalEpubStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         onUpgrade: (database, oldVersion, _) async {
           if (oldVersion < 2) {
             await database.execute(
@@ -92,6 +92,14 @@ class LocalEpubStore {
             );
             await database.execute(_attachmentIdentityTrigger);
           }
+          if (oldVersion < 7) {
+            await database.execute(
+              'ALTER TABLE epub_documents ADD COLUMN kosync_baseline TEXT',
+            );
+            await database.execute(
+              'ALTER TABLE epub_documents ADD COLUMN kosync_reader_lease TEXT',
+            );
+          }
           if (oldVersion < 3) {
             await database.execute(
               'ALTER TABLE epub_documents ADD COLUMN chosen_cover BLOB',
@@ -112,7 +120,9 @@ CREATE TABLE epub_documents (
   location TEXT,
   numbered_pages INTEGER,
   chosen_cover BLOB,
-  attachment_token TEXT NOT NULL DEFAULT ''
+  attachment_token TEXT NOT NULL DEFAULT '',
+  kosync_baseline TEXT,
+  kosync_reader_lease TEXT
 )
 ''');
           await database.execute(_attachmentIdentityTrigger);
@@ -491,20 +501,89 @@ CREATE TABLE local_book_covers (
     String bookId,
     String location, {
     String? expectedAttachmentToken,
+    String? koSyncReaderLease,
   }) async {
     final id = _key(bookId);
     if (utf8.encode(location).length > maxLocationBytes) {
       throw ArgumentError('Posição de leitura grande demais.');
     }
-    final updated = await (await _open()).update(
-      'epub_documents',
-      {'location': location},
-      where: expectedAttachmentToken == null
-          ? 'id = ?'
-          : 'id = ? AND attachment_token = ?',
-      whereArgs: [id, ?expectedAttachmentToken],
+    // Any write from another reader invalidates the clean marker.
+    final updated = await (await _open()).rawUpdate(
+      'UPDATE epub_documents SET location = ?, kosync_baseline = NULL, '
+      'kosync_reader_lease = CASE WHEN kosync_reader_lease = ? '
+      'THEN kosync_reader_lease ELSE NULL END WHERE id = ?'
+      '${expectedAttachmentToken == null ? '' : ' AND attachment_token = ?'}',
+      [location, koSyncReaderLease, id, ?expectedAttachmentToken],
     );
     return updated == 1;
+  }
+
+  /// Consume the clean checkpoint and claim a reader atomically.
+  Future<({String lease, String? baseline})?> beginKoSyncReader(
+    String bookId,
+    String attachmentToken,
+    String? expectedLocation,
+  ) async {
+    final id = _key(bookId);
+    final random = Random.secure();
+    final lease = base64UrlEncode(List.generate(24, (_) => random.nextInt(256)));
+    return (await _open()).transaction((txn) async {
+      final rows = await txn.query(
+        'epub_documents',
+        columns: ['kosync_baseline'],
+        where: 'id = ? AND attachment_token = ? AND location IS ?',
+        whereArgs: [id, attachmentToken, expectedLocation],
+      );
+      final row = rows.singleOrNull;
+      if (row == null) return null;
+      final count = await txn.update(
+        'epub_documents',
+        {'kosync_baseline': null, 'kosync_reader_lease': lease},
+        where: 'id = ? AND attachment_token = ? AND location IS ?',
+        whereArgs: [id, attachmentToken, expectedLocation],
+      );
+      return count == 1
+          ? (lease: lease, baseline: row['kosync_baseline'] as String?)
+          : null;
+    });
+  }
+
+  Future<bool> koSyncReaderCurrent(
+    String bookId,
+    String attachmentToken,
+    String lease,
+  ) async =>
+      (await (await _open()).query(
+        'epub_documents',
+        columns: ['id'],
+        where: 'id = ? AND attachment_token = ? AND kosync_reader_lease = ?',
+        whereArgs: [_key(bookId), attachmentToken, lease],
+      )).isNotEmpty;
+
+  Future<bool> finishKoSyncReader(
+    String bookId,
+    String attachmentToken,
+    String lease, {
+    String? cleanLocation,
+    String? cleanBaseline,
+  }) async {
+    if (cleanBaseline != null &&
+        (cleanLocation == null || utf8.encode(cleanBaseline).length > 4096)) {
+      return false;
+    }
+    final count = await (await _open()).update(
+      'epub_documents',
+      {'kosync_baseline': cleanBaseline, 'kosync_reader_lease': null},
+      where: 'id = ? AND attachment_token = ? AND kosync_reader_lease = ?'
+          '${cleanBaseline == null ? '' : ' AND location = ?'}',
+      whereArgs: [
+        _key(bookId),
+        attachmentToken,
+        lease,
+        if (cleanBaseline != null) cleanLocation,
+      ],
+    );
+    return count == 1;
   }
 
   /// Compare-and-delete inside a transaction. A file replaced after the
