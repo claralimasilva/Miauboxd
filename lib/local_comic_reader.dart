@@ -1445,10 +1445,7 @@ class _ComicZoomablePageState extends State<_ComicZoomablePage> {
       );
     }
     return ConstrainedBox(
-      constraints: BoxConstraints(
-        minWidth: widget.width,
-        minHeight: 120,
-      ),
+      constraints: BoxConstraints(minWidth: widget.width, minHeight: 120),
       child: content,
     );
   }
