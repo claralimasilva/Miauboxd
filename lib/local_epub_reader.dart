@@ -10,7 +10,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart'
     as reader_gestures
-    show PointerDeviceKind, PointerDownEvent, PointerEvent, PointerMoveEvent;
+    show
+        DragStartBehavior,
+        PointerDeviceKind,
+        PointerDownEvent,
+        PointerEvent,
+        PointerMoveEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show RenderAbstractViewport, RenderParagraph, ScrollDirection;
