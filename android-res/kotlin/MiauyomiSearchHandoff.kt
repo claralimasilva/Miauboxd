@@ -72,10 +72,19 @@ internal object MiauyomiSearchHandoff {
         return MiauyomiReceiverTrust.status(version, fingerprints)
     }
 
+    // Keep this request in Miauyomi's task. Without NEW_TASK Android adds the
+    // receiver to Boxd's stack and its MainActivity rejects !isTaskRoot.
+    // SINGLE_TOP reuses only a top receiver; do not clear or reorder a live
+    // reader stack. Dispatch acceptance is still not proof of query delivery.
+    internal fun requestIntent(action: String?, kind: String?, value: String?): Intent? {
+        val uri = requestUri(action, kind, value) ?: return null
+        return Intent(ACTION, uri).setPackage(PACKAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+
     @Suppress("DEPRECATION")
     fun dispatch(activity: Activity, action: String?, kind: String?, value: String?): String {
-        val uri = requestUri(action, kind, value) ?: return "invalid_request"
-        val intent = Intent(ACTION, uri).setPackage(PACKAGE)
+        val intent = requestIntent(action, kind, value) ?: return "invalid_request"
         return try {
             val pm = activity.packageManager
             val status = receiverStatus(pm)
