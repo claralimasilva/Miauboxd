@@ -1,3 +1,5 @@
+import 'dart:async' show TimeoutException;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -512,13 +514,65 @@ void main() {
     addTearDown(client.close);
     final uri = Uri.https('breaker.example', '/data');
     for (var i = 0; i < 3; i++) {
-      expect((await client.get(uri)).statusCode, 503);
+      final response = await client.get(uri);
+      expect(response.statusCode, 503);
+      expect(response.headers['x-miau-circuit-paused'], isNull);
     }
-    expect((await client.get(uri)).statusCode, 503);
+    final paused = await client.get(uri);
+    expect(paused.statusCode, 503);
+    expect(paused.headers['x-miau-circuit-paused'], '1');
     expect(calls, 3);
     now = now.add(const Duration(minutes: 3));
     expect((await client.get(uri)).statusCode, 200);
     expect(calls, 4);
+  });
+  test('stale cache reports proven cause for 429, 5xx and timeout without guessing paused circuit', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var now = DateTime.utc(2043, 1, 1);
+    var mode = 'seed';
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        return switch (mode) {
+          'seed' => http.Response('{"items":[]}', 200),
+          '429' => http.Response('', 429),
+          '503' => http.Response('', 503),
+          'timeout' => throw TimeoutException('slow'),
+          _ => throw http.ClientException('offline'),
+        };
+      }),
+      prefs,
+      allowSharedFallback: false,
+      clock: () => now,
+    );
+    addTearDown(client.close);
+    final uriA = Uri.https('stale-reason-a.example', '/books');
+    final uriB = Uri.https('stale-reason-b.example', '/books');
+    final uriC = Uri.https('stale-reason-c.example', '/books');
+    final uriD = Uri.https('stale-reason-d.example', '/books');
+    for (final uri in [uriA, uriB, uriC, uriD]) {
+      expect((await client.get(uri)).statusCode, 200);
+    }
+    now = now.add(const Duration(days: 8));
+    mode = '429';
+    final stale429 = await client.get(uriA);
+    expect(stale429.headers['x-miau-stale'], 'true');
+    expect(stale429.headers['x-miau-stale-reason'], 'rate_limited');
+
+    mode = '503';
+    final stale503 = await client.get(uriB);
+    expect(stale503.headers['x-miau-stale'], 'true');
+    expect(stale503.headers['x-miau-stale-reason'], 'server_error');
+
+    mode = 'timeout';
+    final staleTimeout = await client.get(uriC);
+    expect(staleTimeout.headers['x-miau-stale'], 'true');
+    expect(staleTimeout.headers['x-miau-stale-reason'], 'timeout');
+
+    mode = 'offline';
+    final staleOffline = await client.get(uriD);
+    expect(staleOffline.headers['x-miau-stale'], 'true');
+    expect(staleOffline.headers['x-miau-stale-reason'], isNull);
   });
   test('malformed cache entry is replaced by a valid response', () async {
     SharedPreferences.setMockInitialValues({});

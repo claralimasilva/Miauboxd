@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Em **Buscar capas de livros**, as falhas temporárias agora informam qual fonte falhou e a causa comprovada — limite de consultas (429), tempo esgotado, resposta indisponível (5xx) ou indisponível — mantendo as sugestões já obtidas e os dados salvos em cache sem consultas extras.
+
 - Em **Buscar**, os filtros de gênero e ano seguem a categoria, o novo filtro Status permite localizar obras pelo andamento e Duração máxima aparece só para filmes, séries e animes. Os cards têm capas e ações alinhadas e uma legenda explica Favoritar e Fixar no Início.
 
 - Em **Revisar capa**, os quatro botões ficam alinhados ao centro, um por linha, com a mesma largura e borda também em Ignorar sugestão.

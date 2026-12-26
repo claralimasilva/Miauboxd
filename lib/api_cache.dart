@@ -1,3 +1,4 @@
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 
 import 'http_date.dart';
@@ -266,16 +267,20 @@ class ApiCacheClient extends http.BaseClient {
   static bool isNotFound(http.Response response, {required bool shared}) =>
       _outcome(response, shared: shared) == ResponseOutcome.notFound;
 
-  http.Response _cached(Map<String, dynamic> value, {bool stale = false}) =>
-      http.Response(
-        value['body'] as String,
-        value['status'] is int ? value['status'] as int : 200,
-        headers: {
-          'content-type': 'application/json; charset=utf-8',
-          if (stale) 'x-miau-stale': 'true',
-          'x-miau-cache-time': '${value['time']}',
-        },
-      );
+  http.Response _cached(
+    Map<String, dynamic> value, {
+    bool stale = false,
+    String? staleReason,
+  }) => http.Response(
+    value['body'] as String,
+    value['status'] is int ? value['status'] as int : 200,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      if (stale) 'x-miau-stale': 'true',
+      if (stale && staleReason != null) 'x-miau-stale-reason': staleReason,
+      'x-miau-cache-time': '${value['time']}',
+    },
+  );
 
   Future<void> _store(
     String key,
@@ -450,6 +455,18 @@ class ApiCacheClient extends http.BaseClient {
     final host = request.url.host;
     // A shared quota must not block a user's own API key, or vice versa.
     final budgetHost = shared == null ? host : 'miau-catalog:$host';
+    String? staleReasonForResponse(http.Response response) {
+      if (response.statusCode == 429 ||
+          _outcome(response, shared: shared != null) ==
+              ResponseOutcome.rateLimited) {
+        return 'rate_limited';
+      }
+      if (response.statusCode >= 500 && response.statusCode <= 599) {
+        return 'server_error';
+      }
+      return null;
+    }
+
     Future<http.Response> fallback(http.Response original) async {
       final uri = request.method == 'GET' && shared == null && _budget(host) > 0
           ? personalCatalogFallback(request.url, enabled: allowSharedFallback)
@@ -471,14 +488,20 @@ class ApiCacheClient extends http.BaseClient {
           _checkCancelled();
         }
       }
-      return stale != null ? _cached(stale, stale: true) : original;
+      return stale != null
+          ? _cached(
+              stale,
+              stale: true,
+              staleReason: staleReasonForResponse(original),
+            )
+          : original;
     }
 
     _checkCancelled();
     if (_paused(budgetHost)) {
       return stale != null
           ? _cached(stale, stale: true)
-          : http.Response('', 503);
+          : http.Response('', 503, headers: {'x-miau-circuit-paused': '1'});
     }
     if (_blocked(budgetHost)) {
       return fallback(http.Response('', 429));
@@ -506,7 +529,7 @@ class ApiCacheClient extends http.BaseClient {
     if (_paused(budgetHost)) {
       return stale != null
           ? _cached(stale, stale: true)
-          : http.Response('', 503);
+          : http.Response('', 503, headers: {'x-miau-circuit-paused': '1'});
     }
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
@@ -570,14 +593,24 @@ class ApiCacheClient extends http.BaseClient {
             await _store(key, response, generation);
           }
         } else if (stale != null && outcome.canUseStale) {
-          return _cached(stale, stale: true);
+          return _cached(
+            stale,
+            stale: true,
+            staleReason: staleReasonForResponse(response),
+          );
         }
         return response;
-      } catch (_) {
+      } catch (error) {
         _checkCancelled();
         failed = true;
         _recordFailure(budgetHost);
-        if (stale != null) return _cached(stale, stale: true);
+        if (stale != null) {
+          return _cached(
+            stale,
+            stale: true,
+            staleReason: error is TimeoutException ? 'timeout' : null,
+          );
+        }
         rethrow;
       } finally {
         ApiDiagnostics.network(host, timer.elapsed, failed: failed);
