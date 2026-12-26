@@ -83,7 +83,9 @@ void main() {
     expect(chosen(tester, words), TextAlign.start);
   });
 
-  testWidgets('narrow viewport, large text and RTL stay natural', (tester) async {
+  testWidgets('narrow viewport, large text and RTL stay natural', (
+    tester,
+  ) async {
     await show(tester, text, 150);
     expect(chosen(tester, text), TextAlign.start);
     await show(tester, text, widthOf(phrase) + 1, scaler: TextScaler.linear(2));

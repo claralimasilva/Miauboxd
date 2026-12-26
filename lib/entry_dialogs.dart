@@ -1681,12 +1681,13 @@ class _EntryDialogState extends State<EntryDialog> {
         synopsis.text.trim().isEmpty ? 'Sinopse indisponível.' : synopsis.text,
         // Match the dialog's horizontal insets, content padding, and wide row.
         // The LayoutBuilder is outside the intrinsically sized AlertDialog.
-        availableWidth: min(
-          wide ? 900.0 : 560.0,
-          constraints.maxWidth -
-              MediaQuery.viewInsetsOf(context).horizontal -
-              32,
-        ) -
+        availableWidth:
+            min(
+              wide ? 900.0 : 560.0,
+              constraints.maxWidth -
+                  MediaQuery.viewInsetsOf(context).horizontal -
+                  32,
+            ) -
             32 -
             (wide && currentEntry != null ? 274 : 0),
       ),
@@ -2280,7 +2281,6 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 }
 
-
 /// Justify the work synopsis only when Flutter's actual glyph gaps stay close
 /// to their naturally aligned widths. Never change the text or its breaks.
 class AdaptiveSynopsisText extends StatelessWidget {
@@ -2320,7 +2320,8 @@ class AdaptiveSynopsisText extends StatelessWidget {
         !RegExp(
           r'[\u0590-\u08ff\u200e\u200f\u202a-\u202e\u2066-\u2069\ufb1d-\ufefc]',
         ).hasMatch(text);
-    final align = mayJustify &&
+    final align =
+        mayJustify &&
             _modestJustification(
               style,
               direction,
