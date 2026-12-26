@@ -24,7 +24,10 @@ class _ImmediateBookCharts extends BookCatalog {
   final void Function()? onBookRequest;
 
   @override
-  Future<List<BookEdition>> discover(BookDiscovery chart, {int page = 1}) async {
+  Future<List<BookEdition>> discover(
+    BookDiscovery chart, {
+    int page = 1,
+  }) async {
     onBookRequest?.call();
     return [];
   }
