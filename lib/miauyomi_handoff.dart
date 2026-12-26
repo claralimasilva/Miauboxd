@@ -88,26 +88,25 @@ enum MiauyomiDispatchResult {
   launchFailed,
 }
 
-const miauyomiOfficialDownload =
-    'https://miauyomi.vercel.app/';
+const miauyomiOfficialDownload = 'https://miauyomi.vercel.app/';
 
 bool miauyomiCanOfferDownload(MiauyomiDispatchResult result) =>
     result == MiauyomiDispatchResult.notFound ||
     result == MiauyomiDispatchResult.updateRequired;
 
-String miauyomiDispatchMessage(MiauyomiDispatchResult result) => switch (result) {
+String miauyomiDispatchMessage(
+  MiauyomiDispatchResult result,
+) => switch (result) {
   MiauyomiDispatchResult.notFound =>
     'O Android não encontrou o Miauyomi oficial instalado.',
   MiauyomiDispatchResult.updateRequired =>
     'Sua versão do Miauyomi precisa ser atualizada para 2.0.6 ou superior.',
   MiauyomiDispatchResult.untrusted =>
     'Não foi possível verificar a assinatura oficial do Miauyomi instalado.',
-  MiauyomiDispatchResult.routeUnavailable =>
-    'O Miauyomi foi encontrado, mas a tela de busca não está disponível. Abra o app e tente novamente.',
+  MiauyomiDispatchResult.routeUnavailable => 'O Miauyomi foi encontrado, mas a tela de busca não está disponível. Abra o app e tente novamente.',
   MiauyomiDispatchResult.invalidRequest =>
     'O nome da obra não pode ser enviado para a busca.',
-  MiauyomiDispatchResult.launchFailed =>
-    'O Android não conseguiu abrir a busca no Miauyomi. Abra o app e tente novamente.',
+  MiauyomiDispatchResult.launchFailed => 'O Android não conseguiu abrir a busca no Miauyomi. Abra o app e tente novamente.',
   MiauyomiDispatchResult.dispatched => '',
 };
 
@@ -181,7 +180,9 @@ Future<void> showMiauyomiDispatchFailure(
       ],
     ),
   );
-  if (!context.mounted || download != true || !miauyomiCanOfferDownload(result)) {
+  if (!context.mounted ||
+      download != true ||
+      !miauyomiCanOfferDownload(result)) {
     return;
   }
   // The user explicitly chose the official fixed download page. No work name,
@@ -189,8 +190,9 @@ Future<void> showMiauyomiDispatchFailure(
   bool opened = false;
   try {
     final uri = Uri.parse(miauyomiOfficialDownload);
-    opened = await (openDownload?.call(uri) ??
-        launchUrl(uri, mode: LaunchMode.externalApplication));
+    opened =
+        await (openDownload?.call(uri) ??
+            launchUrl(uri, mode: LaunchMode.externalApplication));
   } catch (_) {
     // Keep the error visible in the same modal.
   }
@@ -199,7 +201,9 @@ Future<void> showMiauyomiDispatchFailure(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Página de download indisponível'),
-        content: const Text('Não foi possível abrir a página oficial. Tente novamente mais tarde.'),
+        content: const Text(
+          'Não foi possível abrir a página oficial. Tente novamente mais tarde.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),

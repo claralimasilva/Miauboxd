@@ -61,8 +61,8 @@ void main() {
       if (width == 360) {
         // Exercise the relocated action, not just its position in the tree.
         const channel = MethodChannel('com.clara.miauboxd/app');
-        final messenger = TestDefaultBinaryMessengerBinding
-            .instance.defaultBinaryMessenger;
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         final calls = <MethodCall>[];
         messenger.setMockMethodCallHandler(channel, (call) async {
           if (call.method != 'openMiauyomi') return null;
@@ -114,6 +114,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Anexar ebook'), findsOneWidget);
     expect(find.byKey(const ValueKey('miauyomi-handoff')), findsNothing);
-    expect(find.byKey(const ValueKey('entry-comic-reading-actions')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('entry-comic-reading-actions')),
+      findsNothing,
+    );
   });
 }
