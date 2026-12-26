@@ -39,3 +39,5 @@ The fixture exercises EpubReadingPage directly with a synthetic long chapter,
 real gestures, reflow and effective accessibility scale. The geometry harness
 from the isolated reference e578602 is included separately. No CI result or
 physical proof is claimed for this candidate.
+
+Correction candidate after CI failures: the outer clip is explicitly repainted after programmatic scroll jumps; numerical tolerance is limited to 0.01 logical pixel, actual rendered glyph boxes provide the fallback anchor where hit-tested carets are ambiguous, and candidate-only chrome is constrained in very short viewports with independently reachable controls. The lazy geometry harness remeasures the same anchor after sliver layout corrections. No character-count page fit or production enablement was introduced. Run the full real-widget fixture again before any promotion; no result is claimed until the new CI passes.

@@ -68,7 +68,7 @@ class _TestViewportState extends State<_TestViewport> {
 
   EpubNativeFlowAnchor? get firstVisible {
     for (final line in lines) {
-      if (line.bottom > 0.0001 && line.top < viewport.size.height) {
+      if (line.bottom > epubNativeGeometryEpsilon && line.top < viewport.size.height) {
         return line.anchor;
       }
     }
@@ -85,6 +85,21 @@ class _TestViewportState extends State<_TestViewport> {
       ),
     );
     scroll.jumpTo(offset);
+  }
+
+  Future<void> alignTo(EpubNativeFlowAnchor anchor, WidgetTester tester) async {
+    // A lazy sliver may correct estimated extents when a new item mounts.
+    // Re-measure the same anchor after layout and align its actual line.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final target = locateEpubNativeLine(lines, anchor);
+      expect(target, isNotNull);
+      if (target!.top.abs() <= epubNativeGeometryEpsilon) return;
+      jumpTo(target);
+      await tester.pumpAndSettle();
+    }
+    final target = locateEpubNativeLine(lines, anchor);
+    expect(target, isNotNull);
+    expect(target!.top.abs(), lessThanOrEqualTo(epubNativeGeometryEpsilon));
   }
 
   @override
@@ -170,7 +185,7 @@ void main() {
       final sheet = planEpubNativeSheet(relative, viewportHeight);
       expect(sheet.unavailable, isFalse);
       for (final line in relative) {
-        if (line.top >= -0.0001 && line.bottom <= sheet.clipBottom + 0.0001) {
+        if (line.top >= -epubNativeGeometryEpsilon && line.bottom <= sheet.clipBottom + epubNativeGeometryEpsilon) {
           visible.add(line.anchor!.utf16);
         }
       }
@@ -179,6 +194,19 @@ void main() {
       offset += sheet.next!.top;
     }
     expect(visible, [0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  test('subpixel transform noise does not merge real neighboring lines', () {
+    final sheet = planEpubNativeSheet([
+      line(0, -0.004, 20.001),
+      line(1, 20.0, 40),
+      line(2, 40.001, 60),
+    ], 42);
+    expect(sheet.unavailable, isFalse);
+    expect(sheet.next!.anchor, line(2, 40.001, 60).anchor);
+    expect(sheet.clipBottom, closeTo(40.001, 0.0001));
+    // A substantive overlap still cannot be split safely.
+    expect(planEpubNativeSheet([line(0, 0, 20.5), line(1, 20, 40)], 42).unavailable, isTrue);
   });
 
   test('an impossible viewport is distinct from an unknown layout', () {
@@ -228,7 +256,7 @@ void main() {
           allMeasured.addAll(measured.map((line) => line.anchor!));
           final visibleLines = measured.where(
             (line) =>
-                line.top >= -0.0001 && line.bottom <= sheet.clipBottom + 0.0001,
+                line.top >= -epubNativeGeometryEpsilon && line.bottom <= sheet.clipBottom + epubNativeGeometryEpsilon,
           );
           expect(visibleLines, isNotEmpty);
           for (final line in visibleLines) {
@@ -247,6 +275,7 @@ void main() {
           final prior = starts.last;
           state.jumpTo(next);
           await tester.pumpAndSettle();
+          await state.alignTo(next.anchor!, tester);
           expect(state.firstVisible, next.anchor);
           // Same layout, backward and forward use the measured source line.
           // The two sections fit in the lazy cache for adjacent sheets.
@@ -254,11 +283,13 @@ void main() {
           expect(preceding, isNotNull);
           state.jumpTo(preceding!);
           await tester.pumpAndSettle();
+          await state.alignTo(prior, tester);
           expect(state.firstVisible, prior);
           final forward = locateEpubNativeLine(state.lines, next.anchor!);
           expect(forward, isNotNull);
           state.jumpTo(forward!);
           await tester.pumpAndSettle();
+          await state.alignTo(next.anchor!, tester);
           expect(state.firstVisible, next.anchor);
         }
         expect(finished, isTrue);
@@ -339,6 +370,7 @@ void main() {
       expect(wrapped.utf16, lessThanOrEqualTo(source.utf16));
       state.jumpTo(target);
       await tester.pumpAndSettle();
+      await state.alignTo(wrapped, tester);
       expect(state.firstVisible, wrapped);
       expect(state.sheet.unavailable, isFalse);
     },

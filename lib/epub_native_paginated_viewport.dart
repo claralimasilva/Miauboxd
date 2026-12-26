@@ -28,7 +28,7 @@ class _Layout {
 
   int? indexAt(double offset) {
     final index = sheets.indexWhere(
-      (sheet) => (sheet.offset - offset).abs() < .5,
+      (sheet) => (sheet.offset - offset).abs() <= epubNativeGeometryEpsilon,
     );
     return index < 0 ? null : index;
   }
@@ -37,7 +37,7 @@ class _Layout {
     final line = locateEpubNativeLine(lines, anchor);
     if (line == null) return null;
     for (var i = sheets.length - 1; i >= 0; i--) {
-      if (sheets[i].offset <= line.top + .5) return i;
+      if (sheets[i].offset <= line.top + epubNativeGeometryEpsilon) return i;
     }
     return null;
   }
@@ -214,7 +214,8 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
   }
 
   void _reportSheet(_Layout layout, int index) {
-    final aligned = (_scroll.offset - layout.sheets[index].offset).abs() < .5;
+    final aligned = (_scroll.offset - layout.sheets[index].offset).abs() <=
+        epubNativeGeometryEpsilon;
     _report((
       hasPrevious: index > 0 || !aligned,
       hasNext: index < layout.sheets.length - 1 || !aligned,
@@ -233,6 +234,10 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
     _jumping = true;
     try {
       _scroll.jumpTo(offset);
+      // The inner scroll viewport is a repaint boundary. Its movement does
+      // not guarantee a new paint of the outer whole-line clip.
+      _clip?.markNeedsPaint();
+      WidgetsBinding.instance.ensureVisualUpdate();
     } finally {
       _jumping = false;
     }
@@ -248,6 +253,7 @@ class EpubNativePagedSectionState extends State<EpubNativePagedSection> {
     // Scroll notifications describe the real viewport; sample after paint.
     // Layout-only dimension changes do not replace the last proved marker.
     if (notice is ScrollUpdateNotification || notice is ScrollEndNotification) {
+      _clip?.markNeedsPaint();
       _fallbackCapturePending = true;
       _scheduleRefresh();
     }
@@ -442,7 +448,7 @@ class EpubNativePageClipBox extends RenderProxyBox {
   EpubNativeFlowAnchor? get visibleSourceLine {
     final top = offset();
     for (final line in _measureLines()) {
-      if (line.bottom > top + .0001 && line.top < top + size.height) {
+      if (line.bottom > top + epubNativeGeometryEpsilon && line.top < top + size.height) {
         return line.anchor;
       }
     }
@@ -466,12 +472,12 @@ class EpubNativePageClipBox extends RenderProxyBox {
           .toList();
       final plan = planEpubNativeSheet(relative, size.height);
       if (plan.unavailable) return null;
-      final first = relative.firstWhere((line) => line.bottom > .0001);
+      final first = relative.firstWhere((line) => line.bottom > epubNativeGeometryEpsilon);
       if (first.anchor == null) return null;
       sheets.add(_Sheet(start, plan.clipBottom, first.anchor!));
       final next = plan.next;
       if (next == null) return _Layout(lines, sheets);
-      if (next.top <= .0001) return null;
+      if (next.top <= epubNativeGeometryEpsilon) return null;
       start += next.top;
     }
     return null;
@@ -489,8 +495,8 @@ class EpubNativePageClipBox extends RenderProxyBox {
         : measuredLines
               .where(
                 (line) =>
-                    line.top >= sheet.offset - .0001 &&
-                    line.bottom <= sheet.offset + sheet.clipBottom + .0001,
+                    line.top >= sheet.offset - epubNativeGeometryEpsilon &&
+                    line.bottom <= sheet.offset + sheet.clipBottom + epubNativeGeometryEpsilon,
               )
               .toList();
     // Reflow may leave the old offset between sheets for one frame. Suppress

@@ -3855,8 +3855,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     BuildContext context, {
     required bool top,
     required Widget child,
+    double? maxHeight,
   }) {
     final reduced = MediaQuery.disableAnimationsOf(context);
+    // Native-candidate chrome may exceed a tiny accessible landscape viewport.
+    // Keep the controls reachable in their own scroll area, not in the body.
+    if (maxHeight != null) {
+      child = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SingleChildScrollView(child: child),
+      );
+    }
     return TweenAnimationBuilder<double>(
       key: ValueKey(top ? 'epub-chrome-header' : 'epub-chrome-footer'),
       tween: Tween<double>(begin: 0, end: _controlsVisible ? 1 : 0),
@@ -3908,6 +3917,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               _animatedReadingBar(
                 context,
                 top: true,
+                maxHeight: _nativePageFit && viewport.maxHeight < 360
+                    ? viewport.maxHeight * .3
+                    : null,
                 child: Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,
@@ -3987,6 +3999,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               _animatedReadingBar(
                 context,
                 top: false,
+                maxHeight: _nativePageFit && viewport.maxHeight < 360
+                    ? viewport.maxHeight * .3
+                    : null,
                 child: Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,

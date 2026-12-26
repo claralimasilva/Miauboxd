@@ -25,7 +25,10 @@ typedef EpubNativeSheet = ({
   bool oversized,
 });
 
-const _epsilon = 0.0001;
+// Render transforms/line boxes can differ by tiny floating-point amounts at
+// large offsets. One hundredth of a logical pixel is below a painted pixel.
+const epubNativeGeometryEpsilon = 0.01;
+const _epsilon = epubNativeGeometryEpsilon;
 
 /// The beginning of the first line not fitting the viewport is the beginning
 /// of the next sheet. Gaps between text blocks never count as another sheet.
@@ -100,7 +103,8 @@ EpubNativeSheet planEpubNativeSheet(
   return (clipBottom: limit, next: null, unavailable: !seen, oversized: false);
 }
 
-bool _overlaps(ui.Rect a, ui.Rect b) => a.top < b.bottom && b.top < a.bottom;
+bool _overlaps(ui.Rect a, ui.Rect b) =>
+    a.top < b.bottom - _epsilon && b.top < a.bottom - _epsilon;
 
 List<ui.Rect> _paragraphBands(RenderParagraph paragraph, String text) {
   final boxes = paragraph.getBoxesForSelection(
@@ -157,7 +161,12 @@ int? _lineOffset(RenderParagraph paragraph, String text, ui.Rect band) {
       boxHeightStyle: ui.BoxHeightStyle.max,
     );
     return boxes.isNotEmpty &&
-        boxes.every((box) => _overlaps(band, box.toRect()));
+        boxes.every((box) {
+          final rect = box.toRect();
+          return _overlaps(band, rect) &&
+              rect.top >= band.top - _epsilon &&
+              rect.bottom <= band.bottom + _epsilon;
+        });
   }
 
   int? candidate;
@@ -169,6 +178,16 @@ int? _lineOffset(RenderParagraph paragraph, String text, ui.Rect band) {
     }
     if (inBand(offset) && (candidate == null || offset < candidate)) {
       candidate = offset;
+    }
+  }
+  // Carets on a wrapped boundary can resolve to a neighboring line. Fall
+  // back to the rendered glyph selections, not an invented character page.
+  if (candidate == null) {
+    for (var offset = 0; offset < text.length; offset = _runeEnd(text, offset)) {
+      if (inBand(offset)) {
+        candidate = offset;
+        break;
+      }
     }
   }
   if (candidate == null) return null;
@@ -237,7 +256,7 @@ List<EpubNativeLine> measureEpubNativeLines(
   // Splitting overlapping lines into different sheets would cut one of them.
   final merged = <EpubNativeLine>[];
   for (final line in result) {
-    if (merged.isNotEmpty && line.top < merged.last.bottom) {
+    if (merged.isNotEmpty && line.top < merged.last.bottom - _epsilon) {
       final before = merged.removeLast();
       merged.add((
         // The whole overlapping band can be clipped safely, but an exact
