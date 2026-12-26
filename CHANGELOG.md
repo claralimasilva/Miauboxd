@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Preparação do leitor de quadrinhos: validação local de capítulos em ZIP ou CBZ com páginas JPEG, PNG ou WebP estáticas. A importação ainda não está disponível na interface.
+
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
