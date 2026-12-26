@@ -88,8 +88,9 @@ Future<MediaEntry?> showMangaHandoffChoice({
       for (final entry in matches)
         SimpleDialogOption(
           onPressed: () {
-            if (revision.value == owner && active())
+            if (revision.value == owner && active()) {
               Navigator.pop(context, entry);
+            }
           },
           child: Text(
             [
