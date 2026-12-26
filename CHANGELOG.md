@@ -2,6 +2,8 @@
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
 
+- Em **Buscar capas de livros**, as falhas temporárias agora informam qual fonte falhou e a causa comprovada — limite de consultas (429), tempo esgotado, resposta indisponível (5xx) ou indisponível — mantendo as sugestões já obtidas e os dados salvos em cache sem consultas extras.
+
 - Em **Descobrir**, ao escolher uma categoria de obra, os resultados aparecem em uma grade vertical e Carregar mais acrescenta novas linhas embaixo. Na visão Todos, as prateleiras continuam compactas no celular e deslizam até as novidades ao carregar mais. Mangás, manhwas e manhuas consultam o país de origem no AniList com paginação própria; ao navegar em Quadrinhos, Carregar mais acompanha a disponibilidade da fonte, sem parar na quinta página. O texto de créditos fica separado das capas.
 
 - Em **Buscar**, os filtros de gênero e ano seguem a categoria, o novo filtro Status permite localizar obras pelo andamento e Duração máxima aparece só para filmes, séries e animes. Os cards têm capas e ações alinhadas e uma legenda explica Favoritar e Fixar no Início.

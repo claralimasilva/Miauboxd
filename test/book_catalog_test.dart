@@ -253,7 +253,30 @@ void main() {
       expect(await kindFor(MockClient((_) async => json({}, 404))), isNull);
       expect(await kindFor(MockClient((_) async => json({}))), isNull);
       expect(reports, hasLength(3));
+      expect(
+        classifyCoverHttpFailure(
+          503,
+          headers: const {'x-miau-circuit-paused': '1'},
+        ),
+        BookCoverFailureKind.other,
+      );
       expect(classifyCoverHttpFailure(400), BookCoverFailureKind.other);
+      expect(classifyCoverHttpFailure(429), BookCoverFailureKind.rateLimited);
+      expect(
+        classifyCoverHttpFailure(
+          429,
+          headers: const {'x-miau-local-quota': '1'},
+        ),
+        BookCoverFailureKind.localQuota,
+      );
+      expect(
+        classifyCoverStaleReason('local_quota'),
+        BookCoverFailureKind.localQuota,
+      );
+      expect(
+        classifyCoverStaleReason('quota_limited'),
+        BookCoverFailureKind.quotaLimited,
+      );
     },
   );
 
@@ -281,6 +304,7 @@ void main() {
     () async {
       var partial = 0;
       Set<BookCoverFailureKind>? reasons;
+      Set<BookCoverProviderFailure>? providerFailures;
       final catalog = BookCatalog(
         MockClient((request) async {
           if (request.url.host == 'www.googleapis.com') {
@@ -301,16 +325,24 @@ void main() {
           language: 'pt',
           onPartialAvailability: () => partial++,
           onFailureKinds: (value) => reasons = value,
+          onProviderFailures: (value) => providerFailures = value,
         ),
         isEmpty,
       );
       expect(partial, 1);
       expect(reasons, {BookCoverFailureKind.timeout});
+      expect(providerFailures, {
+        const BookCoverProviderFailure(
+          provider: 'Google Books',
+          kind: BookCoverFailureKind.timeout,
+        ),
+      });
     },
   );
 
-  test('mixed partial reports all reasons once', () async {
+  test('mixed partial reports all sources and reasons once', () async {
     Set<BookCoverFailureKind>? reasons;
+    Set<BookCoverProviderFailure>? providerFailures;
     var partial = 0, reports = 0;
     final catalog = BookCatalog(
       MockClient((request) async {
@@ -330,6 +362,7 @@ void main() {
           reasons = value;
           reports++;
         },
+        onProviderFailures: (value) => providerFailures = value,
       ),
       isEmpty,
     );
@@ -339,36 +372,212 @@ void main() {
       BookCoverFailureKind.rateLimited,
       BookCoverFailureKind.serverError,
     });
+    expect(providerFailures, {
+      const BookCoverProviderFailure(
+        provider: 'Google Books',
+        kind: BookCoverFailureKind.rateLimited,
+      ),
+      const BookCoverProviderFailure(
+        provider: 'Open Library',
+        kind: BookCoverFailureKind.serverError,
+      ),
+    });
   });
 
-  test(
-    'stale response has generic reason without guessing HTTP status',
-    () async {
-      Set<BookCoverFailureKind>? reasons;
-      final catalog = BookCatalog(
-        MockClient(
-          (_) async =>
-              http.Response('{}', 200, headers: {'x-miau-stale': 'true'}),
+  test('stale response without proven cause stays generic without guessing HTTP status', () async {
+    Set<BookCoverFailureKind>? reasons;
+    Set<BookCoverProviderFailure>? providerFailures;
+    final catalog = BookCatalog(
+      MockClient(
+        (_) async =>
+            http.Response('{}', 200, headers: {'x-miau-stale': 'true'}),
+      ),
+    );
+    await expectLater(
+      catalog.recoverCoverWithStatus(
+        title: 'A Maré',
+        author: 'Ana Silva',
+        isbn: '',
+        onFailureKinds: (value) => reasons = value,
+        onProviderFailures: (value) => providerFailures = value,
+      ),
+      throwsA(
+        isA<BookCoverLookupUnavailable>()
+            .having((error) => error.kind, 'kind', BookCoverFailureKind.other)
+            .having(
+              (error) => error.failures,
+              'failures',
+              contains(
+                const BookCoverProviderFailure(
+                  provider: 'Google Books',
+                  kind: BookCoverFailureKind.other,
+                ),
+              ),
+            ),
+      ),
+    );
+    expect(reasons, {BookCoverFailureKind.other});
+    expect(
+      providerFailures,
+      contains(
+        const BookCoverProviderFailure(
+          provider: 'Google Books',
+          kind: BookCoverFailureKind.other,
         ),
-      );
-      await expectLater(
-        catalog.recoverCoverWithStatus(
-          title: 'A Maré',
-          author: 'Ana Silva',
-          isbn: '',
-          onFailureKinds: (value) => reasons = value,
-        ),
-        throwsA(
-          isA<BookCoverLookupUnavailable>().having(
-            (error) => error.kind,
-            'kind',
-            BookCoverFailureKind.other,
-          ),
-        ),
-      );
-      expect(reasons, {BookCoverFailureKind.other});
-    },
-  );
+      ),
+    );
+  });
+
+  test('stale cache preserves covers and suggestions while reporting proven cause when empty', () async {
+    var googleCalls = 0;
+    final withStaleCover = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          googleCalls++;
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'items': [
+                  {
+                    'id': 'stale-1',
+                    'volumeInfo': {
+                      'title': 'A Maré',
+                      'authors': ['Ana Silva'],
+                      'language': 'pt',
+                      'imageLinks': {
+                        'thumbnail':
+                            'https://books.google.com/books/content?id=stale-1',
+                      },
+                    },
+                  },
+                ],
+              }),
+            ),
+            200,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'x-miau-stale': 'true',
+              'x-miau-stale-reason': 'rate_limited',
+            },
+          );
+        }
+        return json({'docs': []});
+      }),
+    );
+    expect(
+      await withStaleCover.recoverCoverWithStatus(
+        title: 'A Maré',
+        author: 'Ana Silva',
+        isbn: '',
+        onProviderFailures: (_) =>
+            fail('Resolved stale cover must not report failure'),
+      ),
+      'https://books.google.com/books/content?id=stale-1',
+    );
+    // No extra pt-restricted call against the rate-limited host.
+    expect(googleCalls, 1);
+
+    List<BookEdition>? suggestions;
+    final withStaleSuggestions = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'items': [
+                  {
+                    'id': 'stale-a',
+                    'volumeInfo': {
+                      'title': 'A Maré',
+                      'authors': ['Ana Silva'],
+                      'language': 'pt',
+                      'industryIdentifiers': [
+                        {'type': 'ISBN_13', 'identifier': '9780000000001'},
+                      ],
+                      'imageLinks': {
+                        'thumbnail':
+                            'https://books.google.com/books/content?id=stale-a',
+                      },
+                    },
+                  },
+                  {
+                    'id': 'stale-b',
+                    'volumeInfo': {
+                      'title': 'A Maré',
+                      'authors': ['Ana Silva'],
+                      'language': 'pt',
+                      'industryIdentifiers': [
+                        {'type': 'ISBN_13', 'identifier': '9780000000002'},
+                      ],
+                      'imageLinks': {
+                        'thumbnail':
+                            'https://books.google.com/books/content?id=stale-b',
+                      },
+                    },
+                  },
+                ],
+              }),
+            ),
+            200,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'x-miau-stale': 'true',
+              'x-miau-stale-reason': 'server_error',
+            },
+          );
+        }
+        return json({}, 503);
+      }),
+    );
+    expect(
+      await withStaleSuggestions.recoverCoverWithStatus(
+        title: 'A Maré',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        onCandidates: (rows) => suggestions = rows,
+        onPartialAvailability: () =>
+            fail('Preserved suggestions go to review, not partial failure'),
+        onProviderFailures: (_) =>
+            fail('Preserved suggestions must not be discarded as failures'),
+      ),
+      isEmpty,
+    );
+    expect(suggestions, hasLength(2));
+
+    Set<BookCoverProviderFailure>? emptyStaleFailures;
+    final withEmptyStale = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return http.Response(
+            '{"items":[]}',
+            200,
+            headers: {
+              'x-miau-stale': 'true',
+              'x-miau-stale-reason': 'rate_limited',
+            },
+          );
+        }
+        return json({'docs': []});
+      }),
+    );
+    expect(
+      await withEmptyStale.recoverCoverWithStatus(
+        title: 'A Maré',
+        author: 'Ana Silva',
+        isbn: '',
+        language: 'pt',
+        onProviderFailures: (value) => emptyStaleFailures = value,
+      ),
+      isEmpty,
+    );
+    expect(emptyStaleFailures, {
+      const BookCoverProviderFailure(
+        provider: 'Google Books',
+        kind: BookCoverFailureKind.rateLimited,
+      ),
+    });
+  });
 
   test('an exact Apple Books match can recover after Google 429', () async {
     final catalog = BookCatalog(
@@ -396,6 +605,8 @@ void main() {
         author: 'Ana Silva',
         isbn: '',
         onFailureKinds: (_) => fail('A cover resolved despite provider error'),
+        onProviderFailures: (_) =>
+            fail('A cover resolved despite provider error'),
       ),
       'https://is1-ssl.mzstatic.com/image/thumb/a.jpg',
     );

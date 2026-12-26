@@ -85,6 +85,7 @@ abstract final class CloudDigestCache {
         ..add(e.steamAchievements)
         ..add(e.steamLastPlayed);
       all(e.externalIds);
+      all(e.comicCatalogTitles);
       all(e.genres);
       all(e.platforms);
       all(e.bookCharacters);

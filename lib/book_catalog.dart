@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import 'api_cache.dart';
@@ -61,21 +61,70 @@ class BookEdition {
 enum BookDiscovery { popular, trending, recent }
 
 /// Motivo de uma falha temporária na busca de capas (sem dados pessoais).
-enum BookCoverFailureKind { timeout, rateLimited, serverError, other }
+enum BookCoverFailureKind {
+  timeout,
+  rateLimited,
+  serverError,
+  other,
+  localQuota,
+  quotaLimited,
+}
+
+/// Falha temporária observada em uma fonte pública da busca de capas.
+@immutable
+class BookCoverProviderFailure {
+  const BookCoverProviderFailure({required this.provider, required this.kind});
+
+  final String provider;
+  final BookCoverFailureKind kind;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BookCoverProviderFailure &&
+      other.provider == provider &&
+      other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(provider, kind);
+}
 
 class BookCoverLookupUnavailable implements Exception {
-  const BookCoverLookupUnavailable([this.kind = BookCoverFailureKind.other]);
+  const BookCoverLookupUnavailable([
+    this.kind = BookCoverFailureKind.other,
+    this.failures = const {},
+  ]);
   final BookCoverFailureKind kind;
+  final Set<BookCoverProviderFailure> failures;
 }
 
 /// Classifica o status HTTP de uma falha. 404 é ausência de correspondência,
 /// não falha, e não passa por aqui.
 @visibleForTesting
-BookCoverFailureKind classifyCoverHttpFailure(int status) {
+BookCoverFailureKind classifyCoverHttpFailure(
+  int status, {
+  Map<String, String> headers = const {},
+}) {
+  if (headers['x-miau-circuit-paused'] == '1') {
+    return BookCoverFailureKind.other;
+  }
+  if (headers['x-miau-local-quota'] == '1') {
+    return BookCoverFailureKind.localQuota;
+  }
   if (status == 429) return BookCoverFailureKind.rateLimited;
   if (status >= 500 && status <= 599) return BookCoverFailureKind.serverError;
   return BookCoverFailureKind.other;
 }
+
+@visibleForTesting
+BookCoverFailureKind classifyCoverStaleReason(String? reason) =>
+    switch (reason) {
+      'rate_limited' => BookCoverFailureKind.rateLimited,
+      'local_quota' => BookCoverFailureKind.localQuota,
+      'quota_limited' => BookCoverFailureKind.quotaLimited,
+      'server_error' => BookCoverFailureKind.serverError,
+      'timeout' => BookCoverFailureKind.timeout,
+      _ => BookCoverFailureKind.other,
+    };
 
 /// Public metadata only. Call on a submitted search, not on every keystroke.
 class BookCatalog {
@@ -88,6 +137,27 @@ class BookCatalog {
     'api.mangadex.org',
     'api.mangaupdates.com',
   ];
+
+  static const coverRecoveryProviders = <String>[
+    'Google Books',
+    'Open Library',
+    'Apple Books',
+    'BAU',
+    'BrasilAPI',
+    'MangaDex',
+    'MangaUpdates',
+  ];
+
+  static String coverProviderForHost(String host) => switch (host) {
+    'www.googleapis.com' => 'Google Books',
+    'openlibrary.org' => 'Open Library',
+    'itunes.apple.com' => 'Apple Books',
+    'meta.kafka.com.br' => 'BAU',
+    'brasilapi.com.br' => 'BrasilAPI',
+    'api.mangadex.org' => 'MangaDex',
+    'api.mangaupdates.com' => 'MangaUpdates',
+    _ => '',
+  };
 
   BookCatalog(
     this._client, {
@@ -248,12 +318,15 @@ class BookCatalog {
     String language = '',
     void Function()? onPartialAvailability,
     void Function(Set<BookCoverFailureKind>)? onFailureKinds,
+    void Function(Set<BookCoverProviderFailure>)? onProviderFailures,
     void Function(List<BookEdition>)? onCandidates,
   }) async {
+    var hasCandidates = false;
     final attempt = (
       available: <String>{},
       failed: <String>{},
       kinds: <BookCoverFailureKind>[],
+      failures: <BookCoverProviderFailure>{},
     );
     final result = await runZoned(
       () => recoverCover(
@@ -265,19 +338,28 @@ class BookCatalog {
       zoneValues: {
         _coverAttempt: attempt,
         _coverLanguage: language,
-        _coverCandidates: onCandidates,
+        _coverCandidates: (List<BookEdition> editions) {
+          if (editions.isNotEmpty) hasCandidates = true;
+          onCandidates?.call(editions);
+        },
       },
     );
-    if (result.isEmpty && attempt.failed.isNotEmpty) {
-      onFailureKinds?.call(
-        Set<BookCoverFailureKind>.unmodifiable(
-          attempt.kinds.isEmpty
-              ? const {BookCoverFailureKind.other}
-              : attempt.kinds,
-        ),
+    if (result.isEmpty && !hasCandidates && attempt.failed.isNotEmpty) {
+      final kinds = Set<BookCoverFailureKind>.unmodifiable(
+        attempt.kinds.isEmpty
+            ? const {BookCoverFailureKind.other}
+            : attempt.kinds,
       );
+      final providerFailures = Set<BookCoverProviderFailure>.unmodifiable(
+        attempt.failures,
+      );
+      onFailureKinds?.call(kinds);
+      onProviderFailures?.call(providerFailures);
       if (attempt.available.isEmpty) {
-        throw BookCoverLookupUnavailable(_dominantFailure(attempt.kinds));
+        throw BookCoverLookupUnavailable(
+          _dominantFailure(attempt.kinds),
+          providerFailures,
+        );
       }
       onPartialAvailability?.call();
     }
@@ -289,6 +371,8 @@ class BookCatalog {
   ) {
     for (final k in const [
       BookCoverFailureKind.rateLimited,
+      BookCoverFailureKind.localQuota,
+      BookCoverFailureKind.quotaLimited,
       BookCoverFailureKind.serverError,
       BookCoverFailureKind.timeout,
     ]) {
@@ -495,8 +579,17 @@ class BookCatalog {
         // Imported books often do not specify a language. Search the
         // Portuguese catalog only when the broad search was inconclusive;
         // never repeat an unavailable provider just to try another query.
+        final attempt =
+            Zone.current[_coverAttempt]
+                as ({
+                  Set<String> available,
+                  Set<String> failed,
+                  List<BookCoverFailureKind> kinds,
+                  Set<BookCoverProviderFailure> failures,
+                })?;
         if (language.isEmpty &&
-            Zone.current[_coverAttempt] != null &&
+            attempt != null &&
+            !attempt.failed.contains('www.googleapis.com') &&
             google != null &&
             !candidates.any(
               (book) =>
@@ -740,9 +833,18 @@ class BookCatalog {
           .map((r) => _map(r['attributes']))
           .whereType<Map<String, dynamic>>()
           .toList();
+      final attempt =
+          Zone.current[_coverAttempt]
+              as ({
+                Set<String> available,
+                Set<String> failed,
+                List<BookCoverFailureKind> kinds,
+                Set<BookCoverProviderFailure> failures,
+              })?;
       // The expanded cover is usually the latest volume. Query the bounded
       // cover list only for a specific volume or when looking for PT-BR art.
-      if (volume != null || language == 'pt') {
+      if ((volume != null || language == 'pt') &&
+          !(attempt?.failed.contains('api.mangadex.org') ?? false)) {
         final byVolume = await _json(
           Uri.https('api.mangadex.org', '/cover', {
             'manga[]': id,
@@ -803,6 +905,17 @@ class BookCatalog {
       Uri.https('api.mangaupdates.com', '/v1/series/search'),
       body: {'search': _seriesSearchTitle(title), 'perpage': 5, 'page': 1},
     );
+    final attempt =
+        Zone.current[_coverAttempt]
+            as ({
+              Set<String> available,
+              Set<String> failed,
+              List<BookCoverFailureKind> kinds,
+              Set<BookCoverProviderFailure> failures,
+            })?;
+    if (attempt?.failed.contains('api.mangaupdates.com') ?? false) {
+      return const [];
+    }
     final records = _list(found?['results'])
         .map((r) => _map(_map(r)?['record']))
         .whereType<Map<String, dynamic>>()
@@ -907,7 +1020,19 @@ class BookCatalog {
           editions.any(
             (row) => _plausibleTitle(title, _text(_map(row)?['title'])),
           );
-      if (truncated && plausible && workId.isNotEmpty && remainingLookups > 0) {
+      final attempt =
+          Zone.current[_coverAttempt]
+              as ({
+                Set<String> available,
+                Set<String> failed,
+                List<BookCoverFailureKind> kinds,
+                Set<BookCoverProviderFailure> failures,
+              })?;
+      if (truncated &&
+          plausible &&
+          workId.isNotEmpty &&
+          remainingLookups > 0 &&
+          !(attempt?.failed.contains('openlibrary.org') ?? false)) {
         remainingLookups--;
         final full = await _json(
           Uri.https('openlibrary.org', '$workId/editions.json', {
@@ -1116,8 +1241,17 @@ class BookCatalog {
           final row = _map(open?['ISBN:$exact']);
           final fallback = _openEdition(row, exact);
           if (fallback != null) book = _detailsMerge(book, fallback);
+          final attempt =
+              Zone.current[_coverAttempt]
+                  as ({
+                    Set<String> available,
+                    Set<String> failed,
+                    List<BookCoverFailureKind> kinds,
+                    Set<BookCoverProviderFailure> failures,
+                  })?;
           final key = _text(row?['key']);
-          if (RegExp(r'^/books/OL\d{1,12}M$').hasMatch(key)) {
+          if (RegExp(r'^/books/OL\d{1,12}M$').hasMatch(key) &&
+              !(attempt?.failed.contains('openlibrary.org') ?? false)) {
             final edition = await _json(
               Uri.https('openlibrary.org', '$key.json'),
             );
@@ -1141,7 +1275,16 @@ class BookCatalog {
         );
         if (_text(google?['id']) == googleId) book = _google(google);
       }
-      if (work.isNotEmpty) {
+      final attempt =
+          Zone.current[_coverAttempt]
+              as ({
+                Set<String> available,
+                Set<String> failed,
+                List<BookCoverFailureKind> kinds,
+                Set<BookCoverProviderFailure> failures,
+              })?;
+      if (work.isNotEmpty &&
+          !(attempt?.failed.contains('openlibrary.org') ?? false)) {
         final row = await _json(Uri.https('openlibrary.org', '$work.json'));
         if (_text(row?['key']) == work) {
           final description = row?['description'];
@@ -1561,7 +1704,20 @@ class BookCatalog {
               Set<String> available,
               Set<String> failed,
               List<BookCoverFailureKind> kinds,
+              Set<BookCoverProviderFailure> failures,
             })?;
+    void recordFailure(BookCoverFailureKind kind) {
+      if (attempt == null) return;
+      attempt.failed.add(uri.host);
+      attempt.kinds.add(kind);
+      final provider = coverProviderForHost(uri.host);
+      if (provider.isNotEmpty) {
+        attempt.failures.add(
+          BookCoverProviderFailure(provider: provider, kind: kind),
+        );
+      }
+    }
+
     try {
       final request = http.Request(body == null ? 'GET' : 'POST', uri)
         ..followRedirects = false;
@@ -1579,9 +1735,12 @@ class BookCatalog {
           .bytesToString(utf8)
           .timeout(_timeout);
       if (attempt != null && response.headers['x-miau-stale'] == 'true') {
-        attempt.failed.add(uri.host);
-        attempt.kinds.add(BookCoverFailureKind.other);
-        return null;
+        recordFailure(
+          classifyCoverStaleReason(response.headers['x-miau-stale-reason']),
+        );
+        return response.statusCode == 200
+            ? _map(jsonDecode(responseBody))
+            : null;
       }
       if (response.statusCode == 200) {
         final result = _map(jsonDecode(responseBody));
@@ -1593,14 +1752,17 @@ class BookCatalog {
       if (response.statusCode == 404) {
         attempt?.available.add(uri.host);
       } else {
-        attempt?.failed.add(uri.host);
-        attempt?.kinds.add(classifyCoverHttpFailure(response.statusCode));
+        recordFailure(
+          classifyCoverHttpFailure(
+            response.statusCode,
+            headers: response.headers,
+          ),
+        );
       }
     } on Exception catch (e) {
       if (_managed?.cancelled ?? false) rethrow;
       if (_managed?.cacheOnly ?? false) _localMisses++;
-      attempt?.failed.add(uri.host);
-      attempt?.kinds.add(
+      recordFailure(
         e is TimeoutException
             ? BookCoverFailureKind.timeout
             : BookCoverFailureKind.other,

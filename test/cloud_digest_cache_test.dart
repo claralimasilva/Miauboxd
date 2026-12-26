@@ -25,6 +25,7 @@ MediaEntry work(String id, {MediaKind kind = MediaKind.film}) => MediaEntry(
   total: kind == MediaKind.film ? 1 : 10,
   // Growable copies: the defaults are constants.
   externalIds: ['x'],
+  comicCatalogTitles: ['Título original'],
   genres: ['Drama'],
   platforms: ['Fictícia'],
   bookCharacters: ['Personagem'],
@@ -51,6 +52,7 @@ final edits = <String, void Function(MediaEntry)>{
   'steamAchievements': (e) => e.steamAchievements = 1,
   'steamLastPlayed': (e) => e.steamLastPlayed = DateTime.utc(2026),
   'externalIds': (e) => e.externalIds.add('y'),
+  'comicCatalogTitles': (e) => e.comicCatalogTitles.add('Outro título'),
   'genres': (e) => e.genres[0] = 'Comédia',
   'platforms': (e) => e.platforms.clear(),
   'bookCharacters': (e) => e.bookCharacters.add('Outro'),

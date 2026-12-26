@@ -105,30 +105,63 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   }
 
   String _coverFailureBreakdown(BookCoverRecoverySnapshot snapshot) {
-    final counts = <BookCoverFailureKind, int>{};
+    final counts = <BookCoverProviderFailure, int>{};
+    var totalOccurrences = 0;
     for (final item in snapshot.temporaryFailures) {
-      final kinds =
-          _coverFailureReasons[item.id] ?? const {BookCoverFailureKind.other};
-      for (final kind in kinds) {
-        counts.update(kind, (count) => count + 1, ifAbsent: () => 1);
+      final failures =
+          _coverFailureReasons[item.id] ??
+          coverRecoveryCheckpoint.failureDiagnosticsFor(item);
+      if (failures == null || failures.isEmpty) continue;
+      for (final failure in failures) {
+        counts.update(failure, (count) => count + 1, ifAbsent: () => 1);
+        totalOccurrences++;
       }
     }
     if (counts.isEmpty) return '';
     const labels = {
-      BookCoverFailureKind.timeout: 'Tempo esgotado',
       BookCoverFailureKind.rateLimited: 'Limite de consultas (429)',
+      BookCoverFailureKind.localQuota: 'Limite local de consultas',
+      BookCoverFailureKind.quotaLimited: 'Limite de consultas',
+      BookCoverFailureKind.timeout: 'Tempo esgotado',
       BookCoverFailureKind.serverError: 'Resposta indisponível (5xx)',
-      BookCoverFailureKind.other: 'Fonte indisponível (causa não identificada)',
+      BookCoverFailureKind.other: 'Indisponível',
     };
-    final details = [
-      for (final kind in BookCoverFailureKind.values)
-        if (counts[kind] case final count?) '${labels[kind]}: $count',
-    ].join(' · ');
-    final hasMultiple =
-        counts.values.fold(0, (sum, count) => sum + count) >
-        snapshot.temporaryFailureCount;
-    return 'Motivos: $details'
-        '${hasMultiple ? "\nUma consulta pode ter mais de um motivo." : ""}';
+    final providers = [
+      for (final name in BookCatalog.coverRecoveryProviders)
+        if (counts.keys.any((item) => item.provider == name)) name,
+      for (final name
+          in counts.keys
+              .map((item) => item.provider)
+              .where(
+                (name) => !BookCatalog.coverRecoveryProviders.contains(name),
+              )
+              .toSet())
+        name,
+    ];
+    final details = <String>[];
+    for (final provider in providers) {
+      for (final kind in const [
+        BookCoverFailureKind.rateLimited,
+        BookCoverFailureKind.localQuota,
+        BookCoverFailureKind.quotaLimited,
+        BookCoverFailureKind.timeout,
+        BookCoverFailureKind.serverError,
+        BookCoverFailureKind.other,
+      ]) {
+        final key = BookCoverProviderFailure(provider: provider, kind: kind);
+        if (counts[key] case final count?) {
+          details.add(
+            provider.isEmpty
+                ? '${labels[kind]}: $count'
+                : '$provider — ${labels[kind]}: $count',
+          );
+        }
+      }
+    }
+    if (details.isEmpty) return '';
+    final hasMultiple = totalOccurrences > snapshot.temporaryFailureCount;
+    return 'Fontes e motivos: ${details.join(' · ')}'
+        '${hasMultiple ? "\nUma consulta pode falhar em mais de uma fonte." : ""}';
   }
 
   Widget _bookCoverRepairTile(BuildContext context) {
@@ -460,7 +493,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               List<BookEdition> options,
               bool partial,
               bool failed,
-              Set<BookCoverFailureKind> kinds,
+              Set<BookCoverProviderFailure> failures,
             })
           >{};
       for (var offset = 0; offset < queue.length; offset += _coverBatchSize) {
@@ -470,7 +503,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         final covers = <String, (MediaEntry, String)>{};
         final reviews = <BookCoverReview>[];
         final retryItems = <MediaEntry>[];
-        final temporaryReasons = <String, Set<BookCoverFailureKind>>{};
+        final temporaryReasons = <String, Set<BookCoverProviderFailure>>{};
         var hardFailedCount = 0;
         for (final item in batch) {
           if (!stillCurrent()) break;
@@ -490,7 +523,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           final result = memo[memoKey] ??= await () async {
             var options = <BookEdition>[];
             var partial = false;
-            var kinds = const <BookCoverFailureKind>{};
+            var failures = const <BookCoverProviderFailure>{};
             try {
               final cover = await catalog.recoverCoverWithStatus(
                 title: item.title,
@@ -500,14 +533,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 language: item.bookLanguage,
                 onCandidates: (rows) => options = rows,
                 onPartialAvailability: () => partial = true,
-                onFailureKinds: (value) => kinds = value,
+                onProviderFailures: (value) => failures = value,
               );
               return (
                 cover: cover,
                 options: options,
                 partial: partial,
                 failed: false,
-                kinds: kinds,
+                failures: failures,
               );
             } on BookCoverLookupUnavailable catch (error) {
               return (
@@ -515,7 +548,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 options: options,
                 partial: partial,
                 failed: true,
-                kinds: kinds.isEmpty ? {error.kind} : kinds,
+                failures: failures.isNotEmpty ? failures : error.failures,
               );
             } on Exception {
               return (
@@ -523,9 +556,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 options: options,
                 partial: partial,
                 failed: true,
-                kinds: kinds.isEmpty
-                    ? const {BookCoverFailureKind.other}
-                    : kinds,
+                failures: failures,
               );
             }
           }();
@@ -540,9 +571,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           } else if (result.failed || result.partial) {
             // A failed source is not proof that a matching edition is absent.
             retryItems.add(live);
-            temporaryReasons[live.id] = result.kinds.isEmpty
-                ? const {BookCoverFailureKind.other}
-                : result.kinds;
+            if (result.failures.isNotEmpty) {
+              temporaryReasons[live.id] = result.failures;
+            }
             if (result.failed) hardFailedCount++;
           } else {
             reviews.add(BookCoverReview(item, const []));
@@ -650,6 +681,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             updated: changed,
             reviewed: reviewedBooks,
             temporaryFailures: retryItems,
+            failureDiagnostics: temporaryReasons,
             systemicPause: systemicPause,
             cooldownUntil: pauseCooldown,
           );
@@ -658,6 +690,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               .map((item) => item.id)
               .toSet();
           _coverFailureReasons.removeWhere((id, _) => !pendingIds.contains(id));
+          for (final failedItem in retryItems) {
+            _coverFailureReasons.remove(failedItem.id);
+          }
           for (final entry in temporaryReasons.entries) {
             if (!pendingIds.contains(entry.key)) continue;
             _coverFailureReasons.remove(entry.key);
