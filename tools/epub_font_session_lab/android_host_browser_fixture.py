@@ -35,10 +35,20 @@ payload = {
               "lineHeight":1.8,"sideMargin":18,"topMargin":8,"ink":0xff000000,
               "paper":0xffffffff,"dark":False},
 }
-payload = base64.b64encode(json.dumps(payload).encode()).decode()
+def encoded(data):
+    return base64.b64encode(json.dumps(data).encode()).decode()
+
+# Preserve the locator/teardown smoke, plus two synthetic geometry fixtures
+# without a target so the first body/title glyphs are visible.
+geometry = {**payload, "target": None, "theme": {**payload["theme"], "paper": 0xfff7ece8}}
+geometry_short = {**geometry, "parts": parts[:3]}
+payload = encoded(payload)
+geometry = encoded(geometry)
+geometry_short = encoded(geometry_short)
 script = """
 const status = document.querySelector('#status');
-const payload=PAYLOAD;
+const mode=new URL(location.href).searchParams.get('geometry');
+const payload=mode==='long' ? GEOMETRY_LONG : mode==='short' ? GEOMETRY_SHORT : PAYLOAD;
 for(let offset=0;offset<payload.length;offset+=256) {
  if(!window.miauAppendLocalSection(payload.slice(offset,offset+256))) throw Error('chunk rejected');
 }
@@ -53,14 +63,22 @@ const check=setInterval(()=>{
      status.textContent='FAIL missing isolated view';
      return;
    }
-   window.miauCloseLocalSection();
-   setTimeout(()=>{
-     status.textContent=document.querySelector('iframe')
-       ? 'FAIL retained view'
-       : 'PASS Android payload bootstrap, locator, and teardown in Chromium';
-   },400);
+   const finish = () => {
+     window.miauCloseLocalSection();
+     setTimeout(()=>{
+       status.textContent=document.querySelector('iframe')
+         ? 'FAIL retained view'
+         : 'PASS Android payload bootstrap, locator, and teardown in Chromium';
+     },400);
+   };
+   if (mode==='long' || mode==='short') {
+     // Fixture only: the actual opaque iframe stays mounted for Playwright's
+     // direct geometry and trusted input probes. No new reader message type.
+     status.textContent='READY geometry';
+     window.finishGeometryFixture=finish;
+   } else finish();
  }
 },60);
-""".replace("PAYLOAD",json.dumps(payload))
+""".replace("PAYLOAD",json.dumps(payload)).replace("GEOMETRY_LONG",json.dumps(geometry)).replace("GEOMETRY_SHORT",json.dumps(geometry_short))
 Path("android_smoke.mjs").write_text(script)
-Path("smoke.html").write_text(Path("host.html").read_text() + '<pre id=status>RUNNING</pre><script src="/android_smoke.mjs" type="module"></script>')
+Path("smoke.html").write_text(Path("host.html").read_text() + '<pre id=status style="position:fixed;top:0;left:0;pointer-events:none;visibility:hidden">RUNNING</pre><script src="/android_smoke.mjs" type="module"></script>')

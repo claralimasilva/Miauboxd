@@ -211,6 +211,19 @@ jobs:
           trap 'kill "$server" || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           NODE_PATH="$RUNNER_TEMP/miau-browser/node_modules" node scripts/web-smoke.cjs
+      - name: Browser smoke test (Android isolated EPUB viewport)
+        run: |
+          set -euo pipefail
+          python -m pip install fonttools
+          fixture="$RUNNER_TEMP/miau-android-font-geometry"
+          mkdir -p "$fixture"
+          cp -a web/epub_font_session/. "$fixture/"
+          (cd "$fixture" && python "$GITHUB_WORKSPACE/tools/epub_font_session_lab/android_host_browser_fixture.py")
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory "$fixture" &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8766/smoke.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/miau-browser/node_modules" node tools/epub_font_session_lab/android_host_viewport_smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: miauboxd-web-preview

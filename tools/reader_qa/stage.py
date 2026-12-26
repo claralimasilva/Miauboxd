@@ -30,7 +30,7 @@ EXPECTED = {
     "lib/miau_spacing.dart": "a7d9d047d38e7669908d2b706c043538b12ce92f",
     "android-res/kotlin/EpubFontView.kt": "e46bbc1404d7fe0b56dea90ed0dc5f849f6ec753",
     "android-res/kotlin/ReaderFocusBars.kt": "6966d54e3b28833cb5c8362bd0e5b45cb182288f",
-    "web/epub_font_session/host.html": "674d60e8b6641f3673edda125ac9a2edf33d920a",
+    "web/epub_font_session/host.html": "0babe1cccdc38ab7607fa0ebe2af41ed9210d731",
     "web/epub_font_session/android_host.mjs": "5f759c44bf6918e8f5c9d2aef6bd1da43beef58e",
     "web/epub_font_session/bootstrap.mjs": "5b2fb7e31681e5a655de8d00fb2d9b4d228b6f3f",
     "web/epub_font_session/section_host.mjs": "0ae9f40ff071e263e4c1d4d89f1f832590089519",
