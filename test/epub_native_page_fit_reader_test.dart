@@ -131,7 +131,9 @@ void main() {
       find.byType(SelectionArea),
     );
     expect(
-      selection.selectableRegion.contextMenuButtonItems.map((item) => item.type),
+      selection.selectableRegion.contextMenuButtonItems.map(
+        (item) => item.type,
+      ),
       contains(ContextMenuButtonType.copy),
     );
     expect(section.debugTurnRequests, 0);
