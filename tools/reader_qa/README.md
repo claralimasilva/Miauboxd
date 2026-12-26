@@ -24,8 +24,13 @@ volume control is not part of this test. Two native Kotlin reader classes
 retain logic exactly with only QA package namespace changed. No production
 reader file is rewritten by staging.
 
-The Android launcher opens only a one-shot ACTION_OPEN_DOCUMENT local EPUB
-picker, no persistent grants. Actual stream read is bounded at 32 MiB, with
+The Android launcher opens only a one-shot ACTION_OPEN_DOCUMENT EPUB picker,
+no persistent grants. EXTRA_LOCAL_ONLY is a provider hint, not proof of its
+origin. The tester must download the EPUB before testing and enable airplane
+mode with Wi-Fi off; select the file already on the phone, not a cloud file.
+The QA app has no Internet permission but cannot control a separate document
+provider's capabilities. A misbehaving provider may delay the stream; the app
+does not impose a remote-provider timeout. Actual stream read is bounded at 32 MiB, with
 production EPUB validation afterward. The file stays in memory while selected;
 'Esquecer EPUB' drops application references, and clearing/uninstalling the QA
 app cannot touch official app data. No temporary EPUB file, queue, upload,
@@ -35,8 +40,9 @@ for reader appearance are private to this package.
 
 ## Physical test
 
-1. Install verified QA APK alongside official Miauboxd. Open the QA app and
-   choose an EPUB stored on the phone.
+1. Install verified QA APK alongside official Miauboxd. Download the EPUB
+   before testing. Enable airplane mode and verify Wi-Fi is off. Open the QA
+   app and choose the downloaded EPUB stored on the phone.
 2. **Paginação nativa**: turn pages, swipe vertically (supported measured
    sheets should not scroll), increase font and margins via A, rotate, inspect
    top/bottom lines; unsupported layouts identify their readable fallback.
@@ -52,7 +58,9 @@ for reader appearance are private to this package.
 The job uses read-only repository access, no repository secrets or credential
 persistence, a generated debug certificate and a separate application ID. It
 builds a release/AOT APK to avoid debug-only network permission. Verification
-checks the actual merged APK manifest, rejects permissions other than the app's
+checks the actual merged APK manifest, resolves the manifest's backup reference against
+AAPT2's actual resource table (exact default XML, no alternate qualifier or
+alias), decodes its all-domain exclusion rules and rejects permissions other than the app's
 private signature-only internal receiver permission, rejects exported components
 other than the launcher, deep links and backup, checks signer against the
 runner's debug certificate, scans packaged bytes for production config/credential

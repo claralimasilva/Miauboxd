@@ -118,8 +118,11 @@ class _ReaderQaHomeState extends State<_ReaderQaHome> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Text('Teste isolado, sem conta ou conexão. A posição não é '
+          const Text('Teste isolado, sem conta ou internet no app. A posição não é '
               'sincronizada nem salva na biblioteca oficial.'),
+          const SizedBox(height: 8),
+          const Text('Baixe o EPUB antes. Ative o modo avião para o teste e '
+              'escolha o arquivo já disponível no armazenamento do telefone.'),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _busy ? null : _select,

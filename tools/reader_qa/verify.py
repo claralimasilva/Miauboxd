@@ -15,7 +15,51 @@ LABEL = "Miauboxd Reader QA"
 def attr(node, name):
     return node.get(ANDROID + name)
 
-def verify_manifest(raw):
+def resolve_backup_resource(reference, resource_dump):
+    """Verify the packaged resource reference and its exact default XML path.
+
+    AAPT2's table output identifies the package, 32-bit resource ID, type/name
+    and each configured value. Disallow overlays/qualifiers, aliases, alternate
+    paths and unresolved values. Unknown tool formats fail closed.
+    """
+    package = None
+    entry = None
+    matches = []
+    for line in resource_dump.splitlines():
+        p = re.fullmatch(r"\s*Package name=(\S+) id=[0-9a-fA-F]+\s*", line)
+        if p:
+            package, entry = p.group(1), None
+            continue
+        r = re.match(r"\s*resource (0x[0-9a-fA-F]{8}) (\S+)(?:\s.*)?$", line)
+        if r:
+            entry = None
+            if package == PACKAGE and r.group(2) in (
+                "xml/readerqa_data_extraction",
+                PACKAGE + ":xml/readerqa_data_extraction",
+            ):
+                entry = [r.group(1).lower(), []]
+                matches.append(entry)
+            continue
+        if re.match(r"\s*type\s+", line):
+            entry = None
+            continue
+        if entry is not None and line.strip():
+            entry[1].append(line.strip())
+    if len(matches) != 1:
+        raise ValueError("Cannot uniquely resolve QA backup resource")
+    resource_id, values = matches[0]
+    if values != ["() (file) res/xml/readerqa_data_extraction.xml type=XML"]:
+        raise ValueError("QA backup resource is not the sole reviewed default XML")
+    named = (
+        "@xml/readerqa_data_extraction",
+        "@" + PACKAGE + ":xml/readerqa_data_extraction",
+    )
+    numeric = re.fullmatch(r"@(?:ref/)?(0x[0-9a-fA-F]{8})", reference or "")
+    if reference not in named and (numeric is None or numeric.group(1).lower() != resource_id):
+        raise ValueError("Manifest references a different/unresolved backup resource")
+
+def verify_manifest(raw, resource_dump):
+
     root = ET.fromstring(raw)
     if root.get("package") != PACKAGE or attr(root, "sharedUserId") is not None:
         raise ValueError("QA package isolation failed")
@@ -35,8 +79,7 @@ def verify_manifest(raw):
             continue
         if value != "false":
             raise ValueError("Unsafe application attribute: " + name)
-    if not attr(app, "dataExtractionRules"):
-        raise ValueError("Missing Android 12+ backup exclusions")
+    resolve_backup_resource(attr(app, "dataExtractionRules"), resource_dump)
     for name in ("sharedUserId", "manageSpaceActivity", "backupAgent"):
         if attr(app, name) is not None:
             raise ValueError("Unexpected application capability: " + name)
@@ -149,11 +192,11 @@ def verify_contents(apk, source, sha):
     return True
 
 if __name__ == "__main__":
-    apk, source, sha, manifest, rules, apksigner, keystore = sys.argv[1:]
+    apk, source, sha, manifest, rules, resources, apksigner, keystore = sys.argv[1:]
     apk, source, manifest = Path(apk), Path(source), Path(manifest)
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Invalid source SHA")
-    verify_manifest(manifest.read_bytes())
+    verify_manifest(manifest.read_bytes(), Path(resources).read_text())
     verify_backup_rules(Path(rules).read_bytes())
     signature = verify_signature(apksigner, apk, Path(keystore))
     verify_contents(apk, source, sha)
