@@ -1309,28 +1309,22 @@ class _EntryDialogState extends State<EntryDialog> {
     super.dispose();
   }
 
-  Widget _miauyomiButton(MiauyomiHandoff handoff) => Align(
-    alignment: Alignment.centerLeft,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: OutlinedButton.icon(
-        key: const ValueKey('miauyomi-handoff'),
-        onPressed: () async {
-          final confirmed = await confirmMiauyomiSearch(context, handoff);
-          if (!confirmed || !mounted) return;
-          final result = await dispatchMiauyomi(
-            androidServices,
-            handoff,
-            confirmed: true,
-          );
-          if (mounted && result != MiauyomiDispatchResult.dispatched) {
-            await showMiauyomiDispatchFailure(context, result);
-          }
-        },
-        icon: const Icon(Icons.menu_book_rounded),
-        label: const Text(miauyomiButtonLabel),
-      ),
-    ),
+  Widget _miauyomiButton(MiauyomiHandoff handoff) => OutlinedButton.icon(
+    key: const ValueKey('miauyomi-handoff'),
+    onPressed: () async {
+      final confirmed = await confirmMiauyomiSearch(context, handoff);
+      if (!confirmed || !mounted) return;
+      final result = await dispatchMiauyomi(
+        androidServices,
+        handoff,
+        confirmed: true,
+      );
+      if (mounted && result != MiauyomiDispatchResult.dispatched) {
+        await showMiauyomiDispatchFailure(context, result);
+      }
+    },
+    icon: const Icon(Icons.menu_book_rounded),
+    label: const Text(miauyomiButtonLabel),
   );
 
   @override
@@ -1343,6 +1337,9 @@ class _EntryDialogState extends State<EntryDialog> {
         currentEntry == null || bookFanfic || status == MediaStatus.notGame
         ? null
         : FriendsWorkReference.fromEntry(currentEntry!);
+    final miauyomiHandoff = miauyomiAndroidAvailable && currentEntry != null
+        ? miauyomiHandoffFor(currentEntry!)
+        : null;
     final cover = <Widget>[
       if (currentEntry != null) ...[
         if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) ==
@@ -1470,7 +1467,17 @@ class _EntryDialogState extends State<EntryDialog> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                primary,
+                if (miauyomiHandoff == null)
+                  primary
+                else
+                  Wrap(
+                    key: const ValueKey('entry-comic-reading-actions'),
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: MiauSpacing.buttonGap,
+                    runSpacing: MiauSpacing.buttonGap,
+                    children: [primary, _miauyomiButton(miauyomiHandoff)],
+                  ),
               ],
             ),
           )
@@ -1726,10 +1733,6 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
       ],
-      if (miauyomiAndroidAvailable &&
-          currentEntry != null &&
-          miauyomiHandoffFor(currentEntry!) != null)
-        _miauyomiButton(miauyomiHandoffFor(currentEntry!)!),
     ];
     final statusSelector = MiauStatusSelector(
       kind: widget.kind,
