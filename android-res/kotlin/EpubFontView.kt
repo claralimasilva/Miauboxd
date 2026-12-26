@@ -3,6 +3,7 @@ package com.clara.miauboxd
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -44,6 +45,7 @@ private class EpubFontView(
     private var destroyed = false
     private var started = false
     private var ready = false
+    private var visualPending = false
     private var reflowId = 0
     private var reflowPending = false
     private var partCount = 0
@@ -192,7 +194,10 @@ private class EpubFontView(
                     compactPayload = payload
                     deadline = SystemClock.uptimeMillis() + 8000
                     clock.postDelayed({
-                        if (!disposed && !ready) channel.invokeMethod("fallback", null)
+                        if (!disposed && !ready) {
+                            visualPending = false
+                            channel.invokeMethod("fallback", null)
+                        }
                     }, 8200)
                     deliver()
                     result.success(true)
@@ -257,13 +262,31 @@ private class EpubFontView(
     }
 
     private fun poll() {
-        if (disposed || ready) return
+        if (disposed || destroyed || ready || visualPending) return
         web.evaluateJavascript("document.documentElement.dataset.miauState || 'loading'") { status ->
-            if (disposed) return@evaluateJavascript
+            if (disposed || destroyed || ready) return@evaluateJavascript
             when {
                 status == "\"ready\"" -> {
-                    ready = true
-                    channel.invokeMethod("ready", null)
+                    // DOM readiness is not the same as a compositable frame.
+                    // Keep Flutter on its themed loading surface until the
+                    // WebView reports that the current visual state can draw.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        visualPending = true
+                        web.postVisualStateCallback(1L, object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (!disposed && !destroyed && !ready && visualPending &&
+                                    requestId == 1L && SystemClock.uptimeMillis() < deadline
+                                ) {
+                                    visualPending = false
+                                    ready = true
+                                    channel.invokeMethod("ready", null)
+                                }
+                            }
+                        })
+                    } else {
+                        ready = true
+                        channel.invokeMethod("ready", null)
+                    }
                 }
                 status == "\"fallback\"" || SystemClock.uptimeMillis() >= deadline ->
                     channel.invokeMethod("fallback", null)
@@ -455,7 +478,10 @@ private class EpubFontView(
             require(block in parts.indices && utf16 >= 0)
             json.put("target", JSONObject().put("block", block).put("utf16", utf16))
         }
-        prepareTheme(payload["theme"])?.let { json.put("theme", it) }
+        prepareTheme(payload["theme"])?.let {
+            json.put("theme", it)
+            web.setBackgroundColor((it.getLong("paper") or 0xff000000L).toInt())
+        }
         partCount = parts.size
         return Base64.encodeToString(json.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
@@ -465,6 +491,7 @@ private class EpubFontView(
     override fun dispose() {
         if (disposed) return
         disposed = true
+        visualPending = false
         compactPayload = null
         clock.removeCallbacksAndMessages(null)
         channel.setMethodCallHandler(null)
@@ -478,6 +505,7 @@ private class EpubFontView(
     private fun destroyWebView() {
         if (destroyed) return
         destroyed = true
+        visualPending = false
         (web.parent as? ViewGroup)?.removeView(web)
         web.removeAllViews()
         web.destroy()

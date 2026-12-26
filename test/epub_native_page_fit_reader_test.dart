@@ -107,7 +107,153 @@ Widget reader(List<String> writes, {bool pageFit = true}) => MaterialApp(
   ),
 );
 
+/// Synthetic engine receipt: the exact same Flutter paragraph is painted,
+/// but its nominal selection band is narrower than its tight glyph box.
+/// This reproduces the containment failure independently of platform fonts.
+class _NarrowNominalParagraph extends RenderParagraph {
+  _NarrowNominalParagraph(String text, this.disjoint)
+    : super(
+        TextSpan(
+          text: text,
+          style: const TextStyle(fontSize: 20, height: 1.6),
+        ),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.justify,
+      );
+
+  final bool disjoint;
+
+  @override
+  List<ui.TextBox> getBoxesForSelection(
+    TextSelection selection, {
+    ui.BoxHeightStyle boxHeightStyle = ui.BoxHeightStyle.tight,
+    ui.BoxWidthStyle boxWidthStyle = ui.BoxWidthStyle.tight,
+  }) {
+    final boxes = super.getBoxesForSelection(
+      selection,
+      boxHeightStyle:
+          boxHeightStyle == ui.BoxHeightStyle.includeLineSpacingMiddle
+          ? ui.BoxHeightStyle.tight
+          : boxHeightStyle,
+      boxWidthStyle: boxWidthStyle,
+    );
+    if (boxHeightStyle != ui.BoxHeightStyle.includeLineSpacingMiddle) {
+      return boxes;
+    }
+    return [
+      for (final box in boxes)
+        ui.TextBox.fromLTRBD(
+          box.left,
+          disjoint ? box.top + 1000 : box.top + .05,
+          box.right,
+          disjoint ? box.bottom + 1000 : box.bottom - .05,
+          box.direction,
+        ),
+    ];
+  }
+}
+
+class _NarrowNominalText extends LeafRenderObjectWidget {
+  const _NarrowNominalText(this.text, {this.disjoint = false});
+
+  final String text;
+  final bool disjoint;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _NarrowNominalParagraph(text, disjoint);
+}
+
 void main() {
+  testWidgets('nominal overhang preserves every tight glyph at 712.6dp', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final text = List.generate(160, (i) => 'ação $i').join(' ');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 320,
+              height: 712.6,
+              child: EpubNativePagedSection(
+                section: 0,
+                showDiagnosticsForTesting: true,
+                onChanged: (_) {},
+                child: _NarrowNominalText(text),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final clip = measuredClip(tester);
+    final tight = actualGlyphBoxes(clip);
+    final nominal = actualGlyphBoxes(
+      clip,
+      heightStyle: ui.BoxHeightStyle.includeLineSpacingMiddle,
+    );
+    expect(tight.length, greaterThan(1));
+    expect(nominal.length, tight.length);
+    expect(tight.first.top, lessThan(nominal.first.top));
+    expect(tight.first.bottom, greaterThan(nominal.first.bottom));
+    expect(clip.unsupported, isFalse);
+    final expected = tight.map((box) => (box.block, box.ordinal)).toList();
+    final section = tester.state<EpubNativePagedSectionState>(
+      find.byType(EpubNativePagedSection),
+    );
+    final seen = <(int, int)>[];
+    for (var i = 0; i < 100; i++) {
+      final current = measuredClip(tester);
+      expect(current.firstPaintedLine, isNotNull);
+      seen.addAll(visibleWholeGlyphBoxes(current));
+      if (!section.turn(1)) break;
+      await tester.pumpAndSettle();
+    }
+    expect(seen, expected);
+    expect(section.canFinishNow, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disjoint nominal and tight geometry still falls back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 320,
+              height: 240,
+              child: EpubNativePagedSection(
+                section: 0,
+                showDiagnosticsForTesting: true,
+                onChanged: (_) {},
+                child: const _NarrowNominalText(
+                  'Texto sintético sem correspondência geométrica',
+                  disjoint: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final state = tester.state<EpubNativePagedSectionState>(
+      find.byType(EpubNativePagedSection),
+    );
+    expect(measuredClip(tester).unsupported, isTrue);
+    expect(
+      state.fallbackDiagnosticForTesting?.reason,
+      EpubNativeFallbackReason.glyphOutsideNominal,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('touch page fit turns once and retains native selection', (
     tester,
   ) async {

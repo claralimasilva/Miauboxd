@@ -3746,7 +3746,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             _usesOriginalFonts && _androidFontPreview && _previewBook != null;
         final host = widget.experimentalIsolatedHost;
         final generation = _previewGeneration;
-        if (index != _page) return fallback;
+        // During horizontal section transitions, do not briefly paint the
+        // destination's native (different-font) text. The current section
+        // alone may mount the isolated WebView; unsupported/failed sections
+        // still fall back when they become active.
+        if (index != _page) {
+          if (androidPreviewActive) {
+            return ColoredBox(color: Theme.of(context).scaffoldBackgroundColor);
+          }
+          return fallback;
+        }
         if (!androidPreviewActive &&
             (host == null ||
                 !_usesOriginalFonts ||

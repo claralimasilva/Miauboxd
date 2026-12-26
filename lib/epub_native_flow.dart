@@ -185,16 +185,20 @@ List<_ParagraphBand> _paragraphBands(
   for (var i = 0; i < nominal.length; i++) {
     final line = nominal[i].toRect();
     final glyph = glyphs[i].toRect();
-    // Only heights differ between the two engine representations. Verify
-    // correspondence and keep every glyph inside its actual line band.
+    // Verify run correspondence. The nominal middle-spacing box identifies
+    // a line, but its edges are not painted bounds: font metrics and engine
+    // rounding may put tight glyph boxes beyond those edges. Permit that
+    // overhang only when the two vertical bands still intersect. The actual
+    // tight union below is retained for all clipping and overlap checks.
     if (!line.isFinite ||
         !glyph.isFinite ||
         nominal[i].direction != glyphs[i].direction ||
         (line.left - glyph.left).abs() > _epsilon ||
         (line.right - glyph.right).abs() > _epsilon ||
         line.height <= _epsilon ||
-        glyph.top < line.top - _epsilon ||
-        glyph.bottom > line.bottom + _epsilon) {
+        glyph.bottom < glyph.top ||
+        glyph.bottom < line.top - _epsilon ||
+        glyph.top > line.bottom + _epsilon) {
       onIssue?.call(
         !line.isFinite || !glyph.isFinite
             ? EpubNativeFallbackReason.selectionBoxNonFinite

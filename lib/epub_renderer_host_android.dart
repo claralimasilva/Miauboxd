@@ -340,21 +340,20 @@ class _AndroidSectionState extends State<_AndroidSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return widget.fallback;
     final generation = _generation;
     return Stack(
       fit: StackFit.expand,
       children: [
-        ExcludeSemantics(
-          excluding: _ready,
-          child: IgnorePointer(ignoring: _ready, child: widget.fallback),
-        ),
-        IgnorePointer(
-          ignoring: !_ready,
-          child: ExcludeSemantics(
-            excluding: !_ready,
-            child: Opacity(
-              opacity: _ready ? 1 : 0,
+        // Preserve the native scroll state without painting a fallback
+        // title while the original-font renderer is preparing.
+        Offstage(offstage: !_failed, child: widget.fallback),
+        if (!_failed) ...[
+          // Keep the platform view attached and drawable. Opacity(0)
+          // can prevent its visual state from reaching the compositor.
+          IgnorePointer(
+            ignoring: !_ready,
+            child: ExcludeSemantics(
+              excluding: !_ready,
               child:
                   widget.platformViewForTesting?.call(
                     generation,
@@ -367,7 +366,22 @@ class _AndroidSectionState extends State<_AndroidSection> {
                   ),
             ),
           ),
-        ),
+          if (!_ready)
+            // The opaque Flutter cover is painted above the WebView until
+            // visual readiness. It contains no book text or unready font.
+            ColoredBox(
+              key: const ValueKey('epub-font-loading-cover'),
+              color: Color((_rendered.theme?.paper ?? 0xffffffff) | 0xff000000),
+              child: Center(
+                child: Text(
+                  'Carregando fontes…',
+                  style: TextStyle(
+                    color: Color(_rendered.theme?.ink ?? 0xff000000),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
