@@ -109,7 +109,12 @@ void main() {
     expect(chosen(tester, phrase), TextAlign.start);
   });
 
-  for (final (width, scale) in [(360.0, 1.0), (1100.0, 1.0), (320.0, 2.3)]) {
+  for (final (width, scale) in [
+    (360.0, 1.0),
+    (1100.0, 1.0),
+    (360.0, 1.3),
+    (320.0, 2.3),
+  ]) {
     testWidgets('entry synopsis uses actual paragraph width at $width/$scale', (
       tester,
     ) async {
