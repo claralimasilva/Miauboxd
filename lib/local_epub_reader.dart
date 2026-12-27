@@ -27,6 +27,7 @@ import 'epub_renderer_host_stub.dart'
     if (dart.library.js_interop) 'epub_renderer_host_web.dart';
 import 'cloud_backup.dart';
 import 'epub_reading_viewport.dart';
+import 'epub_viewport_route.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
 import 'local_book_css.dart';
@@ -339,6 +340,19 @@ class EpubShelf {
     }
     final pdf = isLocalPdfName(saved.filename);
     final isEpub = !pdf && !LocalEpub.isHtmlFilename(saved.filename);
+    // Test builds only. A KOSync request always uses the current reader.
+    if (epubViewportRouteAvailable &&
+        isEpub &&
+        requestedPosition == null &&
+        context.mounted) {
+      final shown = await openEpubViewport(
+        context,
+        title: title,
+        bytes: saved.bytes,
+        scope: '$storageKey|${saved.attachmentToken}',
+      );
+      if (shown || !context.mounted) return null;
+    }
     final epub = pdf
         ? null
         : await compute(LocalEpub.parseAttachmentForRenderer, (

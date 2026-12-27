@@ -1,3 +1,6 @@
+/// A length kept relative until the reader knows the text size and page width.
+typedef LocalBookRelativeLength = ({double amount, bool percent});
+
 /// Parses a bounded CSS subset into inert, typed values. No browser or URLs.
 class LocalBookCss {
   static const maxSheetBytes = 24 * 1024;
@@ -113,6 +116,7 @@ class LocalBookCss {
     String sheet, {
     Map<String, String> fonts = const {},
     bool includeFontFallbacks = false,
+    bool bookLayout = false,
   }) {
     final rules = <(String, int, Map<String, Object>)>[];
     for (final (prelude, body) in _blocks(sheet)) {
@@ -120,6 +124,7 @@ class LocalBookCss {
         body,
         fonts: fonts,
         includeFontFallbacks: includeFontFallbacks,
+        bookLayout: bookLayout,
       );
       if (rules.length == 96) break;
       if (value.isEmpty) continue;
@@ -170,6 +175,7 @@ class LocalBookCss {
     Map<String, String> fonts = const {},
     List<Set<String>> ancestors = const [],
     bool includeFontFallbacks = false,
+    bool bookLayout = false,
   }) {
     if (rules.isEmpty && inline == null && inherited.isEmpty) return const {};
     final result = <String, Object>{...inherited}
@@ -211,14 +217,27 @@ class LocalBookCss {
         }
       }
     }
+    var ownSize = precedence.containsKey('font-size');
     if (inline != null) {
-      result.addAll(
-        declarations(
-          inline,
-          fonts: fonts,
-          includeFontFallbacks: includeFontFallbacks,
-        ),
+      final own = declarations(
+        inline,
+        fonts: fonts,
+        includeFontFallbacks: includeFontFallbacks,
+        bookLayout: bookLayout,
       );
+      ownSize |= own.containsKey('font-size');
+      result.addAll(own);
+    }
+    if (bookLayout) {
+      // Relative to the parent, once, after the cascade. A heading without a
+      // size of its own stays larger than the text around it.
+      final parent = inherited['font-size'] as double? ?? 1.0;
+      final size = result['font-size'];
+      if (size is LocalBookRelativeLength) {
+        result['font-size'] = (parent * size.amount).clamp(0.5, 3.0).toDouble();
+      } else if (!ownSize && RegExp(r'^h[1-6]$').hasMatch(tag)) {
+        result['font-size'] = (parent * 1.25).clamp(0.5, 3.0).toDouble();
+      }
     }
     return result;
   }
@@ -237,6 +256,8 @@ class LocalBookCss {
     String input, {
     Map<String, String> fonts = const {},
     bool includeFontFallbacks = false,
+    // Off in the current reader, which only knows fixed pixel margins.
+    bool bookLayout = false,
   }) {
     if (input.length > 4096 || input.contains('{') || input.contains('}')) {
       return const {};
@@ -251,7 +272,9 @@ class LocalBookCss {
       if (key == 'margin') {
         final lengths = raw
             .split(RegExp(r'\s+'))
-            .map((part) => _length(part, 24))
+            .map(
+              (part) => bookLayout ? _relativeOr(part, 24) : _length(part, 24),
+            )
             .toList();
         if (lengths.isEmpty || lengths.length > 4 || lengths.contains(null)) {
           continue;
@@ -292,12 +315,15 @@ class LocalBookCss {
               }.contains(raw)
               ? raw
               : null,
-        'line-height' => _lineHeight(raw),
-        'text-indent' => _length(raw, 36),
+        'line-height' => _lineHeight(raw, tight: bookLayout),
+        'font-size' when bookLayout => _fontSize(raw),
+        'font-style' when bookLayout =>
+          const {'normal', 'italic', 'oblique'}.contains(raw) ? raw : null,
+        'text-indent' => bookLayout ? _relativeOr(raw, 36) : _length(raw, 36),
         'margin-top' ||
         'margin-bottom' ||
         'margin-left' ||
-        'margin-right' => _length(raw, 24),
+        'margin-right' => bookLayout ? _relativeOr(raw, 24) : _length(raw, 24),
         _ => null,
       };
       if (value != null) {
@@ -336,13 +362,58 @@ class LocalBookCss {
     _ => null,
   };
 
-  static double? _lineHeight(String value) {
+  static double? _lineHeight(String value, {bool tight = false}) {
     final match = RegExp(r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)?$')
         .firstMatch(value);
     if (match == null) return null;
     final number = double.parse(match[1]!);
-    return (match[2] == '%' ? number / 100 : number).clamp(1.2, 2.2).toDouble();
+    final ratio = match[2] == '%' ? number / 100 : number;
+    return ratio.clamp(tight && ratio >= 1 ? 1.0 : 1.2, 2.2).toDouble();
   }
+
+  static LocalBookRelativeLength? _relative(String value) {
+    final match = RegExp(r'^([0-9]{0,3}(?:\.[0-9]{1,4})?)(em|%)$')
+        .firstMatch(value);
+    final number = double.tryParse(match?[1] ?? '');
+    if (number == null) return null;
+    final percent = match![2] == '%';
+    return (amount: number / (percent ? 100 : 1), percent: percent);
+  }
+
+  static Object? _relativeOr(String value, double max) {
+    final length = _relative(value);
+    if (length == null) return _length(value, max);
+    return length.amount > (length.percent ? 0.5 : 4.0) ? null : length;
+  }
+
+  /// `em` and `%` depend on the parent; other units on the 16 px default.
+  static Object? _fontSize(String value) {
+    final length = _relative(value);
+    if (length != null) return length.amount == 0 ? null : length;
+    final match = RegExp(r'^([0-9]{0,3}(?:\.[0-9]{1,4})?)(px|pt|rem)$')
+        .firstMatch(value);
+    final number = double.tryParse(match?[1] ?? '');
+    if (number == null || number == 0) return null;
+    final ratio = switch (match![2]) {
+      'px' => number / 16,
+      'pt' => number / 12,
+      _ => number,
+    };
+    return ratio.clamp(0.5, 3.0).toDouble();
+  }
+
+  static double resolveLength(
+    Object? value, {
+    required double fontSize,
+    required double contentWidth,
+    required double limit,
+    double fallback = 0,
+  }) => switch (value) {
+    LocalBookRelativeLength(:final amount, :final percent) =>
+      amount * (percent ? contentWidth : fontSize),
+    num number => number.toDouble(),
+    _ => fallback,
+  }.clamp(0.0, limit).toDouble();
 
   static double? _length(String value, double max) {
     final match = RegExp(r'^([0-9]{1,4}(?:\.[0-9]{1,3})?)(px|em|rem)?$')

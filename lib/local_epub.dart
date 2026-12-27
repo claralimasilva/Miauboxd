@@ -86,6 +86,15 @@ class LocalEpub {
           preserveNativeFallbackFonts: true,
         );
 
+  /// Only for the isolated viewport reader: the same text and limits, plus the
+  /// book's relative sizes, margins and italics.
+  static LocalEpub parseForViewport(Uint8List bytes) => parse(
+    bytes,
+    isolatedTemporaryFonts: true,
+    preserveNativeFallbackFonts: true,
+    bookLayout: true,
+  );
+
   static LocalEpub parseHtml(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
       throw const FormatException('Escolha um HTML de até 2 MiB.');
@@ -261,6 +270,7 @@ class LocalEpub {
     Uint8List bytes, {
     bool isolatedTemporaryFonts = false,
     bool preserveNativeFallbackFonts = false,
+    bool bookLayout = false,
   }) {
     try {
       final zip = _EpubZip(bytes);
@@ -516,6 +526,7 @@ class LocalEpub {
             (href) => bundledStyle(path, href),
             loadFont,
             null,
+            bookLayout,
           ),
         );
         occurrences.add(chapter == null ? null : (path, chapters.length));
@@ -684,6 +695,7 @@ List<(String, int, Map<String, Object>)> _styleRules(
   Iterable<String> sheets, {
   Map<String, String> fonts = const {},
   bool includeFontFallbacks = false,
+  bool bookLayout = false,
 }) {
   final rules = <(String, int, Map<String, Object>)>[];
   for (final sheet in sheets.take(8)) {
@@ -692,6 +704,7 @@ List<(String, int, Map<String, Object>)> _styleRules(
         sheet,
         fonts: fonts,
         includeFontFallbacks: includeFontFallbacks,
+        bookLayout: bookLayout,
       ).take(160 - rules.length),
     );
     if (rules.length == 160) break;
@@ -724,6 +737,7 @@ LocalEpubChapter? _chapter(
   (String, String)? Function(String) loadStyle,
   String? Function(String, String, bool) loadFont, [
   _AnchorTrace? trace,
+  bool bookLayout = false,
 ]) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
@@ -884,6 +898,7 @@ LocalEpubChapter? _chapter(
     sheets.map((sheet) => sheet.$2),
     fonts: fonts,
     includeFontFallbacks: true,
+    bookLayout: bookLayout,
   );
 
   Map<String, Object> elementStyle(
@@ -898,6 +913,7 @@ LocalEpubChapter? _chapter(
     fonts: fonts,
     ancestors: ancestors(element),
     includeFontFallbacks: true,
+    bookLayout: bookLayout,
   );
   return _semanticChapter<XmlNode>(
     body,

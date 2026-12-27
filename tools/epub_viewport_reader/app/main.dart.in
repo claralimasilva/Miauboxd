@@ -1,0 +1,66 @@
+// Separate QA app: the same reader screen as the isolated route, with one
+// synthetic book. No account, library, storage or network.
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'epub_viewport_book.dart';
+import 'epub_viewport_page.dart';
+import 'local_epub.dart';
+
+void main() => runApp(
+  MaterialApp(
+    title: 'Miau Viewport QA',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: const Color(0xffc65386)),
+    darkTheme: ThemeData(
+      brightness: Brightness.dark,
+      colorSchemeSeed: const Color(0xffc65386),
+    ),
+    home: const _Home(),
+  ),
+);
+
+class _Home extends StatelessWidget {
+  const _Home();
+
+  Future<void> _open(BuildContext context) async {
+    final clock = Stopwatch()..start();
+    final data = await rootBundle.load('assets/livro.epub');
+    final book = EpubViewportBook(
+      await compute(
+        LocalEpub.parseForViewport,
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      ),
+    );
+    if (!context.mounted) return;
+    var opened = false;
+    final shown = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EpubViewportPage(
+          title: 'Gatos sintéticos',
+          book: book,
+          onPlace: (_) {
+            if (!opened) _log('pronto', clock);
+            opened = true;
+          },
+        ),
+      ),
+    );
+    if (shown == false) _log('falhou', clock);
+  }
+
+  // No book text or position: only how opening went.
+  void _log(String what, Stopwatch clock) =>
+      debugPrint('viewportqa $what em ${clock.elapsedMilliseconds} ms');
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SizedBox.expand(
+      child: TextButton(
+        onPressed: () => _open(context),
+        child: const Text('Abrir livro sintético'),
+      ),
+    ),
+  );
+}
