@@ -161,7 +161,9 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
                       Text(error.message, style: theme.textTheme.bodySmall),
                     TextButton.icon(
                       onPressed: () {
-                        setState(() => _pending = _startLoad());
+                        setState(() {
+                          _pending = _startLoad();
+                        });
                       },
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Tentar novamente'),
