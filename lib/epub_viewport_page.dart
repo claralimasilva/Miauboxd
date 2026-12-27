@@ -113,6 +113,9 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   );
   static int _nextStatusLease = 0;
   int? _statusLease;
+  bool? _statusHidden;
+  Orientation? _statusOrientation;
+  double _statusReserveTop = 0;
 
   bool get _canUseVolume =>
       mounted &&
@@ -142,6 +145,15 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    if (widget.fullscreenAvailable) {
+      final media = MediaQuery.of(context);
+      if (_statusOrientation != media.orientation) {
+        _statusOrientation = media.orientation;
+        _statusReserveTop = media.padding.top;
+      } else {
+        _statusReserveTop = math.max(_statusReserveTop, media.padding.top);
+      }
+    }
     _syncVolume();
     _syncStatus();
   }
@@ -153,8 +165,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   }
 
   void _syncStatus() {
-    // Modal controls belong to this route: keep Android status hidden there
-    // too. Only this isolated QA Activity exposes the dispatcher.
+    // The same lease owns status visibility for reading and controls.
+    // Only the isolated QA Activity exposes the dispatcher.
     final canHide =
         mounted &&
         widget.fullscreenAvailable &&
@@ -165,12 +177,14 @@ class _EpubViewportPageState extends State<EpubViewportPage>
       _releaseStatus();
       return;
     }
-    if (_statusLease != null) return;
-    final lease = ++_nextStatusLease;
+    final hidden = !_bars;
+    if (_statusLease != null && _statusHidden == hidden) return;
+    final lease = _statusLease ?? ++_nextStatusLease;
     _statusLease = lease;
+    _statusHidden = hidden;
     unawaited(
       _statusChannel
-          .invokeMethod<void>('hide', lease)
+          .invokeMethod<void>(hidden ? 'hide' : 'show', lease)
           .catchError((Object _) {}),
     );
   }
@@ -178,6 +192,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   void _releaseStatus() {
     final lease = _statusLease;
     _statusLease = null;
+    _statusHidden = null;
     if (lease != null) {
       unawaited(
         _statusChannel
@@ -277,6 +292,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     final pages = _choices.mode == EpubViewportMode.pages;
     if (_bars || !pages || (at.dx >= .3 && at.dx <= .7)) {
       setState(() => _bars = !_bars);
+      _syncStatus();
     } else {
       _controller.turn(at.dx < .3 ? -1 : 1);
     }
@@ -337,6 +353,9 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     return Scaffold(
       backgroundColor: paper,
       body: SafeArea(
+        // Keep the measured status inset when bars hide or reappear. A new
+        // orientation can acquire a new inset and reflow at the same anchor.
+        minimum: EdgeInsets.only(top: _statusReserveTop),
         child: Column(
           children: [
             if (_choices.showClock)
@@ -550,6 +569,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     if (chosen == null || _left) return;
     _controller.go((chapter: chosen, paragraph: 0, offset: 0));
     setState(() => _bars = false);
+    _syncStatus();
   }
 
   Future<void> _appearance() async {

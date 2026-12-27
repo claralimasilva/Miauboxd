@@ -20,6 +20,7 @@ open class MainActivity : FlutterActivity() {
     private var statusLease: Long? = null
     private var lastStatusLease = 0L
     private var statusWasVisible: Boolean? = null
+    private var statusWantsHidden = true
 
     override fun onResume() {
         super.onResume()
@@ -60,9 +61,11 @@ open class MainActivity : FlutterActivity() {
             }
         }
         if (Build.VERSION.SDK_INT >= 30) {
-            window.insetsController?.hide(WindowInsets.Type.statusBars())
+            if (statusWantsHidden) window.insetsController?.hide(WindowInsets.Type.statusBars())
+            else window.insetsController?.show(WindowInsets.Type.statusBars())
         } else {
-            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            if (statusWantsHidden) window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         }
     }
 
@@ -149,11 +152,12 @@ open class MainActivity : FlutterActivity() {
             val lease = (call.arguments as? Number)?.toLong()
             when {
                 lease == null || lease <= 0 -> result.error("ARG", "Invalid QA reader lease", null)
-                call.method == "hide" -> {
-                    // Stale routes cannot hide the bar again after release.
+                call.method == "hide" || call.method == "show" -> {
+                    // Stale routes cannot change the bar again after release.
                     if (lease > lastStatusLease || statusLease == lease) {
                         lastStatusLease = lease
                         statusLease = lease
+                        statusWantsHidden = call.method == "hide"
                         applyStatus()
                     }
                     result.success(null)

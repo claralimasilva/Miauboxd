@@ -409,6 +409,10 @@ void main() {
       'com.clara.miauboxd/epub_viewport_status',
     );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
     final statusCalls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       statusChannel,
@@ -495,6 +499,12 @@ void main() {
     );
     expect(statusCalls.single.method, 'hide');
     final firstLease = statusCalls.single.arguments;
+    // Emulate the platform dropping its top padding after hide. It must
+    // not change the already measured reading viewport.
+    final initialBounds = tester.getRect(find.byType(EpubViewportReader));
+    tester.view.padding = const FakeViewPadding();
+    await tester.pump();
+    expect(tester.getRect(find.byType(EpubViewportReader)), initialBounds);
     final clockVisibility = find.byKey(
       const Key('epub-viewport-clock-visibility'),
     );
@@ -508,10 +518,18 @@ void main() {
     expect(tester.widget<Visibility>(positionVisibility).visible, isFalse);
     expect(find.byTooltip('Aparência'), findsOneWidget);
     expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
-    expect(statusCalls, hasLength(1));
+    expect(statusCalls.last.method, 'show');
+    expect(statusCalls.last.arguments, firstLease);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    await tester.pump();
+    expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
     await reply({'type': 'tap', 'x': .5, 'y': .5});
     expect(tester.widget<Visibility>(clockVisibility).visible, isTrue);
     expect(tester.widget<Visibility>(positionVisibility).visible, isTrue);
+    expect(statusCalls.last.method, 'hide');
+    expect(statusCalls.last.arguments, firstLease);
+    tester.view.padding = const FakeViewPadding();
+    await tester.pump();
     expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
     await reply(place(2));
     expect(tester.widget<Text>(pageLabel).data, 'página 3 de 4');
