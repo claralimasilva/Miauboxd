@@ -231,6 +231,24 @@ test('recusa posição inexistente ou no meio de um caractere e resposta não pe
   assert.equal((await r.log()).filter((m) => m.type === 'failed').length, 0);
 });
 
+test('posição informa a última ordem aplicada, também com capítulo atrasado', opts, async (t) => {
+  const r = await reader(t);
+  const places = async () => (await r.log()).filter((m) => m.type === 'place');
+  await r.tell({...JSON.parse(book.looks['24/18/pages']), seq: 1});
+  await r.idle();
+  assert.equal((await places()).at(-1).seq, 1);
+  await r.page.evaluate(() => { window.delay = 400; });
+  const before = (await places()).length;
+  await r.tell({type: 'go', at: {chapter: 6, block: 0, offset: 0}, seq: 2});
+  await r.tell({...JSON.parse(book.looks['18/18/pages']), seq: 3});
+  await r.idle();
+  // Until the jump lands, nothing claims to be up to date.
+  const seen = (await places()).slice(before).map((m) => [m.seq, m.chapter]);
+  assert.ok(seen.some(([, chapter]) => chapter === 0));
+  assert.ok(seen.every(([seq, chapter]) => (seq === 3) === (chapter === 6)), JSON.stringify(seen));
+  assert.deepEqual(seen.at(-1), [3, 6]);
+});
+
 test('fonte que o navegador recusa não é dada como carregada', opts, async (t) => {
   const bad = {...book, fonts: [...book.fonts]};
   const font = JSON.parse(bad.fonts[0]);

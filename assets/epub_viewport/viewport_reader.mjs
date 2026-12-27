@@ -35,7 +35,7 @@ let jump = null;          // destination chapter that is still arriving
 let touching = false, moving = false, settleTimer = 0;
 let held = [];            // chapters that would shift the page under a finger
 let late = 0;             // checks since the last scroll event of a movement
-let jumped = 0;           // number of the last jump done, echoed to the app
+let jumped = 0;           // last jump or look applied, echoed to the app
 const rules = [];
 const sheet = new CSSStyleSheet();
 document.adoptedStyleSheets = [sheet];
@@ -413,6 +413,12 @@ addEventListener('resize', () => {
 
 const validPlace = (at) => at && whole(at.chapter, 0, count - 1) &&
   whole(at.block, 0, 1e6) && whole(at.offset, 0, 1e8);
+// Positions carry the number of the last order applied, so the app can tell the
+// obsolete ones. While a jump is still arriving, only its landing confirms it.
+function applied(seq) {
+  if (!whole(seq, 0, 1e9)) return;
+  if (jump) jump.seq = seq; else jumped = seq;
+}
 const commands = {
   font({face}) { if (!opened && faces.length < 6) faces.push(face); },
   async open(m) {
@@ -426,7 +432,7 @@ const commands = {
     if (closed) return;
     document.body.append(view);
     applyLook();
-    jump = {...m.at, seq: 0};
+    jump = {...m.at, seq: jumped};
     request(jump.chapter);
   },
   chapter: receive,
@@ -435,6 +441,7 @@ const commands = {
         !['pages', 'scroll'].includes(m.mode)) return send('failed', {reason: 'look'});
     if (ready) { touching = false; settle(); }
     ({theme, styles, mode: asked} = m);
+    applied(m.seq);
     relayout();
     if (ready) report();
   },

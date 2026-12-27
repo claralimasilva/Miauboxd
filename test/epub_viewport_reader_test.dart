@@ -173,9 +173,11 @@ void main() {
     expect(cover, findsNothing);
     // Only what was reported after the last jump counts.
     controller.go((chapter: 9, paragraph: 0, offset: 0));
+    expect(sent.last['type'], 'look');
+    expect(sent.last['seq'], 1);
     controller.go((chapter: 0, paragraph: 1, offset: 0));
     expect(sent.last['type'], 'go');
-    expect(sent.last['seq'], 1);
+    expect(sent.last['seq'], 2);
     Map<String, Object?> place(int seq, int offset) => {
       'type': 'place',
       'seq': seq,
@@ -187,9 +189,29 @@ void main() {
       'pages': 1,
     };
     await reply(place(0, 0));
-    await reply(place(1, 4));
+    await reply(place(1, 0));
+    await reply(place(2, 4));
+    for (final bad in <Map<String, Object?>>[
+      {'mode': 'livro'},
+      {'page': -1},
+      {'page': 1},
+      {'page': null},
+      {'pages': 0},
+      {'pages': 1500001},
+      {'mode': 'scroll'},
+      {'page': .5},
+    ]) {
+      await reply({...place(2, 0), ...bad});
+    }
     expect(places, hasLength(1));
-    await reply(place(1, 5));
+    await reply({
+      ...place(2, 0),
+      'mode': 'scroll',
+      'page': null,
+      'pages': null,
+    });
+    expect(places.last.mode, EpubViewportMode.scroll);
+    await reply(place(2, 5));
     expect(places.last.anchor, (chapter: 0, paragraph: 1, offset: 4));
     await reply({'type': 'failed', 'reason': 'chapter'});
     expect(failures, ['chapter']);
@@ -374,7 +396,7 @@ void main() {
     );
     EpubAnchor at(int offset) => (chapter: 0, paragraph: 0, offset: offset);
     final answers = <Completer<bool>>[];
-    final saver = EpubViewportPlaceSaver(memory, () {
+    final saver = EpubViewportSaver(memory.savePlace, () {
       answers.add(Completer());
       return answers.last.future;
     });
@@ -419,12 +441,14 @@ void main() {
       ),
     );
     var valid = false;
+    final changes = ValueNotifier(0);
     Future<bool> open() => openEpubViewport(
       context,
       title: 'Livro',
       bytes: bytes,
       scope: 'escopo',
       current: () async => valid,
+      changes: changes,
       viewForTesting: (done) => _View(() => done(5)),
     );
     expect(await tester.runAsync(open), isFalse);
@@ -460,6 +484,134 @@ void main() {
     await until(() => shown != null);
     expect(shown, isFalse);
     expect(find.text('Ficha'), findsOneWidget);
+
+    Future<void> reopen() async {
+      shown = null;
+      valid = true;
+      await tester.runAsync(() async {
+        unawaited(open().then((value) => shown = value));
+      });
+      await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reply(Map<String, Object?> message) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          MethodCall('message', jsonEncode(message)),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, Object?> place(int offset) => {
+      'type': 'place',
+      'seq': 0,
+      'chapter': 0,
+      'block': 0,
+      'offset': offset,
+      'mode': 'pages',
+      'page': 0,
+      'pages': 1,
+    };
+
+    // Another book changed: this one stays, even with a sheet open.
+    await reopen();
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    await reply(place(1));
+    final kept = prefs.getString(EpubViewportMemory.placesKey);
+    expect(kept, contains('[0,0,1]'));
+    changes.value++;
+    await tester.pumpAndSettle();
+    expect(find.byType(EpubViewportPage), findsOneWidget);
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    await tester.tap(find.byTooltip('Aparência'));
+    await tester.pumpAndSettle();
+    // This one changed: sheet and reader close, and the caller must not open
+    // anything else.
+    valid = false;
+    changes.value++;
+    await tester.pumpAndSettle();
+    await until(() => shown != null);
+    expect(shown, isTrue);
+    expect(find.text('Ficha'), findsOneWidget);
+    expect(find.byType(EpubViewportPage), findsNothing);
+
+    // No announcement: the refused write closes it and stores nothing.
+    await reopen();
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    await tester.tap(find.byTooltip('Aparência'));
+    await tester.pumpAndSettle();
+    valid = false;
+    await tester.tap(find.text('Rolagem contínua'));
+    await tester.pumpAndSettle();
+    await until(() => shown != null);
+    expect(shown, isTrue);
+    expect(find.text('Ficha'), findsOneWidget);
+    expect(prefs.getString(EpubViewportMemory.choicesKey), isNull);
+    expect(prefs.getString(EpubViewportMemory.placesKey), kept);
+
+    // A late notice after the person has left closes nothing else.
+    await reopen();
+    Navigator.of(tester.element(find.byType(EpubViewportPage))).pop();
+    await tester.pump();
+    valid = false;
+    changes.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('Ficha'), findsOneWidget);
+  });
+
+  testWidgets('posição que chega antes da tela pronta não se perde', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/4');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    Future<void> reply(Map<String, Object?> message) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          MethodCall('message', jsonEncode(message)),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    final places = <EpubAnchor>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubViewportPage(
+          title: 'Livro',
+          book: book,
+          onPlace: places.add,
+          viewForTesting: (done) => _View(() => done(4)),
+        ),
+      ),
+    );
+    await tester.pump();
+    Map<String, Object?> place(int page) => {
+      'type': 'place',
+      'seq': 0,
+      'chapter': 0,
+      'block': 1,
+      'offset': 0,
+      'mode': 'pages',
+      'page': page,
+      'pages': 3,
+    };
+    await reply(place(1));
+    // An invalid one that follows does not erase it.
+    await reply(place(3));
+    expect(places, isEmpty);
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    expect(places, [(chapter: 0, paragraph: 1, offset: 0)]);
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    expect(find.textContaining('página 2 de 3'), findsOneWidget);
   });
 
   test('fonte original ausente é contada; a seguinte da lista é usada', () {

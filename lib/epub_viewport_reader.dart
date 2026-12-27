@@ -28,9 +28,9 @@ class EpubViewportController {
     final state = _state;
     // Before the book is on screen there is nothing to leave.
     if (state == null || !state._ready) return;
-    final message = state.widget.book.goMessage(at, seq: state._jumps + 1);
+    final message = state.widget.book.goMessage(at, seq: state._seq + 1);
     if (message == null) return;
-    state._jumps++;
+    state._seq++;
     state._send(message);
   }
 }
@@ -78,8 +78,16 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
   bool _ready = false;
   bool _failed = false;
 
-  /// Jumps sent. A position reported before the last one arrived is obsolete.
-  int _jumps = 0;
+  /// Jumps and looks sent. A position reported before the last one was applied
+  /// is obsolete.
+  int _seq = 0;
+
+  /// The page reports its first position before Android has drawn it.
+  (int, EpubViewportPlace)? _early;
+
+  /// The renderer accepts at most this many characters in a chapter, and no
+  /// page is empty.
+  static const _maxPages = 1500000;
   String? _sentLook;
   late EpubViewportLook _look;
 
@@ -152,6 +160,9 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
           (alias) => loaded is! List || !loaded.contains(alias),
         );
         widget.onFonts?.call(widget.book.missingFonts + refused.length);
+        final early = _early;
+        _early = null;
+        if (early != null && early.$1 == _seq) widget.onPlace(early.$2);
       case {'type': 'need', 'chapter': final int chapter}:
         final message = widget.book.chapterMessage(chapter);
         if (message != null) _send(message);
@@ -165,18 +176,33 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
         'page': final int? page,
         'pages': final int? pages,
       }:
-        if (!_ready || seq != _jumps) return;
+        if (seq != _seq) return;
+        final shown = EpubViewportMode.values.asNameMap()[mode];
+        final numbered = switch ((shown, page, pages)) {
+          (EpubViewportMode.pages, final int page, final int pages) =>
+            page >= 0 && page < pages && pages <= _maxPages,
+          (EpubViewportMode.scroll, null, null) => true,
+          _ => false,
+        };
+        // Pages can become scrolling when a line does not fit, never the reverse.
+        if (!numbered ||
+            (shown != _look.mode && shown != EpubViewportMode.scroll)) {
+          return;
+        }
         final anchor = widget.book.anchorAt(chapter, block, offset);
         if (anchor == null) return;
-        widget.onPlace((
+        final place = (
           anchor: anchor,
           fraction: widget.book.fractionAt(chapter, block, offset),
-          mode: mode == 'pages'
-              ? EpubViewportMode.pages
-              : EpubViewportMode.scroll,
+          mode: shown!,
           page: page,
           pages: pages,
-        ));
+        );
+        if (_ready) {
+          widget.onPlace(place);
+        } else {
+          _early = (seq, place);
+        }
       case {'type': 'tap', 'x': final num x, 'y': final num y}:
         widget.onTap?.call(Offset(x.toDouble(), y.toDouble()));
       case {'type': 'edge', 'direction': final int direction}:
@@ -207,7 +233,7 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
         final message = widget.book.lookMessage(_look);
         if (message != _sentLook) {
           _sentLook = message;
-          _send(message);
+          _send(widget.book.lookMessage(_look, seq: ++_seq));
         }
       }
       return Stack(

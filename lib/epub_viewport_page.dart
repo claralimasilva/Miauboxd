@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 // ignore: deprecated_member_use
@@ -31,7 +32,8 @@ const EpubViewportChoices defaultEpubViewportChoices = (
 
 /// Isolated reader screen. It has no storage, account or network of its own:
 /// the caller receives every change. Pops `false` when the renderer cannot be
-/// used, so the caller can open the current reader instead.
+/// used, so the caller can open the current reader instead, and `true` when
+/// [current] stops holding: then nothing else may be shown.
 class EpubViewportPage extends StatefulWidget {
   const EpubViewportPage({
     super.key,
@@ -41,6 +43,8 @@ class EpubViewportPage extends StatefulWidget {
     this.choices = defaultEpubViewportChoices,
     this.onPlace,
     this.onChoices,
+    this.changes,
+    this.current,
     this.viewForTesting,
   });
 
@@ -50,6 +54,11 @@ class EpubViewportPage extends StatefulWidget {
   final EpubViewportChoices choices;
   final ValueChanged<EpubAnchor>? onPlace;
   final ValueChanged<EpubViewportChoices>? onChoices;
+
+  /// Announces that the account or some attachment may have changed; [current]
+  /// then tells whether this book is still the one to show.
+  final Listenable? changes;
+  final Future<bool> Function()? current;
   final Widget Function(ValueChanged<int> created)? viewForTesting;
 
   @override
@@ -62,15 +71,35 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
   late EpubViewportChoices _choices = widget.choices;
   bool _bars = false;
   int _missingFonts = 0;
+  bool _left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes?.addListener(_revalidate);
+    // Something may have changed between the caller's check and this screen.
+    unawaited(_revalidate());
+  }
+
+  Future<void> _revalidate() async {
+    final current = widget.current;
+    if (current == null) return;
+    try {
+      if (!await current()) _leave(true);
+    } catch (_) {
+      // Not a confirmed change. Every write still needs its own confirmation.
+    }
+  }
 
   @override
   void dispose() {
+    widget.changes?.removeListener(_revalidate);
     _place.dispose();
     super.dispose();
   }
 
   void _change(EpubViewportChoices next) {
-    if (next == _choices) return;
+    if (_left || next == _choices) return;
     setState(() => _choices = next);
     widget.onChoices?.call(next);
   }
@@ -99,13 +128,16 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
     }
   }
 
-  void _failed(String _) {
+  void _leave(bool result) {
+    if (_left || !mounted) return;
     final route = ModalRoute.of(context);
-    if (route == null) return;
+    // Already closed by the person: there is nothing of ours left to pop.
+    if (route == null || !route.isActive) return;
+    _left = true;
     // Close anything open above the reader, then leave the reader itself.
     Navigator.of(context)
       ..popUntil((other) => other == route)
-      ..pop(false);
+      ..pop(result);
   }
 
   (Color, Color, bool) _colors(ThemeData theme) => switch (_choices.paper) {
@@ -153,12 +185,13 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
                 dark: dark,
               ),
               onPlace: (place) {
+                if (_left) return;
                 _place.value = place;
                 widget.onPlace?.call(place.anchor);
               },
               onFonts: _fonts,
               onTap: _tap,
-              onFailed: _failed,
+              onFailed: (_) => _leave(false),
               viewForTesting: widget.viewForTesting,
             ),
           ),

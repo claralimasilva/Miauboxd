@@ -362,6 +362,7 @@ class EpubShelf {
       attachmentToken: saved.attachmentToken,
       accountRevision: ownerRevision,
     );
+    var fellBack = false;
     // Test builds only. A KOSync request always uses the current reader.
     if (epubViewportRouteAvailable &&
         isEpub &&
@@ -373,9 +374,11 @@ class EpubShelf {
         bytes: saved.bytes,
         scope: '$storageKey|${saved.attachmentToken}',
         current: unchanged,
+        changes: Listenable.merge([MiauCloud.localAccountRevision, revision]),
       );
       // The account or the file may have changed while the book was open.
       if (shown || !await unchanged() || !context.mounted) return null;
+      fellBack = true;
     }
     final epub = pdf
         ? null
@@ -558,6 +561,8 @@ class EpubShelf {
         MiauCloud.localAccountRevision.value != ownerRevision) {
       return null;
     }
+    // Last check after the experimental reader gave up; nothing awaits after it.
+    if (fellBack && (!await unchanged() || !context.mounted)) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => epub == null

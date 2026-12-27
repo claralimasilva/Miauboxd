@@ -87,7 +87,15 @@ async function connect() {
       contexts.push({id: m.params.context.id, session: m.sessionId});
     }
   };
-  socket.onclose = () => { console.error('FALHOU - a conexão com o WebView caiu'); process.exit(1); };
+  socket.onclose = () => {
+    console.error('FALHOU - a conexão com o WebView caiu');
+    // Says whether the app crashed or Android ended it, and why.
+    try {
+      console.error(adb('logcat', '-d', '-s', 'ActivityManager:I', 'AndroidRuntime:E', 'libc:F').split('\n')
+        .filter((line) => line.includes(APP) || / (E AndroidRuntime|F libc)/.test(line)).slice(-12).join('\n'));
+    } catch (_) { /* the evidence still has the whole log */ }
+    process.exit(1);
+  };
   const call = (method, params = {}, sessionId) => new Promise((yes) => {
     calls.set(++id, yes);
     socket.send(JSON.stringify({id, method, params, sessionId}));

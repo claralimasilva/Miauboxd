@@ -16,10 +16,11 @@ Origem: protótipo do PR #252 e referência #249, que não foram alterados.
   backup. A posição guarda só números, sob um hash de conta, livro e anexo, e
   vale para os 60 livros mais recentes. Sair da conta não apaga essas duas.
 - Conta, livro e arquivo anexado são conferidos de novo antes de abrir, antes
-  de cada gravação de posição e antes de cair no leitor atual. Se algo mudou,
-  nada abre e nada é gravado.
+  de cada gravação (posição e aparência) e antes de cair no leitor atual. Se
+  algo mudou, o leitor fecha, nada abre no lugar e nada é gravado.
 - Posição que não existe no livro, ou que cai no meio de um caractere, é
-  recusada. Resposta anterior ao último salto é ignorada.
+  recusada, assim como modo, página ou total impossíveis. Resposta anterior ao
+  último salto ou à última mudança de aparência é ignorada.
 - O marcador salvo, o progresso da ficha e o KOSync não recebem nada desta rota.
 
 ## Estilo do livro
@@ -84,6 +85,8 @@ nativo usa uma porta de mensagens, sem objeto Java exposto.
 O workflow `epub-viewport-prototype.yml` roda tudo em máquinas descartáveis:
 Chromium e emuladores Android 14 e 16, com um app separado
 (`com.clara.miauboxd.viewportqa`) e um livro sintético. Nenhum APK é publicado.
+O emulador roda em modo avião: com rede, o Play Services baixa módulos, reinicia
+e o Android encerra junto o app de teste.
 Depois de editar `assets/epub_viewport/`, rode `node tools/epub_viewport_reader/seal.mjs`.
 
 ## Limitações

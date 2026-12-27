@@ -89,26 +89,26 @@ class EpubViewportMemory {
   );
 }
 
-/// Saves positions one at a time, and only while [current] still holds. A
-/// newer position replaces one that is waiting.
-class EpubViewportPlaceSaver {
-  EpubViewportPlaceSaver(this._memory, this._current);
+/// Writes values one at a time, and only while [_current] still holds. A newer
+/// value replaces one that is waiting.
+class EpubViewportSaver<T extends Object> {
+  EpubViewportSaver(this._write, this._current);
 
-  final EpubViewportMemory _memory;
+  final Future<void> Function(T) _write;
   final Future<bool> Function() _current;
-  EpubAnchor? _next;
+  T? _next;
   bool _busy = false;
 
-  Future<void> save(EpubAnchor at) async {
-    _next = at;
+  Future<void> save(T value) async {
+    _next = value;
     if (_busy) return;
     _busy = true;
     try {
       while (_next != null) {
         final valid = await _current();
-        final place = _next!;
+        final value = _next!;
         _next = null;
-        if (valid) await _memory.savePlace(place);
+        if (valid) await _write(value);
       }
     } catch (_) {
       // Not being able to confirm the attachment is a reason not to write.
@@ -122,13 +122,15 @@ class EpubViewportPlaceSaver {
 /// Returns false when the book was not shown. The caller must check the
 /// attachment again before it falls back to the current reader. [scope]
 /// identifies account, book and attachment; [current] tells whether they are
-/// still the ones [bytes] came from.
+/// still the ones [bytes] came from, and [changes] when to ask again. If they
+/// are not, the screen closes and nothing more is written.
 Future<bool> openEpubViewport(
   BuildContext context, {
   required String title,
   required Uint8List bytes,
   required String scope,
   required Future<bool> Function() current,
+  required Listenable changes,
   @visibleForTesting Widget Function(ValueChanged<int> created)? viewForTesting,
 }) async {
   final EpubViewportBook book;
@@ -141,7 +143,16 @@ Future<bool> openEpubViewport(
     return false;
   }
   if (!context.mounted) return true;
-  final saver = EpubViewportPlaceSaver(memory, current);
+  final refused = ValueNotifier(false);
+  Future<bool> confirmed() async {
+    final valid = await current();
+    // A refused write also closes the screen, whatever the cause was.
+    if (!valid) refused.value = true;
+    return valid;
+  }
+
+  final places = EpubViewportSaver(memory.savePlace, confirmed);
+  final choices = EpubViewportSaver(memory.saveChoices, confirmed);
   final shown = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) => EpubViewportPage(
@@ -149,8 +160,10 @@ Future<bool> openEpubViewport(
         book: book,
         initial: memory.place,
         choices: memory.choices,
-        onPlace: saver.save,
-        onChoices: memory.saveChoices,
+        onPlace: places.save,
+        onChoices: choices.save,
+        changes: Listenable.merge([changes, refused]),
+        current: current,
         viewForTesting: viewForTesting,
       ),
     ),

@@ -187,8 +187,8 @@ class EpubViewportBook {
     ..._look(look),
   });
 
-  String lookMessage(EpubViewportLook look) =>
-      jsonEncode({'type': 'look', ..._look(look)});
+  String lookMessage(EpubViewportLook look, {int? seq}) =>
+      jsonEncode({'type': 'look', 'seq': ?seq, ..._look(look)});
 
   /// Null when [at] does not exist in this book. [seq] comes back with every
   /// position reported after this jump.
