@@ -514,7 +514,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Filtros').hitTestable());
     await tester.pumpAndSettle();
-    final chooser = find.widgetWithText(PopupMenuButton<String>, 'Todos os modos');
+    final chooser = find.widgetWithText(
+      PopupMenuButton<String>,
+      'Todos os modos',
+    );
     await tester.tap(chooser.hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Populares').last);
@@ -531,7 +534,9 @@ void main() {
         .map((call) => call.$2)
         .toList();
     expect(popularPages(), [1]);
-    final more = find.byKey(const ValueKey('discover-more:series:false::works'));
+    final more = find.byKey(
+      const ValueKey('discover-more:series:false::works'),
+    );
     await tester.ensureVisible(more);
     await tester.pumpAndSettle();
     await tester.tap(more.hitTestable());
@@ -541,7 +546,9 @@ void main() {
     expect(find.text('Popular 2'), findsOneWidget);
 
     catalog.pendingRefresh = Completer<List<MediaEntry>>();
-    final indicator = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    final indicator = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
     final refresh = indicator.onRefresh();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));

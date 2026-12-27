@@ -1854,7 +1854,11 @@ class _DiscoverPageState extends State<DiscoverPage>
   final cache = <String, List<MediaEntry>>{};
   final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
-  final _failedSections = <String, ({MediaKind kind, String chart, int page, bool append, bool revalidate})>{};
+  final _failedSections =
+      <
+        String,
+        ({MediaKind kind, String chart, int page, bool append, bool revalidate})
+      >{};
   MediaKind? category;
   bool _showComics = false;
   DiscoverComicSubtype? _comicSubtype;
@@ -2411,7 +2415,11 @@ class _DiscoverPageState extends State<DiscoverPage>
     unawaited(load(appendSection: (kind, chart)));
   }
 
-  void _retrySection(String errorKey, String shelfId, List<MediaEntry> entries) {
+  void _retrySection(
+    String errorKey,
+    String shelfId,
+    List<MediaEntry> entries,
+  ) {
     if (busy || checkingOffers) return;
     final failed = _failedSections[errorKey];
     if (failed == null ||
@@ -2513,7 +2521,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     Future<void> loadSection(MediaKind kind, String chart) async {
       if (!mounted || request != generation) return;
       final key = _chartKey(kind, chart, selected, search);
-      if (!refresh && failed == null && !append && cache.containsKey(key)) return;
+      if (!refresh && failed == null && !append && cache.containsKey(key))
+        return;
       if (showComics &&
           append &&
           chart == 'popular' &&
@@ -2522,8 +2531,8 @@ class _DiscoverPageState extends State<DiscoverPage>
         loading.remove(key);
         return;
       }
-      final sectionPage = failed?.page ??
-          (append ? (cachedPages[key] ?? 0) + 1 : currentPage);
+      final sectionPage =
+          failed?.page ?? (append ? (cachedPages[key] ?? 0) + 1 : currentPage);
       try {
         final dedicatedComicBrowse =
             chart == 'comics' && showComics && search.isEmpty;
@@ -2647,7 +2656,9 @@ class _DiscoverPageState extends State<DiscoverPage>
         busy = false;
         loading.clear();
       });
-      if (continueSubscriptionFilter && appendedNewEntries && requestedSection != null) {
+      if (continueSubscriptionFilter &&
+          appendedNewEntries &&
+          requestedSection != null) {
         await filterOffers(
           preserveConfirmed: true,
           onlySection: _chartKey(
@@ -2811,7 +2822,8 @@ class _DiscoverPageState extends State<DiscoverPage>
         ? comicKey
         : _chartKey(kind, chart, category, submitted);
     final useComicCatalog = comics && _showComics;
-    final errorKey = dedicatedBrowse || (useComicCatalog && errors.containsKey(comicKey))
+    final errorKey =
+        dedicatedBrowse || (useComicCatalog && errors.containsKey(comicKey))
         ? comicKey
         : key;
     final problem = errors[errorKey];
