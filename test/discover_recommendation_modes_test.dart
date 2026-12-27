@@ -204,12 +204,18 @@ void main() {
     ]);
 
     final discoverList = find.byKey(const PageStorageKey('discover'));
-    final beforeStatus = tester.widget<ListView>(discoverList).controller!.offset;
+    final beforeStatus = tester
+        .widget<ListView>(discoverList)
+        .controller!
+        .offset;
     await tester.pumpWidget(host([_series('Nova', 'Drama', rating: 5)]));
     await tester.pumpAndSettle();
     // A library update does not reorder the already visible recommendations.
     expect(titles(), ['Terror 1', 'Popular 1']);
-    expect(tester.widget<ListView>(discoverList).controller!.offset, beforeStatus);
+    expect(
+      tester.widget<ListView>(discoverList).controller!.offset,
+      beforeStatus,
+    );
     await tester.ensureVisible(recalculate);
     await tester.tap(recalculate.hitTestable());
     await tester.pumpAndSettle();
@@ -220,10 +226,12 @@ void main() {
       ('recent', 1),
     ]);
     // Marking a recommendation as saved removes that card, not the others.
-    await tester.pumpWidget(host([
-      _series('Popular 1', 'Drama', rating: 5),
-      _series('Nova', 'Drama', rating: 5),
-    ]));
+    await tester.pumpWidget(
+      host([
+        _series('Popular 1', 'Drama', rating: 5),
+        _series('Nova', 'Drama', rating: 5),
+      ]),
+    );
     await tester.pumpAndSettle();
     expect(titles(), ['Terror 1']);
     await tester.pumpWidget(host([]));
@@ -367,104 +375,109 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('series append ignores stale filters, retries same page, ends safely', (
-    tester,
-  ) async {
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = const Size(420, 1100);
-    addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    FlutterSecureStorage.setMockInitialValues({});
-    final catalog = _SeriesCatalog();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DiscoverPage(
-            savedIds: const {},
-            catalogOverride: catalog,
-            deferDetails: true,
-            onSelect: (_) async {},
+  testWidgets(
+    'series append ignores stale filters, retries same page, ends safely',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(420, 1100);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final catalog = _SeriesCatalog();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DiscoverPage(
+              savedIds: const {},
+              catalogOverride: catalog,
+              deferDetails: true,
+              onSelect: (_) async {},
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final root = find.byKey(const PageStorageKey('discover'));
-    final outer = tester.widget<ListView>(root).controller!;
-    final scroll = find.descendant(
-      of: root,
-      matching: find.byType(Scrollable),
-    ).first;
-    Future<void> top() async {
-      outer.jumpTo(0);
+      );
       await tester.pumpAndSettle();
-    }
+      final root = find.byKey(const PageStorageKey('discover'));
+      final outer = tester.widget<ListView>(root).controller!;
+      final scroll = find
+          .descendant(of: root, matching: find.byType(Scrollable))
+          .first;
+      Future<void> top() async {
+        outer.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
 
-    Future<void> chooseMode(String current, String next) async {
-      await top();
-      final chooser = find.widgetWithText(PopupMenuButton<String>, current);
-      await tester.tap(chooser.hitTestable());
+      Future<void> chooseMode(String current, String next) async {
+        await top();
+        final chooser = find.widgetWithText(PopupMenuButton<String>, current);
+        await tester.tap(chooser.hitTestable());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(next).last);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byTooltip('Filtros').hitTestable());
       await tester.pumpAndSettle();
-      await tester.tap(find.text(next).last);
+      await chooseMode('Todos os modos', 'Populares');
+      expect(find.byType(DiscoverHorizontalShelf), findsWidgets);
+      final category = find.byType(PopupMenuButton<int>);
+      await tester.ensureVisible(category);
+      await tester.tap(category.hitTestable());
       await tester.pumpAndSettle();
-    }
+      await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Séries'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoverHorizontalShelf), findsNothing);
 
-    await tester.tap(find.byTooltip('Filtros').hitTestable());
-    await tester.pumpAndSettle();
-    await chooseMode('Todos os modos', 'Populares');
-    expect(find.byType(DiscoverHorizontalShelf), findsWidgets);
-    final category = find.byType(PopupMenuButton<int>);
-    await tester.ensureVisible(category);
-    await tester.tap(category.hitTestable());
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Séries'));
-    await tester.pumpAndSettle();
-    expect(find.byType(DiscoverHorizontalShelf), findsNothing);
+      final more = find.byKey(
+        const ValueKey('discover-more:series:false::works'),
+      );
+      Future<void> requestPage() async {
+        await tester.scrollUntilVisible(more, 250, scrollable: scroll);
+        await tester.ensureVisible(more);
+        await tester.tap(more.hitTestable());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
-    final more = find.byKey(const ValueKey('discover-more:series:false::works'));
-    Future<void> requestPage() async {
-      await tester.scrollUntilVisible(more, 250, scrollable: scroll);
-      await tester.ensureVisible(more);
-      await tester.tap(more.hitTestable());
+      final stale = Completer<List<MediaEntry>>();
+      catalog.pendingAppend = stale;
+      await requestPage();
+      expect(catalog.seriesCalls.last, ('popular', 2));
+      // Change filter while the provider response is still pending.
+      await chooseMode('Populares', 'Em alta');
+      stale.complete([_series('stale', 'Drama')]);
+      await tester.pumpAndSettle();
+      expect(find.text('stale'), findsNothing);
+      expect(find.text('Séries — em alta na semana'), findsOneWidget);
+
+      await chooseMode('Em alta', 'Populares');
+      catalog.pendingAppend = Completer<List<MediaEntry>>();
+      await requestPage();
+      expect(catalog.seriesCalls.last, ('popular', 2));
+      catalog.pendingAppend!.completeError(StateError('fixture'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tentar novamente'), findsOneWidget);
+      final noJump = outer.offset;
+
+      catalog.pendingAppend = Completer<List<MediaEntry>>();
+      final retry = find.text('Tentar novamente');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry.hitTestable());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-    }
-
-    final stale = Completer<List<MediaEntry>>();
-    catalog.pendingAppend = stale;
-    await requestPage();
-    expect(catalog.seriesCalls.last, ('popular', 2));
-    // Change filter while the provider response is still pending.
-    await chooseMode('Populares', 'Em alta');
-    stale.complete([_series('stale', 'Drama')]);
-    await tester.pumpAndSettle();
-    expect(find.text('stale'), findsNothing);
-    expect(find.text('Séries — em alta na semana'), findsOneWidget);
-
-    await chooseMode('Em alta', 'Populares');
-    catalog.pendingAppend = Completer<List<MediaEntry>>();
-    await requestPage();
-    expect(catalog.seriesCalls.last, ('popular', 2));
-    catalog.pendingAppend!.completeError(StateError('fixture'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tentar novamente'), findsOneWidget);
-    final noJump = outer.offset;
-
-    catalog.pendingAppend = Completer<List<MediaEntry>>();
-    final retry = find.text('Tentar novamente');
-    await tester.ensureVisible(retry);
-    await tester.tap(retry.hitTestable());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(catalog.seriesCalls.last, ('popular', 2));
-    catalog.pendingAppend!.complete([]);
-    await tester.pumpAndSettle();
-    expect(more, findsNothing);
-    expect(find.text('Fim dos resultados disponíveis nesta fonte.'), findsOneWidget);
-    expect(find.text('Popular 1'), findsOneWidget);
-    expect(find.text('Terror 1'), findsOneWidget);
-    expect(outer.offset, lessThanOrEqualTo(noJump + 250));
-    expect(tester.takeException(), isNull);
-  });
+      expect(catalog.seriesCalls.last, ('popular', 2));
+      catalog.pendingAppend!.complete([]);
+      await tester.pumpAndSettle();
+      expect(more, findsNothing);
+      expect(
+        find.text('Fim dos resultados disponíveis nesta fonte.'),
+        findsOneWidget,
+      );
+      expect(find.text('Popular 1'), findsOneWidget);
+      expect(find.text('Terror 1'), findsOneWidget);
+      expect(outer.offset, lessThanOrEqualTo(noJump + 250));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

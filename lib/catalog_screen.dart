@@ -1792,9 +1792,7 @@ bool discoverUsesHorizontalShelves({
   required String mode,
   bool searching = false,
   bool dedicatedComics = false,
-}) =>
-    !dedicatedComics &&
-    (category == null || (!searching && mode == 'all'));
+}) => !dedicatedComics && (category == null || (!searching && mode == 'all'));
 
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({
@@ -2927,9 +2925,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             !sectionLoading)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
-            child: Text(
-              'As preferências atuais não distinguem estas obras.',
-            ),
+            child: Text('As preferências atuais não distinguem estas obras.'),
           ),
         if (dedicatedBrowse)
           const Padding(
@@ -2949,7 +2945,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                   onPressed: busy || checkingOffers
                       ? null
                       : sectionCached
-                      ? () => _appendSection(kind, sourceChart, shelfId, entries)
+                      ? () =>
+                            _appendSection(kind, sourceChart, shelfId, entries)
                       : _refreshCatalog,
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Tentar novamente'),
