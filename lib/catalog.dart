@@ -126,6 +126,50 @@ List<MediaEntry> _rankLooseTitles(List<String> wanted, List<MediaEntry> rows) {
   return matches.map((row) => row.$3).toList();
 }
 
+/// A verified TMDB identity for the same media category. Never search a title
+/// to guess a relationship, and reject conflicting identifiers.
+(String, String)? similarTmdbIdentity(MediaEntry entry) {
+  final type = switch (entry.kind) {
+    MediaKind.film => 'movie',
+    MediaKind.series => 'tv',
+    _ => null,
+  };
+  if (type == null) return null;
+  final ids = catalogIdentifiers(entry)
+      .where((id) => id.startsWith('tmdb:'))
+      .toSet();
+  if (ids.length != 1 || !ids.single.startsWith('tmdb:$type:')) return null;
+  final match = RegExp(r'^tmdb:(?:movie|tv):([1-9][0-9]{0,11})$')
+      .firstMatch(ids.single);
+  return match == null ? null : (type, match.group(1)!);
+}
+
+/// Preserve provider order and exact identities. Repeated results and the
+/// current work (including a saved alias) are never suggested to itself.
+List<MediaEntry> similarWorkCandidates(
+  MediaEntry current,
+  Iterable<MediaEntry> candidates,
+) {
+  final seen = <(String, String)>{};
+  final identity = similarTmdbIdentity(current);
+  if (identity == null) return const [];
+  final result = <MediaEntry>[];
+  for (final candidate in candidates) {
+    final candidateId = similarTmdbIdentity(candidate);
+    if (candidate.kind != current.kind ||
+        candidate.title.trim().isEmpty ||
+        candidateId == null ||
+        candidateId == identity ||
+        sameCatalogWork(current, candidate) ||
+        !seen.add(candidateId)) {
+      continue;
+    }
+    result.add(candidate);
+    if (result.length == 12) break;
+  }
+  return result;
+}
+
 class Catalog {
   Catalog(this.client, {BookCatalog? books, MangaCatalog? manga})
     : _bookCatalog = books ?? BookCatalog(client, specializedSources: true),
@@ -460,6 +504,67 @@ class Catalog {
         releaseYear: cleanText(row['first_air_date']).split('-').first,
       );
     }).toList();
+  }
+
+  /// One bounded page from the existing TMDB provider. Its similar endpoint
+  /// uses genre/keyword evidence, not a guaranteed personal recommendation.
+  Future<List<MediaEntry>> similarWorks(
+    MediaEntry entry, {
+    String tmdb = '',
+  }) async {
+    final identity = similarTmdbIdentity(entry);
+    if (identity == null) return const [];
+    tmdb = catalogAccessKey(tmdb);
+    if (tmdb.isEmpty) {
+      throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+    }
+    final (type, id) = identity;
+    final data = await get(
+      Uri.https('api.themoviedb.org', '/3/$type/$id/similar', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+        'page': '1',
+      }),
+    );
+    if (data is! JsonMap || data['results'] is! List) {
+      throw CatalogException(AppFailure.message(FailureKind.invalidData));
+    }
+    final candidates = <MediaEntry>[];
+    for (final row in (data['results'] as List).whereType<JsonMap>()) {
+      final number = row['id'];
+      if (number is! int ||
+          number <= 0 ||
+          number > 999999999999 ||
+          row['adult'] == true ||
+          (row['media_type'] != null && row['media_type'] != type)) {
+        continue;
+      }
+      final title = type == 'movie'
+          ? preferredTitle(row['title'], row['original_title'])
+          : preferredTitle(row['name'], row['original_name']);
+      if (title.isEmpty) continue;
+      final poster = cleanText(row['poster_path']);
+      candidates.add(
+        MediaEntry(
+          id: 'tmdb:$type:$number',
+          title: title,
+          kind: entry.kind,
+          synopsis: cleanText(row['overview']),
+          poster: RegExp(r'^/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$')
+                  .hasMatch(poster)
+              ? 'https://image.tmdb.org/t/p/w342$poster'
+              : '',
+          source: 'TMDB',
+          sourceUrl: 'https://www.themoviedb.org/$type/$number',
+          externalRating: score(row['vote_average'], 'TMDB', 10),
+          genres: tmdbDiscoveryGenres(entry.kind, row['genre_ids']),
+          releaseYear: cleanText(
+            type == 'movie' ? row['release_date'] : row['first_air_date'],
+          ).split('-').first,
+        ),
+      );
+    }
+    return similarWorkCandidates(entry, candidates);
   }
 
   Future<List<MediaEntry>> popular(

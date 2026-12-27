@@ -199,3 +199,28 @@ Deno.test("OMDb limits, keys and malformed IDs are not missing works", () => {
   for (const text of ["Movie not found!","Series not found!","Series or season not found!","Episode not found!","Incorrect IMDb ID."]) check(omdbNotFound(text));
   for (const text of ["Request limit reached!","Invalid API key!","No API key provided.","API key not found!","Too many results.","Error getting data.","",null,undefined,{}]) check(!omdbNotFound(text));
 });
+
+
+Deno.test("TMDB similar permits one Portuguese page for exact movie or TV IDs", () => {
+  for (const path of ["/3/movie/42/similar", "/3/tv/42/similar"]) {
+    const url = catalogRoute("tmdb", path, {language:"pt-BR",page:"1"});
+    check(url.origin === "https://api.themoviedb.org");
+    check(url.pathname === path);
+    check(url.search === "?language=pt-BR&page=1");
+  }
+  for (const [path,params] of [
+    ["/3/movie/0/similar",{language:"pt-BR",page:"1"}],
+    ["/3/movie/042/similar",{language:"pt-BR",page:"1"}],
+    ["/3/tv/42/season/1/similar",{language:"pt-BR",page:"1"}],
+    ["/3/person/42/similar",{language:"pt-BR",page:"1"}],
+    ["/3/movie/42/similar",{language:"pt-BR",page:"2"}],
+    ["/3/movie/42/similar",{language:"en-US",page:"1"}],
+    ["/3/movie/42/similar",{language:"pt-BR",page:"1",api_key:"secret"}],
+    ["/3/movie/42/similar",{language:"pt-BR",page:"1",query:"title"}],
+    ["/3/movie/42/similar",{language:"pt-BR"}],
+  ] as [string,Record<string,unknown>][]) {
+    let rejected = false;
+    try { catalogRoute("tmdb",path,params); } catch { rejected = true; }
+    check(rejected);
+  }
+});

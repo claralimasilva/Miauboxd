@@ -9,9 +9,15 @@ export function catalogRoute(provider: string, path: string, params: Record<stri
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
   const p = provider as Exclude<Provider, "igdb" | "opencritic" | "ggdeals" | "itad">;
   const allowedPath = p === "tmdb"
-    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/reviews|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
+    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/reviews|\/similar|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
   if (!allowedPath) throw new Error("path");
+  // Similarity is one explicit first-page lookup from a verified work.
+  if (p === "tmdb" && path.endsWith("/similar") &&
+      (Object.keys(params).length !== 2 ||
+       params.language !== "pt-BR" || params.page !== "1")) {
+    throw new Error("similar parameters");
+  }
   const validators: Record<string, RegExp> = p === "tmdb" ? {
     language: /^(pt-BR|en-US)$/, page: /^(?:[1-9]|[1-4][0-9]|50)$/,
     query: /^[^\x00-\x1f\x7f]{1,120}$/u, include_adult: /^false$/,
