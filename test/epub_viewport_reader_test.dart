@@ -1261,10 +1261,11 @@ void main() {
         );
         final sent = <Map<String, Object?>>[];
         messenger.setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'send')
+          if (call.method == 'send') {
             sent.add(
               jsonDecode(call.arguments as String) as Map<String, Object?>,
             );
+          }
           return null;
         });
         late BuildContext context;
