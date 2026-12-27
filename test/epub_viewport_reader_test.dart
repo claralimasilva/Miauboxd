@@ -609,9 +609,9 @@ void main() {
         if (!contents.contains('MIAU_EPUB_VIEWPORT_READER')) continue;
         final path = file.path.replaceAll('\\', '/');
         expect(builds, contains(path));
-        final lines = contents.split('\n').where(
-          (line) => line.contains('MIAU_EPUB_VIEWPORT_READER'),
-        );
+        final lines = contents
+            .split('\n')
+            .where((line) => line.contains('MIAU_EPUB_VIEWPORT_READER'));
         expect(lines, hasLength(1));
         expect(lines.single, contains('flutter build apk'));
         expect(
