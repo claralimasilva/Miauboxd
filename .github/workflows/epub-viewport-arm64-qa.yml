@@ -1,0 +1,317 @@
+name: EPUB viewport ARM64 isolated QA
+# A one-purpose build for physical QA. This is NOT the Miauboxd app/release.
+on:
+  push:
+    branches: ['qa/epub-viewport-arm64-389e1c6']
+permissions:
+  contents: read
+jobs:
+  isolated-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE: '389e1c69f1e61583e31562216c20ef75fb5502c5'
+      SOURCE_TREE: '57e6ad451b90d70903bf1b2be6d158ce9285b6ab'
+      LAB: tools/epub_viewport_reader
+      QA_PACKAGE: com.clara.miauboxd.viewportqa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the workflow-only ancestry and pin the tested tree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(git rev-parse "$SOURCE^{tree}")" = "$SOURCE_TREE"
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/epub-viewport-arm64-qa.yml'
+          test "$(git diff --name-only "$SOURCE" HEAD)" = '.github/workflows/epub-viewport-arm64-qa.yml'
+          test "$(git rev-list --count "$SOURCE"..HEAD)" = 1
+          git checkout --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Stage only the synthetic book and isolated reader
+        run: |
+          set -euo pipefail
+          python3 -m pip install fonttools==4.60.1
+          node "$LAB/seal.mjs" --check
+          mkdir -p "$RUNNER_TEMP/book" "$RUNNER_TEMP/qa-keys"
+          python3 "$LAB/fixtures/make_epub.py" "$RUNNER_TEMP/book/f.epub"
+          python3 "$LAB/stage.py" "$RUNNER_TEMP/viewportqa" "$RUNNER_TEMP/book/f.epub"
+          # New disposable local QA signing key. No repository or official key,
+          # and no private key is included in the artifact. The password is
+          # solely for an ephemeral key, not an environment or account secret.
+          keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 365             -storetype JKS -keystore "$RUNNER_TEMP/qa-keys/viewportqa.jks"             -storepass qa-only-test -keypass qa-only-test -alias viewportqa             -dname "CN=Miau Viewport QA,OU=Disposable QA,O=Miau"
+          keytool -exportcert -keystore "$RUNNER_TEMP/qa-keys/viewportqa.jks"             -storepass qa-only-test -alias viewportqa > "$RUNNER_TEMP/qa-keys/cert.der"
+          # Change only the generated temporary Gradle project; never the source.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          t = Path(os.environ['RUNNER_TEMP'])
+          p = t / 'viewportqa/android/app/build.gradle.kts'
+          s = p.read_text()
+          assert s.count('android {') == 1
+          assert 'signingConfig = signingConfigs.getByName("debug")' in s
+          s = s.replace('android {', '''android {
+              signingConfigs.getByName("debug").apply {
+                  storeFile = file(System.getenv("VIEWPORT_QA_KEY"))
+                  storePassword = "qa-only-test"
+                  keyAlias = "viewportqa"
+                  keyPassword = "qa-only-test"
+              }''', 1)
+          p.write_text(s)
+          PY
+      - name: Build the offline ARM64 QA app
+        run: |
+          set -euo pipefail
+          export VIEWPORT_QA_KEY="$RUNNER_TEMP/qa-keys/viewportqa.jks"
+          cd "$RUNNER_TEMP/viewportqa"
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+      - name: Verify package, ABI, manifest, bundled book and signature
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/viewportqa/build/app/outputs/flutter-apk/app-release.apk"
+          work="$RUNNER_TEMP/qa-verify"
+          out="$RUNNER_TEMP/qa-artifact"
+          mkdir -p "$work" "$out"
+          tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -print | sort -V | tail -1)"
+          test -x "$tools"
+          "$tools" verify --verbose --print-certs "$apk" > "$work/signature.txt"
+          # Require v2 verification independently of newer signing schemes.
+          "$tools" verify --verbose --min-sdk-version 24 --max-sdk-version 27 "$apk" > "$work/v2-verified.txt"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$work/manifest.xml"
+          python3 - "$apk" "$work" "$out" <<'PY'
+          import hashlib, json, os, pathlib, re, struct, sys, xml.etree.ElementTree as ET, zipfile
+          apk, work, out = map(pathlib.Path, sys.argv[1:])
+          tmp = pathlib.Path(os.environ['RUNNER_TEMP'])
+          package = os.environ['QA_PACKAGE']
+          ns = '{http://schemas.android.com/apk/res/android}'
+          manifest = ET.parse(work / 'manifest.xml').getroot()
+          assert manifest.get('package') == package
+          assert manifest.get(ns + 'versionCode') == '1'
+          app = manifest.find('application')
+          assert app is not None and app.get(ns + 'allowBackup') == 'false'
+          assert app.get(ns + 'usesCleartextTraffic') == 'false'
+          assert app.get(ns + 'debuggable', 'false') == 'false'
+          permissions = sorted(e.get(ns + 'name') for e in manifest
+                               if e.tag.startswith('uses-permission'))
+          assert set(permissions) <= {package + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}, permissions
+          exported = []
+          for component in app:
+              if component.tag not in ('activity', 'activity-alias', 'receiver', 'service', 'provider'):
+                  continue
+              name = component.get(ns + 'name')
+              if component.get(ns + 'exported') == 'true':
+                  exported.append(name)
+                  assert ((component.tag == 'activity' and
+                           name in (package + '.MainActivity', '.MainActivity')) or
+                          (component.tag == 'receiver' and
+                           name == 'androidx.profileinstaller.ProfileInstallReceiver' and
+                           component.get(ns + 'permission') == 'android.permission.DUMP')), name
+              if component.tag == 'provider':
+                  assert component.get(ns + 'exported', 'false') == 'false'
+          assert any(name in (package + '.MainActivity', '.MainActivity') for name in exported)
+          def signer_v2_certificate(data):
+              # https://source.android.com/docs/security/features/apksigning/v2
+              # This extracts the identity, not a substitute for apksigner verification.
+              eocd_magic = b'PK\x05\x06'
+              # ZIP EOCD with no trailing bytes, ambiguous candidates or ZIP64 accepted.
+              matches = []
+              floor = max(0, len(data) - 22 - 65535)
+              idx = data.rfind(eocd_magic, floor)
+              while idx >= floor:
+                  if idx + 22 <= len(data) and idx + 22 + struct.unpack_from('<H', data, idx + 20)[0] == len(data):
+                      matches.append(idx)
+                  idx = data.rfind(eocd_magic, floor, idx)
+              if len(matches) != 1:
+                  raise ValueError('ambiguous or missing ZIP EOCD')
+              eocd = matches[0]
+              disk, central_disk, count, total, size, central = struct.unpack_from('<4H2I', data, eocd + 4)
+              if (disk or central_disk or not 0 < count == total < 0xffff or
+                  size == 0xffffffff or central == 0xffffffff or central + size != eocd or central < 32):
+                  raise ValueError('unsupported central directory')
+              if data[central - 16:central] != b'APK Sig Block 42':
+                  raise ValueError('missing signing block')
+              block_size = struct.unpack_from('<Q', data, central - 24)[0]
+              if not 24 <= block_size <= min(16 * 1024 * 1024, central - 8):
+                  raise ValueError('signing block size')
+              start = central - block_size - 8
+              if struct.unpack_from('<Q', data, start)[0] != block_size:
+                  raise ValueError('signing block size mismatch')
+              pos, limit = start + 8, central - 24
+              block = None
+              ids = set()
+              while pos < limit:
+                  if pos + 8 > limit:
+                      raise ValueError('truncated signing pair')
+                  n = struct.unpack_from('<Q', data, pos)[0]
+                  pos += 8
+                  if n < 4 or n > limit - pos:
+                      raise ValueError('signing pair bounds')
+                  kind = struct.unpack_from('<I', data, pos)[0]
+                  if kind in ids:
+                      raise ValueError('duplicate signing block ID')
+                  ids.add(kind)
+                  if kind == 0x7109871a:
+                      block = memoryview(data)[pos + 4:pos + n]
+                  pos += n
+              if pos != limit or block is None:
+                  raise ValueError('missing v2 block')
+              def lp(buf, p):
+                  if p + 4 > len(buf):
+                      raise ValueError('truncated v2 field length')
+                  n = struct.unpack_from('<I', buf, p)[0]
+                  p += 4
+                  if n > len(buf) - p:
+                      raise ValueError('v2 field bounds')
+                  return buf[p:p+n], p+n
+              def one(buf):
+                  field, end = lp(buf, 0)
+                  if not len(field) or end != len(buf):
+                      raise ValueError('expected exactly one non-empty v2 field')
+                  return field
+              def algorithms(buf):
+                  p, result = 0, []
+                  while p < len(buf):
+                      row, p = lp(buf, p)
+                      if len(row) < 4:
+                          raise ValueError('algorithm truncated')
+                      alg = struct.unpack_from('<I', row)[0]
+                      value, end = lp(row, 4)
+                      if not len(value) or end != len(row) or alg in result:
+                          raise ValueError('invalid algorithm field')
+                      result.append(alg)
+                  if not result:
+                      raise ValueError('no algorithms')
+                  return result
+              signer = one(one(block))
+              signed, p = lp(signer, 0)
+              signatures, p = lp(signer, p)
+              public_key, p = lp(signer, p)
+              if not len(public_key) or p != len(signer):
+                  raise ValueError('invalid signer structure')
+              digests, p = lp(signed, 0)
+              cert_sequence, p = lp(signed, p)
+              attrs, p = lp(signed, p)
+              # Current official apksig emits one additional empty LP field after attrs.
+              # Accept only that exact padding, or the documented three-field layout.
+              # https://android.googlesource.com/platform/tools/apksig/+/master/src/main/java/com/android/apksig/internal/apk/v2/V2SchemeSigner.java
+              if p != len(signed):
+                  padding, p = lp(signed, p)
+                  if len(padding) or p != len(signed):
+                      raise ValueError('unexpected signed data padding')
+              if algorithms(digests) != algorithms(signatures):
+                  raise ValueError('invalid signed data / algorithm list')
+              p = 0
+              while p < len(attrs):
+                  attr, p = lp(attrs, p)
+                  if len(attr) < 4:
+                      raise ValueError('invalid additional attribute')
+              return bytes(one(cert_sequence))
+          
+          def check_parser():
+              # Structural fixture only: intentionally fake signatures/certificate.
+              # Cryptographic proof always comes from apksigner on the actual APK.
+              import io
+              lp = lambda b: struct.pack('<I', len(b)) + b
+              alg = lambda value: lp(struct.pack('<I', 0x0103) + lp(value))
+              certificate = b'\x30\x03abc'
+              def v2(certs, padding=b''):
+                  signed = lp(alg(b'digest')) + lp(certs) + lp(b'') + padding
+                  return lp(signed) + lp(alg(b'signature')) + lp(b'public-key')
+              def pair(value, key=0x7109871a):
+                  return struct.pack('<QI', len(value) + 4, key) + value
+              def archive(pairs, broken_size=False):
+                  buff = io.BytesIO()
+                  with zipfile.ZipFile(buff, 'w') as z:
+                      z.writestr('fixture.txt', b'content')
+                  raw = buff.getvalue()
+                  eocd = len(raw) - 22
+                  central = struct.unpack_from('<I', raw, eocd + 16)[0]
+                  size = len(pairs) + 24
+                  block = struct.pack('<Q', size + int(broken_size)) + pairs + struct.pack('<Q', size) + b'APK Sig Block 42'
+                  tail = bytearray(raw[central:])
+                  struct.pack_into('<I', tail, eocd - central + 16, central + len(block))
+                  return raw[:central] + block + tail
+              good_signer = v2(lp(certificate))
+              good_pair = pair(lp(lp(good_signer)))
+              assert signer_v2_certificate(archive(good_pair)) == certificate
+              assert signer_v2_certificate(archive(pair(lp(lp(v2(lp(certificate), lp(b''))))))) == certificate
+              assert signer_v2_certificate(archive(pair(b'unknown', 2) + good_pair)) == certificate
+              for bad in (
+                  archive(good_pair + good_pair),
+                  archive(pair(lp(lp(good_signer) + lp(good_signer)))),
+                  archive(pair(lp(lp(v2(lp(certificate) + lp(certificate)))))),
+                  archive(pair(lp(lp(v2(lp(certificate), lp(b'nonempty')))))),
+                  archive(pair(lp(lp(v2(lp(certificate), lp(b'') + lp(b'')))))),
+                  archive(pair(lp(lp(good_signer[:-1])))),
+                  archive(good_pair, broken_size=True),
+                  archive(good_pair[:-1]),
+                  archive(pair(b'unknown', 2)),
+                  archive(good_pair) + b'extra',
+                  b'not-a-zip',
+              ):
+                  try:
+                      signer_v2_certificate(bad)
+                  except ValueError:
+                      pass
+                  else:
+                      raise AssertionError('invalid signing fixture accepted')
+          
+          check_parser()
+          verification = (work / 'v2-verified.txt').read_text().splitlines()
+          verified = [line.strip() for line in verification if line.strip().startswith('Verified using v2 scheme')]
+          assert len(verified) == 1 and re.fullmatch(r'Verified using v2 scheme(?:\s+\([^)]*\))?:\s*true', verified[0]), verified
+          expected_cert = (tmp / 'qa-keys/cert.der').read_bytes()
+          assert signer_v2_certificate(apk.read_bytes()) == expected_cert, 'v2 signer differs from generated QA certificate'
+          cert = hashlib.sha256(expected_cert).hexdigest()
+          book = (tmp / 'book/f.epub').read_bytes()
+          with zipfile.ZipFile(apk) as z:
+              files = z.namelist()
+              assert len(files) == len(set(files))
+              assert all(not p.startswith('/') and '..' not in pathlib.PurePosixPath(p).parts for p in files)
+              abis = {p.split('/')[1] for p in files if p.startswith('lib/') and p.endswith('.so')}
+              assert abis == {'arm64-v8a'}, abis
+              assert 'lib/arm64-v8a/libflutter.so' in files and 'lib/arm64-v8a/libapp.so' in files
+              epubs = [p for p in files if p.lower().endswith('.epub')]
+              assert epubs == ['assets/flutter_assets/assets/livro.epub'], epubs
+              assert z.read(epubs[0]) == book
+          data = apk.read_bytes()
+          sha = hashlib.sha256(data).hexdigest()
+          filename = 'Miau-Viewport-QA-arm64.apk'
+          (out / filename).write_bytes(data)
+          (out / 'SHA256SUMS').write_text(sha + '  ' + filename + '\n')
+          evidence = {
+              'source': os.environ['SOURCE'], 'source_tree': os.environ['SOURCE_TREE'],
+              'workflow_commit': os.environ['GITHUB_SHA'], 'package': package,
+              'abi': sorted(abis), 'permissions': permissions, 'allow_backup': False,
+              'debuggable': False, 'exported_components': exported,
+              'qa_certificate_sha256': cert, 'apk_sha256': sha, 'apk_bytes': len(data),
+              'synthetic_epub_sha256': hashlib.sha256(book).hexdigest(),
+              'scope': 'isolated synthetic reader; no account, data migration, or production release; physical ARM64 QA pending',
+          }
+          (out / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print(json.dumps(evidence, indent=2))
+          PY
+          cd "$out"
+          sha256sum -c SHA256SUMS
+          test "$(find . -maxdepth 1 -type f | wc -l)" = 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewport-arm64-qa-389e1c6
+          path: ${{ runner.temp }}/qa-artifact/
+          if-no-files-found: error
+          retention-days: 7
