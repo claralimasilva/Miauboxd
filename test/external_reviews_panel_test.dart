@@ -50,7 +50,10 @@ void main() {
     expect(find.text('Público B'), findsOneWidget);
     expect(find.text('35 avaliações'), findsOneWidget);
     expect(find.text('Avaliações dos jogadores'), findsOneWidget);
-    expect(find.text('Nenhuma avaliação profissional disponível.'), findsNothing);
+    expect(
+      find.text('Nenhuma avaliação profissional disponível.'),
+      findsNothing,
+    );
     expect(
       tester.getTopLeft(find.text('Crítica A')).dy,
       lessThan(tester.getTopLeft(find.text('Comunidades externas')).dy),
@@ -82,7 +85,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Avaliações da crítica'), findsOneWidget);
-    expect(find.text('Nenhuma avaliação profissional disponível.'), findsOneWidget);
+    expect(
+      find.text('Nenhuma avaliação profissional disponível.'),
+      findsOneWidget,
+    );
     expect(find.text('Comunidades externas'), findsOneWidget);
     expect(find.text('Avaliações dos jogadores'), findsOneWidget);
     expect(find.text('Críticos'), findsNothing);

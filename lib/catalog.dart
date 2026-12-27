@@ -550,7 +550,8 @@ class Catalog {
           title: title,
           kind: entry.kind,
           synopsis: cleanText(row['overview']),
-          poster: RegExp(r'^/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$')
+          poster:
+              RegExp(r'^/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$')
                   .hasMatch(poster)
               ? 'https://image.tmdb.org/t/p/w342$poster'
               : '',

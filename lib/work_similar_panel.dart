@@ -39,7 +39,8 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   void didUpdateWidget(covariant WorkSimilarPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.id != widget.entry.id ||
-        similarTmdbIdentity(oldWidget.entry) != similarTmdbIdentity(widget.entry)) {
+        similarTmdbIdentity(oldWidget.entry) !=
+            similarTmdbIdentity(widget.entry)) {
       _generation++;
       _client?.close();
       _client = null;
@@ -125,7 +126,10 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
         Row(
           children: [
             Expanded(
-              child: Text('Obras similares', style: theme.textTheme.titleMedium),
+              child: Text(
+                'Obras similares',
+                style: theme.textTheme.titleMedium,
+              ),
             ),
             TextButton.icon(
               onPressed: _toggle,
