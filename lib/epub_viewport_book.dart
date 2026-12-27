@@ -10,6 +10,18 @@ import 'local_epub.dart';
 /// style values already cleaned by [LocalEpub], never EPUB markup or paths.
 enum EpubViewportMode { pages, scroll }
 
+const epubViewportLanguages = <String, String>{
+  'auto': 'Idioma do livro',
+  'pt-BR': 'Português (Brasil)',
+  'pt-PT': 'Português (Portugal)',
+  'en-US': 'Inglês (EUA)',
+  'en-GB': 'Inglês (Reino Unido)',
+  'es': 'Espanhol',
+  'fr': 'Francês',
+  'de': 'Alemão',
+  'it': 'Italiano',
+};
+
 class EpubViewportLook {
   const EpubViewportLook({
     this.mode = EpubViewportMode.pages,
@@ -23,6 +35,8 @@ class EpubViewportLook {
     this.dark = false,
     this.bookStyle = true,
     this.justifyProse = false,
+    this.hyphenate = false,
+    this.language = 'auto',
     this.animateTurns = true,
     this.scale = _unscaled,
     this.width = 360,
@@ -38,7 +52,8 @@ class EpubViewportLook {
 
   /// The book's fonts, colours and alignment. Turning it off leaves plain text.
   final bool bookStyle;
-  final bool justifyProse, animateTurns;
+  final bool justifyProse, animateTurns, hyphenate;
+  final String language;
 
   /// The system text scaler, which is not linear on Android.
   final double Function(double) scale;
@@ -53,12 +68,16 @@ class EpubViewportLook {
     double? font,
     double? Function()? leading,
     double? side,
+    double? top,
+    double? bottom,
     int? ink,
     int? paper,
     bool? dark,
     bool? bookStyle,
     bool? justifyProse,
     bool? animateTurns,
+    bool? hyphenate,
+    String? language,
     double Function(double)? scale,
     double? width,
   }) => EpubViewportLook(
@@ -66,13 +85,15 @@ class EpubViewportLook {
     font: font ?? this.font,
     leading: leading == null ? this.leading : leading(),
     side: side ?? this.side,
-    top: top,
-    bottom: bottom,
+    top: top ?? this.top,
+    bottom: bottom ?? this.bottom,
     ink: ink ?? this.ink,
     paper: paper ?? this.paper,
     dark: dark ?? this.dark,
     bookStyle: bookStyle ?? this.bookStyle,
     justifyProse: justifyProse ?? this.justifyProse,
+    hyphenate: hyphenate ?? this.hyphenate,
+    language: language ?? this.language,
     animateTurns: animateTurns ?? this.animateTurns,
     scale: scale ?? this.scale,
     width: width ?? this.width,
@@ -92,24 +113,27 @@ class EpubViewportBook {
   static const _maxFontBytes = 3 * 1024 * 1024;
 
   factory EpubViewportBook(LocalEpub book) {
-    final styles = <(LocalEpubBlock, Map<String, Object>)>[];
+    final styles = <(LocalEpubBlock, Map<String, Object>, bool)>[];
     final known = <String, int>{};
     final blockStyles = <List<int>>[];
     final use = <String, int>{};
     final originals = <String>{};
     final before = <int>[0];
-    for (final chapter in book.chapters) {
+    for (final (index, chapter) in book.chapters.indexed) {
       final row = <int>[];
       var length = 0;
       for (final (i, text) in chapter.paragraphs.indexed) {
         final css = chapter.css[i];
+        final label = book.viewportLabels[index] ?? chapter.title;
+        final titleLike = i == 0 && label.trim().isNotEmpty &&
+            text.trim().toLowerCase() == label.trim().toLowerCase();
         final keys = css.keys.toList()..sort();
         final key =
-            '${chapter.blocks[i].name}|'
+            '${chapter.blocks[i].name}|$titleLike|'
             '${[for (final k in keys) '$k=${css[k]}'].join(';')}';
         row.add(
           known.putIfAbsent(key, () {
-            styles.add((chapter.blocks[i], css));
+            styles.add((chapter.blocks[i], css, titleLike));
             return styles.length - 1;
           }),
         );
@@ -161,7 +185,30 @@ class EpubViewportBook {
   ];
 
   final LocalEpub book;
-  final List<(LocalEpubBlock, Map<String, Object>)> _styles;
+
+  String chapterLabel(int index) {
+    if (index < 0 || index >= book.chapters.length) return '';
+    final navigation = book.viewportLabels[index];
+    if (navigation != null && navigation.trim().isNotEmpty) return navigation;
+    final heading = book.chapters[index].title.trim();
+    // An identical title in the book or another section does not establish
+    // a chapter name. Preserve the spine position but label it as a section.
+    if (heading.isNotEmpty &&
+        heading.toLowerCase() != book.title.trim().toLowerCase() &&
+        book.chapters.where((chapter) =>
+            chapter.title.trim().toLowerCase() == heading.toLowerCase()).length == 1) {
+      return heading;
+    }
+    return 'Seção ${index + 1}';
+  }
+
+  String? languageFor(EpubViewportLook look) => look.language == 'auto'
+      ? book.viewportLanguage
+      : epubViewportLanguages.containsKey(look.language)
+      ? safeEpubLanguage(look.language)
+      : null;
+
+  final List<(LocalEpubBlock, Map<String, Object>, bool)> _styles;
   final List<List<int>> _blockStyles;
   final Map<String, String> _aliases;
   final List<int> _before;
@@ -284,17 +331,21 @@ class EpubViewportBook {
       'paper': look.paper,
       'dark': look.dark,
       'animateTurns': look.animateTurns,
+      'language': languageFor(look),
+      'hyphenate': look.hyphenate,
     },
-    'styles': [for (final (block, css) in _styles) _style(look, block, css)],
+    'styles': [for (final (block, css, titleLike) in _styles) _style(look, block, css, titleLike)],
   };
 
   Map<String, Object?> _style(
     EpubViewportLook look,
     LocalEpubBlock block,
     Map<String, Object> css,
+    bool titleLike,
   ) {
     final heading = block == LocalEpubBlock.heading;
     final prose = block == LocalEpubBlock.prose;
+    final bodyProse = prose && !titleLike;
     final size = look
         .scale(
           look.font * ((css['font-size'] as double?) ?? (heading ? 1.25 : 1)),
@@ -325,11 +376,14 @@ class EpubViewportBook {
       'italic': italic,
       // The explicit override applies only to prose, not headings, lists,
       // verses or quotations; other book styling and font faces stay intact.
-      'align': look.justifyProse && prose
+      'align': look.justifyProse && bodyProse
           ? 'justify'
+          : (heading || titleLike) && css['text-align'] == 'justify'
+          ? 'start'
           : look.bookStyle
           ? css['text-align']
           : null,
+      'prose': bodyProse,
       'indent': LocalBookCss.resolveLength(
         css['text-indent'],
         fontSize: size,

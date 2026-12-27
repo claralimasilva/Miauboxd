@@ -22,7 +22,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 LocalEpub _epub(List<String> bodies) => LocalEpub.parse(_bytes(bodies));
 
-Uint8List _bytes(List<String> bodies, {String css = ''}) {
+Uint8List _bytes(
+  List<String> bodies, {
+  String css = '',
+  String language = '',
+  String toc = '',
+  String ncx = '',
+}) {
   final archive = Archive();
   void add(String name, String text) =>
       archive.addFile(ArchiveFile.bytes(name, utf8.encode(text)));
@@ -35,10 +41,18 @@ Uint8List _bytes(List<String> bodies, {String css = ''}) {
   final ids = [for (var i = 0; i < bodies.length; i++) i];
   add(
     'b.opf',
-    '<package><metadata/><manifest>'
+    '<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        '${language.isEmpty ? "" : "<dc:language>$language</dc:language>"}'
+        '</metadata><manifest>'
+        '${toc.isEmpty ? "" : '<item id="nav" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>'}'
+        '${ncx.isEmpty ? "" : '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'}'
         '${[for (final i in ids) '<item id="c$i" href="c$i.xhtml" media-type="application/xhtml+xml"/>'].join()}'
-        '</manifest><spine>${[for (final i in ids) '<itemref idref="c$i"/>'].join()}</spine></package>',
+        '</manifest><spine${ncx.isEmpty ? "" : ' toc="ncx"'}>${[for (final i in ids) '<itemref idref="c$i"/>'].join()}</spine></package>',
   );
+  if (toc.isNotEmpty) {
+    add('toc.xhtml', '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc">$toc</nav></body></html>');
+  }
+  if (ncx.isNotEmpty) add('toc.ncx', '<ncx><navMap>$ncx</navMap></ncx>');
   for (final i in ids) {
     add(
       'c$i.xhtml',
@@ -65,6 +79,72 @@ void main() {
     );
     expect(book.chapterMessage(2), isNull);
     expect(book.fontMessages, isEmpty);
+  });
+
+  test('rótulos do sumário preservam o front matter e o idioma do livro', () {
+    final labeled = EpubViewportBook(
+      LocalEpub.parseForViewport(
+        _bytes(
+          [
+            '<p>Folha inicial.</p>',
+            '<p>Dedicatória.</p>',
+            '<h1>Prefácio</h1><p>Texto anterior.</p>',
+            '<p id="titulo">Capítulo 1</p><p>Texto do capítulo.</p>',
+            '<h1>Capítulo 2</h1><p>Outro texto.</p>',
+            '<p>Sem título.</p>',
+          ],
+          language: 'pt-br',
+          toc: '<ol><li><a href="c0.xhtml">Folha inicial</a></li>'
+              '<li><a href="c1.xhtml">Dedicatória</a></li>'
+              '<li><a href="c2.xhtml">Prefácio</a></li>'
+              '<li><a href="c3.xhtml#titulo">Capítulo 1</a></li>'
+              '<li><a href="c4.xhtml">Capítulo 2</a></li>'
+              '<li><a href="c5.xhtml#a">Parte A</a></li>'
+              '<li><a href="c5.xhtml#b">Parte B</a></li></ol>',
+          css: 'p{text-align:justify}',
+        ),
+      ),
+    );
+    expect(
+      List.generate(6, labeled.chapterLabel),
+      ['Folha inicial', 'Dedicatória', 'Prefácio', 'Capítulo 1', 'Capítulo 2', 'Seção 6'],
+    );
+    expect(labeled.book.viewportLanguage, 'pt-BR');
+    final look = const EpubViewportLook(
+      justifyProse: true,
+      hyphenate: true,
+      top: 8,
+      bottom: 44,
+    );
+    final message = jsonDecode(labeled.lookMessage(look)) as Map;
+    expect(message['theme'], containsPair('language', 'pt-BR'));
+    expect(message['theme'], containsPair('hyphenate', true));
+    expect(message['theme'], containsPair('top', 8));
+    expect(message['theme'], containsPair('bottom', 44));
+    final chapter = jsonDecode(labeled.chapterMessage(3)!) as Map;
+    final blocks = chapter['blocks'] as List;
+    final styles = message['styles'] as List;
+    expect(styles[(blocks[0] as List)[2]], containsPair('align', 'start'));
+    expect(styles[(blocks[0] as List)[2]], containsPair('prose', false));
+    expect(styles[(blocks[1] as List)[2]], containsPair('align', 'justify'));
+    expect(styles[(blocks[1] as List)[2]], containsPair('prose', true));
+    final overridden = jsonDecode(labeled.lookMessage(
+      look.copyWith(language: 'en-GB'),
+    )) as Map;
+    expect(overridden['theme'], containsPair('language', 'en-GB'));
+    expect(safeEpubLanguage('https://example.invalid'), isNull);
+    expect(safeEpubLanguage('und'), isNull);
+  });
+
+  test('NCX explícito nomeia apenas uma seção inequívoca', () {
+    final oldBook = EpubViewportBook(LocalEpub.parseForViewport(_bytes(
+      ['<p>Introdução.</p>', '<p>Um capítulo.</p>', '<p>Fim.</p>'],
+      ncx: '<navPoint><navLabel><text>Introdução</text></navLabel><content src="c0.xhtml"/></navPoint>'
+          '<navPoint><navLabel><text>Capítulo 1</text></navLabel><content src="c1.xhtml"/></navPoint>'
+          '<navPoint><navLabel><text>Outro</text></navLabel><content src="c2.xhtml#a"/></navPoint>'
+          '<navPoint><navLabel><text>Fim</text></navLabel><content src="c2.xhtml#b"/></navPoint>',
+    )));
+    expect(List.generate(3, oldBook.chapterLabel), ['Introdução', 'Capítulo 1', 'Seção 3']);
   });
 
   test('justification changes only prose and preserves original formats', () {
@@ -267,6 +347,82 @@ void main() {
     );
   });
 
+  testWidgets('rodapé e relógio não recriam a vista nem enviam nova fonte', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/77');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sent = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      return null;
+    });
+    var created = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubViewportPage(
+          title: book.book.title,
+          book: book,
+          choices: (
+            mode: EpubViewportMode.pages,
+            font: 18.0,
+            side: 18.0,
+            top: 8.0,
+            bottom: 44.0,
+            leading: null,
+            bookStyle: true,
+            justifyProse: false,
+            hyphenate: false,
+            language: 'auto',
+            showChapterPage: true,
+            showClock: true,
+            animateTurns: true,
+            volumeKeys: false,
+            paper: EpubViewportPaper.app,
+          ),
+          viewForTesting: (done) => _View(() {
+            created++;
+            done(77);
+          }),
+        ),
+      ),
+    );
+    await tester.pump();
+    Future<void> reply(Map<String, Object?> data) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall('message', jsonEncode(data))),
+        (_) {},
+      );
+      await tester.pump();
+    }
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    Map<String, Object?> place(int page) => {
+      'type': 'place', 'seq': 0, 'chapter': 0, 'block': 1, 'offset': 0,
+      'mode': 'pages', 'page': page, 'pages': 4,
+    };
+    await reply(place(1));
+    final footer = find.byKey(const Key('epub-viewport-always-position'));
+    final clock = find.byKey(const Key('epub-viewport-clock'));
+    final chapterLabel = find.byKey(const Key('epub-viewport-chapter-label'));
+    final pageLabel = find.byKey(const Key('epub-viewport-page-label'));
+    expect(tester.widget<Text>(chapterLabel).data, 'Título');
+    expect(tester.widget<Text>(pageLabel).data, 'página 2 de 4');
+    expect(clock, findsOneWidget);
+    expect(tester.getBottomLeft(clock).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(EpubViewportReader)).dy));
+    expect(tester.getTopLeft(footer).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(EpubViewportReader)).dy));
+    final before = sent.length;
+    await reply(place(2));
+    expect(tester.widget<Text>(pageLabel).data, 'página 3 de 4');
+    await tester.pump(const Duration(minutes: 1));
+    expect(created, 1);
+    expect(sent.length, before);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('estilo relativo existe só na leitura da rota nova', () {
     const body =
         '<h1>Título</h1><p class="n">Nota.</p><p><span>Texto.</span></p>';
@@ -328,13 +484,24 @@ void main() {
     expect(memory.choices.justifyProse, isFalse);
     expect(memory.choices.animateTurns, isTrue);
     expect(memory.choices.volumeKeys, isFalse);
+    expect(memory.choices.hyphenate, isFalse);
+    expect(memory.choices.showClock, isFalse);
+    expect(memory.choices.showChapterPage, isFalse);
+    expect(memory.choices.top, 24);
+    expect(memory.choices.bottom, 32);
     final EpubViewportChoices choices = (
       mode: EpubViewportMode.pages,
       font: 18.0,
       side: 10.0,
+      top: 12.0,
+      bottom: 40.0,
       leading: null,
       bookStyle: true,
       justifyProse: true,
+      hyphenate: true,
+      language: 'en-GB',
+      showChapterPage: true,
+      showClock: true,
       animateTurns: false,
       volumeKeys: true,
       paper: EpubViewportPaper.app,

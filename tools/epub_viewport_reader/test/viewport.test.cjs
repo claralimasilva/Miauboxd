@@ -90,6 +90,33 @@ test('pesos CSS válidos de um capítulo posterior permitem abrir e virar', opts
   assert.deepEqual(r.problems, []);
 });
 
+test('hifenização e margens independentes mantêm texto, fonte e âncora', opts, async (t) => {
+  const r = await reader(t, {at: {chapter: 1, block: 3, offset: 7}});
+  const before = await r.frame.evaluate(() => {
+    settle();
+    window.keptSection = find(1).section;
+    window.keptFonts = [...document.fonts];
+    return {at: [anchor.chapter, anchor.block, anchor.offset], text: keptSection.textContent};
+  });
+  await r.tell(book.hyphenated);
+  await r.idle();
+  const after = await r.frame.evaluate(() => ({
+    at: [anchor.chapter, anchor.block, anchor.offset],
+    text: find(1).section.textContent,
+    same: find(1).section === keptSection,
+    fonts: keptFonts.every(f => document.fonts.has(f)),
+    language: document.documentElement.lang,
+    top: theme.top, bottom: theme.bottom,
+    body: getComputedStyle(find(1).blocks.find(b => b.localName === 'p')).hyphens,
+    heading: getComputedStyle(find(1).blocks.find(b => b.localName === 'h2')).hyphens,
+  }));
+  assert.deepEqual(after, {...before, same: true, fonts: true, language: 'pt-BR',
+    top: 8, bottom: 44, body: 'auto', heading: 'none'});
+  await r.turn(1, false);
+  assert.equal((await r.log()).filter(m => m.type === 'failed').length, 0);
+  assert.deepEqual(r.problems, []);
+});
+
 test('fonte do livro é usada de verdade e pode ser trocada sem recarregar', opts, async (t) => {
   const r = await reader(t);
   const wide = () => r.frame.evaluate(() => {

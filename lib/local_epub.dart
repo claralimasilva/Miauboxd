@@ -37,6 +37,22 @@ String _metadataText(String? value, int max) {
   return clean.length <= max ? clean : clean.substring(0, max);
 }
 
+/// A small, inert language tag for the browser's local hyphenation dictionary.
+String? safeEpubLanguage(String? input) {
+  final value = input?.trim() ?? '';
+  if (!RegExp(r'^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$').hasMatch(value)) {
+    return null;
+  }
+  final parts = value.split('-');
+  final primary = parts.first.toLowerCase();
+  if (primary == 'und' || primary == 'zxx') return null;
+  return [
+    primary,
+    for (final part in parts.skip(1))
+      if (part.length == 2) part.toUpperCase() else part.toLowerCase(),
+  ].join('-');
+}
+
 class LocalEpub {
   LocalEpub._(
     this.title,
@@ -46,7 +62,10 @@ class LocalEpub {
     Map<String, Uint8List> fonts = const {},
     this.spine = const [],
     Map<String, EpubTemporaryAsset> temporaryFonts = const {},
-  ]) : chapters = List.unmodifiable(chapters),
+    Map<int, String> viewportLabels = const {},
+    this.viewportLanguage,
+  ]) : viewportLabels = Map.unmodifiable(viewportLabels),
+       chapters = List.unmodifiable(chapters),
        embeddedFonts = Map.unmodifiable(fonts),
        temporaryFonts = Map.unmodifiable(temporaryFonts);
 
@@ -54,6 +73,8 @@ class LocalEpub {
   final int? numberedPages;
   final LocalBookFileMetadata metadata;
   final List<LocalEpubChapter> chapters;
+  final Map<int, String> viewportLabels;
+  final String? viewportLanguage;
   // DocFragment counts spine occurrences, including pages without readable text.
   final List<(String, int)?> spine;
   // Only synthetic aliases are exposed to Flutter, never a CSS font name.
@@ -540,6 +561,12 @@ class LocalEpub {
           'O EPUB não tem capítulos de texto legíveis.',
         );
       }
+      final languages = bookLayout
+          ? {
+              for (final field in fields('language'))
+                if (safeEpubLanguage(field.innerText) case final language?) language,
+            }
+          : const <String>{};
       return LocalEpub._(
         title.isEmpty ? 'Sem título' : title,
         chapters,
@@ -548,6 +575,10 @@ class LocalEpub {
         {...fonts, ...extraTitleFonts},
         List<(String, int)?>.unmodifiable(occurrences),
         temporaryFonts,
+        bookLayout
+            ? _viewportTocLabels(zip, parent, indexed, spine, occurrences)
+            : const <int, String>{},
+        bookLayout && languages.length == 1 ? languages.single : null,
       );
     } on _InvalidEpub {
       throw const FormatException(
@@ -569,6 +600,86 @@ class LocalEpub {
     } on Exception {
       throw const FormatException('Não foi possível abrir este EPUB.');
     }
+  }
+}
+
+/// Optional EPUB3 navigation or EPUB2 NCX. Only a unique link for a unique
+/// readable spine occurrence can name a section. Never guess chapter numbers
+/// from front matter, fragments, repeated paths or malformed navigation.
+Map<int, String> _viewportTocLabels(
+  _EpubZip zip,
+  String parent,
+  Map<String, XmlElement> indexed,
+  XmlElement spine,
+  List<(String, int)?> occurrences,
+) {
+  try {
+    final nav = indexed.values.where((item) =>
+        (item.getAttribute('properties') ?? '').split(RegExp(r'\s+')).contains('nav'));
+    final navigation = nav.length == 1
+        ? nav.single
+        : nav.isEmpty
+        ? indexed[spine.getAttribute('toc')]
+        : null;
+    if (navigation == null) return const {};
+    final type = navigation.getAttribute('media-type');
+    if (type != 'application/xhtml+xml' && type != 'application/x-dtbncx+xml') {
+      return const {};
+    }
+    final path = _resolve(parent, navigation.getAttribute('href') ?? '');
+    // Optional metadata has its own small cap; never consume the reading budget.
+    if ((zip.entries[path]?.$3 ?? 0) > 256 * 1024) return const {};
+    final doc = _xml(zip.read(path, optionalStyle: true));
+    final folder = _epubFolder(path);
+    final labels = <String, List<String>>{};
+    void add(String? href, String? text) {
+      final label = String.fromCharCodes(_clean(text ?? '').runes.take(160));
+      if (label.isEmpty || href == null) return;
+      try {
+        final parts = href.split('#');
+        if (parts.length > 2) return;
+        if (parts.length == 2) {
+          final fragment = Uri.decodeComponent(parts.last);
+          if (fragment.length > 256 || !_safe(fragment)) return;
+        }
+        final target = _resolve(folder, parts.first);
+        labels.putIfAbsent(target, () => []).add(label);
+      } on Exception {
+        // Invalid/external links cannot name a local section.
+      }
+    }
+    if (type == 'application/xhtml+xml') {
+      final tocs = _elements(doc, 'nav').where((node) =>
+          (node.getAttribute('type', namespaceUri: 'http://www.idpf.org/2007/ops') ?? '')
+              .split(RegExp(r'\s+')).contains('toc'));
+      if (tocs.length != 1) return const {};
+      final links = _elements(tocs.single, 'a').take(1001).toList();
+      if (links.length > 1000) return const {};
+      for (final link in links) {
+        add(link.getAttribute('href'), link.innerText);
+      }
+    } else {
+      final maps = _elements(doc, 'navMap').toList();
+      if (maps.length != 1) return const {};
+      final points = _elements(maps.single, 'navPoint').take(1001).toList();
+      if (points.length > 1000) return const {};
+      for (final point in points) {
+        final label = point.childElements.where((node) => node.name.local == 'navLabel').firstOrNull;
+        final target = point.childElements.where((node) => node.name.local == 'content').firstOrNull;
+        add(target?.getAttribute('src'), label?.innerText);
+      }
+    }
+    final counts = <String, int>{};
+    for (final occurrence in occurrences.nonNulls) {
+      counts.update(occurrence.$1, (n) => n + 1, ifAbsent: () => 1);
+    }
+    return {
+      for (final (path, index) in occurrences.nonNulls)
+        if (counts[path] == 1 && labels[path]?.length == 1)
+          index: labels[path]!.single,
+    };
+  } on Exception {
+    return const {};
   }
 }
 
