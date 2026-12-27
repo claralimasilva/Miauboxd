@@ -196,7 +196,8 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   Widget _reason(MediaEntry candidate, double width, ThemeData theme) {
     final common = sharedSimilarGenres(widget.entry, candidate);
     final summary = 'Em comum: ${common.join(', ')}';
-    final style = theme.textTheme.bodySmall ?? DefaultTextStyle.of(context).style;
+    final style =
+        theme.textTheme.bodySmall ?? DefaultTextStyle.of(context).style;
     final painter = TextPainter(
       text: TextSpan(text: summary, style: style),
       textDirection: Directionality.of(context),
@@ -215,9 +216,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
         child: showMore
             ? InkWell(
                 key: ValueKey('similar-reason:${candidate.id}'),
-                onTap: _opening
-                    ? null
-                    : () => _showSimilarityReason(candidate),
+                onTap: _opening ? null : () => _showSimilarityReason(candidate),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,

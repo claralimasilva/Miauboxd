@@ -180,7 +180,14 @@ void main() {
       final current = _film(
         'tmdb:movie:42',
         'Atual',
-        genres: [' Suspense ', 'Drama', 'Mistério', 'Aventura', 'Comédia', 'Romance'],
+        genres: [
+          ' Suspense ',
+          'Drama',
+          'Mistério',
+          'Aventura',
+          'Comédia',
+          'Romance',
+        ],
       );
       final candidates = [
         for (var i = 1; i <= 12; i++)
@@ -188,7 +195,15 @@ void main() {
             'tmdb:movie:$i',
             'Obra $i',
             genres: i == 1
-                ? ['suspense', 'Drama', 'Mistério', 'Aventura', 'Comédia', 'Romance', 'Suspense']
+                ? [
+                    'suspense',
+                    'Drama',
+                    'Mistério',
+                    'Aventura',
+                    'Comédia',
+                    'Romance',
+                    'Suspense',
+                  ]
                 : i == 3
                 ? const ['Drama']
                 : const ['Fantasia'],
@@ -271,13 +286,19 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('não informa o motivo específico'), findsOneWidget);
+      expect(
+        find.textContaining('não informa o motivo específico'),
+        findsOneWidget,
+      );
       expect(opened, isEmpty);
       await tester.tap(find.text('Fechar'));
       await tester.pumpAndSettle();
       await tester.tap(secondReason.hitTestable());
       await tester.pumpAndSettle();
-      expect(find.textContaining('não informa o motivo específico'), findsOneWidget);
+      expect(
+        find.textContaining('não informa o motivo específico'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Gêneros em comum:'), findsNothing);
       expect(opened, isEmpty);
       await tester.tap(find.text('Fechar'));
