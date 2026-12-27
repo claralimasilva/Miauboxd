@@ -1,0 +1,163 @@
+name: EPUB viewport ARM64 isolated QA
+# A one-purpose build for physical QA. This is NOT the Miauboxd app/release.
+on:
+  push:
+    branches: ['qa/epub-viewport-arm64-95964']
+permissions:
+  contents: read
+jobs:
+  isolated-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE: '95964c884f11afe88ceda211f2338eae4fe80b16'
+      SOURCE_TREE: '842d576f1f466b0d34c9ed6a4ee44a6a3fae399b'
+      LAB: tools/epub_viewport_reader
+      QA_PACKAGE: com.clara.miauboxd.viewportqa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the workflow-only child and pin the tested tree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(git rev-parse "$SOURCE^{tree}")" = "$SOURCE_TREE"
+          test "$(git diff --name-only "$SOURCE" HEAD)" = '.github/workflows/epub-viewport-arm64-qa.yml'
+          test "$(git rev-list --count "$SOURCE"..HEAD)" = 1
+          git checkout --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Stage only the synthetic book and isolated reader
+        run: |
+          set -euo pipefail
+          python3 -m pip install fonttools==4.60.1
+          node "$LAB/seal.mjs" --check
+          mkdir -p "$RUNNER_TEMP/book" "$RUNNER_TEMP/qa-keys"
+          python3 "$LAB/fixtures/make_epub.py" "$RUNNER_TEMP/book/f.epub"
+          python3 "$LAB/stage.py" "$RUNNER_TEMP/viewportqa" "$RUNNER_TEMP/book/f.epub"
+          # New disposable local QA signing key. No repository or official key,
+          # and no private key is included in the artifact. The password is
+          # solely for an ephemeral key, not an environment or account secret.
+          keytool -genkeypair -noprompt -keyalg RSA -keysize 2048 -validity 365             -storetype JKS -keystore "$RUNNER_TEMP/qa-keys/viewportqa.jks"             -storepass qa-only-test -keypass qa-only-test -alias viewportqa             -dname "CN=Miau Viewport QA,OU=Disposable QA,O=Miau"
+          keytool -exportcert -keystore "$RUNNER_TEMP/qa-keys/viewportqa.jks"             -storepass qa-only-test -alias viewportqa > "$RUNNER_TEMP/qa-keys/cert.der"
+          # Change only the generated temporary Gradle project; never the source.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          t = Path(os.environ['RUNNER_TEMP'])
+          p = t / 'viewportqa/android/app/build.gradle.kts'
+          s = p.read_text()
+          assert s.count('android {') == 1
+          assert 'signingConfig = signingConfigs.getByName("debug")' in s
+          s = s.replace('android {', '''android {
+              signingConfigs.getByName("debug").apply {
+                  storeFile = file(System.getenv("VIEWPORT_QA_KEY"))
+                  storePassword = "qa-only-test"
+                  keyAlias = "viewportqa"
+                  keyPassword = "qa-only-test"
+              }''', 1)
+          p.write_text(s)
+          PY
+      - name: Build the offline ARM64 QA app
+        run: |
+          set -euo pipefail
+          export VIEWPORT_QA_KEY="$RUNNER_TEMP/qa-keys/viewportqa.jks"
+          cd "$RUNNER_TEMP/viewportqa"
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+      - name: Verify package, ABI, manifest, bundled book and signature
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/viewportqa/build/app/outputs/flutter-apk/app-release.apk"
+          work="$RUNNER_TEMP/qa-verify"
+          out="$RUNNER_TEMP/qa-artifact"
+          mkdir -p "$work" "$out"
+          tools="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -print | sort -V | tail -1)"
+          test -x "$tools"
+          "$tools" verify --verbose --print-certs "$apk" > "$work/signature.txt"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > "$work/manifest.xml"
+          python3 - "$apk" "$work" "$out" <<'PY'
+          import hashlib, json, os, pathlib, re, sys, xml.etree.ElementTree as ET, zipfile
+          apk, work, out = map(pathlib.Path, sys.argv[1:])
+          tmp = pathlib.Path(os.environ['RUNNER_TEMP'])
+          package = os.environ['QA_PACKAGE']
+          ns = '{http://schemas.android.com/apk/res/android}'
+          manifest = ET.parse(work / 'manifest.xml').getroot()
+          assert manifest.get('package') == package
+          assert manifest.get(ns + 'versionCode') == '1'
+          app = manifest.find('application')
+          assert app is not None and app.get(ns + 'allowBackup') == 'false'
+          assert app.get(ns + 'usesCleartextTraffic') == 'false'
+          assert app.get(ns + 'debuggable', 'false') == 'false'
+          permissions = sorted(e.get(ns + 'name') for e in manifest
+                               if e.tag.startswith('uses-permission'))
+          assert set(permissions) <= {package + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}, permissions
+          exported = []
+          for component in app:
+              if component.tag not in ('activity', 'activity-alias', 'receiver', 'service', 'provider'):
+                  continue
+              name = component.get(ns + 'name')
+              if component.get(ns + 'exported') == 'true':
+                  exported.append(name)
+                  assert ((component.tag == 'activity' and
+                           name in (package + '.MainActivity', '.MainActivity')) or
+                          (component.tag == 'receiver' and
+                           name == 'androidx.profileinstaller.ProfileInstallReceiver' and
+                           component.get(ns + 'permission') == 'android.permission.DUMP')), name
+              if component.tag == 'provider':
+                  assert component.get(ns + 'exported', 'false') == 'false'
+          assert any(name in (package + '.MainActivity', '.MainActivity') for name in exported)
+          cert = hashlib.sha256((tmp / 'qa-keys/cert.der').read_bytes()).hexdigest()
+          certs = re.findall(r'^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$', (work / 'signature.txt').read_text(), re.M)
+          assert len(certs) == 1 and certs[0].lower() == cert, certs
+          book = (tmp / 'book/f.epub').read_bytes()
+          with zipfile.ZipFile(apk) as z:
+              files = z.namelist()
+              assert len(files) == len(set(files))
+              assert all(not p.startswith('/') and '..' not in pathlib.PurePosixPath(p).parts for p in files)
+              abis = {p.split('/')[1] for p in files if p.startswith('lib/') and p.endswith('.so')}
+              assert abis == {'arm64-v8a'}, abis
+              assert 'lib/arm64-v8a/libflutter.so' in files and 'lib/arm64-v8a/libapp.so' in files
+              epubs = [p for p in files if p.lower().endswith('.epub')]
+              assert epubs == ['assets/flutter_assets/assets/livro.epub'], epubs
+              assert z.read(epubs[0]) == book
+          data = apk.read_bytes()
+          sha = hashlib.sha256(data).hexdigest()
+          filename = 'Miau-Viewport-QA-arm64.apk'
+          (out / filename).write_bytes(data)
+          (out / 'SHA256SUMS').write_text(sha + '  ' + filename + '\n')
+          evidence = {
+              'source': os.environ['SOURCE'], 'source_tree': os.environ['SOURCE_TREE'],
+              'workflow_commit': os.environ['GITHUB_SHA'], 'package': package,
+              'abi': sorted(abis), 'permissions': permissions, 'allow_backup': False,
+              'debuggable': False, 'exported_components': exported,
+              'qa_certificate_sha256': cert, 'apk_sha256': sha, 'apk_bytes': len(data),
+              'synthetic_epub_sha256': hashlib.sha256(book).hexdigest(),
+              'scope': 'isolated synthetic reader; no account, data migration, or production release; physical ARM64 QA pending',
+          }
+          (out / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print(json.dumps(evidence, indent=2))
+          PY
+          cd "$out"
+          sha256sum -c SHA256SUMS
+          test "$(find . -maxdepth 1 -type f | wc -l)" = 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewport-arm64-qa-95964
+          path: ${{ runner.temp }}/qa-artifact/
+          if-no-files-found: error
+          retention-days: 7
