@@ -1,0 +1,84 @@
+name: Miauboxd disposable similar works format
+
+on:
+  push:
+    branches: [nana/format-boxd-similar-9bbd732c]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    if: github.repository == 'claralimasilva/Miauboxd' && github.event.repository.id == 1493479524 && github.ref == 'refs/heads/nana/format-boxd-similar-9bbd732c'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify isolated input
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '9bbd732ca7e4263d01c557c5a36603b5e8b3e4d5'
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD^ HEAD)" = '.github/workflows/disposable-boxd-similar-format.yml'
+          test "$(git rev-parse HEAD^:lib/work_similar_panel.dart)" = 'baf2ce1e302f7107523b8df509223ef23e4e87b8'
+          test "$(git rev-parse HEAD^:test/work_similar_panel_test.dart)" = '3267f6fd3a1d6b07d5c7d65a6c19830f7c327fc5'
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: false
+      - name: Resolve locked package language versions
+        run: flutter pub get --enforce-lockfile
+      - name: Produce a verified narrow formatter patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain --untracked-files=all)"
+          paths=(lib/work_similar_panel.dart test/work_similar_panel_test.dart)
+          out="$RUNNER_TEMP/similar-format"
+          mkdir -p "$out"
+          {
+            printf 'input_commit=%s\n' "$(git rev-parse HEAD^)"
+            printf 'workflow_commit=%s\n' "$(git rev-parse HEAD)"
+            printf 'workflow_tree=%s\n' "$(git rev-parse HEAD^{tree})"
+            printf 'formatter='
+            dart --version 2>&1
+            for p in "${paths[@]}"; do
+              printf 'before %s %s\n' "$(git rev-parse "HEAD^:$p")" "$p"
+            done
+          } > "$out/metadata.txt"
+          flutter --version --machine > "$out/flutter-version.json"
+          check_paths() {
+            python3 - <<'PY'
+          import subprocess
+          allowed = {b'lib/work_similar_panel.dart', b'test/work_similar_panel_test.dart'}
+          status = subprocess.check_output(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all'])
+          for entry in status.split(b'\0'):
+              if entry and (not entry.startswith(b' M ') or entry[3:] not in allowed):
+                  raise SystemExit(f'unexpected change: {entry!r}')
+          PY
+          }
+          # The existing Miauboxd PR formatter also applies this one lint fix.
+          # Fail closed before proceeding if it modifies any unrelated path.
+          dart fix --apply --code=curly_braces_in_flow_control_structures
+          check_paths
+          for p in "${paths[@]}"; do
+            printf 'after_curly_fix %s %s\n' "$(git hash-object -- "$p")" "$p" >> "$out/metadata.txt"
+          done
+          dart format "${paths[@]}"
+          check_paths
+          git diff --check
+          dart format --output=none --set-exit-if-changed "${paths[@]}"
+          for p in "${paths[@]}"; do
+            printf 'after %s %s\n' "$(git hash-object -- "$p")" "$p" >> "$out/metadata.txt"
+          done
+          git diff --no-ext-diff --no-textconv --full-index --binary HEAD -- "${paths[@]}" > "$out/format.patch"
+          (cd "$out" && sha256sum metadata.txt flutter-version.json format.patch > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miauboxd-similar-format-9bbd732c
+          path: ${{ runner.temp }}/similar-format/
+          if-no-files-found: error
+          retention-days: 3
