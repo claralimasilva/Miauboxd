@@ -947,10 +947,16 @@ void main() {
 
   test('flush waits for a pending write and reports storage failure', () async {
     final pending = Completer<void>();
-    final saver = EpubViewportSaver<int>((_) => pending.future, () async => true);
+    final saver = EpubViewportSaver<int>(
+      (_) => pending.future,
+      () async => true,
+    );
     final saving = saver.save(1);
     var closed = false;
-    final flushing = saver.flush().then((result) { closed = true; return result; });
+    final flushing = saver.flush().then((result) {
+      closed = true;
+      return result;
+    });
     await Future<void>.delayed(Duration.zero);
     expect(closed, isFalse);
     pending.completeError(StateError('armazenamento'));
@@ -1229,125 +1235,228 @@ void main() {
       await temp.delete(recursive: true);
     });
 
-    testWidgets('EpubShelf reopens legacy and exact places and retains choices', (tester) async {
-      final bytes = _bytes(['<p>Primeiro.</p>', '<p>Segundo.</p>', '<p>Terceiro.</p>']);
-      final key = (await tester.runAsync(() => EpubShelf.key('livro')))!;
-      await tester.runAsync(() async {
-        await EpubShelf.store.save(key, bytes, filename: 'a.epub', numberedPages: 0);
-        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:1'), isTrue);
-      });
-      const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/79');
-      final sent = <Map<String, Object?>>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'send') sent.add(jsonDecode(call.arguments as String) as Map<String, Object?>);
-        return null;
-      });
-      late BuildContext context;
-      await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
-        context = c;
-        return const Text('Ficha');
-      })));
-      final checkpoints = <int>[];
-      var done = false;
-      Future<void> until(bool Function() condition) async {
-        for (var i = 0; i < 200 && !condition(); i++) {
-          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    testWidgets(
+      'EpubShelf reopens legacy and exact places and retains choices',
+      (tester) async {
+        final bytes = _bytes([
+          '<p>Primeiro.</p>',
+          '<p>Segundo.</p>',
+          '<p>Terceiro.</p>',
+        ]);
+        final key = (await tester.runAsync(() => EpubShelf.key('livro')))!;
+        await tester.runAsync(() async {
+          await EpubShelf.store.save(
+            key,
+            bytes,
+            filename: 'a.epub',
+            numberedPages: 0,
+          );
+          expect(
+            await EpubShelf.store.updateLocation(key, 'epub-v1:1'),
+            isTrue,
+          );
+        });
+        const channel = MethodChannel(
+          'com.clara.miauboxd/epub_viewport_view/79',
+        );
+        final sent = <Map<String, Object?>>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'send')
+            sent.add(
+              jsonDecode(call.arguments as String) as Map<String, Object?>,
+            );
+          return null;
+        });
+        late BuildContext context;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (c) {
+                context = c;
+                return const Text('Ficha');
+              },
+            ),
+          ),
+        );
+        final checkpoints = <int>[];
+        var done = false;
+        Future<void> until(bool Function() condition) async {
+          for (var i = 0; i < 200 && !condition(); i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await tester.pump();
+          }
+          expect(condition(), isTrue);
+        }
+
+        Future<void> open() async {
+          done = false;
+          sent.clear();
+          await tester.runAsync(() async {
+            unawaited(
+              EpubShelf.open(
+                context,
+                bookId: 'livro',
+                title: 'Livro',
+                onCheckpoint: (percent) async => checkpoints.add(percent),
+                viewportViewForTesting: (created) => _View(() => created(79)),
+              ).then((_) => done = true),
+            );
+          });
+          await until(
+            () => find.byType(EpubViewportPage).evaluate().isNotEmpty,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> reply(Map<String, Object?> message) async {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              MethodCall('message', jsonEncode(message)),
+            ),
+            (_) {},
+          );
           await tester.pump();
         }
-        expect(condition(), isTrue);
-      }
-      Future<void> open() async {
-        done = false;
-        sent.clear();
-        await tester.runAsync(() async {
-          unawaited(EpubShelf.open(
-            context,
-            bookId: 'livro',
-            title: 'Livro',
-            onCheckpoint: (percent) async => checkpoints.add(percent),
-            viewportViewForTesting: (created) => _View(() => created(79)),
-          ).then((_) => done = true));
-        });
-        await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
-        await tester.pumpAndSettle();
-      }
-      Future<void> reply(Map<String, Object?> message) async {
-        await messenger.handlePlatformMessage(
-          channel.name,
-          channel.codec.encodeMethodCall(MethodCall('message', jsonEncode(message))),
-          (_) {},
-        );
-        await tester.pump();
-      }
-      Map<String, Object?> place(int chapter, int offset, {bool navigation = false}) => {
-        'type': 'place', 'seq': 0, 'chapter': chapter, 'block': 0, 'offset': offset,
-        'mode': 'pages', 'page': 0, 'pages': 1, 'navigation': navigation,
-      };
-      Future<void> close() async {
-        Navigator.of(tester.element(find.byType(EpubViewportPage))).pop(true);
-        await tester.pumpAndSettle();
-        await until(() => done);
-      }
-      await open();
-      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 1, 'block': 0, 'offset': 0});
-      await reply({'type': 'ready', 'fonts': <String>[]});
-      await reply(place(1, 0));
-      expect(checkpoints, isEmpty);
-      await reply(place(2, 2, navigation: true));
-      await until(() => checkpoints.isNotEmpty);
-      expect(checkpoints, [66]);
-      expect((await tester.runAsync(() => EpubShelf.store.read(key)))?.location, 'epub-v1:2');
-      await reply({'type': 'tap', 'x': .5, 'y': .5});
-      await tester.tap(find.byTooltip('Aparência'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rolagem contínua'));
-      await tester.pumpAndSettle();
-      Navigator.of(tester.element(find.text('Rolagem contínua'))).pop();
-      await tester.pumpAndSettle();
-      await close();
 
-      await open();
-      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 2});
-      expect(tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).choices.mode, EpubViewportMode.scroll);
-      await close();
-      // Even a same-chunk write invalidates the exact marker.
-      await tester.runAsync(() async {
-        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:2'), isTrue);
-      });
-      await open();
-      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 0});
-      await reply({'type': 'ready', 'fonts': <String>[]});
-      await reply({...place(2, 2, navigation: true), 'mode': 'scroll', 'page': null, 'pages': null});
-      await close();
-      // ABA cannot resurrect that newly written exact marker.
-      await tester.runAsync(() async {
-        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:1'), isTrue);
-        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:2'), isTrue);
-      });
-      await open();
-      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 0});
-      await close();
-      // A later write by the old reader invalidates the private exact marker.
-      await tester.runAsync(() async {
-        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:0'), isTrue);
-      });
-      await open();
-      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 0, 'block': 0, 'offset': 0});
-      await reply({'type': 'ready', 'fonts': <String>[]});
-      // A stale open session cannot overwrite an intervening local marker.
-      await tester.runAsync(() async {
-        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:1'), isTrue);
-      });
-      await reply({
-        ...place(2, 0, navigation: true),
-        'mode': 'scroll', 'page': null, 'pages': null,
-      });
-      await until(() => done);
-      await tester.pumpAndSettle();
-      expect((await tester.runAsync(() => EpubShelf.store.read(key)))?.location, 'epub-v1:1');
-      expect(checkpoints, [66]);
-      expect(tester.takeException(), isNull);
-    });
+        Map<String, Object?> place(
+          int chapter,
+          int offset, {
+          bool navigation = false,
+        }) => {
+          'type': 'place',
+          'seq': 0,
+          'chapter': chapter,
+          'block': 0,
+          'offset': offset,
+          'mode': 'pages',
+          'page': 0,
+          'pages': 1,
+          'navigation': navigation,
+        };
+        Future<void> close() async {
+          Navigator.of(tester.element(find.byType(EpubViewportPage))).pop(true);
+          await tester.pumpAndSettle();
+          await until(() => done);
+        }
+
+        await open();
+        expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
+          'chapter': 1,
+          'block': 0,
+          'offset': 0,
+        });
+        await reply({'type': 'ready', 'fonts': <String>[]});
+        await reply(place(1, 0));
+        expect(checkpoints, isEmpty);
+        await reply(place(2, 2, navigation: true));
+        await until(() => checkpoints.isNotEmpty);
+        expect(checkpoints, [66]);
+        expect(
+          (await tester.runAsync(() => EpubShelf.store.read(key)))?.location,
+          'epub-v1:2',
+        );
+        await reply({'type': 'tap', 'x': .5, 'y': .5});
+        await tester.tap(find.byTooltip('Aparência'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rolagem contínua'));
+        await tester.pumpAndSettle();
+        Navigator.of(tester.element(find.text('Rolagem contínua'))).pop();
+        await tester.pumpAndSettle();
+        await close();
+
+        await open();
+        expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
+          'chapter': 2,
+          'block': 0,
+          'offset': 2,
+        });
+        expect(
+          tester
+              .widget<EpubViewportPage>(find.byType(EpubViewportPage))
+              .choices
+              .mode,
+          EpubViewportMode.scroll,
+        );
+        await close();
+        // Even a same-chunk write invalidates the exact marker.
+        await tester.runAsync(() async {
+          expect(
+            await EpubShelf.store.updateLocation(key, 'epub-v1:2'),
+            isTrue,
+          );
+        });
+        await open();
+        expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
+          'chapter': 2,
+          'block': 0,
+          'offset': 0,
+        });
+        await reply({'type': 'ready', 'fonts': <String>[]});
+        await reply({
+          ...place(2, 2, navigation: true),
+          'mode': 'scroll',
+          'page': null,
+          'pages': null,
+        });
+        await close();
+        // ABA cannot resurrect that newly written exact marker.
+        await tester.runAsync(() async {
+          expect(
+            await EpubShelf.store.updateLocation(key, 'epub-v1:1'),
+            isTrue,
+          );
+          expect(
+            await EpubShelf.store.updateLocation(key, 'epub-v1:2'),
+            isTrue,
+          );
+        });
+        await open();
+        expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
+          'chapter': 2,
+          'block': 0,
+          'offset': 0,
+        });
+        await close();
+        // A later write by the old reader invalidates the private exact marker.
+        await tester.runAsync(() async {
+          expect(
+            await EpubShelf.store.updateLocation(key, 'epub-v1:0'),
+            isTrue,
+          );
+        });
+        await open();
+        expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
+          'chapter': 0,
+          'block': 0,
+          'offset': 0,
+        });
+        await reply({'type': 'ready', 'fonts': <String>[]});
+        // A stale open session cannot overwrite an intervening local marker.
+        await tester.runAsync(() async {
+          expect(
+            await EpubShelf.store.updateLocation(key, 'epub-v1:1'),
+            isTrue,
+          );
+        });
+        await reply({
+          ...place(2, 0, navigation: true),
+          'mode': 'scroll',
+          'page': null,
+          'pages': null,
+        });
+        await until(() => done);
+        await tester.pumpAndSettle();
+        expect(
+          (await tester.runAsync(() => EpubShelf.store.read(key)))?.location,
+          'epub-v1:1',
+        );
+        expect(checkpoints, [66]);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     test('troca de arquivo, remoção ou de conta invalida a leitura', () async {
       final bytes = _bytes(['<p>Gato.</p>']);

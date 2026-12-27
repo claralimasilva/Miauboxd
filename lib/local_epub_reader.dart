@@ -340,7 +340,8 @@ class EpubShelf {
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
-    @visibleForTesting Widget Function(ValueChanged<int> created)? viewportViewForTesting,
+    @visibleForTesting
+    Widget Function(ValueChanged<int> created)? viewportViewForTesting,
   }) async {
     const webFontPilot = bool.fromEnvironment('MIAU_EPUB_WEB_FONT_PILOT');
     final isolatedHost =
@@ -538,7 +539,10 @@ class EpubShelf {
     // Keep the official default OFF until the actual shelf path is proved.
     // Explicit KOSync destinations and other formats stay on the old reader.
     if ((epubViewportRouteAvailable || viewportViewForTesting != null) &&
-        isEpub && epub != null && requestedPosition == null && context.mounted) {
+        isEpub &&
+        epub != null &&
+        requestedPosition == null &&
+        context.mounted) {
       final pages = _paginate(epub);
       final start = _legacyViewportStart(pages, saved.location);
       if (start != null) {
@@ -591,7 +595,10 @@ class EpubShelf {
         // Never reopen the stale marker captured before that reading session.
         final fresh = await store.read(storageKey);
         if (fresh?.attachmentToken != saved.attachmentToken ||
-            !await unchanged() || !context.mounted) return null;
+            !await unchanged() ||
+            !context.mounted) {
+          return null;
+        }
         initialLocation = fresh!.location;
         fellBack = true;
       }
@@ -2063,7 +2070,11 @@ EpubAnchor? _legacyViewportStart(List<_EpubPage> pages, String? location) {
   if (index == null || index < 0 || index >= pages.length) return null;
   final page = pages[index];
   if (page.starts.isEmpty) return null;
-  return (chapter: page.chapter, paragraph: page.starts.first.$1, offset: page.starts.first.$2);
+  return (
+    chapter: page.chapter,
+    paragraph: page.starts.first.$1,
+    offset: page.starts.first.$2,
+  );
 }
 
 int? _legacyViewportIndex(List<_EpubPage> pages, EpubAnchor anchor) {
@@ -2072,7 +2083,9 @@ int? _legacyViewportIndex(List<_EpubPage> pages, EpubAnchor anchor) {
     if (page.chapter != anchor.chapter || page.starts.isEmpty) continue;
     final start = page.starts.first;
     if (start.$1 > anchor.paragraph ||
-        (start.$1 == anchor.paragraph && start.$2 > anchor.offset)) break;
+        (start.$1 == anchor.paragraph && start.$2 > anchor.offset)) {
+      break;
+    }
     index = i;
   }
   return index;

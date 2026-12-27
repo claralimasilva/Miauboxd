@@ -529,7 +529,11 @@ CREATE TABLE local_book_covers (
         if (expectedAttachmentToken != null) 'attachment_token = ?',
         if (compareLocation) 'location IS ?',
       ].join(' AND '),
-      whereArgs: [id, ?expectedAttachmentToken, if (compareLocation) expectedLocation],
+      whereArgs: [
+        id,
+        ?expectedAttachmentToken,
+        if (compareLocation) expectedLocation,
+      ],
     );
     return updated == 1;
   }

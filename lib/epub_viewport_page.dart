@@ -405,7 +405,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                       _place.value = place;
                       _syncVolume();
                       widget.onPlace?.call(place.anchor);
-                      if (place.navigation) widget.onNavigation?.call(place.anchor);
+                      if (place.navigation)
+                        widget.onNavigation?.call(place.anchor);
                     },
                     onFonts: _fonts,
                     onTap: _tap,

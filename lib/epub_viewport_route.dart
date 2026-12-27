@@ -47,16 +47,30 @@ class EpubViewportMemory {
     _ => (chapter: 0, paragraph: 0, offset: 0),
   };
 
-  EpubAnchor? matchingPlace(String? location, String? revision) => switch (_read(placesKey)[_scope]) {
-    {'legacy': final String legacy, 'revision': final String savedRevision, 'anchor': [final int chapter, final int paragraph, final int offset]}
-        when legacy == location && savedRevision == revision && chapter >= 0 && paragraph >= 0 && offset >= 0 =>
-      (chapter: chapter, paragraph: paragraph, offset: offset),
-    _ => null,
-  };
+  EpubAnchor? matchingPlace(String? location, String? revision) =>
+      switch (_read(placesKey)[_scope]) {
+        {
+          'legacy': final String legacy,
+          'revision': final String savedRevision,
+          'anchor': [final int chapter, final int paragraph, final int offset],
+        }
+            when legacy == location &&
+                savedRevision == revision &&
+                chapter >= 0 &&
+                paragraph >= 0 &&
+                offset >= 0 =>
+          (chapter: chapter, paragraph: paragraph, offset: offset),
+        _ => null,
+      };
 
-  Future<void> savePlace(EpubAnchor at) => _savePlace([at.chapter, at.paragraph, at.offset]);
+  Future<void> savePlace(EpubAnchor at) =>
+      _savePlace([at.chapter, at.paragraph, at.offset]);
 
-  Future<void> saveBridgedPlace(EpubAnchor at, String location, String revision) => _savePlace({
+  Future<void> saveBridgedPlace(
+    EpubAnchor at,
+    String location,
+    String revision,
+  ) => _savePlace({
     'legacy': location,
     'revision': revision,
     'anchor': [at.chapter, at.paragraph, at.offset],
@@ -107,24 +121,24 @@ class EpubViewportMemory {
 
   Future<void> saveChoices(EpubViewportChoices c) async {
     if (!await _prefs.setString(
-    choicesKey,
-    jsonEncode({
-      'mode': c.mode.name,
-      'font': c.font,
-      'side': c.side,
-      'top': c.top,
-      'bottom': c.bottom,
-      'leading': c.leading,
-      'bookStyle': c.bookStyle,
-      'justifyProse': c.justifyProse,
-      'hyphenate': c.hyphenate,
-      'language': c.language,
-      'showChapterPage': c.showChapterPage,
-      'showClock': c.showClock,
-      'animateTurns': c.animateTurns,
-      'volumeKeys': c.volumeKeys,
-      'paper': c.paper.name,
-    }),
+      choicesKey,
+      jsonEncode({
+        'mode': c.mode.name,
+        'font': c.font,
+        'side': c.side,
+        'top': c.top,
+        'bottom': c.bottom,
+        'leading': c.leading,
+        'bookStyle': c.bookStyle,
+        'justifyProse': c.justifyProse,
+        'hyphenate': c.hyphenate,
+        'language': c.language,
+        'showChapterPage': c.showChapterPage,
+        'showClock': c.showClock,
+        'animateTurns': c.animateTurns,
+        'volumeKeys': c.volumeKeys,
+        'paper': c.paper.name,
+      }),
     )) {
       throw StateError('Aparência local não salva.');
     }
@@ -192,14 +206,20 @@ class EpubViewportLegacyBridge {
   final String? revision;
   final EpubAnchor initial;
   final String? Function(EpubAnchor) locationFor;
-  final Future<String?> Function(String location, String? expected, String? revision) write;
+  final Future<String?> Function(
+    String location,
+    String? expected,
+    String? revision,
+  )
+  write;
 }
 
 bool _sameText(LocalEpub a, LocalEpub b) =>
     listEquals(a.spine, b.spine) &&
     a.chapters.length == b.chapters.length &&
-    a.chapters.indexed.every((row) =>
-        listEquals(row.$2.paragraphs, b.chapters[row.$1].paragraphs));
+    a.chapters.indexed.every(
+      (row) => listEquals(row.$2.paragraphs, b.chapters[row.$1].paragraphs),
+    );
 
 /// Returns false when the book was not shown. The caller must check the
 /// attachment again before it falls back to the current reader. [scope]
@@ -242,7 +262,9 @@ Future<bool> openEpubViewport(
   final exact = memory.matchingPlace(legacy, markerRevision);
   final initial = bridge == null
       ? memory.place
-      : exact != null && bridge.locationFor(exact) == legacy && book.goMessage(exact) != null
+      : exact != null &&
+            bridge.locationFor(exact) == legacy &&
+            book.goMessage(exact) != null
       ? exact
       : bridge.initial;
   final places = EpubViewportSaver<EpubAnchor>((anchor) async {
@@ -286,7 +308,9 @@ Future<bool> openEpubViewport(
   final choicesSaved = await choices.flush();
   if ((!placeSaved || !choicesSaved) && context.mounted) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Não foi possível salvar todas as alterações do leitor.')),
+      const SnackBar(
+        content: Text('Não foi possível salvar todas as alterações do leitor.'),
+      ),
     );
   }
   return shown ?? true;
