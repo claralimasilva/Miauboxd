@@ -381,6 +381,28 @@ void main() {
       expect(find.byType(Scrollable), findsOneWidget);
       expect(calls, 1);
       expect(tester.takeException(), isNull);
+
+      // The header itself must wrap and remain operable at 320 dp / 2×,
+      // not push the control beyond the right edge of the viewport.
+      final hide = find.text('Ocultar similares');
+      await tester.ensureVisible(hide);
+      await tester.pumpAndSettle();
+      expect(hide.hitTestable(), findsOneWidget);
+      final hideBounds = tester.getRect(hide);
+      expect(hideBounds.left, greaterThanOrEqualTo(0));
+      expect(hideBounds.right, lessThanOrEqualTo(320));
+      await tester.tap(hide.hitTestable());
+      await tester.pumpAndSettle();
+      expect(first, findsNothing);
+      final show = find.text('Ver similares');
+      await tester.ensureVisible(show);
+      await tester.pumpAndSettle();
+      expect(show.hitTestable(), findsOneWidget);
+      await tester.tap(show.hitTestable());
+      await tester.pumpAndSettle();
+      expect(first, findsOneWidget);
+      expect(calls, 1);
+      expect(tester.takeException(), isNull);
     },
   );
 

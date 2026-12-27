@@ -306,19 +306,32 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
-        Row(
+        // The header's action must receive a finite width. With a Row the
+        // non-flex TextButton.icon could grow beyond a narrow, scaled dialog.
+        Wrap(
           key: _headerKey,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
-            Expanded(
-              child: Text(
-                'Obras similares',
-                style: theme.textTheme.titleMedium,
-              ),
+            Text(
+              'Obras similares',
+              style: theme.textTheme.titleMedium,
             ),
-            TextButton.icon(
+            TextButton(
               onPressed: _toggle,
-              icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-              label: Text(_expanded ? 'Ocultar similares' : 'Ver similares'),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _expanded ? 'Ocultar similares' : 'Ver similares',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
