@@ -378,7 +378,7 @@ class EpubViewportBook {
       // verses or quotations; other book styling and font faces stay intact.
       'align': look.justifyProse && bodyProse
           ? 'justify'
-          : (heading || titleLike) && css['text-align'] == 'justify'
+          : look.justifyProse && (heading || titleLike) && css['text-align'] == 'justify'
           ? 'start'
           : look.bookStyle
           ? css['text-align']

@@ -124,6 +124,8 @@ void main() {
     final chapter = jsonDecode(labeled.chapterMessage(3)!) as Map;
     final blocks = chapter['blocks'] as List;
     final styles = message['styles'] as List;
+    final authored = jsonDecode(labeled.lookMessage(const EpubViewportLook())) as Map;
+    expect((authored['styles'] as List)[(blocks[0] as List)[2]], containsPair('align', 'justify'));
     expect(styles[(blocks[0] as List)[2]], containsPair('align', 'start'));
     expect(styles[(blocks[0] as List)[2]], containsPair('prose', false));
     expect(styles[(blocks[1] as List)[2]], containsPair('align', 'justify'));
@@ -134,6 +136,34 @@ void main() {
     expect(overridden['theme'], containsPair('language', 'en-GB'));
     expect(safeEpubLanguage('https://example.invalid'), isNull);
     expect(safeEpubLanguage('und'), isNull);
+  });
+
+  test('fragmentos de TOC precisam existir no início sem duplicação', () {
+    final parsed = LocalEpub.parseForViewport(_bytes(
+      [
+        '<section id="inicio"><h1>Primeira linha</h1><p>Corpo.</p></section>',
+        '<p id="verdadeiro">Primeiro texto.</p>',
+        '<p>Primeiro texto.</p><h2 id="meio">Heading real</h2>',
+        '<p id="duplicado">Primeiro.</p><p id="duplicado">Segundo.</p>',
+        '<p id="fora">Texto local.</p>',
+        '<p id="a">Texto inicial.</p><p>Outro.</p>',
+      ],
+      toc: '<ol>'
+          '<li><a href="c0.xhtml#inicio">Capítulo 1</a></li>'
+          '<li><a href="c1.xhtml#inexistente">Rótulo inexistente</a></li>'
+          '<li><a href="c2.xhtml#meio">Rótulo no meio</a></li>'
+          '<li><a href="c3.xhtml#duplicado">Rótulo duplicado</a></li>'
+          '<li><a href="https://example.invalid/c4.xhtml#fora">Rótulo externo</a></li>'
+          '<li><a href="c5.xhtml#a">Capítulo 6</a></li></ol>',
+    ));
+    expect(parsed.viewportLabels, {0: 'Capítulo 1', 5: 'Capítulo 6'});
+    final viewport = EpubViewportBook(parsed);
+    expect(viewport.chapterLabel(0), 'Capítulo 1');
+    expect(viewport.chapterLabel(1), 'Seção 2');
+    expect(viewport.chapterLabel(2), 'Heading real');
+    expect(viewport.chapterLabel(3), 'Seção 4');
+    expect(viewport.chapterLabel(4), 'Seção 5');
+    expect(viewport.chapterLabel(5), 'Capítulo 6');
   });
 
   test('NCX explícito nomeia apenas uma seção inequívoca', () {

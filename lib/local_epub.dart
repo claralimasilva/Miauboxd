@@ -576,7 +576,7 @@ class LocalEpub {
         List<(String, int)?>.unmodifiable(occurrences),
         temporaryFonts,
         bookLayout
-            ? _viewportTocLabels(zip, parent, indexed, spine, occurrences)
+            ? _viewportTocLabels(zip, parent, indexed, spine, occurrences, chapters)
             : const <int, String>{},
         bookLayout && languages.length == 1 ? languages.single : null,
       );
@@ -612,6 +612,7 @@ Map<int, String> _viewportTocLabels(
   Map<String, XmlElement> indexed,
   XmlElement spine,
   List<(String, int)?> occurrences,
+  List<LocalEpubChapter> chapters,
 ) {
   try {
     final nav = indexed.values.where((item) =>
@@ -631,19 +632,20 @@ Map<int, String> _viewportTocLabels(
     if ((zip.entries[path]?.$3 ?? 0) > 256 * 1024) return const {};
     final doc = _xml(zip.read(path, optionalStyle: true));
     final folder = _epubFolder(path);
-    final labels = <String, List<String>>{};
+    final labels = <String, List<(String, String?)>>{};
     void add(String? href, String? text) {
       final label = String.fromCharCodes(_clean(text ?? '').runes.take(160));
       if (label.isEmpty || href == null) return;
       try {
         final parts = href.split('#');
         if (parts.length > 2) return;
-        if (parts.length == 2) {
-          final fragment = Uri.decodeComponent(parts.last);
-          if (fragment.length > 256 || !_safe(fragment)) return;
+        final fragment = parts.length == 2 ? Uri.decodeComponent(parts.last) : null;
+        if (fragment != null &&
+            (fragment.isEmpty || fragment.length > 256 || !_safe(fragment))) {
+          return;
         }
         final target = _resolve(folder, parts.first);
-        labels.putIfAbsent(target, () => []).add(label);
+        labels.putIfAbsent(target, () => []).add((label, fragment));
       } on Exception {
         // Invalid/external links cannot name a local section.
       }
@@ -676,7 +678,9 @@ Map<int, String> _viewportTocLabels(
     return {
       for (final (path, index) in occurrences.nonNulls)
         if (counts[path] == 1 && labels[path]?.length == 1)
-          index: labels[path]!.single,
+          if (labels[path]!.single case (final label, final fragment)
+              when fragment == null || chapters[index]._viewportStartIds.contains(fragment))
+            index: label,
     };
   } on Exception {
     return const {};
@@ -756,8 +760,10 @@ class LocalEpubChapter {
     this.title,
     List<String> paragraphs,
     List<LocalEpubBlock> blocks,
-    List<Map<String, Object>> css,
-  ) : css = List.unmodifiable(css),
+    List<Map<String, Object>> css, [
+    Set<String> viewportStartIds = const {},
+  ]) : _viewportStartIds = Set.unmodifiable(viewportStartIds),
+      css = List.unmodifiable(css),
       paragraphs = List.unmodifiable(paragraphs),
       blocks = List.unmodifiable(blocks);
 
@@ -765,6 +771,8 @@ class LocalEpubChapter {
   final List<String> paragraphs;
   final List<LocalEpubBlock> blocks;
   final List<Map<String, Object>> css;
+  // Transient validated IDs at the first readable text only; never serialized.
+  final Set<String> _viewportStartIds;
 }
 
 Iterable<XmlElement> _elements(XmlNode node, String local) => node.descendants
@@ -1032,6 +1040,31 @@ LocalEpubChapter? _chapter(
     includeFontFallbacks: true,
     bookLayout: bookLayout,
   );
+  final startIds = <String>{};
+  Iterable<String> ids(XmlElement element) => {
+    if (element.getAttribute('id') case final id?) id,
+    if (element.getAttribute('id', namespaceUri: 'http://www.w3.org/XML/1998/namespace') case final id?) id,
+  }.where((id) => id.isNotEmpty && id.length <= 256 && _safe(id));
+  void startText(XmlNode node) {
+    // Only the ancestors of the first semantic text may name this whole
+    // section. An empty anchor, mid-section heading or duplicate ID cannot.
+    XmlNode? current = node.parent;
+    while (current is XmlElement) {
+      startIds.addAll(ids(current));
+      if (identical(current, body)) break;
+      current = current.parent;
+    }
+    if (startIds.isEmpty) return;
+    final counts = <String, int>{};
+    for (final element in doc.descendants.whereType<XmlElement>()) {
+      for (final id in ids(element)) {
+        if (startIds.contains(id)) {
+          counts.update(id, (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+    }
+    startIds.removeWhere((id) => counts[id] != 1);
+  }
   return _semanticChapter<XmlNode>(
     body,
     _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),
@@ -1050,6 +1083,8 @@ LocalEpubChapter? _chapter(
         node is XmlElement &&
         node.getAttribute('role')?.trim().toLowerCase() == 'heading',
     epubFonts: true,
+    onFirstText: bookLayout ? startText : null,
+    viewportStartIds: startIds,
     boldByRegular: boldByRegular,
     resolveCss: (node, inherited, heading) =>
         node is XmlElement ? elementStyle(node, inherited) : inherited,
@@ -1067,6 +1102,8 @@ LocalEpubChapter? _semanticChapter<T>(
   required bool Function(T) isRoleHeading,
   _AnchorTrace? trace,
   bool epubFonts = false,
+  void Function(T)? onFirstText,
+  Set<String> viewportStartIds = const {},
   Map<String, String> boldByRegular = const {},
   required Map<String, Object> Function(T, Map<String, Object>, bool)
   resolveCss,
@@ -1080,6 +1117,7 @@ LocalEpubChapter? _semanticChapter<T>(
   var buffer = StringBuffer();
   Map<String, Object>? inlineFont;
   var mixedFonts = false;
+  var foundFirstText = false;
   void flush() {
     final line = _clean(buffer.toString());
     if (line.isNotEmpty) {
@@ -1153,6 +1191,10 @@ LocalEpubChapter? _semanticChapter<T>(
     final text = textOf(node);
     final name = nameOf(node);
     if (text != null) {
+      if (onFirstText != null && !foundFirstText && _clean(text).isNotEmpty) {
+        foundFirstText = true;
+        onFirstText(node);
+      }
       if (trace != null &&
           node is XmlNode &&
           trace.observes(node, paragraphs.length)) {
@@ -1226,6 +1268,7 @@ LocalEpubChapter? _semanticChapter<T>(
     paragraphs,
     styles,
     documentStyles,
+    viewportStartIds,
   );
 }
 
