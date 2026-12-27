@@ -87,11 +87,14 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   bool _left = false;
   bool _overlayOpen = false;
   ModalRoute<dynamic>? _route;
-  static const _volumeChannel = MethodChannel('com.clara.miauboxd/epub_viewport_volume');
+  static const _volumeChannel = MethodChannel(
+    'com.clara.miauboxd/epub_viewport_volume',
+  );
   static int _nextLease = 0;
   int? _lease;
 
-  bool get _canUseVolume => mounted &&
+  bool get _canUseVolume =>
+      mounted &&
       widget.volumeKeysAvailable &&
       _choices.volumeKeys &&
       !_left &&
@@ -124,8 +127,11 @@ class _EpubViewportPageState extends State<EpubViewportPage>
 
   Future<bool> _onVolume(MethodCall call) async {
     final args = call.arguments;
-    if (call.method != 'turn' || args is! Map ||
-        _lease == null || args['lease'] != _lease || !_canUseVolume) {
+    if (call.method != 'turn' ||
+        args is! Map ||
+        _lease == null ||
+        args['lease'] != _lease ||
+        !_canUseVolume) {
       return false;
     }
     final delta = args['delta'];
@@ -165,8 +171,11 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     final lease = _lease;
     _lease = null;
     if (lease != null) {
-      unawaited(_volumeChannel.invokeMethod<void>('disarm', lease)
-          .catchError((Object _) {}));
+      unawaited(
+        _volumeChannel
+            .invokeMethod<void>('disarm', lease)
+            .catchError((Object _) {}),
+      );
     }
   }
 
@@ -404,166 +413,172 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     _overlayOpen = true;
     _syncVolume();
     await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    // The text stays visible, so each change can be judged as it happens.
-    barrierColor: Colors.transparent,
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height / 2,
-      maxWidth: 640,
-    ),
-    builder: (context) => StatefulBuilder(
-      builder: (context, refresh) {
-        final c = _choices;
-        void set({
-          EpubViewportMode? mode,
-          double? font,
-          double? side,
-          double? Function()? leading,
-          bool? bookStyle,
-          bool? justifyProse,
-          bool? animateTurns,
-          bool? volumeKeys,
-          EpubViewportPaper? paper,
-        }) {
-          _change((
-            mode: mode ?? c.mode,
-            font: font ?? c.font,
-            side: side ?? c.side,
-            leading: leading == null ? c.leading : leading(),
-            bookStyle: bookStyle ?? c.bookStyle,
-            justifyProse: justifyProse ?? c.justifyProse,
-            animateTurns: animateTurns ?? c.animateTurns,
-            volumeKeys: volumeKeys ?? c.volumeKeys,
-            paper: paper ?? c.paper,
-          ));
-          refresh(() {});
-        }
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      // The text stays visible, so each change can be judged as it happens.
+      barrierColor: Colors.transparent,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height / 2,
+        maxWidth: 640,
+      ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) {
+          final c = _choices;
+          void set({
+            EpubViewportMode? mode,
+            double? font,
+            double? side,
+            double? Function()? leading,
+            bool? bookStyle,
+            bool? justifyProse,
+            bool? animateTurns,
+            bool? volumeKeys,
+            EpubViewportPaper? paper,
+          }) {
+            _change((
+              mode: mode ?? c.mode,
+              font: font ?? c.font,
+              side: side ?? c.side,
+              leading: leading == null ? c.leading : leading(),
+              bookStyle: bookStyle ?? c.bookStyle,
+              justifyProse: justifyProse ?? c.justifyProse,
+              animateTurns: animateTurns ?? c.animateTurns,
+              volumeKeys: volumeKeys ?? c.volumeKeys,
+              paper: paper ?? c.paper,
+            ));
+            refresh(() {});
+          }
 
-        Widget slider(
-          String label,
-          double value,
-          double min,
-          double max,
-          int steps,
-          ValueChanged<double> changed,
-        ) => MergeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label),
-              Slider(
-                min: min,
-                max: max,
-                divisions: steps,
-                value: math.min(max, math.max(min, value)),
-                onChanged: changed,
-              ),
-            ],
-          ),
-        );
+          Widget slider(
+            String label,
+            double value,
+            double min,
+            double max,
+            int steps,
+            ValueChanged<double> changed,
+          ) => MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                Slider(
+                  min: min,
+                  max: max,
+                  divisions: steps,
+                  value: math.min(max, math.max(min, value)),
+                  onChanged: changed,
+                ),
+              ],
+            ),
+          );
 
-        return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Rolagem contínua'),
-                value: c.mode == EpubViewportMode.scroll,
-                onChanged: (on) => set(
-                  mode: on ? EpubViewportMode.scroll : EpubViewportMode.pages,
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Estilo do livro'),
-                subtitle: Text(
-                  _missingFonts == 0
-                      ? 'Fontes, cores e alinhamento originais'
-                      : _fontNotice,
-                ),
-                value: c.bookStyle,
-                onChanged: (on) => set(bookStyle: on),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Texto justificado'),
-                subtitle: const Text('Alinha as duas margens dos parágrafos.'),
-                value: c.justifyProse,
-                onChanged: (on) => set(justifyProse: on),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Animação de virada'),
-                subtitle: const Text('Desative para virar por toque ou botão de imediato.'),
-                value: c.animateTurns,
-                onChanged: (on) => set(animateTurns: on),
-              ),
-              if (widget.volumeKeysAvailable)
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Virar com botões de volume'),
-                  subtitle: const Text('Volume − avança, volume + volta; fora do leitor, ajustam o som.'),
-                  value: c.volumeKeys,
-                  onChanged: (on) => set(volumeKeys: on),
+                  title: const Text('Rolagem contínua'),
+                  value: c.mode == EpubViewportMode.scroll,
+                  onChanged: (on) => set(
+                    mode: on ? EpubViewportMode.scroll : EpubViewportMode.pages,
+                  ),
                 ),
-              slider(
-                'Tamanho da letra: ${c.font.round()}',
-                c.font,
-                14,
-                34,
-                20,
-                (v) => set(font: v),
-              ),
-              slider(
-                'Margens laterais: ${c.side.round()}',
-                c.side,
-                4,
-                52,
-                24,
-                (v) => set(side: v),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Espaço entre linhas do livro'),
-                value: c.leading == null,
-                onChanged: (own) => set(leading: () => own ? null : 1.65),
-              ),
-              if (c.leading case final leading?)
-                slider(
-                  'Espaço entre linhas: ${leading.toStringAsFixed(2)}',
-                  leading,
-                  1.2,
-                  2.2,
-                  20,
-                  (v) => set(leading: () => v),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Estilo do livro'),
+                  subtitle: Text(
+                    _missingFonts == 0
+                        ? 'Fontes, cores e alinhamento originais'
+                        : _fontNotice,
+                  ),
+                  value: c.bookStyle,
+                  onChanged: (on) => set(bookStyle: on),
                 ),
-              Wrap(
-                spacing: MiauSpacing.buttonGap,
-                runSpacing: MiauSpacing.buttonGap,
-                children: [
-                  for (final (paper, label) in const [
-                    (EpubViewportPaper.app, 'Do app'),
-                    (EpubViewportPaper.light, 'Claro'),
-                    (EpubViewportPaper.sepia, 'Sépia'),
-                    (EpubViewportPaper.dark, 'Escuro'),
-                  ])
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: c.paper == paper,
-                      onSelected: (_) => set(paper: paper),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Texto justificado'),
+                  subtitle: const Text(
+                    'Alinha as duas margens dos parágrafos.',
+                  ),
+                  value: c.justifyProse,
+                  onChanged: (on) => set(justifyProse: on),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Animação de virada'),
+                  subtitle: const Text(
+                    'Desative para virar por toque ou botão de imediato.',
+                  ),
+                  value: c.animateTurns,
+                  onChanged: (on) => set(animateTurns: on),
+                ),
+                if (widget.volumeKeysAvailable)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Virar com botões de volume'),
+                    subtitle: const Text(
+                      'Volume − avança, volume + volta; fora do leitor, ajustam o som.',
                     ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
+                    value: c.volumeKeys,
+                    onChanged: (on) => set(volumeKeys: on),
+                  ),
+                slider(
+                  'Tamanho da letra: ${c.font.round()}',
+                  c.font,
+                  14,
+                  34,
+                  20,
+                  (v) => set(font: v),
+                ),
+                slider(
+                  'Margens laterais: ${c.side.round()}',
+                  c.side,
+                  4,
+                  52,
+                  24,
+                  (v) => set(side: v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Espaço entre linhas do livro'),
+                  value: c.leading == null,
+                  onChanged: (own) => set(leading: () => own ? null : 1.65),
+                ),
+                if (c.leading case final leading?)
+                  slider(
+                    'Espaço entre linhas: ${leading.toStringAsFixed(2)}',
+                    leading,
+                    1.2,
+                    2.2,
+                    20,
+                    (v) => set(leading: () => v),
+                  ),
+                Wrap(
+                  spacing: MiauSpacing.buttonGap,
+                  runSpacing: MiauSpacing.buttonGap,
+                  children: [
+                    for (final (paper, label) in const [
+                      (EpubViewportPaper.app, 'Do app'),
+                      (EpubViewportPaper.light, 'Claro'),
+                      (EpubViewportPaper.sepia, 'Sépia'),
+                      (EpubViewportPaper.dark, 'Escuro'),
+                    ])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: c.paper == paper,
+                        onSelected: (_) => set(paper: paper),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
     if (!mounted) return;
     _overlayOpen = false;
     _syncVolume();

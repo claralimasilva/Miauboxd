@@ -24,10 +24,12 @@ class EpubViewportController {
   void turn(int delta) {
     final state = _state;
     if (state == null || !state._ready) return;
-    state._send(EpubViewportBook.turnMessage(
-      delta.sign,
-      animate: state._look.animateTurns,
-    ));
+    state._send(
+      EpubViewportBook.turnMessage(
+        delta.sign,
+        animate: state._look.animateTurns,
+      ),
+    );
   }
 
   void go(EpubAnchor at) {

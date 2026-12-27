@@ -68,18 +68,31 @@ void main() {
   });
 
   test('justification changes only prose and preserves original formats', () {
-    final styled = EpubViewportBook(LocalEpub.parseForViewport(_bytes([
-      '<h1>Capítulo</h1><p>Um parágrafo.</p><blockquote>Uma citação.</blockquote>',
-    ], css: 'h1{text-align:center}p{text-align:left}blockquote{text-align:right}')));
-    final list = (jsonDecode(styled.lookMessage(
-      const EpubViewportLook(justifyProse: true, animateTurns: false),
-    )) as Map);
+    final styled = EpubViewportBook(
+      LocalEpub.parseForViewport(
+        _bytes(
+          [
+            '<h1>Capítulo</h1><p>Um parágrafo.</p><blockquote>Uma citação.</blockquote>',
+          ],
+          css: 'h1{text-align:center}p{text-align:left}blockquote{text-align:right}',
+        ),
+      ),
+    );
+    final list = (jsonDecode(
+      styled.lookMessage(
+        const EpubViewportLook(justifyProse: true, animateTurns: false),
+      ),
+    ) as Map);
     final styles = (list['styles'] as List).cast<Map>();
     expect(styles.map((s) => s['align']), ['center', 'justify', 'right']);
     expect((list['theme'] as Map)['animateTurns'], isFalse);
-    final original = jsonDecode(styled.lookMessage(const EpubViewportLook())) as Map;
-    expect((original['styles'] as List).map((s) => (s as Map)['align']),
-      ['center', 'left', 'right']);
+    final original =
+        jsonDecode(styled.lookMessage(const EpubViewportLook())) as Map;
+    expect((original['styles'] as List).map((s) => (s as Map)['align']), [
+      'center',
+      'left',
+      'right',
+    ]);
     expect((original['theme'] as Map)['animateTurns'], isTrue);
   });
 
@@ -420,109 +433,146 @@ void main() {
     expect(find.text('Abrir'), findsOneWidget);
   });
 
-  testWidgets('QA volume opt-in only while ready reader is current; instant turns', (
-    tester,
-  ) async {
-    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/16');
-    const volume = MethodChannel('com.clara.miauboxd/epub_viewport_volume');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final commands = <MethodCall>[];
-    final sent = <Map<String, Object?>>[];
-    messenger.setMockMethodCallHandler(volume, (call) async {
-      commands.add(call);
-      return call.method == 'arm' ? true : null;
-    });
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'send') {
-        sent.add(jsonDecode(call.arguments as String) as Map<String, Object?>);
-      }
-      return null;
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(volume, null);
-      messenger.setMockMethodCallHandler(channel, null);
-    });
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(builder: (context) => TextButton(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => EpubViewportPage(
-            title: 'Livro',
-            book: book,
-            volumeKeysAvailable: true,
-            viewForTesting: (done) => _View(() => done(16)),
+  testWidgets(
+    'QA volume opt-in only while ready reader is current; instant turns',
+    (tester) async {
+      const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/16');
+      const volume = MethodChannel('com.clara.miauboxd/epub_viewport_volume');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final commands = <MethodCall>[];
+      final sent = <Map<String, Object?>>[];
+      messenger.setMockMethodCallHandler(volume, (call) async {
+        commands.add(call);
+        return call.method == 'arm' ? true : null;
+      });
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'send') {
+          sent.add(
+            jsonDecode(call.arguments as String) as Map<String, Object?>,
+          );
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(volume, null);
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => EpubViewportPage(
+                    title: 'Livro',
+                    book: book,
+                    volumeKeysAvailable: true,
+                    viewForTesting: (done) => _View(() => done(16)),
+                  ),
+                ),
+              ),
+              child: const Text('Abrir'),
+            ),
           ),
-        )),
-        child: const Text('Abrir'),
-      )),
-    ));
-    await tester.tap(find.text('Abrir'));
-    await tester.pumpAndSettle();
-    Future<void> reply(Map<String, Object?> msg) async {
-      await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(MethodCall('message', jsonEncode(msg))), (_) {});
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
       await tester.pumpAndSettle();
-    }
-    Future<void> press(int lease, int delta) async {
-      await messenger.handlePlatformMessage(volume.name,
-        volume.codec.encodeMethodCall(MethodCall('turn', {'lease':lease, 'delta':delta})), (_) {});
+      Future<void> reply(Map<String, Object?> msg) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(
+            MethodCall('message', jsonEncode(msg)),
+          ),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> press(int lease, int delta) async {
+        await messenger.handlePlatformMessage(
+          volume.name,
+          volume.codec.encodeMethodCall(
+            MethodCall('turn', {'lease': lease, 'delta': delta}),
+          ),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+      }
+
+      int turns() => sent.where((m) => m['type'] == 'turn').length;
+      int lease() =>
+          commands.lastWhere((c) => c.method == 'arm').arguments as int;
+      expect(commands, isEmpty);
+      await reply({'type': 'ready', 'fonts': <String>[]});
+      await reply({
+        'type': 'place',
+        'seq': 0,
+        'chapter': 0,
+        'block': 1,
+        'offset': 0,
+        'mode': 'pages',
+        'page': 0,
+        'pages': 3,
+      });
+      expect(commands, isEmpty);
+      await reply({'type': 'tap', 'x': .5, 'y': .5});
+      await tester.tap(find.byTooltip('Aparência'));
       await tester.pumpAndSettle();
-    }
-    int turns() => sent.where((m) => m['type'] == 'turn').length;
-    int lease() => commands.lastWhere((c) => c.method == 'arm').arguments as int;
-    expect(commands, isEmpty);
-    await reply({'type':'ready', 'fonts':<String>[]});
-    await reply({
-      'type':'place','seq':0,'chapter':0,'block':1,'offset':0,
-      'mode':'pages','page':0,'pages':3,
-    });
-    expect(commands, isEmpty);
-    await reply({'type':'tap','x':.5,'y':.5});
-    await tester.tap(find.byTooltip('Aparência'));
-    await tester.pumpAndSettle();
-    Future<void> toggle(String label) async {
-      await tester.scrollUntilVisible(find.text(label), 80, scrollable: find.byType(Scrollable).last);
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label).hitTestable());
+      Future<void> toggle(String label) async {
+        await tester.scrollUntilVisible(
+          find.text(label),
+          80,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label).hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await toggle('Texto justificado');
+      await toggle('Animação de virada');
+      await toggle('Virar com botões de volume');
+      expect(commands, isEmpty); // Sheet owns focus.
+      Navigator.of(tester.element(find.text('Virar com botões de volume')))
+          .pop();
       await tester.pumpAndSettle();
-    }
-    await toggle('Texto justificado');
-    await toggle('Animação de virada');
-    await toggle('Virar com botões de volume');
-    expect(commands, isEmpty); // Sheet owns focus.
-    Navigator.of(tester.element(find.text('Virar com botões de volume'))).pop();
-    await tester.pumpAndSettle();
-    final first = lease();
-    expect(sent.lastWhere((m) => m['type'] == 'look')['theme'], containsPair('animateTurns', false));
-    await press(first, 1);
-    expect(sent.last, {'type':'turn','delta':1,'animate':false});
-    await press(first, -1);
-    expect(sent.last, {'type':'turn','delta':-1,'animate':false});
-    await press(first + 500, 1);
-    expect(turns(), 2);
-    await tester.tap(find.byTooltip('Aparência'));
-    await tester.pumpAndSettle();
-    expect(commands.last.method, 'disarm');
-    await press(first, 1);
-    expect(turns(), 2);
-    Navigator.of(tester.element(find.text('Rolagem contínua'))).pop();
-    await tester.pumpAndSettle();
-    expect(lease(), greaterThan(first));
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pumpAndSettle();
-    expect(commands.last.method, 'disarm');
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    final resumed = lease();
-    await press(resumed, 1);
-    expect(turns(), 3);
-    Navigator.of(tester.element(find.byType(EpubViewportPage))).pop();
-    await tester.pumpAndSettle();
-    expect(commands.last.method, 'disarm');
-    await press(resumed, -1);
-    expect(turns(), 3);
-    expect(tester.takeException(), isNull);
-  });
+      final first = lease();
+      expect(
+        sent.lastWhere((m) => m['type'] == 'look')['theme'],
+        containsPair('animateTurns', false),
+      );
+      await press(first, 1);
+      expect(sent.last, {'type': 'turn', 'delta': 1, 'animate': false});
+      await press(first, -1);
+      expect(sent.last, {'type': 'turn', 'delta': -1, 'animate': false});
+      await press(first + 500, 1);
+      expect(turns(), 2);
+      await tester.tap(find.byTooltip('Aparência'));
+      await tester.pumpAndSettle();
+      expect(commands.last.method, 'disarm');
+      await press(first, 1);
+      expect(turns(), 2);
+      Navigator.of(tester.element(find.text('Rolagem contínua'))).pop();
+      await tester.pumpAndSettle();
+      expect(lease(), greaterThan(first));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      expect(commands.last.method, 'disarm');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      final resumed = lease();
+      await press(resumed, 1);
+      expect(turns(), 3);
+      Navigator.of(tester.element(find.byType(EpubViewportPage))).pop();
+      await tester.pumpAndSettle();
+      expect(commands.last.method, 'disarm');
+      await press(resumed, -1);
+      expect(turns(), 3);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test('salvar confere conta e anexo e fica com a posição mais nova', () async {
     SharedPreferences.setMockInitialValues({});
