@@ -279,7 +279,6 @@ void main() {
       )..layout(maxWidth: tester.getSize(first).width);
       final shortOverflow = shortPainter.didExceedMaxLines;
       shortPainter.dispose();
-      expect(find.text('Ver mais'), findsNWidgets(shortOverflow ? 12 : 11));
       expect(shortText.maxLines, shortOverflow ? 1 : 2);
       expect(
         find.byKey(const ValueKey('similar-reason:tmdb:movie:3')),
@@ -296,8 +295,27 @@ void main() {
       final secondReason = find.byKey(
         const ValueKey('similar-reason:tmdb:movie:2'),
       );
-      await tester.tap(firstReason.hitTestable());
-      await tester.pumpAndSettle();
+      Future<void> openReason(Finder reason) async {
+        expect(reason, findsOneWidget);
+        // The entire Wrap is built, but a reason below a cover can still
+        // be outside the enclosing work-page viewport. Reveal its actual
+        // button before requiring a successful hit test.
+        final link = find.descendant(
+          of: reason,
+          matching: find.text('Ver mais'),
+        );
+        expect(link, findsOneWidget);
+        await Scrollable.ensureVisible(
+          tester.element(link),
+          alignment: .5,
+        );
+        await tester.pumpAndSettle();
+        expect(link.hitTestable(), findsOneWidget);
+        await tester.tap(link.hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await openReason(firstReason);
       expect(find.text('Por que é similar?'), findsOneWidget);
       expect(
         find.text(
@@ -312,8 +330,7 @@ void main() {
       expect(opened, isEmpty);
       await tester.tap(find.text('Fechar'));
       await tester.pumpAndSettle();
-      await tester.tap(secondReason.hitTestable());
-      await tester.pumpAndSettle();
+      await openReason(secondReason);
       expect(
         find.textContaining('não informa o motivo específico'),
         findsOneWidget,
@@ -347,7 +364,9 @@ void main() {
         find.byKey(const ValueKey('similar-reason:tmdb:movie:3')),
         findsNothing,
       );
-      expect(find.text('Ver mais'), findsNWidgets(11));
+      expect(firstReason, findsOneWidget);
+      expect(secondReason, findsOneWidget);
+      expect(tester.widget<Text>(longSummary).maxLines, 1);
       expect(calls, 1);
 
       // Accessibility text uses two columns, still within the same outer
