@@ -157,11 +157,15 @@ String _similarLabel(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
 List<String> sharedSimilarGenres(MediaEntry source, MediaEntry candidate) {
-  final known = source.genres.map(_similarLabel).where((v) => v.isNotEmpty).toSet();
+  final known = source.genres
+      .map(_similarLabel)
+      .where((v) => v.isNotEmpty)
+      .toSet();
   final seen = <String>{};
   return [
     for (final genre in candidate.genres)
-      if (known.contains(_similarLabel(genre)) && seen.add(_similarLabel(genre)))
+      if (known.contains(_similarLabel(genre)) &&
+          seen.add(_similarLabel(genre)))
         genre.trim(),
   ];
 }
@@ -174,26 +178,41 @@ bool sharedSimilarAuthor(MediaEntry source, MediaEntry candidate) =>
     _similarLabel(source.bookAuthor) == _similarLabel(candidate.bookAuthor);
 
 const _genericBookSubjects = {
-  'fiction', 'ficção', 'literature', 'literatura', 'books', 'livros',
-  'nonfiction', 'non-fiction', 'general', 'geral',
-  'accessible book', 'protected daisy', 'in library',
+  'fiction',
+  'ficção',
+  'literature',
+  'literatura',
+  'books',
+  'livros',
+  'nonfiction',
+  'non-fiction',
+  'general',
+  'geral',
+  'accessible book',
+  'protected daisy',
+  'in library',
 };
 const _genericGameGenres = {'action', 'ação', 'adventure', 'aventura'};
 
 List<String> similarBookSubjects(MediaEntry entry) => entry.genres
-    .where((value) => _similarLabel(value).isNotEmpty &&
-        !_genericBookSubjects.contains(_similarLabel(value)))
+    .where(
+      (value) =>
+          _similarLabel(value).isNotEmpty &&
+          !_genericBookSubjects.contains(_similarLabel(value)),
+    )
     .toList();
 
 int _metadataSimilarityScore(MediaEntry current, MediaEntry candidate) {
   final common = sharedSimilarGenres(current, candidate);
   if (current.kind == MediaKind.book) {
-    final useful = common.where((name) =>
-        !_genericBookSubjects.contains(_similarLabel(name))).length;
+    final useful = common
+        .where((name) => !_genericBookSubjects.contains(_similarLabel(name)))
+        .length;
     return useful * 2 + (sharedSimilarAuthor(current, candidate) ? 3 : 0);
   }
-  final useful = common.where((name) =>
-      !_genericGameGenres.contains(_similarLabel(name))).length;
+  final useful = common
+      .where((name) => !_genericGameGenres.contains(_similarLabel(name)))
+      .length;
   return useful == 0 ? 0 : common.length + useful;
 }
 
@@ -204,10 +223,11 @@ Set<String> _similarBookWorkIds(MediaEntry entry) => {
 
 bool _metadataRelatedIdentity(MediaEntry candidate) =>
     candidate.kind == MediaKind.book
-        ? _similarBookWorkIds(candidate).length == 1
-        : catalogIdentifiers(candidate).where(
-            (id) => RegExp(r'^rawg:[1-9][0-9]{0,11}$').hasMatch(id),
-          ).length == 1;
+    ? _similarBookWorkIds(candidate).length == 1
+    : catalogIdentifiers(candidate)
+              .where((id) => RegExp(r'^rawg:[1-9][0-9]{0,11}$').hasMatch(id))
+              .length ==
+          1;
 
 List<MediaEntry> _metadataSimilarCandidates(
   MediaEntry current,
@@ -235,9 +255,14 @@ List<MediaEntry> _metadataSimilarCandidates(
   final result = <MediaEntry>[];
   for (final row in ranked) {
     final item = row.$3;
-    if (result.any((old) => sameCatalogWork(old, item) ||
-        _sameSimilarTitle(old, item) ||
-        _similarBookWorkIds(old).intersection(_similarBookWorkIds(item)).isNotEmpty)) {
+    if (result.any(
+      (old) =>
+          sameCatalogWork(old, item) ||
+          _sameSimilarTitle(old, item) ||
+          _similarBookWorkIds(old)
+              .intersection(_similarBookWorkIds(item))
+              .isNotEmpty,
+    )) {
       continue;
     }
     result.add(item);
@@ -624,14 +649,20 @@ class Catalog {
   }) async {
     if (entry.kind == MediaKind.book && supportsSimilarWorks(entry)) {
       // Do not send locally-only records or fanfic metadata to a provider.
-      final publicId = [entry.id, ...entry.externalIds].any((id) =>
-          RegExp(r'^(?:openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40})$')
-              .hasMatch(id)) ||
+      final publicId =
+          [entry.id, ...entry.externalIds].any(
+            (id) => RegExp(
+              r'^(?:openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40})$',
+            ).hasMatch(id),
+          ) ||
           catalogIdentifiers(entry).any((id) => id.startsWith('isbn:'));
       if (!publicId) return const [];
-      final books = await _books(() => _bookCatalog.similarMetadata(
-        subjects: similarBookSubjects(entry), author: entry.bookAuthor,
-      ));
+      final books = await _books(
+        () => _bookCatalog.similarMetadata(
+          subjects: similarBookSubjects(entry),
+          author: entry.bookAuthor,
+        ),
+      );
       return similarWorkCandidates(entry, _bookEntries(books));
     }
     if (entry.kind == MediaKind.game && supportsSimilarWorks(entry)) {
@@ -639,7 +670,8 @@ class Catalog {
       // Reuse the already-authorized/cached RAWG popular page instead of
       // broadening the hosted proxy's allowlist or inventing a genre filter.
       return similarWorkCandidates(
-        entry, await popular(MediaKind.game, rawg: rawg),
+        entry,
+        await popular(MediaKind.game, rawg: rawg),
       );
     }
     final identity = similarTmdbIdentity(entry);

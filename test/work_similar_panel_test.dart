@@ -106,113 +106,208 @@ void main() {
     },
   );
 
-  test('book metadata uses one public search, actual overlap and deduplicates', () async {
-    final calls = <Uri>[];
-    final client = MockClient((request) async {
-      calls.add(request.url);
-      return http.Response(jsonEncode({
-        'docs': [
-          {'key': '/works/OL42W', 'title': 'Current', 'subject': ['Mystery']},
-          {'key': '/works/OL7W', 'title': 'Related', 'subject': ['Mystery']},
-          {'key': '/works/OL7W', 'title': 'Duplicate', 'subject': ['Mystery']},
-          {'key': '/works/OL8W', 'title': 'No evidence', 'subject': ['Fiction']},
-          {'key': '/works/OL9W', 'title': 'Author work', 'author_name': ['A. Silva']},
-          {'key': '/works/OL10W', 'title': 'Current', 'subject': ['Mystery']},
-        ],
-      }), 200);
-    });
-    addTearDown(client.close);
-    final catalog = Catalog(client);
-    final current = MediaEntry(
-      id: 'openlibrary:/works/OL42W',
-      title: 'Current', kind: MediaKind.book,
-      genres: ['Fiction', 'Mystery'], bookAuthor: 'A. Silva',
-    );
-    final results = await catalog.similarWorks(current);
-    expect(results.map((entry) => entry.id), [
-      'openlibrary:/works/OL9W', 'openlibrary:/works/OL7W',
-    ]);
-    expect(results.every((entry) => entry.source == 'Open Library'), isTrue);
-    expect(sharedSimilarAuthor(current, results.first), isTrue);
-    expect(sharedSimilarGenres(current, results.last), ['Mystery']);
-    expect(calls.single.host, 'openlibrary.org');
-    expect(calls.single.path, '/search.json');
-    expect(calls.single.queryParameters['q'], 'subject:"Mystery" OR author:"A. Silva"');
-    expect(calls.single.queryParameters['limit'], '20');
-    expect(await catalog.similarWorks(MediaEntry(
-      id: 'local:private', title: 'Private', kind: MediaKind.book,
-      bookAuthor: 'Personal name', genres: ['Mystery'],
-    )), isEmpty);
-    expect(await catalog.similarWorks(MediaEntry(
-      id: 'mal:manga:42', title: 'Comic', kind: MediaKind.book,
-      genres: ['Mystery'],
-    )), isEmpty);
-    expect(calls, hasLength(1));
-  });
+  test(
+    'book metadata uses one public search, actual overlap and deduplicates',
+    () async {
+      final calls = <Uri>[];
+      final client = MockClient((request) async {
+        calls.add(request.url);
+        return http.Response(
+          jsonEncode({
+            'docs': [
+              {
+                'key': '/works/OL42W',
+                'title': 'Current',
+                'subject': ['Mystery'],
+              },
+              {
+                'key': '/works/OL7W',
+                'title': 'Related',
+                'subject': ['Mystery'],
+              },
+              {
+                'key': '/works/OL7W',
+                'title': 'Duplicate',
+                'subject': ['Mystery'],
+              },
+              {
+                'key': '/works/OL8W',
+                'title': 'No evidence',
+                'subject': ['Fiction'],
+              },
+              {
+                'key': '/works/OL9W',
+                'title': 'Author work',
+                'author_name': ['A. Silva'],
+              },
+              {
+                'key': '/works/OL10W',
+                'title': 'Current',
+                'subject': ['Mystery'],
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final catalog = Catalog(client);
+      final current = MediaEntry(
+        id: 'openlibrary:/works/OL42W',
+        title: 'Current',
+        kind: MediaKind.book,
+        genres: ['Fiction', 'Mystery'],
+        bookAuthor: 'A. Silva',
+      );
+      final results = await catalog.similarWorks(current);
+      expect(results.map((entry) => entry.id), [
+        'openlibrary:/works/OL9W',
+        'openlibrary:/works/OL7W',
+      ]);
+      expect(results.every((entry) => entry.source == 'Open Library'), isTrue);
+      expect(sharedSimilarAuthor(current, results.first), isTrue);
+      expect(sharedSimilarGenres(current, results.last), ['Mystery']);
+      expect(calls.single.host, 'openlibrary.org');
+      expect(calls.single.path, '/search.json');
+      expect(
+        calls.single.queryParameters['q'],
+        'subject:"Mystery" OR author:"A. Silva"',
+      );
+      expect(calls.single.queryParameters['limit'], '20');
+      expect(
+        await catalog.similarWorks(
+          MediaEntry(
+            id: 'local:private',
+            title: 'Private',
+            kind: MediaKind.book,
+            bookAuthor: 'Personal name',
+            genres: ['Mystery'],
+          ),
+        ),
+        isEmpty,
+      );
+      expect(
+        await catalog.similarWorks(
+          MediaEntry(
+            id: 'mal:manga:42',
+            title: 'Comic',
+            kind: MediaKind.book,
+            genres: ['Mystery'],
+          ),
+        ),
+        isEmpty,
+      );
+      expect(calls, hasLength(1));
+    },
+  );
 
-  test('game metadata uses authorized RAWG page and specific actual genres', () async {
-    final calls = <Uri>[];
-    final client = MockClient((request) async {
-      calls.add(request.url);
-      Map<String, dynamic> row(int id, String title, List<String> genres) => {
-        'id': id, 'name': title, 'slug': 'game-$id',
-        'genres': [for (final genre in genres) {'name': genre}],
-      };
-      return http.Response(jsonEncode({
-        'results': [
-          row(42, 'Current', ['Role-playing games']),
-          row(7, 'Related', ['Action', 'Role-playing games']),
-          row(8, 'Too generic', ['Action']),
-          row(9, 'Unrelated', ['Puzzle']),
-          row(7, 'Repeat', ['Role-playing games']),
-          row(10, 'Current', ['Role-playing games']),
-        ],
-      }), 200);
-    });
-    addTearDown(client.close);
-    final catalog = Catalog(client);
-    final source = MediaEntry(
-      id: 'steam:100', externalIds: ['rawg:42'],
-      title: 'Current', kind: MediaKind.game,
-      genres: ['Action', 'Role-playing games'],
-    );
-    final results = await catalog.similarWorks(source, rawg: 'fixture');
-    expect(results.map((entry) => entry.id), ['rawg:7']);
-    expect(sharedSimilarGenres(source, results.single), [
-      'Action', 'Role-playing games',
-    ]);
-    expect(calls.single.host, 'api.rawg.io');
-    expect(calls.single.path, '/api/games');
-    expect(calls.single.queryParameters, {
-      'key': 'fixture', 'page': '1', 'page_size': '15', 'ordering': '-added',
-    });
-    expect(await catalog.similarWorks(MediaEntry(
-      id: 'rawg:3', title: 'No genres', kind: MediaKind.game,
-    ), rawg: 'fixture'), isEmpty);
-    expect(calls, hasLength(1));
-  });
+  test(
+    'game metadata uses authorized RAWG page and specific actual genres',
+    () async {
+      final calls = <Uri>[];
+      final client = MockClient((request) async {
+        calls.add(request.url);
+        Map<String, dynamic> row(int id, String title, List<String> genres) => {
+          'id': id,
+          'name': title,
+          'slug': 'game-$id',
+          'genres': [
+            for (final genre in genres) {'name': genre},
+          ],
+        };
+        return http.Response(
+          jsonEncode({
+            'results': [
+              row(42, 'Current', ['Role-playing games']),
+              row(7, 'Related', ['Action', 'Role-playing games']),
+              row(8, 'Too generic', ['Action']),
+              row(9, 'Unrelated', ['Puzzle']),
+              row(7, 'Repeat', ['Role-playing games']),
+              row(10, 'Current', ['Role-playing games']),
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final catalog = Catalog(client);
+      final source = MediaEntry(
+        id: 'steam:100',
+        externalIds: ['rawg:42'],
+        title: 'Current',
+        kind: MediaKind.game,
+        genres: ['Action', 'Role-playing games'],
+      );
+      final results = await catalog.similarWorks(source, rawg: 'fixture');
+      expect(results.map((entry) => entry.id), ['rawg:7']);
+      expect(sharedSimilarGenres(source, results.single), [
+        'Action',
+        'Role-playing games',
+      ]);
+      expect(calls.single.host, 'api.rawg.io');
+      expect(calls.single.path, '/api/games');
+      expect(calls.single.queryParameters, {
+        'key': 'fixture',
+        'page': '1',
+        'page_size': '15',
+        'ordering': '-added',
+      });
+      expect(
+        await catalog.similarWorks(
+          MediaEntry(id: 'rawg:3', title: 'No genres', kind: MediaKind.game),
+          rawg: 'fixture',
+        ),
+        isEmpty,
+      );
+      expect(calls, hasLength(1));
+    },
+  );
 
-  testWidgets('book and game drawers have truthful source text', (tester) async {
+  testWidgets('book and game drawers have truthful source text', (
+    tester,
+  ) async {
     final books = MediaEntry(
-      id: 'openlibrary:/works/OL42W', title: 'Book', kind: MediaKind.book,
+      id: 'openlibrary:/works/OL42W',
+      title: 'Book',
+      kind: MediaKind.book,
       bookAuthor: 'A. Silva',
     );
     final related = MediaEntry(
-      id: 'openlibrary:/works/OL7W', title: 'Other book', kind: MediaKind.book,
-      bookAuthor: 'A. Silva', source: 'Open Library',
+      id: 'openlibrary:/works/OL7W',
+      title: 'Other book',
+      kind: MediaKind.book,
+      bookAuthor: 'A. Silva',
+      source: 'Open Library',
     );
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: WorkSimilarPanel(entry: books, loadSimilar: (_) async => [related]),
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkSimilarPanel(
+            entry: books,
+            loadSimilar: (_) async => [related],
+          ),
+        ),
+      ),
+    );
     await tester.tap(find.text('Ver similares'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Open Library ·'), findsOneWidget);
     expect(find.textContaining('Autor: A. Silva'), findsOneWidget);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: WorkSimilarPanel(entry: MediaEntry(
-        id: 'rawg:42', kind: MediaKind.game, title: 'Game', genres: ['Puzzle'],
-      ), loadSimilar: (_) async => []),
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkSimilarPanel(
+            entry: MediaEntry(
+              id: 'rawg:42',
+              kind: MediaKind.game,
+              title: 'Game',
+              genres: ['Puzzle'],
+            ),
+            loadSimilar: (_) async => [],
+          ),
+        ),
+      ),
+    );
     await tester.tap(find.text('Ver similares'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Nenhum jogo com gêneros'), findsOneWidget);
@@ -358,9 +453,9 @@ void main() {
       expect(tester.getTopLeft(header).dy, lessThan(previous));
       expect(find.byType(Scrollable), findsNWidgets(2));
       expect(
-        tester.widgetList<Scrollable>(find.byType(Scrollable)).map(
-          (scrollable) => scrollable.axisDirection,
-        ),
+        tester
+            .widgetList<Scrollable>(find.byType(Scrollable))
+            .map((scrollable) => scrollable.axisDirection),
         containsAll([AxisDirection.down, AxisDirection.right]),
       );
       final first = find.byKey(const ValueKey('similar-work:tmdb:movie:1'));
@@ -373,7 +468,10 @@ void main() {
         greaterThan(tester.getTopLeft(first).dx),
       );
       expect(tester.getTopLeft(fourth).dy, tester.getTopLeft(first).dy);
-      expect(tester.getTopLeft(fourth).dx, greaterThan(tester.getTopLeft(second).dx));
+      expect(
+        tester.getTopLeft(fourth).dx,
+        greaterThan(tester.getTopLeft(second).dx),
+      );
       expect(tester.getSize(first).aspectRatio, closeTo(2 / 3, .01));
       final shortSummary = find.text('Em comum: Drama');
       expect(shortSummary, findsOneWidget);
@@ -475,8 +573,14 @@ void main() {
       );
       expect(firstReason, findsOneWidget);
       expect(secondReason, findsOneWidget);
-      final emptyLink = find.descendant(of: secondReason, matching: find.text('Ver mais'));
-      expect(tester.getTopLeft(emptyLink).dy, tester.getTopLeft(secondReason).dy);
+      final emptyLink = find.descendant(
+        of: secondReason,
+        matching: find.text('Ver mais'),
+      );
+      expect(
+        tester.getTopLeft(emptyLink).dy,
+        tester.getTopLeft(secondReason).dy,
+      );
       expect(tester.widget<Text>(longSummary).maxLines, 1);
       expect(calls, 1);
 
@@ -489,7 +593,10 @@ void main() {
       final third = find.byKey(const ValueKey('similar-work:tmdb:movie:3'));
       expect(tester.getTopLeft(second).dy, tester.getTopLeft(first).dy);
       expect(tester.getTopLeft(third).dy, tester.getTopLeft(first).dy);
-      expect(tester.getTopLeft(third).dx, greaterThan(tester.getTopLeft(second).dx));
+      expect(
+        tester.getTopLeft(third).dx,
+        greaterThan(tester.getTopLeft(second).dx),
+      );
       expect(find.byType(Scrollable), findsNWidgets(2));
       expect(calls, 1);
       expect(tester.takeException(), isNull);

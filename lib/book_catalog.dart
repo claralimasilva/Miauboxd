@@ -240,10 +240,14 @@ class BookCatalog {
   }) {
     String? safePhrase(String value) {
       final text = value.trim();
-      if (text.isEmpty || text.length > 80 ||
-          text.contains(RegExp(r'[\x00-\x1f\x7f"\\]'))) return null;
+      if (text.isEmpty ||
+          text.length > 80 ||
+          text.contains(RegExp(r'[\x00-\x1f\x7f"\\]'))) {
+        return null;
+      }
       return text;
     }
+
     final terms = <String>{
       for (final name in subjects)
         if (safePhrase(name) case final subject?) 'subject:"$subject"',
@@ -252,17 +256,22 @@ class BookCatalog {
     if (terms.isEmpty) return Future.value(const []);
     final query = terms.join(' OR ');
     return _cached('similar:$query', () async {
-      final data = await _json(Uri.https('openlibrary.org', '/search.json', {
-        'q': query,
-        'lang': 'pt',
-        'limit': '20',
-        'fields': 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.language,subject',
-      }));
+      final data = await _json(
+        Uri.https('openlibrary.org', '/search.json', {
+          'q': query,
+          'lang': 'pt',
+          'limit': '20',
+          'fields': 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.language,subject',
+        }),
+      );
       if (data == null || data['docs'] is! List) {
         throw http.ClientException('Catálogo de livros indisponível');
       }
-      return _list(data['docs']).take(20).map(_openWork)
-          .whereType<BookEdition>().toList();
+      return _list(data['docs'])
+          .take(20)
+          .map(_openWork)
+          .whereType<BookEdition>()
+          .toList();
     }, cacheEmpty: true);
   }
 

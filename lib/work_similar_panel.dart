@@ -94,7 +94,8 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     );
     _client = transport;
     try {
-      return await Catalog(transport).similarWorks(entry, tmdb: tmdb, rawg: rawg);
+      return await Catalog(transport)
+          .similarWorks(entry, tmdb: tmdb, rawg: rawg);
     } finally {
       if (identical(_client, transport)) {
         _client = null;
@@ -156,12 +157,9 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     final author = sharedSimilarAuthor(widget.entry, candidate);
     final kind = widget.entry.kind;
     final explanation = switch (kind) {
-      MediaKind.book =>
-        'Seleção por metadados da Open Library. Não é uma recomendação da fonte.',
-      MediaKind.game =>
-        'Seleção por gêneros em comum no catálogo popular da RAWG. Não é uma recomendação da fonte.',
-      _ =>
-        'O TMDB sugere esta obra como similar, mas não informa o motivo específico.',
+      MediaKind.book => 'Seleção por metadados da Open Library. Não é uma recomendação da fonte.',
+      MediaKind.game => 'Seleção por gêneros em comum no catálogo popular da RAWG. Não é uma recomendação da fonte.',
+      _ => 'O TMDB sugere esta obra como similar, mas não informa o motivo específico.',
     };
     await showDialog<void>(
       context: context,
@@ -181,7 +179,9 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
             if (author) ...[
               const SizedBox(height: 8),
               Text('Nome de autor em comum: ${candidate.bookAuthor}.'),
-              const Text('O nome informado não confirma a identidade da pessoa.'),
+              const Text(
+                'O nome informado não confirma a identidade da pessoa.',
+              ),
             ],
             if (common.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -402,28 +402,22 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
               final candidates = snapshot.data ?? const <MediaEntry>[];
               if (candidates.isEmpty) {
                 return Text(switch (widget.entry.kind) {
-                  MediaKind.book =>
-                    'Nenhum livro similar encontrado com os metadados disponíveis.',
-                  MediaKind.game =>
-                    'Nenhum jogo com gêneros em comum suficientemente específicos no catálogo popular.',
+                  MediaKind.book => 'Nenhum livro similar encontrado com os metadados disponíveis.',
+                  MediaKind.game => 'Nenhum jogo com gêneros em comum suficientemente específicos no catálogo popular.',
                   _ => 'Nenhuma obra similar disponível no TMDB.',
                 });
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    switch (widget.entry.kind) {
-                      MediaKind.book =>
-                        'Open Library · assuntos ou nomes de autor em comum.',
-                      MediaKind.game =>
-                        'RAWG · seleção limitada à página popular, por gêneros em comum.',
-                      _ =>
-                        'Sugestões do TMDB; podem não ser equivalentes à obra. '
-                        'Gêneros em comum quando informados nas duas obras.',
-                    },
-                    style: theme.textTheme.bodySmall,
-                  ),
+                  Text(switch (widget.entry.kind) {
+                    MediaKind.book =>
+                      'Open Library · assuntos ou nomes de autor em comum.',
+                    MediaKind.game => 'RAWG · seleção limitada à página popular, por gêneros em comum.',
+                    _ =>
+                      'Sugestões do TMDB; podem não ser equivalentes à obra. '
+                          'Gêneros em comum quando informados nas duas obras.',
+                  }, style: theme.textTheme.bodySmall),
                   const SizedBox(height: discoverCardSpacing),
                   LayoutBuilder(
                     builder: (context, constraints) {
@@ -432,15 +426,20 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
                           MediaQuery.textScalerOf(context).scale(14) > 21;
                       // One horizontal row; keep portrait cards compact and
                       // let accessibility text expand the reason area only.
-                      final preferred = largeText || available >= 560 ? 152.0 : 112.0;
-                      final width = available < preferred ? available : preferred;
+                      final preferred = largeText || available >= 560
+                          ? 152.0
+                          : 112.0;
+                      final width = available < preferred
+                          ? available
+                          : preferred;
                       return SingleChildScrollView(
                         key: PageStorageKey('similar-strip:${widget.entry.id}'),
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final (index, candidate) in candidates.indexed) ...[
+                            for (final (index, candidate)
+                                in candidates.indexed) ...[
                               if (index > 0)
                                 const SizedBox(width: discoverCardSpacing),
                               _cover(candidate, width, theme),
