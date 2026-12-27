@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -22,6 +24,7 @@ class _SeriesCatalog extends Catalog {
   _SeriesCatalog() : super(MockClient((_) async => http.Response('', 404)));
 
   final seriesCalls = <(String, int)>[];
+  Completer<List<MediaEntry>>? pendingAppend;
 
   @override
   Future<List<MediaEntry>> popular(
@@ -35,6 +38,9 @@ class _SeriesCatalog extends Catalog {
   }) async {
     if (kind != MediaKind.series) return [];
     seriesCalls.add((recent ? 'recent' : 'popular', page));
+    if (!recent && page > 1 && pendingAppend != null) {
+      return pendingAppend!.future;
+    }
     return [
       _series('Popular $page', 'Drama'),
       _series('Terror $page', 'Terror'),
@@ -70,6 +76,34 @@ class _SeriesCatalog extends Catalog {
 }
 
 void main() {
+  test('browse orientation requires both category and chart filters', () {
+    expect(discoverUsesHorizontalShelves(category: null, mode: 'all'), isTrue);
+    for (final mode in ['popular', 'recent', 'trending', 'recommended']) {
+      expect(discoverUsesHorizontalShelves(category: null, mode: mode), isTrue);
+      for (final kind in MediaKind.values) {
+        expect(
+          discoverUsesHorizontalShelves(category: kind, mode: 'all'),
+          isTrue,
+          reason: kind.name,
+        );
+        expect(
+          discoverUsesHorizontalShelves(category: kind, mode: mode),
+          isFalse,
+          reason: '${kind.name}:$mode',
+        );
+      }
+    }
+    // The dedicated comics view does not have the chart selector.
+    expect(
+      discoverUsesHorizontalShelves(
+        category: MediaKind.book,
+        mode: 'all',
+        dedicatedComics: true,
+      ),
+      isFalse,
+    );
+  });
+
   testWidgets('selected series Para você ranks only one cached source', (
     tester,
   ) async {
@@ -95,6 +129,7 @@ void main() {
     );
     await tester.pumpWidget(host([_series('Conhecida', 'Terror', rating: 5)]));
     await tester.pumpAndSettle();
+    expect(find.byType(DiscoverHorizontalShelf), findsWidgets);
     expect(catalog.seriesCalls, [
       ('popular', 1),
       ('trending', 1),
@@ -168,7 +203,15 @@ void main() {
       ('recent', 1),
     ]);
 
+    final discoverList = find.byKey(const PageStorageKey('discover'));
+    final beforeStatus = tester.widget<ListView>(discoverList).controller!.offset;
     await tester.pumpWidget(host([_series('Nova', 'Drama', rating: 5)]));
+    await tester.pumpAndSettle();
+    // A library update does not reorder the already visible recommendations.
+    expect(titles(), ['Terror 1', 'Popular 1']);
+    expect(tester.widget<ListView>(discoverList).controller!.offset, beforeStatus);
+    await tester.ensureVisible(recalculate);
+    await tester.tap(recalculate.hitTestable());
     await tester.pumpAndSettle();
     expect(titles(), ['Popular 1', 'Terror 1']);
     expect(catalog.seriesCalls, [
@@ -176,7 +219,18 @@ void main() {
       ('trending', 1),
       ('recent', 1),
     ]);
+    // Marking a recommendation as saved removes that card, not the others.
+    await tester.pumpWidget(host([
+      _series('Popular 1', 'Drama', rating: 5),
+      _series('Nova', 'Drama', rating: 5),
+    ]));
+    await tester.pumpAndSettle();
+    expect(titles(), ['Terror 1']);
     await tester.pumpWidget(host([]));
+    await tester.pumpAndSettle();
+    // Refreshing the ranking explicitly restores catalog order.
+    await tester.ensureVisible(recalculate);
+    await tester.tap(recalculate.hitTestable());
     await tester.pumpAndSettle();
     expect(
       find.text('Séries — populares (sem personalização)'),
@@ -190,15 +244,15 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    Future<void> loadMore() async {
-      final more = find.text('Carregar mais');
+    Future<void> loadMore(String shelfId) async {
+      final more = find.byKey(ValueKey('discover-more:$shelfId'));
       await tester.scrollUntilVisible(more, 250, scrollable: scroll);
       await tester.ensureVisible(more);
       await tester.tap(more.hitTestable());
       await tester.pumpAndSettle();
     }
 
-    await loadMore();
+    await loadMore('series:false::works');
     expect(catalog.seriesCalls, [
       ('popular', 1),
       ('trending', 1),
@@ -222,7 +276,7 @@ void main() {
     ]);
     expect(find.text('Séries — populares'), findsNothing);
     expect(find.byType(DiscoverHorizontalShelf), findsNothing);
-    await loadMore();
+    await loadMore('series:true:premieres::works');
     expect(catalog.seriesCalls, [
       ('popular', 1),
       ('trending', 1),
@@ -231,8 +285,19 @@ void main() {
       ('premieres', 1),
       ('seasons', 1),
       ('premieres', 2),
-      ('seasons', 2),
     ]);
+    final latestPremiere = find.byWidgetPredicate(
+      (widget) =>
+          widget is DiscoverPosterCard && widget.entry.id == 'Estreia 2',
+    );
+    expect(latestPremiere.hitTestable(), findsOneWidget);
+    await loadMore('series:true:seasons::works');
+    expect(catalog.seriesCalls.last, ('seasons', 2));
+    final latestSeason = find.byWidgetPredicate(
+      (widget) =>
+          widget is DiscoverPosterCard && widget.entry.id == 'Temporada 2',
+    );
+    expect(latestSeason.hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
       find.widgetWithText(PopupMenuButton<String>, 'Lançamentos'),
       -250,
@@ -255,13 +320,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(popularShelf, findsOneWidget);
     final beforeAllAppend = catalog.seriesCalls.length;
-    await loadMore();
-    expect(catalog.seriesCalls.skip(beforeAllAppend), [
-      ('popular', 3),
-      ('trending', 2),
-      ('premieres', 3),
-      ('seasons', 3),
-    ]);
+    await loadMore('series:false::works');
+    expect(catalog.seriesCalls.skip(beforeAllAppend), [('popular', 3)]);
     await tester.scrollUntilVisible(popularShelf, -250, scrollable: scroll);
     await tester.ensureVisible(popularShelf);
     await tester.pumpAndSettle();
@@ -290,7 +350,7 @@ void main() {
     expect(tester.widget<SwitchListTile>(subscriptions).value, isTrue);
     expect(find.byType(DiscoverPosterCard), findsNothing);
     final beforeFilteredAppend = catalog.seriesCalls.length;
-    await loadMore();
+    await loadMore('series:false::works');
     expect(catalog.seriesCalls.skip(beforeFilteredAppend), [('popular', 4)]);
     await tester.scrollUntilVisible(subscriptions, -250, scrollable: scroll);
     await tester.pumpAndSettle();
@@ -298,5 +358,106 @@ void main() {
     expect(find.byType(DiscoverPosterCard), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('series append ignores stale filters, retries same page, ends safely', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1100);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _SeriesCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            catalogOverride: catalog,
+            deferDetails: true,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final root = find.byKey(const PageStorageKey('discover'));
+    final outer = tester.widget<ListView>(root).controller!;
+    final scroll = find.descendant(
+      of: root,
+      matching: find.byType(Scrollable),
+    ).first;
+    Future<void> top() async {
+      outer.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooseMode(String current, String next) async {
+      await top();
+      final chooser = find.widgetWithText(PopupMenuButton<String>, current);
+      await tester.tap(chooser.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(next).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('Filtros').hitTestable());
+    await tester.pumpAndSettle();
+    await chooseMode('Todos os modos', 'Populares');
+    expect(find.byType(DiscoverHorizontalShelf), findsWidgets);
+    final category = find.byType(PopupMenuButton<int>);
+    await tester.ensureVisible(category);
+    await tester.tap(category.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Séries'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DiscoverHorizontalShelf), findsNothing);
+
+    final more = find.byKey(const ValueKey('discover-more:series:false::works'));
+    Future<void> requestPage() async {
+      await tester.scrollUntilVisible(more, 250, scrollable: scroll);
+      await tester.ensureVisible(more);
+      await tester.tap(more.hitTestable());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final stale = Completer<List<MediaEntry>>();
+    catalog.pendingAppend = stale;
+    await requestPage();
+    expect(catalog.seriesCalls.last, ('popular', 2));
+    // Change filter while the provider response is still pending.
+    await chooseMode('Populares', 'Em alta');
+    stale.complete([_series('stale', 'Drama')]);
+    await tester.pumpAndSettle();
+    expect(find.text('stale'), findsNothing);
+    expect(find.text('Séries — em alta na semana'), findsOneWidget);
+
+    await chooseMode('Em alta', 'Populares');
+    catalog.pendingAppend = Completer<List<MediaEntry>>();
+    await requestPage();
+    expect(catalog.seriesCalls.last, ('popular', 2));
+    catalog.pendingAppend!.completeError(StateError('fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tentar novamente'), findsOneWidget);
+    final noJump = outer.offset;
+
+    catalog.pendingAppend = Completer<List<MediaEntry>>();
+    final retry = find.text('Tentar novamente');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(catalog.seriesCalls.last, ('popular', 2));
+    catalog.pendingAppend!.complete([]);
+    await tester.pumpAndSettle();
+    expect(more, findsNothing);
+    expect(find.text('Fim dos resultados disponíveis nesta fonte.'), findsOneWidget);
+    expect(find.text('Popular 1'), findsOneWidget);
+    expect(find.text('Terror 1'), findsOneWidget);
+    expect(outer.offset, lessThanOrEqualTo(noJump + 250));
+    expect(tester.takeException(), isNull);
   });
 }
