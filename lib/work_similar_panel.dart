@@ -314,10 +314,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           children: [
-            Text(
-              'Obras similares',
-              style: theme.textTheme.titleMedium,
-            ),
+            Text('Obras similares', style: theme.textTheme.titleMedium),
             TextButton(
               onPressed: _toggle,
               child: Row(
