@@ -43,12 +43,14 @@ document.adoptedStyleSheets = [sheet];
 const validLook = (t, list) => t && number(t.side, 0, 240) && number(t.top, 0, 160) &&
   number(t.bottom, 0, 160) && number(t.leading, 1, 2.5) && whole(t.ink, 0, 0xffffffff) &&
   whole(t.paper, 0, 0xffffffff) && typeof t.dark === 'boolean' &&
-  typeof t.animateTurns === 'boolean' &&
+  typeof t.animateTurns === 'boolean' && typeof t.hyphenate === 'boolean' &&
+  (t.language === null || (typeof t.language === 'string' &&
+    /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/.test(t.language))) &&
   Array.isArray(list) && list.length > 0 && list.length <= 4000 &&
-  list.every((s) => s && number(s.size, 6, 200) && [400, 700].includes(s.weight) &&
+  list.every((s) => s && number(s.size, 6, 200) && whole(s.weight, 100, 900) && s.weight % 100 === 0 &&
     (s.face == null || /^MiauFace[1-6]$/.test(s.face)) &&
     (s.generic == null || GENERIC.includes(s.generic)) &&
-    typeof s.italic === 'boolean' &&
+    typeof s.italic === 'boolean' && typeof s.prose === 'boolean' &&
     (s.align == null || ALIGN.includes(s.align)) &&
     (s.leading == null || number(s.leading, 1, 2.5)) &&
     [s.indent, s.top, s.right, s.bottom, s.left].every((v) => number(v, 0, 240)) &&
@@ -83,12 +85,14 @@ function applyLook() {
     css.fontStyle = s.italic ? 'italic' : '';
     css.fontFamily = [s.face, s.generic ?? 'serif'].filter(Boolean).join(',');
     css.textAlign = s.align ?? '';
+    css.hyphens = theme.hyphenate && theme.language && s.prose ? 'auto' : 'none';
     css.textIndent = `${s.indent}px`;
     css.margin = `${s.top}px ${s.right}px ${s.bottom}px ${s.left}px`;
     css.lineHeight = s.leading == null ? '' : String(s.leading);
     css.color = s.ink == null ? '' : color(s.ink);
     css.backgroundColor = s.paper == null ? '' : color(s.paper);
   });
+  root.lang = theme.language ?? '';
   root.dataset.mode = mode;
 }
 
@@ -183,10 +187,10 @@ function restore() {
   }
 }
 
-function report() {
+function report(navigation = false) {
   const chapter = find(anchor.chapter);
   send('place', {
-    seq: jumped,
+    seq: jumped, navigation,
     chapter: anchor.chapter, block: anchor.block, offset: anchor.offset, mode,
     page: mode === 'pages' ? shown - chapter.start : null,
     pages: mode === 'pages' ? chapter.pages : null,
@@ -250,9 +254,10 @@ function rest(ended = false) {
   }
 }
 
-function settle() {
+function settle(navigation = true) {
   clearTimeout(settleTimer);
   if (touching || !ready || closed) return;
+  const previous = [anchor.chapter, anchor.block, anchor.offset];
   const target = wanted;
   moving = false;
   wanted = null;
@@ -276,7 +281,7 @@ function settle() {
     }
   }
   tidy();
-  report();
+  report(navigation && previous.some((value, i) => value !== [anchor.chapter, anchor.block, anchor.offset][i]));
   if (owed) { const delta = owed; owed = 0; turn(delta, false); }
 }
 view.addEventListener('scroll', () => {
@@ -382,13 +387,14 @@ function receive(item) {
     });
     held = [];
     insert(item);
+    const wasReady = ready;
     land();
     if (!ready) {
       ready = true;
       send('ready', {fonts: [...document.fonts].map((face) => face.family)});
     }
     tidy();
-    report();
+    report(wasReady);
     return;
   }
   const before = item.index === loaded[0]?.index - 1;
@@ -440,7 +446,7 @@ const commands = {
   look(m) {
     if (!theme || !validLook(m.theme, m.styles) || m.styles.length !== styles.length ||
         !['pages', 'scroll'].includes(m.mode)) return send('failed', {reason: 'look'});
-    if (ready) { touching = false; settle(); }
+    if (ready) { touching = false; settle(false); }
     ({theme, styles, mode: asked} = m);
     applied(m.seq);
     relayout();
@@ -453,7 +459,7 @@ const commands = {
     const chapter = find(jump.chapter);
     if (!chapter) return request(jump.chapter);
     if (!holds(chapter.blocks.map((b) => b.firstChild.data), jump)) return refuse();
-    land(); tidy(); report();
+    land(); tidy(); report(true);
   },
   close() {
     closed = true;

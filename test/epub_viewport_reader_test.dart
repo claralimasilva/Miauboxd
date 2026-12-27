@@ -22,7 +22,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 LocalEpub _epub(List<String> bodies) => LocalEpub.parse(_bytes(bodies));
 
-Uint8List _bytes(List<String> bodies, {String css = ''}) {
+Uint8List _bytes(
+  List<String> bodies, {
+  String css = '',
+  String language = '',
+  String toc = '',
+  String ncx = '',
+}) {
   final archive = Archive();
   void add(String name, String text) =>
       archive.addFile(ArchiveFile.bytes(name, utf8.encode(text)));
@@ -35,10 +41,21 @@ Uint8List _bytes(List<String> bodies, {String css = ''}) {
   final ids = [for (var i = 0; i < bodies.length; i++) i];
   add(
     'b.opf',
-    '<package><metadata/><manifest>'
+    '<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        '${language.isEmpty ? "" : "<dc:language>$language</dc:language>"}'
+        '</metadata><manifest>'
+        '${toc.isEmpty ? "" : '<item id="nav" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>'}'
+        '${ncx.isEmpty ? "" : '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'}'
         '${[for (final i in ids) '<item id="c$i" href="c$i.xhtml" media-type="application/xhtml+xml"/>'].join()}'
-        '</manifest><spine>${[for (final i in ids) '<itemref idref="c$i"/>'].join()}</spine></package>',
+        '</manifest><spine${ncx.isEmpty ? "" : ' toc="ncx"'}>${[for (final i in ids) '<itemref idref="c$i"/>'].join()}</spine></package>',
   );
+  if (toc.isNotEmpty) {
+    add(
+      'toc.xhtml',
+      '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc">$toc</nav></body></html>',
+    );
+  }
+  if (ncx.isNotEmpty) add('toc.ncx', '<ncx><navMap>$ncx</navMap></ncx>');
   for (final i in ids) {
     add(
       'c$i.xhtml',
@@ -65,6 +82,123 @@ void main() {
     );
     expect(book.chapterMessage(2), isNull);
     expect(book.fontMessages, isEmpty);
+  });
+
+  test('rótulos do sumário preservam o front matter e o idioma do livro', () {
+    final labeled = EpubViewportBook(
+      LocalEpub.parseForViewport(
+        _bytes(
+          [
+            '<p>Folha inicial.</p>',
+            '<p>Dedicatória.</p>',
+            '<h1>Prefácio</h1><p>Texto anterior.</p>',
+            '<p id="titulo">Capítulo 1</p><p>Texto do capítulo.</p>',
+            '<h1>Capítulo 2</h1><p>Outro texto.</p>',
+            '<p>Sem título.</p>',
+          ],
+          language: 'pt-br',
+          toc:
+              '<ol><li><a href="c0.xhtml">Folha inicial</a></li>'
+              '<li><a href="c1.xhtml">Dedicatória</a></li>'
+              '<li><a href="c2.xhtml">Prefácio</a></li>'
+              '<li><a href="c3.xhtml#titulo">Capítulo 1</a></li>'
+              '<li><a href="c4.xhtml">Capítulo 2</a></li>'
+              '<li><a href="c5.xhtml#a">Parte A</a></li>'
+              '<li><a href="c5.xhtml#b">Parte B</a></li></ol>',
+          css: 'p{text-align:justify}',
+        ),
+      ),
+    );
+    expect(List.generate(6, labeled.chapterLabel), [
+      'Folha inicial',
+      'Dedicatória',
+      'Prefácio',
+      'Capítulo 1',
+      'Capítulo 2',
+      'Seção 6',
+    ]);
+    expect(labeled.book.viewportLanguage, 'pt-BR');
+    final look = const EpubViewportLook(
+      justifyProse: true,
+      hyphenate: true,
+      top: 8,
+      bottom: 44,
+    );
+    final message = jsonDecode(labeled.lookMessage(look)) as Map;
+    expect(message['theme'], containsPair('language', 'pt-BR'));
+    expect(message['theme'], containsPair('hyphenate', true));
+    expect(message['theme'], containsPair('top', 8));
+    expect(message['theme'], containsPair('bottom', 44));
+    final chapter = jsonDecode(labeled.chapterMessage(3)!) as Map;
+    final blocks = chapter['blocks'] as List;
+    final styles = message['styles'] as List;
+    final authored =
+        jsonDecode(labeled.lookMessage(const EpubViewportLook())) as Map;
+    expect(
+      (authored['styles'] as List)[(blocks[0] as List)[2]],
+      containsPair('align', 'justify'),
+    );
+    expect(styles[(blocks[0] as List)[2]], containsPair('align', 'start'));
+    expect(styles[(blocks[0] as List)[2]], containsPair('prose', false));
+    expect(styles[(blocks[1] as List)[2]], containsPair('align', 'justify'));
+    expect(styles[(blocks[1] as List)[2]], containsPair('prose', true));
+    final overridden = jsonDecode(
+      labeled.lookMessage(look.copyWith(language: 'en-GB')),
+    ) as Map;
+    expect(overridden['theme'], containsPair('language', 'en-GB'));
+    expect(safeEpubLanguage('https://example.invalid'), isNull);
+    expect(safeEpubLanguage('und'), isNull);
+  });
+
+  test('fragmentos de TOC precisam existir no início sem duplicação', () {
+    final parsed = LocalEpub.parseForViewport(
+      _bytes(
+        [
+          '<section id="inicio"><h1>Primeira linha</h1><p>Corpo.</p></section>',
+          '<p id="verdadeiro">Primeiro texto.</p>',
+          '<p>Primeiro texto.</p><h2 id="meio">Heading real</h2>',
+          '<p id="duplicado">Primeiro.</p><p id="duplicado">Segundo.</p>',
+          '<p id="fora">Texto local.</p>',
+          '<p id="a">Texto inicial.</p><p>Outro.</p>',
+        ],
+        toc:
+            '<ol>'
+            '<li><a href="c0.xhtml#inicio">Capítulo 1</a></li>'
+            '<li><a href="c1.xhtml#inexistente">Rótulo inexistente</a></li>'
+            '<li><a href="c2.xhtml#meio">Rótulo no meio</a></li>'
+            '<li><a href="c3.xhtml#duplicado">Rótulo duplicado</a></li>'
+            '<li><a href="https://example.invalid/c4.xhtml#fora">Rótulo externo</a></li>'
+            '<li><a href="c5.xhtml#a">Capítulo 6</a></li></ol>',
+      ),
+    );
+    expect(parsed.viewportLabels, {0: 'Capítulo 1', 5: 'Capítulo 6'});
+    final viewport = EpubViewportBook(parsed);
+    expect(viewport.chapterLabel(0), 'Capítulo 1');
+    expect(viewport.chapterLabel(1), 'Seção 2');
+    expect(viewport.chapterLabel(2), 'Heading real');
+    expect(viewport.chapterLabel(3), 'Seção 4');
+    expect(viewport.chapterLabel(4), 'Seção 5');
+    expect(viewport.chapterLabel(5), 'Capítulo 6');
+  });
+
+  test('NCX explícito nomeia apenas uma seção inequívoca', () {
+    final oldBook = EpubViewportBook(
+      LocalEpub.parseForViewport(
+        _bytes(
+          ['<p>Introdução.</p>', '<p>Um capítulo.</p>', '<p>Fim.</p>'],
+          ncx:
+              '<navPoint><navLabel><text>Introdução</text></navLabel><content src="c0.xhtml"/></navPoint>'
+              '<navPoint><navLabel><text>Capítulo 1</text></navLabel><content src="c1.xhtml"/></navPoint>'
+              '<navPoint><navLabel><text>Outro</text></navLabel><content src="c2.xhtml#a"/></navPoint>'
+              '<navPoint><navLabel><text>Fim</text></navLabel><content src="c2.xhtml#b"/></navPoint>',
+        ),
+      ),
+    );
+    expect(List.generate(3, oldBook.chapterLabel), [
+      'Introdução',
+      'Capítulo 1',
+      'Seção 3',
+    ]);
   });
 
   test('justification changes only prose and preserves original formats', () {
@@ -148,6 +282,7 @@ void main() {
     final controller = EpubViewportController();
     final places = <EpubViewportPlace>[];
     final failures = <String>[];
+    final diagnostics = <String>[];
     var created = 0;
     Widget reader(EpubViewportLook look) => MediaQuery(
       data: const MediaQueryData(),
@@ -159,6 +294,7 @@ void main() {
           controller: controller,
           onPlace: places.add,
           onFailed: failures.add,
+          onFailureDiagnostic: diagnostics.add,
           viewForTesting: (done) => _View(() {
             created++;
             done(7);
@@ -244,6 +380,180 @@ void main() {
     expect(places.last.anchor, (chapter: 0, paragraph: 1, offset: 4));
     await reply({'type': 'failed', 'reason': 'chapter'});
     expect(failures, ['chapter']);
+    expect(diagnostics, ['leitura/chapter']);
+  });
+
+  test('diagnóstico do leitor contém apenas etapas e motivos fixos', () {
+    String code(bool created, bool requested, bool ready, String reason) =>
+        epubViewportFailureDiagnostic(
+          platformCreated: created,
+          chapterRequested: requested,
+          ready: ready,
+          reason: reason,
+        );
+    expect(code(false, false, false, 'timeout'), 'plataforma/timeout');
+    expect(code(true, false, false, 'open'), 'inicializacao/open');
+    expect(code(true, true, false, 'timeout'), 'capitulo/timeout');
+    expect(code(true, true, true, 'gone'), 'leitura/gone');
+    expect(
+      code(true, false, false, 'título/texto privado'),
+      'inicializacao/outro',
+    );
+  });
+
+  testWidgets('rodapé e relógio não recriam a vista nem enviam nova fonte', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/77');
+    const statusChannel = MethodChannel(
+      'com.clara.miauboxd/epub_viewport_status',
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    final statusCalls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      statusChannel,
+      (call) async {
+        statusCalls.add(call);
+        return null;
+      },
+    );
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sent = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      return null;
+    });
+    var created = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubViewportPage(
+          title: book.book.title,
+          book: book,
+          choices: (
+            mode: EpubViewportMode.pages,
+            font: 18.0,
+            side: 18.0,
+            top: 8.0,
+            bottom: 44.0,
+            leading: null,
+            bookStyle: true,
+            justifyProse: false,
+            hyphenate: false,
+            language: 'auto',
+            showChapterPage: true,
+            showClock: true,
+            animateTurns: true,
+            volumeKeys: false,
+            paper: EpubViewportPaper.app,
+          ),
+          fullscreenAvailable: true,
+          viewForTesting: (done) => _View(() {
+            created++;
+            done(77);
+          }),
+        ),
+      ),
+    );
+    await tester.pump();
+    Future<void> reply(Map<String, Object?> data) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(MethodCall('message', jsonEncode(data))),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    Map<String, Object?> place(int page) => {
+      'type': 'place',
+      'seq': 0,
+      'chapter': 0,
+      'block': 1,
+      'offset': 0,
+      'mode': 'pages',
+      'page': page,
+      'pages': 4,
+    };
+    await reply(place(1));
+    final footer = find.byKey(const Key('epub-viewport-always-position'));
+    final clock = find.byKey(const Key('epub-viewport-clock'));
+    final chapterLabel = find.byKey(const Key('epub-viewport-chapter-label'));
+    final pageLabel = find.byKey(const Key('epub-viewport-page-label'));
+    expect(tester.widget<Text>(chapterLabel).data, 'Título');
+    expect(tester.widget<Text>(pageLabel).data, 'página 2 de 4');
+    expect(clock, findsOneWidget);
+    expect(
+      tester.getBottomLeft(clock).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(EpubViewportReader)).dy),
+    );
+    expect(
+      tester.getTopLeft(footer).dy,
+      greaterThanOrEqualTo(
+        tester.getBottomLeft(find.byType(EpubViewportReader)).dy,
+      ),
+    );
+    expect(statusCalls.single.method, 'hide');
+    final firstLease = statusCalls.single.arguments;
+    // Emulate the platform dropping its top padding after hide. It must
+    // not change the already measured reading viewport.
+    final initialBounds = tester.getRect(find.byType(EpubViewportReader));
+    tester.view.padding = const FakeViewPadding();
+    await tester.pump();
+    expect(tester.getRect(find.byType(EpubViewportReader)), initialBounds);
+    final clockVisibility = find.byKey(
+      const Key('epub-viewport-clock-visibility'),
+    );
+    final positionVisibility = find.byKey(
+      const Key('epub-viewport-position-visibility'),
+    );
+    final readerBounds = tester.getRect(find.byType(EpubViewportReader));
+    final before = sent.length;
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    expect(tester.widget<Visibility>(clockVisibility).visible, isFalse);
+    expect(tester.widget<Visibility>(positionVisibility).visible, isFalse);
+    expect(find.byTooltip('Aparência'), findsOneWidget);
+    expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
+    expect(statusCalls.last.method, 'show');
+    expect(statusCalls.last.arguments, firstLease);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    await tester.pump();
+    expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    expect(tester.widget<Visibility>(clockVisibility).visible, isTrue);
+    expect(tester.widget<Visibility>(positionVisibility).visible, isTrue);
+    expect(statusCalls.last.method, 'hide');
+    expect(statusCalls.last.arguments, firstLease);
+    tester.view.padding = const FakeViewPadding();
+    await tester.pump();
+    expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
+    await reply(place(2));
+    expect(tester.widget<Text>(pageLabel).data, 'página 3 de 4');
+    await tester.pump(const Duration(minutes: 1));
+    expect(created, 1);
+    expect(sent.length, before);
+    expect(tester.takeException(), isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(statusCalls.last.method, 'restore');
+    expect(statusCalls.last.arguments, firstLease);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(statusCalls.last.method, 'hide');
+    final latestLease = statusCalls.last.arguments;
+    expect(latestLease, greaterThan(firstLease));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(statusCalls.last.method, 'restore');
+    expect(statusCalls.last.arguments, latestLease);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      statusChannel,
+      null,
+    );
   });
 
   test('estilo relativo existe só na leitura da rota nova', () {
@@ -307,13 +617,24 @@ void main() {
     expect(memory.choices.justifyProse, isFalse);
     expect(memory.choices.animateTurns, isTrue);
     expect(memory.choices.volumeKeys, isFalse);
+    expect(memory.choices.hyphenate, isFalse);
+    expect(memory.choices.showClock, isFalse);
+    expect(memory.choices.showChapterPage, isFalse);
+    expect(memory.choices.top, 24);
+    expect(memory.choices.bottom, 32);
     final EpubViewportChoices choices = (
       mode: EpubViewportMode.pages,
       font: 18.0,
       side: 10.0,
+      top: 12.0,
+      bottom: 40.0,
       leading: null,
       bookStyle: true,
       justifyProse: true,
+      hyphenate: true,
+      language: 'en-GB',
+      showChapterPage: true,
+      showClock: true,
       animateTurns: false,
       volumeKeys: true,
       paper: EpubViewportPaper.app,
@@ -411,14 +732,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rolagem contínua'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Escuro'),
-      80,
-      scrollable: find.byType(Scrollable).last,
+    final appearance = find.byKey(const Key('epub-viewport-appearance-list'));
+    expect(appearance, findsOneWidget);
+    final scrollable = find.descendant(
+      of: appearance,
+      matching: find.byType(Scrollable),
     );
-    await tester.ensureVisible(find.text('Escuro'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Escuro'));
+    expect(scrollable, findsOneWidget);
+    final position = tester.state<ScrollableState>(scrollable).position;
+    final start = position.pixels;
+    final dark = find.text('Escuro');
+    // The added controls make this sheet longer at 2x. Drag its free
+    // left padding, not the sliders or switches in the middle.
+    for (var i = 0; i < 40 && dark.hitTestable().evaluate().isEmpty; i++) {
+      final rect = tester.getRect(appearance);
+      await tester.dragFrom(
+        Offset(rect.left + 8, rect.center.dy),
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(position.pixels, greaterThan(start));
+    expect(dark.hitTestable(), findsOneWidget);
+    await tester.tap(dark.hitTestable());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(chosen.last.mode, EpubViewportMode.scroll);
@@ -875,6 +1211,109 @@ void main() {
       await EpubShelf.store.close();
       messenger.setMockMethodCallHandler(paths, null);
       await temp.delete(recursive: true);
+    });
+
+    testWidgets('EpubShelf reopens legacy and exact places and retains choices', (tester) async {
+      final bytes = _bytes(['<p>Primeiro.</p>', '<p>Segundo.</p>', '<p>Terceiro.</p>']);
+      final key = (await tester.runAsync(() => EpubShelf.key('livro')))!;
+      await tester.runAsync(() async {
+        await EpubShelf.store.save(key, bytes, filename: 'a.epub', numberedPages: 0);
+        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:1'), isTrue);
+      });
+      const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/79');
+      final sent = <Map<String, Object?>>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'send') sent.add(jsonDecode(call.arguments as String) as Map<String, Object?>);
+        return null;
+      });
+      late BuildContext context;
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+        context = c;
+        return const Text('Ficha');
+      })));
+      final checkpoints = <int>[];
+      var done = false;
+      Future<void> until(bool Function() condition) async {
+        for (var i = 0; i < 200 && !condition(); i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump();
+        }
+        expect(condition(), isTrue);
+      }
+      Future<void> open() async {
+        done = false;
+        sent.clear();
+        await tester.runAsync(() async {
+          unawaited(EpubShelf.open(
+            context,
+            bookId: 'livro',
+            title: 'Livro',
+            onCheckpoint: (percent) async => checkpoints.add(percent),
+            viewportViewForTesting: (created) => _View(() => created(79)),
+          ).then((_) => done = true));
+        });
+        await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
+        await tester.pumpAndSettle();
+      }
+      Future<void> reply(Map<String, Object?> message) async {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall('message', jsonEncode(message))),
+          (_) {},
+        );
+        await tester.pump();
+      }
+      Map<String, Object?> place(int chapter, int offset, {bool navigation = false}) => {
+        'type': 'place', 'seq': 0, 'chapter': chapter, 'block': 0, 'offset': offset,
+        'mode': 'pages', 'page': 0, 'pages': 1, 'navigation': navigation,
+      };
+      Future<void> close() async {
+        Navigator.of(tester.element(find.byType(EpubViewportPage))).pop(true);
+        await tester.pumpAndSettle();
+        await until(() => done);
+      }
+      await open();
+      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 1, 'block': 0, 'offset': 0});
+      await reply({'type': 'ready', 'fonts': <String>[]});
+      await reply(place(1, 0));
+      expect(checkpoints, isEmpty);
+      await reply(place(2, 2, navigation: true));
+      await until(() => checkpoints.isNotEmpty);
+      expect(checkpoints, [66]);
+      expect((await tester.runAsync(() => EpubShelf.store.read(key)))?.location, 'epub-v1:2');
+      await reply({'type': 'tap', 'x': .5, 'y': .5});
+      await tester.tap(find.byTooltip('Aparência'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rolagem contínua'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Rolagem contínua'))).pop();
+      await tester.pumpAndSettle();
+      await close();
+
+      await open();
+      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 2});
+      expect(tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).choices.mode, EpubViewportMode.scroll);
+      await close();
+      // A later write by the old reader invalidates the private exact marker.
+      await tester.runAsync(() async {
+        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:0'), isTrue);
+      });
+      await open();
+      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 0, 'block': 0, 'offset': 0});
+      await reply({'type': 'ready', 'fonts': <String>[]});
+      // A stale open session cannot overwrite an intervening local marker.
+      await tester.runAsync(() async {
+        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:1'), isTrue);
+      });
+      await reply({
+        ...place(2, 0, navigation: true),
+        'mode': 'scroll', 'page': null, 'pages': null,
+      });
+      await until(() => done);
+      await tester.pumpAndSettle();
+      expect((await tester.runAsync(() => EpubShelf.store.read(key)))?.location, 'epub-v1:1');
+      expect(checkpoints, [66]);
+      expect(tester.takeException(), isNull);
     });
 
     test('troca de arquivo, remoção ou de conta invalida a leitura', () async {

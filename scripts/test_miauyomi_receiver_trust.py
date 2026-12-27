@@ -52,6 +52,10 @@ public final class TrustHarness {
         bootstrap = (ROOT / "scripts/bootstrap-android.sh").read_text()
         self.assertIn('app.clarals.mangaswipe.action.SEARCH_FROM_MIAUBOXD', native)
         self.assertIn('Intent(ACTION, uri).setPackage(PACKAGE)', native)
+        self.assertIn('val intent = requestIntent(action, kind, value) ?: return "invalid_request"', native)
+        self.assertIn('.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)', native)
+        for flag in ('CLEAR_TASK', 'CLEAR_TOP', 'REORDER_TO_FRONT', 'MULTIPLE_TASK', 'NEW_DOCUMENT'):
+            self.assertNotIn('Intent.FLAG_ACTIVITY_' + flag, native)
         self.assertIn('if (status != "trusted") return status', native)
         self.assertIn('pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)', native)
         self.assertIn('if (currentStatus != "trusted") return currentStatus', native)

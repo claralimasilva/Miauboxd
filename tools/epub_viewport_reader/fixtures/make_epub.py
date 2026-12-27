@@ -87,6 +87,11 @@ def main():
                 '<p>&lt;img src=x onerror=top.miauHit=1&gt; é só texto.</p>',
                 '<iframe src="https://example.invalid/f"></iframe>',
             ]
+        if n == 6:
+            # All sanitized CSS weights from a later chapter participate in
+            # the opening style table, even before this chapter is requested.
+            blocks += [f'<p style="font-weight:{w}">Peso sintético {w}.</p>'
+                       for w in range(100, 1000, 100)]
         if n == 5 and '--huge' in sys.argv:
             blocks += [f'<p>{prose(rng, 120)}</p>' for _ in range(700)]
         chapters.append('\n'.join(blocks))

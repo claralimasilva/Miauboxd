@@ -17,9 +17,15 @@ typedef EpubViewportChoices = ({
   EpubViewportMode mode,
   double font,
   double side,
+  double top,
+  double bottom,
   double? leading,
   bool bookStyle,
   bool justifyProse,
+  bool hyphenate,
+  String language,
+  bool showChapterPage,
+  bool showClock,
   bool animateTurns,
   bool volumeKeys,
   EpubViewportPaper paper,
@@ -29,9 +35,15 @@ const EpubViewportChoices defaultEpubViewportChoices = (
   mode: EpubViewportMode.pages,
   font: 18,
   side: 18,
+  top: 24,
+  bottom: 32,
   leading: null,
   bookStyle: true,
   justifyProse: false,
+  hyphenate: false,
+  language: 'auto',
+  showChapterPage: false,
+  showClock: false,
   animateTurns: true,
   volumeKeys: false,
   paper: EpubViewportPaper.app,
@@ -49,10 +61,13 @@ class EpubViewportPage extends StatefulWidget {
     this.initial = (chapter: 0, paragraph: 0, offset: 0),
     this.choices = defaultEpubViewportChoices,
     this.onPlace,
+    this.onNavigation,
     this.onChoices,
+    this.onFailureDiagnostic,
     this.changes,
     this.current,
     this.volumeKeysAvailable = false,
+    this.fullscreenAvailable = false,
     this.viewForTesting,
   });
 
@@ -61,7 +76,9 @@ class EpubViewportPage extends StatefulWidget {
   final EpubAnchor initial;
   final EpubViewportChoices choices;
   final ValueChanged<EpubAnchor>? onPlace;
+  final ValueChanged<EpubAnchor>? onNavigation;
   final ValueChanged<EpubViewportChoices>? onChoices;
+  final ValueChanged<String>? onFailureDiagnostic;
 
   /// Announces that the account or some attachment may have changed; [current]
   /// then tells whether this book is still the one to show.
@@ -71,6 +88,7 @@ class EpubViewportPage extends StatefulWidget {
   /// Only the isolated QA Activity registers the pilot volume-key channel.
   /// Real app integration remains a separate stage.
   final bool volumeKeysAvailable;
+  final bool fullscreenAvailable;
   final Widget Function(ValueChanged<int> created)? viewForTesting;
 
   @override
@@ -92,6 +110,14 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   );
   static int _nextLease = 0;
   int? _lease;
+  static const _statusChannel = MethodChannel(
+    'com.clara.miauboxd/epub_viewport_status',
+  );
+  static int _nextStatusLease = 0;
+  int? _statusLease;
+  bool? _statusHidden;
+  Orientation? _statusOrientation;
+  double _statusReserveTop = 0;
 
   bool get _canUseVolume =>
       mounted &&
@@ -106,8 +132,10 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   @override
   void initState() {
     super.initState();
-    if (widget.volumeKeysAvailable) {
+    if (widget.volumeKeysAvailable || widget.fullscreenAvailable) {
       WidgetsBinding.instance.addObserver(this);
+    }
+    if (widget.volumeKeysAvailable) {
       _volumeChannel.setMethodCallHandler(_onVolume);
     }
     widget.changes?.addListener(_revalidate);
@@ -119,11 +147,62 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    if (widget.fullscreenAvailable) {
+      final media = MediaQuery.of(context);
+      if (_statusOrientation != media.orientation) {
+        _statusOrientation = media.orientation;
+        _statusReserveTop = media.padding.top;
+      } else {
+        _statusReserveTop = math.max(_statusReserveTop, media.padding.top);
+      }
+    }
     _syncVolume();
+    _syncStatus();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _syncVolume();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncVolume();
+    _syncStatus();
+  }
+
+  void _syncStatus() {
+    // The same lease owns status visibility for reading and controls.
+    // Only the isolated QA Activity exposes the dispatcher.
+    final canHide =
+        mounted &&
+        widget.fullscreenAvailable &&
+        !_left &&
+        _route?.isActive == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!canHide) {
+      _releaseStatus();
+      return;
+    }
+    final hidden = !_bars;
+    if (_statusLease != null && _statusHidden == hidden) return;
+    final lease = _statusLease ?? ++_nextStatusLease;
+    _statusLease = lease;
+    _statusHidden = hidden;
+    unawaited(
+      _statusChannel
+          .invokeMethod<void>(hidden ? 'hide' : 'show', lease)
+          .catchError((Object _) {}),
+    );
+  }
+
+  void _releaseStatus() {
+    final lease = _statusLease;
+    _statusLease = null;
+    _statusHidden = null;
+    if (lease != null) {
+      unawaited(
+        _statusChannel
+            .invokeMethod<void>('restore', lease)
+            .catchError((Object _) {}),
+      );
+    }
+  }
 
   Future<bool> _onVolume(MethodCall call) async {
     final args = call.arguments;
@@ -192,8 +271,11 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   @override
   void dispose() {
     widget.changes?.removeListener(_revalidate);
-    if (widget.volumeKeysAvailable) {
+    if (widget.volumeKeysAvailable || widget.fullscreenAvailable) {
       WidgetsBinding.instance.removeObserver(this);
+    }
+    _releaseStatus();
+    if (widget.volumeKeysAvailable) {
       _releaseVolume();
       _volumeChannel.setMethodCallHandler(null);
     }
@@ -212,6 +294,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     final pages = _choices.mode == EpubViewportMode.pages;
     if (_bars || !pages || (at.dx >= .3 && at.dx <= .7)) {
       setState(() => _bars = !_bars);
+      _syncStatus();
     } else {
       _controller.turn(at.dx < .3 ? -1 : 1);
     }
@@ -239,6 +322,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     if (route == null || !route.isActive) return;
     _left = true;
     _releaseVolume();
+    _releaseStatus();
     // Close anything open above the reader, then leave the reader itself.
     Navigator.of(context)
       ..popUntil((other) => other == route)
@@ -270,46 +354,138 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     final (ink, paper, dark) = _colors(theme);
     return Scaffold(
       backgroundColor: paper,
-      // The bars float over the text: showing them never repaginates.
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          SafeArea(
-            child: EpubViewportReader(
-              book: widget.book,
-              controller: _controller,
-              initial: widget.initial,
-              look: EpubViewportLook(
-                mode: _choices.mode,
-                font: _choices.font,
-                side: _choices.side,
-                leading: _choices.leading,
-                bookStyle: _choices.bookStyle,
-                justifyProse: _choices.justifyProse,
-                animateTurns: _choices.animateTurns,
-                ink: ink.toARGB32(),
-                paper: paper.toARGB32() | 0xff000000,
-                dark: dark,
+      body: SafeArea(
+        // Keep the measured status inset when bars hide or reappear. A new
+        // orientation can acquire a new inset and reflow at the same anchor.
+        minimum: EdgeInsets.only(top: _statusReserveTop),
+        child: Column(
+          children: [
+            if (_choices.showClock)
+              Visibility(
+                key: const Key('epub-viewport-clock-visibility'),
+                visible: !_bars,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _ReaderMinuteClock(ink: ink),
+                ),
+              )
+            else
+              const SizedBox.shrink(),
+            Expanded(
+              // The reader stays at the same element slot as either optional
+              // status region is toggled. Resizing restores its existing anchor.
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  EpubViewportReader(
+                    book: widget.book,
+                    controller: _controller,
+                    initial: widget.initial,
+                    look: EpubViewportLook(
+                      mode: _choices.mode,
+                      font: _choices.font,
+                      side: _choices.side,
+                      top: _choices.top,
+                      bottom: _choices.bottom,
+                      leading: _choices.leading,
+                      bookStyle: _choices.bookStyle,
+                      justifyProse: _choices.justifyProse,
+                      hyphenate: _choices.hyphenate,
+                      language: _choices.language,
+                      animateTurns: _choices.animateTurns,
+                      ink: ink.toARGB32(),
+                      paper: paper.toARGB32() | 0xff000000,
+                      dark: dark,
+                    ),
+                    onPlace: (place) {
+                      if (_left) return;
+                      _place.value = place;
+                      _syncVolume();
+                      widget.onPlace?.call(place.anchor);
+                      if (place.navigation) widget.onNavigation?.call(place.anchor);
+                    },
+                    onFonts: _fonts,
+                    onTap: _tap,
+                    onFailureDiagnostic: widget.onFailureDiagnostic,
+                    onFailed: (_) => _leave(false),
+                    viewForTesting: widget.viewForTesting,
+                  ),
+                  // Bars float inside the unchanged reader viewport.
+                  if (_bars) ...[
+                    Align(alignment: Alignment.topCenter, child: _top(context)),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: _bottom(context),
+                    ),
+                  ],
+                ],
               ),
-              onPlace: (place) {
-                if (_left) return;
-                _place.value = place;
-                _syncVolume();
-                widget.onPlace?.call(place.anchor);
-              },
-              onFonts: _fonts,
-              onTap: _tap,
-              onFailed: (_) => _leave(false),
-              viewForTesting: widget.viewForTesting,
             ),
-          ),
-          if (_bars) ...[
-            Align(alignment: Alignment.topCenter, child: _top(context)),
-            Align(alignment: Alignment.bottomCenter, child: _bottom(context)),
+            if (_choices.showChapterPage)
+              ValueListenableBuilder(
+                valueListenable: _place,
+                builder: (context, place, _) => Visibility(
+                  key: const Key('epub-viewport-position-visibility'),
+                  visible: !_bars,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    child: Column(
+                      key: const Key('epub-viewport-always-position'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          place == null
+                              ? ' '
+                              : widget.book.chapterLabel(place.anchor.chapter),
+                          key: const Key('epub-viewport-chapter-label'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: ink),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          place == null
+                              ? ' '
+                              : place.page == null
+                              ? '${(place.fraction * 100).floor()}%'
+                              : 'página ${place.page! + 1} de ${place.pages}',
+                          key: const Key('epub-viewport-page-label'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: ink),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              const SizedBox.shrink(),
           ],
-        ],
+        ),
       ),
     );
+  }
+
+  String _positionLabel(EpubViewportPlace? place) {
+    if (place == null) return '';
+    return [
+      widget.book.chapterLabel(place.anchor.chapter),
+      if (place.page case final page?) 'página ${page + 1} de ${place.pages}',
+      '${(place.fraction * 100).floor()}%',
+    ].join(' · ');
   }
 
   Widget _top(BuildContext context) => Material(
@@ -359,17 +535,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
           Expanded(
             child: ValueListenableBuilder(
               valueListenable: _place,
-              builder: (context, place, _) => Text(
-                place == null
-                    ? ''
-                    : [
-                        'Capítulo ${place.anchor.chapter + 1}',
-                        if (place.page case final page?)
-                          'página ${page + 1} de ${place.pages}',
-                        '${(place.fraction * 100).floor()}%',
-                      ].join(' · '),
-                textAlign: TextAlign.center,
-              ),
+              builder: (context, place, _) =>
+                  Text(_positionLabel(place), textAlign: TextAlign.center),
             ),
           ),
           const SizedBox(width: MiauSpacing.buttonGap),
@@ -394,9 +561,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
         itemCount: chapters.length,
         itemBuilder: (context, i) => ListTile(
           selected: i == _place.value?.anchor.chapter,
-          title: Text(
-            chapters[i].title.isEmpty ? 'Capítulo ${i + 1}' : chapters[i].title,
-          ),
+          title: Text(widget.book.chapterLabel(i)),
           onTap: () => Navigator.of(context).pop(i),
         ),
       ),
@@ -407,6 +572,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     if (chosen == null || _left) return;
     _controller.go((chapter: chosen, paragraph: 0, offset: 0));
     setState(() => _bars = false);
+    _syncStatus();
   }
 
   Future<void> _appearance() async {
@@ -429,9 +595,15 @@ class _EpubViewportPageState extends State<EpubViewportPage>
             EpubViewportMode? mode,
             double? font,
             double? side,
+            double? top,
+            double? bottom,
             double? Function()? leading,
             bool? bookStyle,
             bool? justifyProse,
+            bool? hyphenate,
+            String? language,
+            bool? showChapterPage,
+            bool? showClock,
             bool? animateTurns,
             bool? volumeKeys,
             EpubViewportPaper? paper,
@@ -440,9 +612,15 @@ class _EpubViewportPageState extends State<EpubViewportPage>
               mode: mode ?? c.mode,
               font: font ?? c.font,
               side: side ?? c.side,
+              top: top ?? c.top,
+              bottom: bottom ?? c.bottom,
               leading: leading == null ? c.leading : leading(),
               bookStyle: bookStyle ?? c.bookStyle,
               justifyProse: justifyProse ?? c.justifyProse,
+              hyphenate: hyphenate ?? c.hyphenate,
+              language: language ?? c.language,
+              showChapterPage: showChapterPage ?? c.showChapterPage,
+              showClock: showClock ?? c.showClock,
               animateTurns: animateTurns ?? c.animateTurns,
               volumeKeys: volumeKeys ?? c.volumeKeys,
               paper: paper ?? c.paper,
@@ -475,6 +653,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
 
           return SafeArea(
             child: ListView(
+              key: const Key('epub-viewport-appearance-list'),
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
@@ -501,10 +680,49 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Texto justificado'),
                   subtitle: const Text(
-                    'Alinha as duas margens dos parágrafos.',
+                    'Alinha somente o corpo do texto, sem justificar títulos.',
                   ),
                   value: c.justifyProse,
                   onChanged: (on) => set(justifyProse: on),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Hifenização'),
+                  subtitle: const Text(
+                    'Usa o dicionário do aparelho, quando disponível. Sem download.',
+                  ),
+                  value: c.hyphenate,
+                  onChanged: (on) => set(hyphenate: on),
+                ),
+                if (c.hyphenate)
+                  DropdownButtonFormField<String>(
+                    initialValue: c.language,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Idioma da hifenização',
+                    ),
+                    items: [
+                      for (final item in epubViewportLanguages.entries)
+                        DropdownMenuItem(
+                          value: item.key,
+                          child: Text(item.value),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) set(language: value);
+                    },
+                  ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Capítulo e página no rodapé'),
+                  value: c.showChapterPage,
+                  onChanged: (on) => set(showChapterPage: on),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Relógio no canto superior'),
+                  value: c.showClock,
+                  onChanged: (on) => set(showClock: on),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -540,6 +758,22 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                   52,
                   24,
                   (v) => set(side: v),
+                ),
+                slider(
+                  'Margem superior: ${c.top.round()}',
+                  c.top,
+                  0,
+                  56,
+                  28,
+                  (v) => set(top: v),
+                ),
+                slider(
+                  'Margem inferior: ${c.bottom.round()}',
+                  c.bottom,
+                  0,
+                  56,
+                  28,
+                  (v) => set(bottom: v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -583,4 +817,72 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     _overlayOpen = false;
     _syncVolume();
   }
+}
+
+/// Minute updates are local to this small widget; the WebView and its
+/// document receive no look, font, or position messages from the clock.
+class _ReaderMinuteClock extends StatefulWidget {
+  const _ReaderMinuteClock({required this.ink});
+  final Color ink;
+
+  @override
+  State<_ReaderMinuteClock> createState() => _ReaderMinuteClockState();
+}
+
+class _ReaderMinuteClockState extends State<_ReaderMinuteClock>
+    with WidgetsBindingObserver {
+  TimeOfDay _time = TimeOfDay.now();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _schedule();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
+    _timer = Timer(next.difference(now), () {
+      if (!mounted) return;
+      setState(() => _time = TimeOfDay.now());
+      _schedule();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      setState(() => _time = TimeOfDay.now());
+      _schedule();
+    } else {
+      _timer?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    child: Text(
+      _time.format(context),
+      key: const Key('epub-viewport-clock'),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: widget.ink),
+      maxLines: 1,
+    ),
+  );
 }

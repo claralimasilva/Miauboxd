@@ -23,6 +23,9 @@ void main(List<String> args) {
       'dark': book.lookMessage(
         look.copyWith(ink: 0xffdedede, paper: 0xff121212, dark: true),
       ),
+      'hyphenated': book.lookMessage(
+        look.copyWith(hyphenate: true, language: 'pt-BR', top: 8, bottom: 44),
+      ),
       'justifiedInstant': book.lookMessage(
         look.copyWith(justifyProse: true, animateTurns: false),
       ),

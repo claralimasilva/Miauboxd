@@ -491,6 +491,8 @@ CREATE TABLE local_book_covers (
     String bookId,
     String location, {
     String? expectedAttachmentToken,
+    bool compareLocation = false,
+    String? expectedLocation,
   }) async {
     final id = _key(bookId);
     if (utf8.encode(location).length > maxLocationBytes) {
@@ -499,10 +501,12 @@ CREATE TABLE local_book_covers (
     final updated = await (await _open()).update(
       'epub_documents',
       {'location': location},
-      where: expectedAttachmentToken == null
-          ? 'id = ?'
-          : 'id = ? AND attachment_token = ?',
-      whereArgs: [id, ?expectedAttachmentToken],
+      where: [
+        'id = ?',
+        if (expectedAttachmentToken != null) 'attachment_token = ?',
+        if (compareLocation) 'location IS ?',
+      ].join(' AND '),
+      whereArgs: [id, ?expectedAttachmentToken, if (compareLocation) expectedLocation],
     );
     return updated == 1;
   }

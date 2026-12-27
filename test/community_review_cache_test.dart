@@ -72,7 +72,7 @@ void main() {
               .millisecondsSinceEpoch,
         }),
       });
-      var summaries = 0, comments = 0, posts = 0;
+      var summaries = 0, comments = 0, posts = 0, external = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -81,9 +81,14 @@ void main() {
                 id: 'mal:1',
                 title: 'Anime',
                 kind: MediaKind.anime,
+                externalIds: const ['anilist:987654321'],
               ),
               alreadyWatched: true,
               clientFactory: () => MockClient((request) async {
+                if (request.url.host == 'graphql.anilist.co') {
+                  external++;
+                  return http.Response('{}', 503);
+                }
                 if (request.url.path.endsWith(
                   '/miauboxd_social_review_summary',
                 )) {
@@ -117,6 +122,8 @@ void main() {
       expect(summaries, 1);
       expect(comments, 1);
       expect(posts, 0);
+      expect(external, 0);
+      expect(find.text('Críticos'), findsNothing);
       await tester.tap(find.text('Publicações'));
       await tester.pumpAndSettle();
       expect(posts, 1);
@@ -132,6 +139,7 @@ void main() {
       expect(posts, 1);
       expect(summaries, 1);
       expect(comments, 1);
+      expect(external, 0);
       await tester.tap(find.text('Fechar'));
       await tester.pumpAndSettle();
     },

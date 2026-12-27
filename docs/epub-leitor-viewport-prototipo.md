@@ -21,7 +21,7 @@ Origem: protótipo do PR #252 e referência #249, que não foram alterados.
 - Posição que não existe no livro, ou que cai no meio de um caractere, é
   recusada, assim como modo, página ou total impossíveis. Resposta anterior ao
   último salto ou à última mudança de aparência é ignorada.
-- O marcador salvo, o progresso da ficha e o KOSync não recebem nada desta rota.
+- O marcador legado e progresso da ficha usam a ponte local condicionada descrita abaixo. O KOSync não recebe nada desta rota.
 
 ## Estilo do livro
 
@@ -126,3 +126,31 @@ inclusive o dispatcher oficial, exige etapa separada. Não altera KOSync.
 
 Os testes da interface e do navegador são sintéticos; confirmar no aparelho
 os botões físicos, a página instantânea e a justificação com as fontes originais.
+
+
+## Integração candidata do anexo local (ainda OFF)
+
+A versão oficial continua sem a flag. O APK SAF aprovado pela Clara é outra
+branch (#257); não contém nem modifica a biblioteca oficial e não é mesclado.
+Esta rota incorpora somente o motor, opções/dicionário local, relógio, rótulos,
+barra de status e volume aprovados. As preferências de aparência sobrevivem
+a fechar e reabrir; os controles do Android são leases da rota, não modos globais.
+
+O marcador legado `epub-v1` identifica um trecho de 2.000 runes, não o glifo.
+O leitor abre exatamente no começo daquele trecho, sem fingir conhecer o
+offset antigo. Uma âncora mais precisa é usada somente quando ligada ao
+marcador legado ainda presente e à mesma conta/obra/anexo. Texto e spine do
+parser legado e novo devem coincidir. Posições inválidas recusam a rota.
+Somente navegação real (não abertura, rotação ou mudança de aparência) grava
+o marcador legado com comparação do anterior + token do anexo; o percentual
+segue os trechos antigos e usa o checkpoint já existente. A posição privada
+precisa corresponder àquele marcador; se uma gravação antiga o alterar,
+ela é ignorada. Em falha do motor usa-se o marcador fresco do anexo, não o
+capturado antes de abrir o viewport.
+
+Não há PUT, consulta automática ou novo backend KOSync. Destinos explícitos
+do KOSync continuam na rota antiga. A abertura padrão não será ligada até
+a integração/CI e o teste físico desta rota real, inclusive preservação de
+progresso, status e volume, e decisão sobre os controles KOSync que ainda
+existem só no leitor antigo. A leitura em outros formatos ou Web continua
+na rota anterior. Não contar a aprovação do APK SAF como teste desta integração.

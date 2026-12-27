@@ -71,6 +71,55 @@ test('virar não reconstrói a página nem recarrega fontes', opts, async (t) =>
   assert.equal(await r.frame.evaluate(() => document.fonts.size), 2);
 });
 
+test('pesos CSS válidos de um capítulo posterior permitem abrir e virar', opts, async (t) => {
+  const r = await reader(t);
+  const weights = JSON.parse(book.looks['18/18/pages']).styles.map((s) => s.weight);
+  const expected = Array.from({length: 9}, (_, i) => (i + 1) * 100);
+  assert.ok(expected.every((weight) => weights.includes(weight)));
+  const fonts = await r.frame.evaluate(() => [...document.fonts].map((f) => f.family));
+  assert.equal(fonts.length, 2);
+  await r.tell({type: 'go', at: {chapter: 6, block: 0, offset: 0}, seq: 1});
+  await r.idle();
+  const actual = await r.frame.evaluate(() => find(6).blocks
+    .filter((block) => block.textContent.startsWith('Peso sintético '))
+    .map((block) => Number(getComputedStyle(block).fontWeight)));
+  assert.deepEqual(actual, expected);
+  await r.turn(1, false);
+  assert.deepEqual(await r.frame.evaluate(() => [...document.fonts].map((f) => f.family)), fonts);
+  assert.equal((await r.log()).filter((m) => m.type === 'failed').length, 0);
+  assert.deepEqual(r.problems, []);
+});
+
+test('hifenização e margens independentes mantêm texto, fonte e âncora', opts, async (t) => {
+  const r = await reader(t, {at: {chapter: 1, block: 3, offset: 7}});
+  const before = await r.frame.evaluate(() => {
+    settle();
+    window.keptSection = find(1).section;
+    window.keptFonts = [...document.fonts];
+    return {at: [anchor.chapter, anchor.block, anchor.offset], text: keptSection.textContent};
+  });
+  const checkpoint = (await r.log()).length;
+  await r.tell(book.hyphenated);
+  await r.idle();
+  assert.equal((await r.log()).slice(checkpoint).filter(m => m.type === 'place' && m.navigation).length, 0);
+  const after = await r.frame.evaluate(() => ({
+    at: [anchor.chapter, anchor.block, anchor.offset],
+    text: find(1).section.textContent,
+    same: find(1).section === keptSection,
+    fonts: keptFonts.every(f => document.fonts.has(f)),
+    language: document.documentElement.lang,
+    top: theme.top, bottom: theme.bottom,
+    body: getComputedStyle(find(1).blocks.find(b => b.localName === 'p')).hyphens,
+    heading: getComputedStyle(find(1).blocks.find(b => b.localName === 'h2')).hyphens,
+  }));
+  assert.deepEqual(after, {...before, same: true, fonts: true, language: 'pt-BR',
+    top: 8, bottom: 44, body: 'auto', heading: 'none'});
+  await r.turn(1, false);
+  assert.ok((await r.log()).slice(checkpoint).some(m => m.type === 'place' && m.navigation));
+  assert.equal((await r.log()).filter(m => m.type === 'failed').length, 0);
+  assert.deepEqual(r.problems, []);
+});
+
 test('fonte do livro é usada de verdade e pode ser trocada sem recarregar', opts, async (t) => {
   const r = await reader(t);
   const wide = () => r.frame.evaluate(() => {

@@ -16,7 +16,37 @@ typedef EpubViewportPlace = ({
   EpubViewportMode mode,
   int? page,
   int? pages,
+  bool navigation,
 });
+
+/// A bounded diagnostic, not a trace: neither EPUB text nor arbitrary
+/// renderer strings may appear in the QA notice.
+String epubViewportFailureDiagnostic({
+  required bool platformCreated,
+  required bool chapterRequested,
+  required bool ready,
+  required String reason,
+}) {
+  final stage = ready
+      ? 'leitura'
+      : chapterRequested
+      ? 'capitulo'
+      : platformCreated
+      ? 'inicializacao'
+      : 'plataforma';
+  const reasons = {
+    'timeout',
+    'channel',
+    'gone',
+    'message',
+    'boot',
+    'open',
+    'look',
+    'chapter',
+    'place',
+  };
+  return '$stage/${reasons.contains(reason) ? reason : "outro"}';
+}
 
 class EpubViewportController {
   _EpubViewportReaderState? _state;
@@ -56,6 +86,7 @@ class EpubViewportReader extends StatefulWidget {
     required this.onFailed,
     this.initial = (chapter: 0, paragraph: 0, offset: 0),
     this.onFonts,
+    this.onFailureDiagnostic,
     this.onTap,
     this.onEdge,
     this.viewForTesting,
@@ -69,6 +100,7 @@ class EpubViewportReader extends StatefulWidget {
 
   /// The caller decides what to show instead; text is never hidden silently.
   final ValueChanged<String> onFailed;
+  final ValueChanged<String>? onFailureDiagnostic;
 
   /// How many of the book's own fonts are not in use, once it is on screen.
   final ValueChanged<int>? onFonts;
@@ -85,6 +117,7 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
   Timer? _guard;
   bool _ready = false;
   bool _failed = false;
+  bool _chapterRequested = false;
 
   /// Jumps and looks sent. A position reported before the last one was applied
   /// is obsolete.
@@ -127,6 +160,14 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
     if (_failed || !mounted) return;
     _failed = true;
     _guard?.cancel();
+    widget.onFailureDiagnostic?.call(
+      epubViewportFailureDiagnostic(
+        platformCreated: _channel != null,
+        chapterRequested: _chapterRequested,
+        ready: _ready,
+        reason: reason,
+      ),
+    );
     widget.onFailed(reason);
   }
 
@@ -158,6 +199,7 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
     } catch (_) {
       return _fail('message');
     }
+    final navigation = data is Map && data['navigation'] == true;
     switch (data) {
       case final Map<String, Object?> data when data['type'] == 'ready':
         _guard?.cancel();
@@ -173,7 +215,10 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
         if (early != null && early.$1 == _seq) widget.onPlace(early.$2);
       case {'type': 'need', 'chapter': final int chapter}:
         final message = widget.book.chapterMessage(chapter);
-        if (message != null) _send(message);
+        if (message != null) {
+          _chapterRequested = true;
+          _send(message);
+        }
       case {
         'type': 'place',
         'seq': final int seq,
@@ -205,6 +250,7 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
           mode: shown!,
           page: page,
           pages: pages,
+          navigation: navigation,
         );
         if (_ready) {
           widget.onPlace(place);
