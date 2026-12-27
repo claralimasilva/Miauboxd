@@ -2070,7 +2070,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       onAddToCollection: widget.onAddArtistCollection,
                     ),
                   if (currentEntry != null &&
-                      similarTmdbIdentity(currentEntry!) != null)
+                      supportsSimilarWorks(currentEntry!))
                     WorkSimilarPanel(
                       key: ValueKey('similar:${currentEntry!.id}'),
                       entry: currentEntry!,

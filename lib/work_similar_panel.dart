@@ -12,21 +12,7 @@ import 'catalog_screen.dart'
     show DiscoverPosterCard, discoverCardSpacing, storage;
 import 'library.dart';
 
-/// Exact overlap of existing genre metadata, not a claim about TMDB's own
-/// recommendation algorithm. No additional lookup or inferred genre.
-List<String> sharedSimilarGenres(MediaEntry source, MediaEntry candidate) {
-  final known = {
-    for (final genre in source.genres)
-      if (genre.trim().isNotEmpty) genre.trim().toLowerCase(),
-  };
-  final seen = <String>{};
-  return [
-    for (final genre in candidate.genres)
-      if (known.contains(genre.trim().toLowerCase()) &&
-          seen.add(genre.trim().toLowerCase()))
-        genre.trim(),
-  ];
-}
+export 'catalog.dart' show sharedSimilarGenres;
 
 /// A collapsed, lazy drawer. The existing catalog cache and quota rules apply.
 class WorkSimilarPanel extends StatefulWidget {
@@ -54,12 +40,20 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   int _generation = 0;
   bool _opening = false;
 
+  bool _lookupChanged(MediaEntry before, MediaEntry after) =>
+      before.kind != after.kind ||
+      before.title != after.title ||
+      before.bookAuthor != after.bookAuthor ||
+      before.bookIsbn != after.bookIsbn ||
+      before.genres.join('\u0000') != after.genres.join('\u0000') ||
+      before.externalIds.join('\u0000') != after.externalIds.join('\u0000') ||
+      supportsSimilarWorks(before) != supportsSimilarWorks(after);
+
   @override
   void didUpdateWidget(covariant WorkSimilarPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.id != widget.entry.id ||
-        similarTmdbIdentity(oldWidget.entry) !=
-            similarTmdbIdentity(widget.entry)) {
+        _lookupChanged(oldWidget.entry, widget.entry)) {
       _generation++;
       _scrollTicket++;
       _client?.close();
@@ -84,7 +78,12 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
       return similarWorkCandidates(entry, await override(entry));
     }
     final prefs = await SharedPreferences.getInstance();
-    final key = await storage.read(key: 'tmdb') ?? '';
+    final tmdb = entry.kind == MediaKind.film || entry.kind == MediaKind.series
+        ? await storage.read(key: 'tmdb') ?? ''
+        : '';
+    final rawg = entry.kind == MediaKind.game
+        ? await storage.read(key: 'rawg') ?? ''
+        : '';
     if (!mounted || ticket != _generation) return const [];
     _client?.close();
     final transport = ApiCacheClient(
@@ -95,7 +94,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     );
     _client = transport;
     try {
-      return await Catalog(transport).similarWorks(entry, tmdb: key);
+      return await Catalog(transport).similarWorks(entry, tmdb: tmdb, rawg: rawg);
     } finally {
       if (identical(_client, transport)) {
         _client = null;
@@ -110,9 +109,8 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
       _expanded = !_expanded;
       if (_expanded) _pending ??= _startLoad();
     });
-    // Like the cast drawer, reveal the section in the enclosing work page.
-    // Keep its list inline: no second, competing vertical scroll view and
-    // no horizontal movement in an ancestor.
+    // Reveal the section in the enclosing vertical page. The card strip
+    // has its own horizontal scroll; do not move a horizontal ancestor.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ticket != _scrollTicket) return;
       final target = _headerKey.currentContext;
@@ -155,6 +153,16 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   Future<void> _showSimilarityReason(MediaEntry candidate) async {
     if (!_expanded || _opening) return;
     final common = sharedSimilarGenres(widget.entry, candidate);
+    final author = sharedSimilarAuthor(widget.entry, candidate);
+    final kind = widget.entry.kind;
+    final explanation = switch (kind) {
+      MediaKind.book =>
+        'Seleção por metadados da Open Library. Não é uma recomendação da fonte.',
+      MediaKind.game =>
+        'Seleção por gêneros em comum no catálogo popular da RAWG. Não é uma recomendação da fonte.',
+      _ =>
+        'O TMDB sugere esta obra como similar, mas não informa o motivo específico.',
+    };
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -169,17 +177,23 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
               style: Theme.of(dialogContext).textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'O TMDB sugere esta obra como similar, mas não informa '
-              'o motivo específico.',
-            ),
+            Text(explanation),
+            if (author) ...[
+              const SizedBox(height: 8),
+              Text('Nome de autor em comum: ${candidate.bookAuthor}.'),
+              const Text('O nome informado não confirma a identidade da pessoa.'),
+            ],
             if (common.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text('Gêneros em comum: ${common.join(', ')}.'),
-              const Text(
-                'São gêneros informados nas duas obras; não confirmam '
-                'o motivo da sugestão.',
+              Text(
+                '${kind == MediaKind.book ? 'Assuntos' : 'Gêneros'} em comum: '
+                '${common.join(', ')}.',
               ),
+              if (kind == MediaKind.film || kind == MediaKind.series)
+                const Text(
+                  'São gêneros informados nas duas obras; não confirmam '
+                  'o motivo da sugestão.',
+                ),
             ],
           ],
         ),
@@ -194,7 +208,11 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   }
 
   Widget _reason(MediaEntry candidate, double width, ThemeData theme) {
-    final common = sharedSimilarGenres(widget.entry, candidate);
+    final common = [
+      if (sharedSimilarAuthor(widget.entry, candidate))
+        'Autor: ${candidate.bookAuthor}',
+      ...sharedSimilarGenres(widget.entry, candidate),
+    ];
     final summary = 'Em comum: ${common.join(', ')}';
     final style =
         theme.textTheme.bodySmall ?? DefaultTextStyle.of(context).style;
@@ -209,6 +227,31 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     final overflow = painter.didExceedMaxLines;
     painter.dispose();
     final showMore = common.isEmpty || overflow;
+    final linkStyle = style.copyWith(
+      color: theme.colorScheme.primary,
+      decoration: TextDecoration.underline,
+    );
+    final linkPainter = TextPainter(
+      text: TextSpan(text: 'Ver mais', style: linkStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final linkWidth = linkPainter.width.ceilToDouble();
+    linkPainter.dispose();
+    final inlineLink = common.isEmpty || width >= linkWidth + 64;
+    Widget preview() => Text(
+      summary,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    Widget link() => Text(
+      'Ver mais',
+      style: linkStyle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: SizedBox(
@@ -217,35 +260,26 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
             ? InkWell(
                 key: ValueKey('similar-reason:${candidate.id}'),
                 onTap: _opening ? null : () => _showSimilarityReason(candidate),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      height: lineHeight,
-                      child: common.isEmpty
-                          ? null
-                          : Text(
-                              summary,
-                              style: style,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                    ),
-                    SizedBox(
-                      height: lineHeight,
-                      child: Text(
-                        'Ver mais',
-                        style: style.copyWith(
-                          color: theme.colorScheme.primary,
-                          decoration: TextDecoration.underline,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                child: inlineLink
+                    ? Align(
+                        alignment: Alignment.topLeft,
+                        child: common.isEmpty
+                            ? link()
+                            : Row(
+                                children: [
+                                  Expanded(child: preview()),
+                                  const SizedBox(width: 4),
+                                  link(),
+                                ],
+                              ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(height: lineHeight, child: preview()),
+                          SizedBox(height: lineHeight, child: link()),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
               )
             : Text(
                 summary,
@@ -298,7 +332,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (similarTmdbIdentity(widget.entry) == null) {
+    if (!supportsSimilarWorks(widget.entry)) {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
@@ -367,14 +401,27 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
               }
               final candidates = snapshot.data ?? const <MediaEntry>[];
               if (candidates.isEmpty) {
-                return const Text('Nenhuma obra similar disponível no TMDB.');
+                return Text(switch (widget.entry.kind) {
+                  MediaKind.book =>
+                    'Nenhum livro similar encontrado com os metadados disponíveis.',
+                  MediaKind.game =>
+                    'Nenhum jogo com gêneros em comum suficientemente específicos no catálogo popular.',
+                  _ => 'Nenhuma obra similar disponível no TMDB.',
+                });
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Sugestões do TMDB; podem não ser equivalentes à obra. '
-                    'Gêneros em comum quando informados nas duas obras.',
+                    switch (widget.entry.kind) {
+                      MediaKind.book =>
+                        'Open Library · assuntos ou nomes de autor em comum.',
+                      MediaKind.game =>
+                        'RAWG · seleção limitada à página popular, por gêneros em comum.',
+                      _ =>
+                        'Sugestões do TMDB; podem não ser equivalentes à obra. '
+                        'Gêneros em comum quando informados nas duas obras.',
+                    },
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: discoverCardSpacing),
@@ -383,26 +430,23 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
                       final available = constraints.maxWidth;
                       final largeText =
                           MediaQuery.textScalerOf(context).scale(14) > 21;
-                      // The same portrait covers and spacing as Discover.
-                      // Narrow dialogs and large text need fewer columns.
-                      final columns = available < 180
-                          ? 1
-                          : available < 270 || (largeText && available < 400)
-                          ? 2
-                          : available >= 600
-                          ? (available / 176).ceil()
-                          : 3;
-                      final width =
-                          ((available - (columns - 1) * discoverCardSpacing) /
-                                  columns)
-                              .floorToDouble();
-                      return Wrap(
-                        spacing: discoverCardSpacing,
-                        runSpacing: discoverCardSpacing,
-                        children: [
-                          for (final candidate in candidates)
-                            _cover(candidate, width, theme),
-                        ],
+                      // One horizontal row; keep portrait cards compact and
+                      // let accessibility text expand the reason area only.
+                      final preferred = largeText || available >= 560 ? 152.0 : 112.0;
+                      final width = available < preferred ? available : preferred;
+                      return SingleChildScrollView(
+                        key: PageStorageKey('similar-strip:${widget.entry.id}'),
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final (index, candidate) in candidates.indexed) ...[
+                              if (index > 0)
+                                const SizedBox(width: discoverCardSpacing),
+                              _cover(candidate, width, theme),
+                            ],
+                          ],
+                        ),
                       );
                     },
                   ),

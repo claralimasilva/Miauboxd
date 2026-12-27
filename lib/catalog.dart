@@ -144,6 +144,111 @@ List<MediaEntry> _rankLooseTitles(List<String> wanted, List<MediaEntry> rows) {
   return match == null ? null : (type, match.group(1)!);
 }
 
+/// Metadata suggestions are distinct from TMDB's provider-defined relation.
+bool supportsSimilarWorks(MediaEntry entry) {
+  if (similarTmdbIdentity(entry) != null) return true;
+  if (entry.kind == MediaKind.game) return !entry.isSoftware;
+  return entry.kind == MediaKind.book &&
+      !entry.isFanfic &&
+      ![entry.id, ...entry.externalIds].any(isMangaCatalogId);
+}
+
+String _similarLabel(String value) =>
+    value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+List<String> sharedSimilarGenres(MediaEntry source, MediaEntry candidate) {
+  final known = source.genres.map(_similarLabel).where((v) => v.isNotEmpty).toSet();
+  final seen = <String>{};
+  return [
+    for (final genre in candidate.genres)
+      if (known.contains(_similarLabel(genre)) && seen.add(_similarLabel(genre)))
+        genre.trim(),
+  ];
+}
+
+/// A name overlap is evidence, not proof that two person identities are equal.
+bool sharedSimilarAuthor(MediaEntry source, MediaEntry candidate) =>
+    source.kind == MediaKind.book &&
+    candidate.kind == MediaKind.book &&
+    _similarLabel(source.bookAuthor).isNotEmpty &&
+    _similarLabel(source.bookAuthor) == _similarLabel(candidate.bookAuthor);
+
+const _genericBookSubjects = {
+  'fiction', 'ficção', 'literature', 'literatura', 'books', 'livros',
+  'nonfiction', 'non-fiction', 'general', 'geral',
+  'accessible book', 'protected daisy', 'in library',
+};
+const _genericGameGenres = {'action', 'ação', 'adventure', 'aventura'};
+
+List<String> similarBookSubjects(MediaEntry entry) => entry.genres
+    .where((value) => _similarLabel(value).isNotEmpty &&
+        !_genericBookSubjects.contains(_similarLabel(value)))
+    .toList();
+
+int _metadataSimilarityScore(MediaEntry current, MediaEntry candidate) {
+  final common = sharedSimilarGenres(current, candidate);
+  if (current.kind == MediaKind.book) {
+    final useful = common.where((name) =>
+        !_genericBookSubjects.contains(_similarLabel(name))).length;
+    return useful * 2 + (sharedSimilarAuthor(current, candidate) ? 3 : 0);
+  }
+  final useful = common.where((name) =>
+      !_genericGameGenres.contains(_similarLabel(name))).length;
+  return useful == 0 ? 0 : common.length + useful;
+}
+
+Set<String> _similarBookWorkIds(MediaEntry entry) => {
+  for (final id in [entry.id, ...entry.externalIds])
+    if (RegExp(r'^openlibrary:/works/OL[0-9]{1,12}W$').hasMatch(id)) id,
+};
+
+bool _metadataRelatedIdentity(MediaEntry candidate) =>
+    candidate.kind == MediaKind.book
+        ? _similarBookWorkIds(candidate).length == 1
+        : catalogIdentifiers(candidate).where(
+            (id) => RegExp(r'^rawg:[1-9][0-9]{0,11}$').hasMatch(id),
+          ).length == 1;
+
+List<MediaEntry> _metadataSimilarCandidates(
+  MediaEntry current,
+  Iterable<MediaEntry> candidates,
+) {
+  final currentWorkIds = _similarBookWorkIds(current);
+  final ranked = <(int, int, MediaEntry)>[];
+  for (final (index, item) in candidates.indexed) {
+    if (item.kind != current.kind ||
+        !supportsSimilarWorks(item) ||
+        item.title.trim().isEmpty ||
+        !_metadataRelatedIdentity(item) ||
+        sameCatalogWork(current, item) ||
+        _sameSimilarTitle(current, item) ||
+        currentWorkIds.intersection(_similarBookWorkIds(item)).isNotEmpty) {
+      continue;
+    }
+    final score = _metadataSimilarityScore(current, item);
+    if (score > 0) ranked.add((score, index, item));
+  }
+  ranked.sort((a, b) {
+    final score = b.$1.compareTo(a.$1);
+    return score == 0 ? a.$2.compareTo(b.$2) : score;
+  });
+  final result = <MediaEntry>[];
+  for (final row in ranked) {
+    final item = row.$3;
+    if (result.any((old) => sameCatalogWork(old, item) ||
+        _sameSimilarTitle(old, item) ||
+        _similarBookWorkIds(old).intersection(_similarBookWorkIds(item)).isNotEmpty)) {
+      continue;
+    }
+    result.add(item);
+    if (result.length == 12) break;
+  }
+  return result;
+}
+
+bool _sameSimilarTitle(MediaEntry first, MediaEntry second) =>
+    _similarLabel(first.title) == _similarLabel(second.title);
+
 /// Preserve provider order and exact identities. Repeated results and the
 /// current work (including a saved alias) are never suggested to itself.
 List<MediaEntry> similarWorkCandidates(
@@ -152,7 +257,11 @@ List<MediaEntry> similarWorkCandidates(
 ) {
   final seen = <(String, String)>{};
   final identity = similarTmdbIdentity(current);
-  if (identity == null) return const [];
+  if (identity == null) {
+    return supportsSimilarWorks(current)
+        ? _metadataSimilarCandidates(current, candidates)
+        : const [];
+  }
   final result = <MediaEntry>[];
   for (final candidate in candidates) {
     final candidateId = similarTmdbIdentity(candidate);
@@ -511,7 +620,28 @@ class Catalog {
   Future<List<MediaEntry>> similarWorks(
     MediaEntry entry, {
     String tmdb = '',
+    String rawg = '',
   }) async {
+    if (entry.kind == MediaKind.book && supportsSimilarWorks(entry)) {
+      // Do not send locally-only records or fanfic metadata to a provider.
+      final publicId = [entry.id, ...entry.externalIds].any((id) =>
+          RegExp(r'^(?:openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40})$')
+              .hasMatch(id)) ||
+          catalogIdentifiers(entry).any((id) => id.startsWith('isbn:'));
+      if (!publicId) return const [];
+      final books = await _books(() => _bookCatalog.similarMetadata(
+        subjects: similarBookSubjects(entry), author: entry.bookAuthor,
+      ));
+      return similarWorkCandidates(entry, _bookEntries(books));
+    }
+    if (entry.kind == MediaKind.game && supportsSimilarWorks(entry)) {
+      if (entry.genres.isEmpty) return const [];
+      // Reuse the already-authorized/cached RAWG popular page instead of
+      // broadening the hosted proxy's allowlist or inventing a genre filter.
+      return similarWorkCandidates(
+        entry, await popular(MediaKind.game, rawg: rawg),
+      );
+    }
     final identity = similarTmdbIdentity(entry);
     if (identity == null) return const [];
     tmdb = catalogAccessKey(tmdb);

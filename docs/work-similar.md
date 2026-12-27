@@ -21,3 +21,18 @@ Sem identificação TMDB única, nenhuma consulta é feita. Animes, jogos,
 livros e quadrinhos não recebem sugestões improvisadas neste lote.
 
 Nenhum teste usa uma chave real, rede de produção ou dados de usuário.
+
+## Ampliação
+
+A gaveta usa faixa horizontal de capas, mantendo duas linhas de motivo e o
+link Ver mais na primeira quando cabe. Livros textuais com identificador
+público conhecido consultam uma página da busca Open Library por assunto
+específico ou nome de autor; o filtro local exige coincidência real dos
+metadados. Não consulta fanfics, quadrinhos ou registros locais sem identificador.
+Jogos usam o catálogo popular RAWG já autorizado, uma página, somente com
+sobreposição de gêneros suficientemente específica; podem não retornar sugestões.
+Nenhuma atribuição de recomendação oficial é feita a essas duas fontes, e nomes
+de autores iguais não são prova de identidade. Não altera o proxy hospedado,
+rotas, chaves ou permissões.
+
+[Open Library Search API](https://openlibrary.org/dev/docs/api/search)

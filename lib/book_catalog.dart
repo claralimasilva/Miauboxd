@@ -232,6 +232,40 @@ class BookCatalog {
     }, cacheEmpty: true);
   }
 
+  /// One existing public Open Library search. The caller checks actual
+  /// overlap, so search engine ranking is never presented as a recommendation.
+  Future<List<BookEdition>> similarMetadata({
+    required List<String> subjects,
+    required String author,
+  }) {
+    String? safePhrase(String value) {
+      final text = value.trim();
+      if (text.isEmpty || text.length > 80 ||
+          text.contains(RegExp(r'[\x00-\x1f\x7f"\\]'))) return null;
+      return text;
+    }
+    final terms = <String>{
+      for (final name in subjects)
+        if (safePhrase(name) case final subject?) 'subject:"$subject"',
+    }.take(2).toList();
+    if (safePhrase(author) case final name?) terms.add('author:"$name"');
+    if (terms.isEmpty) return Future.value(const []);
+    final query = terms.join(' OR ');
+    return _cached('similar:$query', () async {
+      final data = await _json(Uri.https('openlibrary.org', '/search.json', {
+        'q': query,
+        'lang': 'pt',
+        'limit': '20',
+        'fields': 'key,title,author_name,cover_i,first_publish_year,editions,editions.title,editions.language,subject',
+      }));
+      if (data == null || data['docs'] is! List) {
+        throw http.ClientException('Catálogo de livros indisponível');
+      }
+      return _list(data['docs']).take(20).map(_openWork)
+          .whereType<BookEdition>().toList();
+    }, cacheEmpty: true);
+  }
+
   Future<List<BookEdition>> search(String query) {
     final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (value.isEmpty || value.length > 160) return Future.value(const []);
