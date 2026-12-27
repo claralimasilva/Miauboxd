@@ -1085,6 +1085,21 @@ class _EntryDialogState extends State<EntryDialog> {
                       readEntry: () => currentEntry,
                       onMissingWork: widget.onMissingCommunityWork,
                     ),
+                  if (!entry.isSoftware)
+                    ListTile(
+                      leading: const Icon(Icons.rate_review_outlined),
+                      title: const Text('Avaliações da crítica'),
+                      enabled: !_adding,
+                      onTap: _adding
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => ExternalCritiquesPage(
+                                  work: MediaEntry.fromJson(entry.toJson()),
+                                ),
+                              ),
+                            ),
+                    ),
                   if (widget.prefs != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2053,6 +2068,13 @@ class _EntryDialogState extends State<EntryDialog> {
                       onFavoriteChanged: widget.onHiddenChanged,
                       onOpenWork: widget.onOpenArtistWork,
                       onAddToCollection: widget.onAddArtistCollection,
+                    ),
+                  if (currentEntry != null &&
+                      similarTmdbIdentity(currentEntry!) != null)
+                    WorkSimilarPanel(
+                      key: ValueKey('similar:${currentEntry!.id}'),
+                      entry: currentEntry!,
+                      onOpenWork: widget.onOpenArtistWork,
                     ),
                 ],
               ),

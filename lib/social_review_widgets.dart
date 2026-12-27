@@ -25,8 +25,6 @@ import 'social_attachment_picker.dart';
 import 'social_media_client.dart';
 import 'social_media_widgets.dart';
 import 'social_giphy.dart';
-import 'external_reviews.dart';
-import 'external_reviews_panel.dart';
 
 typedef SaveOwnReview = Future<bool> Function(
   BuildContext context,
@@ -361,7 +359,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
     value: 1,
   );
   double _slideDirection = 1;
-  static const _visualTabOrder = [0, 3, 1, 2];
+  static const _visualTabOrder = [0, 2, 1];
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _service = SocialReviews(_cloud);
@@ -389,35 +387,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   double? _average;
   int _count = 0;
   bool _hasData = false;
-  late int _tab = widget.initialComment.isNotEmpty ? 3 : 0;
+  late int _tab = widget.initialComment.isNotEmpty ? 2 : 0;
   bool get _hasEpisodeComments => widget.episode > 0 && widget.work.episodic;
   late bool _commentsVisited = widget.initialComment.isNotEmpty;
   bool _initialCommentConsumed = false;
   final _episodeCommentScroll = ScrollController();
   var _commentsKey = GlobalKey<CommunityPostsPanelState>();
   bool _postsVisited = false, _switching = false;
-  bool _criticsVisited = false;
-  ExternalReviewData? _externalData;
-  bool _externalChecked = false;
-
-  Future<void> _checkExternal() async {
-    if (_externalChecked || widget.episode != 0 || widget.work.isSoftware) {
-      return;
-    }
-    _externalChecked = true;
-    try {
-      final data = await _externalReviews.read(
-        widget.work,
-        episode: widget.episode,
-      );
-      if (mounted) setState(() => _externalData = data);
-    } catch (_) {
-      // A failed probe is not evidence of an available external review.
-    }
-  }
-
-  final _criticsKey = GlobalKey<ExternalReviewsPanelState>();
-  late final _externalReviews = ExternalReviews(_client);
   int _permissionRevision = SocialConnections.revision;
   final _commentScroll = ScrollController();
   final _postScroll = ScrollController();
@@ -856,7 +832,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   }
 
   Future<void> _refreshComments() async {
-    if (_switching || _tab != 3) return;
+    if (_switching || _tab != 2) return;
     await _commentsKey.currentState?.refresh();
   }
 
@@ -888,8 +864,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
           _postsVisited = false;
         }
         if (tab == 1) _postsVisited = true;
-        if (tab == 2) _criticsVisited = true;
-        if (tab == 3) _commentsVisited = true;
+        if (tab == 2) _commentsVisited = true;
       });
       if (!MediaQuery.disableAnimationsOf(context)) {
         _tabAnimation.forward(from: 0);
@@ -938,7 +913,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
     super.initState();
     _load(
       flush: widget.onMissingWork != null && !widget.focusReview,
-      sessionOnly: widget.focusReview || _tab == 3,
+      sessionOnly: widget.focusReview || _tab == 2,
     );
   }
 
@@ -980,7 +955,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
           _user = user;
           _permissionRevision = SocialConnections.revision;
         });
-        if (!widget.focusReview) unawaited(_checkExternal());
       }
       if (sessionOnly) return;
       if (flush && widget.onMissingWork != null) {
@@ -1190,11 +1164,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                 ? _refreshReviews
                 : _tab == 1
                 ? _refreshPosts
-                : _tab == 3
-                ? _refreshComments
-                : () async {
-                    await _criticsKey.currentState?.refresh();
-                  },
+                : _refreshComments,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -1219,7 +1189,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 4),
-                      if (_tab != 2 && _error == null && _hasData)
+                      if (_error == null && _hasData)
                         if (_average == null)
                           const Text('Ainda sem avaliações')
                         else ...[
@@ -1231,14 +1201,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                             size: 22,
                           ),
                         ]
-                      else if (_tab != 2 && _error != null && _user != null)
+                      else if (_error != null && _user != null)
                         const Text('Nota geral indisponível'),
                       if (_user != null) ...[
                         const SizedBox(height: 8),
                         _CommunityTabs(
                           selected: _tab,
                           onSelect: _selectTab,
-                          showCritics: _externalData?.hasContent == true,
                           showComments: _hasEpisodeComments,
                         ),
                       ],
@@ -1361,18 +1330,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                           ),
                           ExcludeFocus(
                             excluding: _tab != 2,
-                            child: _user != null && _criticsVisited
-                                ? ExternalReviewsPanel(
-                                    key: _criticsKey,
-                                    work: widget.work,
-                                    episode: widget.episode,
-                                    service: _externalReviews,
-                                    initialData: _externalData,
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          ExcludeFocus(
-                            excluding: _tab != 3,
                             child: RefreshIndicator(
                               onRefresh: _refreshComments,
                               child: SingleChildScrollView(
@@ -1443,11 +1400,9 @@ class _CommunityTabs extends StatelessWidget {
   const _CommunityTabs({
     required this.selected,
     required this.onSelect,
-    required this.showCritics,
     required this.showComments,
   });
   final bool showComments;
-  final bool showCritics;
   final int selected;
   final Future<void> Function(int) onSelect;
   @override
@@ -1462,9 +1417,8 @@ class _CommunityTabs extends StatelessWidget {
           children: [
             for (final (i, label) in [
               (0, 'Resenhas'),
-              if (showComments) (3, 'Comentários'),
+              if (showComments) (2, 'Comentários'),
               (1, 'Publicações'),
-              if (showCritics) (2, 'Críticos'),
             ]) ...[
               if (i != 0)
                 VerticalDivider(
