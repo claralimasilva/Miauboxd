@@ -1,0 +1,160 @@
+// Separate QA app: opens one EPUB the person picks, in the isolated reader.
+// The book stays in memory; there is no account, library, storage or network.
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'epub_viewport_book.dart';
+import 'epub_viewport_page.dart';
+import 'local_epub.dart';
+
+void main() => runApp(const FileReaderApp());
+
+class FileReaderApp extends StatelessWidget {
+  const FileReaderApp({super.key, this.viewForTesting});
+
+  final Widget Function(ValueChanged<int> created)? viewForTesting;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Miau EPUB QA',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: const Color(0xffc65386)),
+    darkTheme: ThemeData(
+      brightness: Brightness.dark,
+      colorSchemeSeed: const Color(0xffc65386),
+    ),
+    home: _Home(viewForTesting),
+  );
+}
+
+class _Home extends StatefulWidget {
+  const _Home(this.viewForTesting);
+
+  final Widget Function(ValueChanged<int> created)? viewForTesting;
+
+  @override
+  State<_Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<_Home> {
+  static const _files = MethodChannel('com.clara.miauboxd/epub_local_file');
+  EpubViewportChoices _choices = defaultEpubViewportChoices;
+  bool _opening = false;
+  String _notice = '';
+
+  Future<void> _pick() async {
+    if (_opening) return;
+    setState(() {
+      _opening = true;
+      _notice = '';
+    });
+    var notice = '';
+    try {
+      notice = await _open();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _opening = false;
+          _notice = notice;
+        });
+      }
+    }
+  }
+
+  /// Returns what to tell the person, or nothing.
+  Future<String> _open() async {
+    final Uint8List? bytes;
+    try {
+      bytes = await _files.invokeMethod<Uint8List>('pick');
+    } on PlatformException catch (error) {
+      _log('recusado ${error.code}');
+      return switch (error.code) {
+        'grande' => 'O arquivo passa de 32 MiB.',
+        'memoria' => 'Não há memória livre para abrir este arquivo.',
+        'seletor' => 'Este aparelho não tem um seletor de arquivos.',
+        _ => 'Não foi possível ler o arquivo.',
+      };
+    }
+    if (bytes == null) {
+      _log('cancelado');
+      return '';
+    }
+    final EpubViewportBook book;
+    try {
+      book = EpubViewportBook(await compute(LocalEpub.parseForViewport, bytes));
+    } on FormatException catch (error) {
+      _log('recusado formato');
+      return error.message;
+    } catch (_) {
+      _log('recusado formato');
+      return 'Não foi possível abrir este EPUB.';
+    }
+    if (!mounted) return '';
+    var ready = false;
+    final shown = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EpubViewportPage(
+          title: book.book.title,
+          book: book,
+          choices: _choices,
+          volumeKeysAvailable: true,
+          onChoices: (choices) => _choices = choices,
+          onPlace: (_) {
+            if (!ready) _log('aberto');
+            ready = true;
+          },
+          viewForTesting: widget.viewForTesting,
+        ),
+      ),
+    );
+    if (shown != false) {
+      _log('fechado');
+      return '';
+    }
+    _log('falhou');
+    return 'O leitor não abriu. Atualize o Android System WebView e tente '
+        'de novo.';
+  }
+
+  // Fixed words only: never a file name, title, text or position.
+  void _log(String what) => debugPrint('viewportarquivo $what');
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Expanded(
+              child: SingleChildScrollView(
+                child: Text(
+                  'App de teste. O livro escolhido fica só na memória e some '
+                  'ao fechar: nada é copiado, enviado ou salvo.',
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _opening ? null : _pick,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(_opening ? 'Abrindo…' : 'Escolher EPUB'),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Semantics(liveRegion: true, child: Text(_notice)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

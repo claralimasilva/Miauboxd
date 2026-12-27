@@ -84,10 +84,35 @@ nativo usa uma porta de mensagens, sem objeto Java exposto.
 
 O workflow `epub-viewport-prototype.yml` roda tudo em máquinas descartáveis:
 Chromium e emuladores Android 14 e 16, com um app separado
-(`com.clara.miauboxd.viewportqa`) e um livro sintético. Nenhum APK é publicado.
+(`com.clara.miauboxd.viewportqa`) e um livro sintético. Nenhum APK entra em release.
 O emulador roda em modo avião: com rede, o Play Services baixa módulos, reinicia
 e o Android encerra junto o app de teste.
 Depois de editar `assets/epub_viewport/`, rode `node tools/epub_viewport_reader/seal.mjs`.
+
+## APK para testar com um livro próprio
+
+`stage.py DESTINO --arquivo` monta outro app separado, "Miau EPUB QA"
+(`com.clara.miauboxd.viewportarquivo`). Ele convive com o Miauboxd instalado e
+não lê nada dele.
+
+- O livro vem do seletor do Android (`ACTION_OPEN_DOCUMENT`), só de arquivos do
+  aparelho. O app lê até 32 MiB direto para a memória, seja qual for o tamanho
+  declarado. Não há cópia nem permissão guardada: fechou, precisa escolher de novo.
+- Passa pelo mesmo `LocalEpub.parseForViewport`, com os mesmos limites de ZIP,
+  fontes e CSP, e pela mesma tela.
+- Sem permissão de rede, conta, banco ou KOSync. O log só tem palavras fixas
+  (`aberto`, `recusado grande`), nunca nome, título ou texto do livro.
+- A depuração do WebView fica desligada. O app do livro sintético continua com
+  ela, porque o roteiro do emulador precisa.
+- Posição não é guardada: cada abertura começa do início. A aparência dura até
+  fechar o app.
+
+O CI guarda o APK por 7 dias no artefato `miau-epub-qa-apk`, com o SHA-256, e
+testa nos emuladores esse mesmo arquivo. A chave é a de depuração da máquina do
+CI, diferente a cada execução: para trocar de versão, é preciso desinstalar.
+
+As imagens de teste do Android deixam todo WebView aberto à depuração, qualquer
+que seja o pedido do app. Que ela está fechada só se confirma em aparelho comum.
 
 ## Limitações
 

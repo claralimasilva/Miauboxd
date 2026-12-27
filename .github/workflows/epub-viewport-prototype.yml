@@ -1,6 +1,7 @@
 name: EPUB viewport prototype
-# Checks the isolated reader only. Nothing here is published: the evidence
-# holds images of a synthetic book, never an APK.
+# Checks the isolated reader only. Nothing here is released: the evidence holds
+# images of a synthetic book. The one APK kept, for a few days, is the separate
+# test app that opens a picked file; it has no network and no real key.
 on:
   workflow_dispatch:
   pull_request:
@@ -38,6 +39,7 @@ jobs:
           for name in f huge; do
             dart run $LAB/test/export_messages.dart "$RUNNER_TEMP/book/$name.epub" "$RUNNER_TEMP/book/$name.json"
           done
+          python3 $LAB/fixtures/make_file_cases.py "$RUNNER_TEMP/book/f.epub" "$RUNNER_TEMP/book/casos"
       - uses: actions/upload-artifact@v4
         with: {name: viewport-synthetic-book, path: '${{ runner.temp }}/book', retention-days: 3}
   chromium:
@@ -57,10 +59,43 @@ jobs:
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright-core" install --with-deps chromium
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" BOOK="$RUNNER_TEMP/book/f.json" \
             HUGE="$RUNNER_TEMP/book/huge.json" node --test --test-reporter=spec $LAB/test/viewport.test.cjs
-  android:
-    needs: messages
+  arquivo:
+    name: APK for picked files
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: '3.50.3', cache: true}
+      - name: Test and build
+        run: |
+          python3 $LAB/stage.py "$RUNNER_TEMP/arquivo" --arquivo
+          cd "$RUNNER_TEMP/arquivo"
+          flutter pub get
+          flutter test
+          flutter build apk --release --target-platform android-arm64,android-x64
+      - name: Check the finished APK
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/arquivo/build/app/outputs/flutter-apk/app-release.apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -q "^package: name='com.clara.miauboxd.viewportarquivo'" "$RUNNER_TEMP/badging.txt"
+          "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/permissions.txt"
+          if grep -q 'android\.permission\.' "$RUNNER_TEMP/permissions.txt"; then echo '::error::Unexpected permission'; exit 1; fi
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/badging.txt"; then echo '::error::Debuggable APK'; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp "$apk" "$RUNNER_TEMP/apk/miau-epub-qa.apk"
+          cd "$RUNNER_TEMP/apk" && sha256sum miau-epub-qa.apk | tee miau-epub-qa.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with: {name: miau-epub-qa-apk, path: '${{ runner.temp }}/apk', retention-days: 7}
+  android:
+    needs: [messages, arquivo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +111,8 @@ jobs:
         with: {flutter-version: '3.50.3', cache: true}
       - uses: actions/download-artifact@v4
         with: {name: viewport-synthetic-book, path: '${{ runner.temp }}/book'}
+      - uses: actions/download-artifact@v4
+        with: {name: miau-epub-qa-apk, path: '${{ runner.temp }}/apk'}
       - name: Build the separate QA app
         run: |
           python3 $LAB/stage.py "$RUNNER_TEMP/viewportqa" "$RUNNER_TEMP/book/f.epub"
@@ -123,9 +160,14 @@ jobs:
           adb install "$RUNNER_TEMP/viewportqa/build/app/outputs/flutter-apk/app-release.apk"
           status=0
           BOOK="$RUNNER_TEMP/book/f.json" ADB_OUT="$RUNNER_TEMP/evidence" timeout 900 node $LAB/test/android.cjs || status=$?
+          grep viewportqa <(adb logcat -d) | grep flutter || true
+          adb logcat -d > "$RUNNER_TEMP/evidence/logcat-sintetico.txt" || true
+          # The same file that people would install, through the real picker.
+          (cd "$RUNNER_TEMP/apk" && sha256sum -c miau-epub-qa.apk.sha256)
+          adb install "$RUNNER_TEMP/apk/miau-epub-qa.apk"
+          CASES="$RUNNER_TEMP/book/casos" ADB_OUT="$RUNNER_TEMP/evidence" timeout 600 node $LAB/test/android_arquivo.cjs || status=$?
           adb exec-out screencap -p > "$RUNNER_TEMP/evidence/fim.png" || true
           adb logcat -d > "$RUNNER_TEMP/evidence/logcat.txt" || true
-          grep viewportqa "$RUNNER_TEMP/evidence/logcat.txt" | grep flutter || true
           exit $status
       - uses: actions/upload-artifact@v4
         if: always()

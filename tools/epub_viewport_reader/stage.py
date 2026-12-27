@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Create the separate QA project: stage.py DESTINATION BOOK.epub
+"""Create a separate QA project.
 
-It copies only the parser, the isolated reader and a synthetic book. There is no
-production module, credential, permission or signing key in the result.
+    stage.py DESTINATION BOOK.epub    one synthetic book, open to DevTools
+    stage.py DESTINATION --arquivo    opens a file the person picks
+
+Both copy only the parser and the isolated reader. There is no production
+module, credential, permission or signing key in the result. The second one
+never enables WebView debugging, because it may hold somebody's own book.
 """
 import shutil
 import subprocess
@@ -11,7 +15,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PACKAGE = 'com.clara.miauboxd.viewportqa'
+TEMPLATE_PACKAGE = 'com.clara.miauboxd.viewportqa'
+INSPECT = 'WebView.setWebContentsDebuggingEnabled(true)'
 LIB = ('epub_viewport_book', 'epub_viewport_reader', 'epub_viewport_page',
        'miau_spacing', 'local_epub', 'epub_kosync_anchor', 'ao3_import_metadata',
        'epub_embedded_font', 'epub_renderer_snapshot', 'local_book_css')
@@ -55,34 +60,75 @@ MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/androi
 '''
 
 
+# A library must not be able to bring the permission back in the merge.
+NO_NETWORK = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+'''
+
+
+def swap(text, old, new):
+    if text.count(old) != 1:
+        raise SystemExit(f'Expected exactly one: {old}')
+    return text.replace(old, new)
+
+
+def file_manifest():
+    text = swap(MANIFEST, MANIFEST.split('\n', 1)[0] + '\n', NO_NETWORK)
+    text = swap(text, 'Miau Viewport QA', 'Miau EPUB QA')
+    text = swap(text, '.MainActivity', '.FileActivity')
+    # A 32 MiB book is held twice while it crosses to Flutter.
+    return swap(text, 'android:allowBackup="false"', 'android:allowBackup="false" android:largeHeap="true"')
+
+
 def main():
-    out, book = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    own_file = sys.argv[2] == '--arquivo'
+    name = 'viewportarquivo' if own_file else 'viewportqa'
+    package = f'com.clara.miauboxd.{name}'
+    out = Path(sys.argv[1]).resolve()
     if out.exists() or ROOT in out.parents:
         raise SystemExit('Use a new directory outside the repository')
     subprocess.run(['flutter', 'create', '--no-pub', '--platforms=android', '--org',
-                    'com.clara.miauboxd', '--project-name', 'viewportqa', str(out)], check=True)
+                    'com.clara.miauboxd', '--project-name', name, str(out)], check=True)
     shutil.rmtree(out / 'test')
-    (out / 'pubspec.yaml').write_text(PUBSPEC)
-    for name in LIB:
-        shutil.copy(ROOT / f'lib/{name}.dart', out / f'lib/{name}.dart')
-    shutil.copy(HERE / 'app/main.dart.in', out / 'lib/main.dart')
+    pubspec = PUBSPEC
+    if own_file:
+        pubspec = swap(pubspec, 'name: viewportqa', f'name: {name}')
+        pubspec = swap(pubspec, '    - assets/livro.epub\n', '')
+        pubspec = swap(pubspec, 'flutter:\n  uses-', 'dev_dependencies:\n  flutter_test:\n    sdk: flutter\nflutter:\n  uses-')
+    (out / 'pubspec.yaml').write_text(pubspec)
+    for module in LIB:
+        shutil.copy(ROOT / f'lib/{module}.dart', out / f'lib/{module}.dart')
+    shutil.copy(HERE / ('arquivo' if own_file else 'app') / 'main.dart.in', out / 'lib/main.dart')
     shutil.copytree(ROOT / 'assets/epub_viewport', out / 'assets/epub_viewport')
     session = out / 'web/epub_font_session'
     session.mkdir(parents=True)
     shutil.copy(ROOT / 'web/epub_font_session/transient_font_session.mjs', session)
-    shutil.copy(book, out / 'assets/livro.epub')
     source = out / 'android/app/src'
-    kotlin = source / 'main/kotlin' / PACKAGE.replace('.', '/')
+    kotlin = source / 'main/kotlin' / package.replace('.', '/')
     if not (kotlin / 'MainActivity.kt').exists():
         raise SystemExit('Unexpected Flutter Android template')
-    shutil.copy(HERE / 'app/MainActivity.kt.in', kotlin / 'MainActivity.kt')
-    gate = (ROOT / 'android-res/kotlin/ReaderVolumeKeyGate.kt').read_text()
-    (kotlin / 'ReaderVolumeKeyGate.kt').write_text(
-        gate.replace('package com.clara.miauboxd\n', f'package {PACKAGE}\n', 1))
-    view = (ROOT / 'android-res/kotlin/EpubViewportView.kt').read_text()
-    (kotlin / 'EpubViewportView.kt').write_text(
-        view.replace('package com.clara.miauboxd\n', f'package {PACKAGE}\n', 1))
-    (source / 'main/AndroidManifest.xml').write_text(MANIFEST)
+
+    def native(path, old=TEMPLATE_PACKAGE):
+        return swap(path.read_text(), f'package {old}', f'package {package}')
+
+    activity = native(HERE / 'app/MainActivity.kt.in')
+    if own_file:
+        activity = swap(activity, INSPECT, INSPECT.replace('true', 'false'))
+        (kotlin / 'FileActivity.kt').write_text(native(HERE / 'arquivo/FileActivity.kt.in'))
+        java = source / 'main/java' / package.replace('.', '/')
+        java.mkdir(parents=True)
+        (java / 'BoundedBook.java').write_text(native(HERE / 'arquivo/BoundedBook.java'))
+        (out / 'test').mkdir()
+        shutil.copy(HERE / 'arquivo/arquivo_test.dart.in', out / 'test/arquivo_test.dart')
+    else:
+        shutil.copy(Path(sys.argv[2]).resolve(), out / 'assets/livro.epub')
+    (kotlin / 'MainActivity.kt').write_text(activity)
+    for shared in ('ReaderVolumeKeyGate', 'EpubViewportView'):
+        (kotlin / f'{shared}.kt').write_text(
+            native(ROOT / f'android-res/kotlin/{shared}.kt', 'com.clara.miauboxd'))
+    (source / 'main/AndroidManifest.xml').write_text(file_manifest() if own_file else MANIFEST)
     # The template asks for INTERNET in these two; no variant may have it.
     for flavor in ('debug', 'profile'):
         (source / flavor / 'AndroidManifest.xml').unlink(missing_ok=True)

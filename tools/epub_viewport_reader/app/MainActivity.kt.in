@@ -7,7 +7,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+open class MainActivity : FlutterActivity() {
     // The QA Activity uses the existing, independently tested pure gate.
     // This channel is deliberately absent from the official Activity.
     private val volumeGate = ReaderVolumeKeyGate()
@@ -83,8 +83,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The emulator script reads the page through DevTools. This app only
-        // ever holds the synthetic book.
+        // The emulator script reads the synthetic book through DevTools. For
+        // the app that opens picked files, stage.py turns this into false.
         WebView.setWebContentsDebuggingEnabled(true)
     }
 

@@ -1,0 +1,109 @@
+package com.clara.miauboxd.viewportqa
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.DocumentsContract
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+
+/**
+ * Lets the person pick one EPUB and hands its bytes to the reader. Nothing is
+ * written, the access is not kept, and neither name nor address leaves here.
+ */
+class FileActivity : MainActivity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private var books: MethodChannel? = null
+    private var waiting: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        books = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/epub_local_file")
+        books?.setMethodCallHandler { call, result ->
+            when {
+                call.method != "pick" -> result.notImplemented()
+                waiting != null -> result.error("ocupado", null, null)
+                else -> {
+                    waiting = result
+                    try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(request(), PICK)
+                    } catch (_: ActivityNotFoundException) {
+                        answer { it.error("seletor", null, null) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun request() = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("*/*")
+        // Some file managers do not know the EPUB type; the parser decides.
+        .putExtra(
+            Intent.EXTRA_MIME_TYPES,
+            arrayOf("application/epub+zip", "application/zip", "application/octet-stream"),
+        )
+        .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        .putExtra(
+            DocumentsContract.EXTRA_INITIAL_URI,
+            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"),
+        )
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val uri = data?.data
+        when {
+            waiting == null -> return
+            resultCode != RESULT_OK || uri == null -> answer { it.success(null) }
+            uri.scheme != "content" -> answer { it.error("leitura", null, null) }
+            else -> worker.execute { read(uri) }
+        }
+    }
+
+    private fun read(uri: Uri) {
+        val reply: (MethodChannel.Result) -> Unit = try {
+            val stream = contentResolver.openInputStream(uri) ?: throw java.io.IOException()
+            val bytes = stream.use { BoundedBook.read(it, BoundedBook.LIMIT) };
+            { it.success(bytes) }
+        } catch (_: BoundedBook.TooLarge) {
+            { it.error("grande", null, null) }
+        } catch (_: OutOfMemoryError) {
+            { it.error("memoria", null, null) }
+        } catch (_: Exception) {
+            { it.error("leitura", null, null) }
+        }
+        main.post { answer(reply) }
+    }
+
+    private fun answer(reply: (MethodChannel.Result) -> Unit) {
+        val result = waiting ?: return
+        waiting = null
+        reply(result)
+    }
+
+    override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        books?.setMethodCallHandler(null)
+        books = null
+        waiting = null
+        super.cleanUpFlutterEngine(engine)
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val PICK = 4107
+    }
+}
