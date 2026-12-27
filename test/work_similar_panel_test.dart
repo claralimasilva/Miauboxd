@@ -10,13 +10,18 @@ import 'package:miauboxd/catalog.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/work_similar_panel.dart';
 
-MediaEntry _film(String id, String title, {List<String> aliases = const []}) =>
-    MediaEntry(
-      id: id,
-      title: title,
-      kind: MediaKind.film,
-      externalIds: aliases,
-    );
+MediaEntry _film(
+  String id,
+  String title, {
+  List<String> aliases = const [],
+  List<String> genres = const [],
+}) => MediaEntry(
+  id: id,
+  title: title,
+  kind: MediaKind.film,
+  externalIds: aliases,
+  genres: genres,
+);
 
 void main() {
   test(
@@ -158,6 +163,245 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('similar-work:tmdb:movie:7')));
       await tester.pumpAndSettle();
       expect(opened.single, same(match));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'similar drawer reveals itself in the parent vertical scroll, never a new list',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(320, 480);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final scroll = ScrollController(initialScrollOffset: 250);
+      addTearDown(scroll.dispose);
+      final current = _film(
+        'tmdb:movie:42',
+        'Atual',
+        genres: [
+          ' Suspense ',
+          'Drama',
+          'Mistério',
+          'Aventura',
+          'Comédia',
+          'Romance',
+        ],
+      );
+      final candidates = [
+        for (var i = 1; i <= 12; i++)
+          _film(
+            'tmdb:movie:$i',
+            'Obra $i',
+            genres: i == 1
+                ? [
+                    'suspense',
+                    'Drama',
+                    'Mistério',
+                    'Aventura',
+                    'Comédia',
+                    'Romance',
+                    'Suspense',
+                  ]
+                : i == 3
+                ? const ['Drama']
+                : const ['Fantasia'],
+          ),
+      ];
+      var calls = 0;
+      final opened = <MediaEntry>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: scroll,
+              child: Column(
+                children: [
+                  const SizedBox(height: 470),
+                  WorkSimilarPanel(
+                    entry: current,
+                    loadSimilar: (_) async {
+                      calls++;
+                      return candidates;
+                    },
+                    onOpenWork: (entry) async => opened.add(entry),
+                  ),
+                  const SizedBox(height: 400),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(calls, 0);
+      final header = find.text('Obras similares');
+      final previous = tester.getTopLeft(header).dy;
+      expect(previous, greaterThan(100));
+      await tester.tap(find.text('Ver similares'));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(scroll.offset, greaterThan(250));
+      expect(tester.getTopLeft(header).dy, lessThan(previous));
+      expect(find.byType(Scrollable), findsOneWidget);
+      expect(
+        tester.widget<Scrollable>(find.byType(Scrollable)).axisDirection,
+        AxisDirection.down,
+      );
+      final first = find.byKey(const ValueKey('similar-work:tmdb:movie:1'));
+      final second = find.byKey(const ValueKey('similar-work:tmdb:movie:2'));
+      final fourth = find.byKey(const ValueKey('similar-work:tmdb:movie:4'));
+      final last = find.byKey(const ValueKey('similar-work:tmdb:movie:12'));
+      expect(tester.getTopLeft(second).dy, tester.getTopLeft(first).dy);
+      expect(
+        tester.getTopLeft(second).dx,
+        greaterThan(tester.getTopLeft(first).dx),
+      );
+      expect(
+        tester.getTopLeft(fourth).dy,
+        greaterThan(tester.getTopLeft(first).dy),
+      );
+      expect(tester.getTopLeft(fourth).dx, tester.getTopLeft(first).dx);
+      expect(tester.getSize(first).aspectRatio, closeTo(2 / 3, .01));
+      final shortSummary = find.text('Em comum: Drama');
+      expect(shortSummary, findsOneWidget);
+      final shortText = tester.widget<Text>(shortSummary);
+      final summaryContext = tester.element(shortSummary);
+      // The test font can be wider than a device font. At 101 dp per card,
+      // even the short phrase can exceed two lines. Assert the branch using
+      // the actual width and text metrics, not a guessed character count.
+      final shortPainter = TextPainter(
+        text: TextSpan(text: shortText.data, style: shortText.style),
+        textDirection: Directionality.of(summaryContext),
+        textScaler: MediaQuery.textScalerOf(summaryContext),
+        maxLines: 2,
+        ellipsis: '…',
+      )..layout(maxWidth: tester.getSize(first).width);
+      final shortOverflow = shortPainter.didExceedMaxLines;
+      shortPainter.dispose();
+      expect(shortText.maxLines, shortOverflow ? 1 : 2);
+      expect(
+        find.byKey(const ValueKey('similar-reason:tmdb:movie:3')),
+        shortOverflow ? findsOneWidget : findsNothing,
+      );
+      final longSummary = find.text(
+        'Em comum: suspense, Drama, Mistério, Aventura, Comédia, Romance',
+      );
+      expect(tester.widget<Text>(longSummary).maxLines, 1);
+      expect(tester.getSize(first), tester.getSize(second));
+      final firstReason = find.byKey(
+        const ValueKey('similar-reason:tmdb:movie:1'),
+      );
+      final secondReason = find.byKey(
+        const ValueKey('similar-reason:tmdb:movie:2'),
+      );
+      Future<void> openReason(Finder reason) async {
+        expect(reason, findsOneWidget);
+        // The entire Wrap is built, but a reason below a cover can still
+        // be outside the enclosing work-page viewport. Reveal its actual
+        // button before requiring a successful hit test.
+        final link = find.descendant(
+          of: reason,
+          matching: find.text('Ver mais'),
+        );
+        expect(link, findsOneWidget);
+        await Scrollable.ensureVisible(tester.element(link), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(link.hitTestable(), findsOneWidget);
+        await tester.tap(link.hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await openReason(firstReason);
+      expect(find.text('Por que é similar?'), findsOneWidget);
+      expect(
+        find.text(
+          'Gêneros em comum: suspense, Drama, Mistério, Aventura, Comédia, Romance.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('não informa o motivo específico'),
+        findsOneWidget,
+      );
+      expect(opened, isEmpty);
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      await openReason(secondReason);
+      expect(
+        find.textContaining('não informa o motivo específico'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Gêneros em comum:'), findsNothing);
+      expect(opened, isEmpty);
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsNothing);
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      await tester.tap(last.hitTestable());
+      await tester.pumpAndSettle();
+      expect(opened.single, same(candidates.last));
+      expect(calls, 1);
+      await tester.ensureVisible(header);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ocultar similares'));
+      await tester.pumpAndSettle();
+      expect(first, findsNothing);
+      await tester.tap(find.text('Ver similares'));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(first, findsOneWidget);
+      // A wider viewport proves the short-summary branch independently of
+      // whether it fitted with the narrow test font. Still no new lookup.
+      tester.view.physicalSize = const Size(560, 480);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(shortSummary).maxLines, 2);
+      expect(
+        find.byKey(const ValueKey('similar-reason:tmdb:movie:3')),
+        findsNothing,
+      );
+      expect(firstReason, findsOneWidget);
+      expect(secondReason, findsOneWidget);
+      expect(tester.widget<Text>(longSummary).maxLines, 1);
+      expect(calls, 1);
+
+      // Accessibility text uses two columns, still within the same outer
+      // vertical scroll and the same cached result set.
+      tester.view.physicalSize = const Size(320, 480);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await tester.pumpAndSettle();
+      final third = find.byKey(const ValueKey('similar-work:tmdb:movie:3'));
+      expect(tester.getTopLeft(second).dy, tester.getTopLeft(first).dy);
+      expect(
+        tester.getTopLeft(third).dy,
+        greaterThan(tester.getTopLeft(first).dy),
+      );
+      expect(find.byType(Scrollable), findsOneWidget);
+      expect(calls, 1);
+      expect(tester.takeException(), isNull);
+
+      // The header itself must wrap and remain operable at 320 dp / 2×,
+      // not push the control beyond the right edge of the viewport.
+      final hide = find.text('Ocultar similares');
+      await tester.ensureVisible(hide);
+      await tester.pumpAndSettle();
+      expect(hide.hitTestable(), findsOneWidget);
+      final hideBounds = tester.getRect(hide);
+      expect(hideBounds.left, greaterThanOrEqualTo(0));
+      expect(hideBounds.right, lessThanOrEqualTo(320));
+      await tester.tap(hide.hitTestable());
+      await tester.pumpAndSettle();
+      expect(first, findsNothing);
+      final show = find.text('Ver similares');
+      await tester.ensureVisible(show);
+      await tester.pumpAndSettle();
+      expect(show.hitTestable(), findsOneWidget);
+      await tester.tap(show.hitTestable());
+      await tester.pumpAndSettle();
+      expect(first, findsOneWidget);
+      expect(calls, 1);
       expect(tester.takeException(), isNull);
     },
   );

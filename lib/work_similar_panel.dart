@@ -8,8 +8,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'catalog.dart';
-import 'catalog_screen.dart' show MediaPoster, storage;
+import 'catalog_screen.dart'
+    show DiscoverPosterCard, discoverCardSpacing, storage;
 import 'library.dart';
+
+/// Exact overlap of existing genre metadata, not a claim about TMDB's own
+/// recommendation algorithm. No additional lookup or inferred genre.
+List<String> sharedSimilarGenres(MediaEntry source, MediaEntry candidate) {
+  final known = {
+    for (final genre in source.genres)
+      if (genre.trim().isNotEmpty) genre.trim().toLowerCase(),
+  };
+  final seen = <String>{};
+  return [
+    for (final genre in candidate.genres)
+      if (known.contains(genre.trim().toLowerCase()) &&
+          seen.add(genre.trim().toLowerCase()))
+        genre.trim(),
+  ];
+}
 
 /// A collapsed, lazy drawer. The existing catalog cache and quota rules apply.
 class WorkSimilarPanel extends StatefulWidget {
@@ -30,6 +47,8 @@ class WorkSimilarPanel extends StatefulWidget {
 
 class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   bool _expanded = false;
+  final _headerKey = GlobalKey();
+  int _scrollTicket = 0;
   Future<List<MediaEntry>>? _pending;
   ApiCacheClient? _client;
   int _generation = 0;
@@ -42,6 +61,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
         similarTmdbIdentity(oldWidget.entry) !=
             similarTmdbIdentity(widget.entry)) {
       _generation++;
+      _scrollTicket++;
       _client?.close();
       _client = null;
       _pending = null;
@@ -85,9 +105,36 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   }
 
   void _toggle() {
+    final ticket = ++_scrollTicket;
     setState(() {
       _expanded = !_expanded;
       if (_expanded) _pending ??= _startLoad();
+    });
+    // Like the cast drawer, reveal the section in the enclosing work page.
+    // Keep its list inline: no second, competing vertical scroll view and
+    // no horizontal movement in an ancestor.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ticket != _scrollTicket) return;
+      final target = _headerKey.currentContext;
+      if (target == null) return;
+      final scrollable = Scrollable.maybeOf(target);
+      final render = target.findRenderObject();
+      if (scrollable == null ||
+          scrollable.position.axis != Axis.vertical ||
+          render == null ||
+          !render.attached) {
+        return;
+      }
+      unawaited(
+        scrollable.position.ensureVisible(
+          render,
+          alignment: _expanded ? 0.0 : 0.85,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        ),
+      );
     });
   }
 
@@ -105,8 +152,144 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     }
   }
 
+  Future<void> _showSimilarityReason(MediaEntry candidate) async {
+    if (!_expanded || _opening) return;
+    final common = sharedSimilarGenres(widget.entry, candidate);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Por que é similar?'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              candidate.title,
+              style: Theme.of(dialogContext).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'O TMDB sugere esta obra como similar, mas não informa '
+              'o motivo específico.',
+            ),
+            if (common.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('Gêneros em comum: ${common.join(', ')}.'),
+              const Text(
+                'São gêneros informados nas duas obras; não confirmam '
+                'o motivo da sugestão.',
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reason(MediaEntry candidate, double width, ThemeData theme) {
+    final common = sharedSimilarGenres(widget.entry, candidate);
+    final summary = 'Em comum: ${common.join(', ')}';
+    final style =
+        theme.textTheme.bodySmall ?? DefaultTextStyle.of(context).style;
+    final painter = TextPainter(
+      text: TextSpan(text: summary, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 2,
+      ellipsis: '…',
+    )..layout(maxWidth: width);
+    final lineHeight = painter.preferredLineHeight.ceilToDouble() + 1;
+    final overflow = painter.didExceedMaxLines;
+    painter.dispose();
+    final showMore = common.isEmpty || overflow;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: SizedBox(
+        height: lineHeight * 2,
+        child: showMore
+            ? InkWell(
+                key: ValueKey('similar-reason:${candidate.id}'),
+                onTap: _opening ? null : () => _showSimilarityReason(candidate),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: lineHeight,
+                      child: common.isEmpty
+                          ? null
+                          : Text(
+                              summary,
+                              style: style,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                    ),
+                    SizedBox(
+                      height: lineHeight,
+                      child: Text(
+                        'Ver mais',
+                        style: style.copyWith(
+                          color: theme.colorScheme.primary,
+                          decoration: TextDecoration.underline,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Text(
+                summary,
+                style: style,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+      ),
+    );
+  }
+
+  Widget _cover(MediaEntry candidate, double width, ThemeData theme) {
+    return SizedBox(
+      width: width,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 2 / 3,
+            child: IgnorePointer(
+              ignoring: _opening || widget.onOpenWork == null,
+              child: Tooltip(
+                message: candidate.releaseYear.isEmpty
+                    ? candidate.title
+                    : '${candidate.title} · ${candidate.releaseYear}',
+                child: DiscoverPosterCard(
+                  key: ValueKey('similar-work:${candidate.id}'),
+                  entry: candidate,
+                  onTap: () => _open(candidate),
+                ),
+              ),
+            ),
+          ),
+          // Two lines of the same height, including a possible "Ver mais".
+          _reason(candidate, width, theme),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _scrollTicket++;
     _generation++;
     _client?.close();
     _client = null;
@@ -123,18 +306,29 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 16),
-        Row(
+        // The header's action must receive a finite width. With a Row the
+        // non-flex TextButton.icon could grow beyond a narrow, scaled dialog.
+        Wrap(
+          key: _headerKey,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
-            Expanded(
-              child: Text(
-                'Obras similares',
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            TextButton.icon(
+            Text('Obras similares', style: theme.textTheme.titleMedium),
+            TextButton(
               onPressed: _toggle,
-              icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-              label: Text(_expanded ? 'Ocultar similares' : 'Ver similares'),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _expanded ? 'Ocultar similares' : 'Ver similares',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -179,26 +373,39 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Sugestões do TMDB; podem não ser equivalentes à obra.',
+                    'Sugestões do TMDB; podem não ser equivalentes à obra. '
+                    'Gêneros em comum quando informados nas duas obras.',
                     style: theme.textTheme.bodySmall,
                   ),
-                  for (final candidate in candidates)
-                    ListTile(
-                      key: ValueKey('similar-work:${candidate.id}'),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: MediaPoster(
-                        url: candidate.poster,
-                        kind: candidate.kind,
-                        height: 56,
-                      ),
-                      title: Text(candidate.title),
-                      subtitle: candidate.releaseYear.isEmpty
-                          ? null
-                          : Text(candidate.releaseYear),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      enabled: !_opening && widget.onOpenWork != null,
-                      onTap: () => _open(candidate),
-                    ),
+                  const SizedBox(height: discoverCardSpacing),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final available = constraints.maxWidth;
+                      final largeText =
+                          MediaQuery.textScalerOf(context).scale(14) > 21;
+                      // The same portrait covers and spacing as Discover.
+                      // Narrow dialogs and large text need fewer columns.
+                      final columns = available < 180
+                          ? 1
+                          : available < 270 || (largeText && available < 400)
+                          ? 2
+                          : available >= 600
+                          ? (available / 176).ceil()
+                          : 3;
+                      final width =
+                          ((available - (columns - 1) * discoverCardSpacing) /
+                                  columns)
+                              .floorToDouble();
+                      return Wrap(
+                        spacing: discoverCardSpacing,
+                        runSpacing: discoverCardSpacing,
+                        children: [
+                          for (final candidate in candidates)
+                            _cover(candidate, width, theme),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               );
             },
