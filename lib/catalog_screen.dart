@@ -2879,6 +2879,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         ? -1
         : entries.indexWhere((entry) => !beforeAppend.contains(entry.id));
     if (beforeAppend != null &&
+        !_presentedShelves.contains(shelfId) &&
         _appendPresentationReady &&
         firstNew < 0 &&
         !busy &&

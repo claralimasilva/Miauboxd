@@ -291,6 +291,13 @@ void main() {
           widget is DiscoverPosterCard && widget.entry.id == 'Estreia 2',
     );
     expect(latestPremiere.hitTestable(), findsOneWidget);
+    await tester.pumpWidget(host([]));
+    await tester.pumpAndSettle();
+    expect(latestPremiere.hitTestable(), findsOneWidget);
+    expect(
+      find.text('Nenhuma nova obra nesta página para este filtro.'),
+      findsNothing,
+    );
     await loadMore('series:true:seasons::works');
     expect(catalog.seriesCalls.last, ('seasons', 2));
     final latestSeason = find.byWidgetPredicate(
