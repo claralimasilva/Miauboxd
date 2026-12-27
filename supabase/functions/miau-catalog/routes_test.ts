@@ -224,3 +224,136 @@ Deno.test("TMDB similar permits one Portuguese page for exact movie or TV IDs", 
     check(rejected);
   }
 });
+
+
+Deno.test("similar uses the real gateway handler with fake auth, quota, cache and TMDB", async () => {
+  // The CI command grants neither network nor environment access. Capture the
+  // actual handler before importing it, rather than opening an HTTP listener.
+  const originalServe = Deno.serve;
+  const originalGet = Deno.env.get;
+  const originalFetch = globalThis.fetch;
+  let handler: ((request: Request) => Response | Promise<Response>) | undefined;
+  const secret = "synthetic-tmdb-secret";
+  const service = "synthetic-service-role";
+  const anon = "synthetic-anon";
+  const base = "https://fixture.invalid";
+  const cache = new Map<string, unknown>();
+  const quotas: {p_scope:string;p_limit:number}[] = [];
+  const upstream: string[] = [];
+  let denyQuota = false;
+  let authCalls = 0;
+  const env: Record<string,string> = {
+    SUPABASE_URL:base,
+    SUPABASE_SERVICE_ROLE_KEY:service,
+    SUPABASE_ANON_KEY:anon,
+    MIAU_TMDB_KEY:secret,
+    MIAU_CATALOG_ENABLED:"true",
+    MIAU_CATALOG_GUEST_ENABLED:"true",
+  };
+  const json = (value: unknown, status = 200) =>
+    new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
+  try {
+    check(Reflect.set(Deno, "serve", (callback: typeof handler) => {
+      check(typeof callback === "function");
+      handler = callback;
+      return {};
+    }));
+    check(Reflect.set(Deno.env, "get", (name: string) => env[name]));
+    globalThis.fetch = (async (input: URL | Request | string, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const headers = new Headers(init?.headers);
+      check(init?.redirect === "error");
+      if (url.origin === base) {
+        if (url.pathname === "/auth/v1/user") {
+          authCalls++;
+          check(headers.get("apikey") === anon);
+          return headers.get("authorization") === "Bearer synthetic-user"
+            ? json({id:"synthetic-user-id",is_anonymous:false})
+            : json({},401);
+        }
+        check(headers.get("authorization") === "Bearer "+service);
+        check(headers.get("apikey") === service);
+        if (url.pathname === "/rest/v1/rpc/miau_catalog_reserve") {
+          const args = JSON.parse(String(init?.body));
+          quotas.push(args);
+          return json(!denyQuota);
+        }
+        if (url.pathname === "/rest/v1/miau_catalog_cache") {
+          if (init?.method === "POST") {
+            const row = JSON.parse(String(init.body));
+            check(!JSON.stringify(row).includes(secret));
+            cache.set(row.cache_key,row.payload);
+            return new Response(null,{status:201});
+          }
+          const key = url.searchParams.get("cache_key")!.slice(3);
+          return json(cache.has(key) ? [{payload:cache.get(key)}] : []);
+        }
+      }
+      // No real fetch fallback: only these two exact upstream paths exist.
+      check(url.origin === "https://api.themoviedb.org");
+      check(["/3/movie/42/similar","/3/tv/42/similar"].includes(url.pathname));
+      check(url.searchParams.get("api_key") === secret);
+      check(url.searchParams.get("language") === "pt-BR");
+      check(url.searchParams.get("page") === "1");
+      check([...url.searchParams.keys()].length === 3);
+      check(!headers.has("authorization") && !headers.has("apikey"));
+      upstream.push(url.pathname);
+      return json({page:1,results:[{id:99,title:"Fixture"}]});
+    }) as typeof fetch;
+    await import("./index.ts");
+    if (!handler) throw new Error("real gateway handler not captured");
+    const invoke = handler as (request: Request) => Response | Promise<Response>;
+    const request = (path: string, params: Record<string,unknown>, auth?: string) =>
+      invoke(new Request(base+"/miau-catalog",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",apikey:anon,...(auth ? {authorization:auth} : {})},
+        body:JSON.stringify({provider:"tmdb",path,params}),
+      }));
+    const params = {language:"pt-BR",page:"1"};
+    // Authenticated and guest requests both pass through existing limits.
+    const movie = await request("/3/movie/42/similar",params,"Bearer synthetic-user");
+    check(movie.status === 200 && movie.headers.get("X-Miau-Public-Catalog") === "1");
+    const movieData = await movie.text();
+    check(JSON.parse(movieData).results[0].id === 99 && !movieData.includes(secret));
+    check(authCalls === 1);
+    check(quotas.some(row=>row.p_scope.startsWith("user:") && row.p_limit === 150));
+    check(quotas.some(row=>row.p_scope === "provider:tmdb" && row.p_limit === 4000));
+    check(upstream.join(",") === "/3/movie/42/similar");
+    check(cache.size === 1);
+
+    const tv = await request("/3/tv/42/similar",params);
+    check(tv.status === 200 && (await tv.json()).results[0].id === 99);
+    check(upstream.join(",") === "/3/movie/42/similar,/3/tv/42/similar");
+    check(cache.size === 2);
+    check(quotas.some(row=>row.p_scope === "guest:all" && row.p_limit === 750));
+    check(quotas.some(row=>row.p_scope === "guest-provider:tmdb" && row.p_limit === 400));
+    const previousProviderCharges = quotas.filter(row=>row.p_scope === "provider:tmdb").length;
+    check((await request("/3/tv/42/similar",{page:"1",language:"pt-BR"})).status === 200);
+    check(upstream.length === 2);
+    check(quotas.filter(row=>row.p_scope === "provider:tmdb").length === previousProviderCharges);
+
+    const previousQuotas = quotas.length;
+    for (const [path, invalid] of [
+      ["/3/movie/42/similar",{...params,page:"2"}],
+      ["/3/tv/42/similar",{...params,query:"title"}],
+      ["/3/tv/42/similar",{...params,api_key:"attacker"}],
+      ["/3/tv/42/season/1/similar",params],
+      ["/3/movie/42/similar?x=1",params],
+      ["https://other.invalid/3/movie/42/similar",params],
+    ] as [string,Record<string,unknown>][]) {
+      const result = await request(path,invalid);
+      check(result.status === 400 && (await result.json()).error === "invalid_catalog_request");
+    }
+    check(quotas.length === previousQuotas && upstream.length === 2);
+    check((await request("/3/movie/42/similar",params,"Bearer invalid")).status === 401);
+    check(upstream.length === 2);
+    denyQuota = true;
+    const limited = await request("/3/tv/42/similar",params);
+    check(limited.status === 429 && limited.headers.has("Retry-After"));
+    check(upstream.length === 2 && cache.size === 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    check(Reflect.set(Deno.env, "get", originalGet));
+    check(Reflect.set(Deno, "serve", originalServe));
+  }
+});
