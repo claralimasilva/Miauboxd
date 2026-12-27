@@ -25,6 +25,7 @@ class _SeriesCatalog extends Catalog {
 
   final seriesCalls = <(String, int)>[];
   Completer<List<MediaEntry>>? pendingAppend;
+  Completer<List<MediaEntry>>? pendingRefresh;
 
   @override
   Future<List<MediaEntry>> popular(
@@ -38,6 +39,9 @@ class _SeriesCatalog extends Catalog {
   }) async {
     if (kind != MediaKind.series) return [];
     seriesCalls.add((recent ? 'recent' : 'popular', page));
+    if (!recent && page == 1 && pendingRefresh != null) {
+      return pendingRefresh!.future;
+    }
     if (!recent && page > 1 && pendingAppend != null) {
       return pendingAppend!.future;
     }
@@ -484,4 +488,106 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('retry of cached refresh replaces page one, never appends', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1100);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _SeriesCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            catalogOverride: catalog,
+            deferDetails: true,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Filtros').hitTestable());
+    await tester.pumpAndSettle();
+    final chooser = find.widgetWithText(PopupMenuButton<String>, 'Todos os modos');
+    await tester.tap(chooser.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Populares').last);
+    await tester.pumpAndSettle();
+    final category = find.byType(PopupMenuButton<int>);
+    await tester.ensureVisible(category);
+    await tester.pumpAndSettle();
+    await tester.tap(category.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Séries'));
+    await tester.pumpAndSettle();
+    List<int> popularPages() => catalog.seriesCalls
+        .where((call) => call.$1 == 'popular')
+        .map((call) => call.$2)
+        .toList();
+    expect(popularPages(), [1]);
+    final more = find.byKey(const ValueKey('discover-more:series:false::works'));
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more.hitTestable());
+    await tester.pumpAndSettle();
+    expect(popularPages(), [1, 2]);
+    expect(find.text('Popular 1'), findsOneWidget);
+    expect(find.text('Popular 2'), findsOneWidget);
+
+    catalog.pendingRefresh = Completer<List<MediaEntry>>();
+    final indicator = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    final refresh = indicator.onRefresh();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(popularPages(), [1, 2, 1]);
+    catalog.pendingRefresh!.completeError(StateError('refresh fixture'));
+    await tester.pumpAndSettle();
+    await refresh;
+    expect(find.text('Popular 1'), findsOneWidget);
+    expect(find.text('Popular 2'), findsOneWidget);
+
+    catalog.pendingRefresh = Completer<List<MediaEntry>>();
+    final retry = find.text('Tentar novamente');
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(popularPages(), [1, 2, 1, 1]);
+    expect(find.text('Popular 2'), findsOneWidget);
+    catalog.pendingRefresh!.complete([_series('Fresh only', 'Drama')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh only'), findsOneWidget);
+    expect(find.text('Popular 1'), findsNothing);
+    expect(find.text('Popular 2'), findsNothing);
+
+    // An append failure must instead retain page one and retry page two.
+    catalog.pendingAppend = Completer<List<MediaEntry>>();
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    await tester.tap(more.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    catalog.pendingAppend!.completeError(StateError('append fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh only'), findsOneWidget);
+    catalog.pendingAppend = Completer<List<MediaEntry>>();
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(popularPages(), [1, 2, 1, 1, 2, 2]);
+    catalog.pendingAppend!.complete([_series('Next only', 'Drama')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh only'), findsOneWidget);
+    expect(find.text('Next only'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

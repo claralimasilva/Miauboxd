@@ -1854,6 +1854,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   final cache = <String, List<MediaEntry>>{};
   final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
+  final _failedSections = <String, ({MediaKind kind, String chart, int page, bool append, bool revalidate})>{};
   MediaKind? category;
   bool _showComics = false;
   DiscoverComicSubtype? _comicSubtype;
@@ -2410,12 +2411,32 @@ class _DiscoverPageState extends State<DiscoverPage>
     unawaited(load(appendSection: (kind, chart)));
   }
 
+  void _retrySection(String errorKey, String shelfId, List<MediaEntry> entries) {
+    if (busy || checkingOffers) return;
+    final failed = _failedSections[errorKey];
+    if (failed == null ||
+        _chartKey(failed.kind, failed.chart, category, submitted) != errorKey) {
+      return;
+    }
+    _cancelAppendPresentation();
+    if (failed.append) {
+      _beforeAppendIds[shelfId] = entries.map((entry) => entry.id).toSet();
+    }
+    unawaited(load(retryErrorKey: errorKey));
+  }
+
   Future<void> load({
     bool refresh = false,
     (MediaKind, String)? appendSection,
+    String? retryErrorKey,
     bool revalidate = false,
   }) async {
-    final append = appendSection != null;
+    final failed = _failedSections[retryErrorKey];
+    if (retryErrorKey != null && failed == null) return;
+    final requestedSection = failed == null
+        ? appendSection
+        : (failed.kind, failed.chart);
+    final append = failed?.append ?? (appendSection != null);
     if (!append) {
       _cancelAppendPresentation();
       _recommendationOrder.clear();
@@ -2438,22 +2459,23 @@ class _DiscoverPageState extends State<DiscoverPage>
     final search = submitted;
     final currentPage = page;
     final types = selected == null ? MediaKind.values : [selected];
-    final sections = appendSection == null
+    final sections = requestedSection == null
         ? [
             for (final kind in types)
               for (final chart in _charts(kind, selected, search))
                 if (chart != 'recommended') (kind, chart),
           ]
-        : [appendSection];
+        : [requestedSection];
     setState(() {
       busy = true;
       loading.clear();
 
       for (final (kind, chart) in sections) {
         final key = _chartKey(kind, chart, selected, search);
-        if (refresh || append || !cache.containsKey(key)) {
+        if (refresh || failed != null || append || !cache.containsKey(key)) {
           loading.add(key);
           errors.remove(key);
+          _failedSections.remove(key);
         }
       }
     });
@@ -2467,7 +2489,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         client,
         prefs,
         closeInner: false,
-        revalidateFreshCache: revalidate,
+        revalidateFreshCache: failed?.revalidate ?? revalidate,
         isCancelled: () => !mounted || request != generation,
       );
       searchClient = scoped;
@@ -2491,7 +2513,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     Future<void> loadSection(MediaKind kind, String chart) async {
       if (!mounted || request != generation) return;
       final key = _chartKey(kind, chart, selected, search);
-      if (!refresh && !append && cache.containsKey(key)) return;
+      if (!refresh && failed == null && !append && cache.containsKey(key)) return;
       if (showComics &&
           append &&
           chart == 'popular' &&
@@ -2500,8 +2522,9 @@ class _DiscoverPageState extends State<DiscoverPage>
         loading.remove(key);
         return;
       }
+      final sectionPage = failed?.page ??
+          (append ? (cachedPages[key] ?? 0) + 1 : currentPage);
       try {
-        final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
         final dedicatedComicBrowse =
             chart == 'comics' && showComics && search.isEmpty;
         if (chart == 'comics' &&
@@ -2584,14 +2607,23 @@ class _DiscoverPageState extends State<DiscoverPage>
             comicBrowseHasNext.remove(oldest);
             _endedSections.remove(oldest);
             errors.remove(oldest);
+            _failedSections.remove(oldest);
           }
           errors.remove(key);
+          _failedSections.remove(key);
           loading.remove(key);
         });
       } catch (error) {
         if (!mounted || request != generation) return;
         setState(() {
           loading.remove(key);
+          _failedSections[key] = (
+            kind: kind,
+            chart: chart,
+            page: sectionPage,
+            append: append,
+            revalidate: failed?.revalidate ?? revalidate,
+          );
           errors[key] = error is CatalogException
               ? error.message
               : AppFailure.describe(error, fallback: FailureKind.unavailable);
@@ -2615,12 +2647,12 @@ class _DiscoverPageState extends State<DiscoverPage>
         busy = false;
         loading.clear();
       });
-      if (continueSubscriptionFilter && appendedNewEntries) {
+      if (continueSubscriptionFilter && appendedNewEntries && requestedSection != null) {
         await filterOffers(
           preserveConfirmed: true,
           onlySection: _chartKey(
-            appendSection.$1,
-            appendSection.$2,
+            requestedSection.$1,
+            requestedSection.$2,
             selected,
             search,
           ),
@@ -2779,9 +2811,10 @@ class _DiscoverPageState extends State<DiscoverPage>
         ? comicKey
         : _chartKey(kind, chart, category, submitted);
     final useComicCatalog = comics && _showComics;
-    final problem = dedicatedBrowse
-        ? errors[comicKey]
-        : (useComicCatalog ? errors[comicKey] : null) ?? errors[key];
+    final errorKey = dedicatedBrowse || (useComicCatalog && errors.containsKey(comicKey))
+        ? comicKey
+        : key;
+    final problem = errors[errorKey];
     final sectionLoading =
         loading.contains(key) ||
         (!dedicatedBrowse && useComicCatalog && loading.contains(comicKey));
@@ -2959,10 +2992,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 TextButton.icon(
                   onPressed: busy || checkingOffers
                       ? null
-                      : sectionCached
-                      ? () =>
-                            _appendSection(kind, sourceChart, shelfId, entries)
-                      : _refreshCatalog,
+                      : () => _retrySection(errorKey, shelfId, entries),
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Tentar novamente'),
                 ),
