@@ -22,6 +22,8 @@ class EpubViewportLook {
     this.paper = 0xffffffff,
     this.dark = false,
     this.bookStyle = true,
+    this.justifyProse = false,
+    this.animateTurns = true,
     this.scale = _unscaled,
     this.width = 360,
   });
@@ -36,6 +38,7 @@ class EpubViewportLook {
 
   /// The book's fonts, colours and alignment. Turning it off leaves plain text.
   final bool bookStyle;
+  final bool justifyProse, animateTurns;
 
   /// The system text scaler, which is not linear on Android.
   final double Function(double) scale;
@@ -54,6 +57,8 @@ class EpubViewportLook {
     int? paper,
     bool? dark,
     bool? bookStyle,
+    bool? justifyProse,
+    bool? animateTurns,
     double Function(double)? scale,
     double? width,
   }) => EpubViewportLook(
@@ -67,6 +72,8 @@ class EpubViewportLook {
     paper: paper ?? this.paper,
     dark: dark ?? this.dark,
     bookStyle: bookStyle ?? this.bookStyle,
+    justifyProse: justifyProse ?? this.justifyProse,
+    animateTurns: animateTurns ?? this.animateTurns,
     scale: scale ?? this.scale,
     width: width ?? this.width,
   );
@@ -276,6 +283,7 @@ class EpubViewportBook {
       'ink': look.ink,
       'paper': look.paper,
       'dark': look.dark,
+      'animateTurns': look.animateTurns,
     },
     'styles': [for (final (block, css) in _styles) _style(look, block, css)],
   };
@@ -315,7 +323,13 @@ class EpubViewportBook {
       'face': look.bookStyle ? face : null,
       'generic': look.bookStyle ? generic : null,
       'italic': italic,
-      'align': look.bookStyle ? css['text-align'] : null,
+      // The explicit override applies only to prose, not headings, lists,
+      // verses or quotations; other book styling and font faces stay intact.
+      'align': look.justifyProse && prose
+          ? 'justify'
+          : look.bookStyle
+          ? css['text-align']
+          : null,
       'indent': LocalBookCss.resolveLength(
         css['text-indent'],
         fontSize: size,

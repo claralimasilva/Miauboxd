@@ -102,3 +102,27 @@ Depois de editar `assets/epub_viewport/`, rode `node tools/epub_viewport_reader/
 - Falta: leitor de tela, teclas de volume, ligação com o marcador salvo do leitor atual
   (`epub-v1` guarda trechos de 2.000 caracteres), KOSync, Web/PWA, consumo de
   bateria e teste em aparelho físico.
+
+## Preferências de leitura do piloto isolado
+
+A opção Texto justificado modifica somente o alinhamento dos parágrafos de
+prosa; títulos, citações, versos, listas, fontes embutidas e estilos restantes
+continuam como antes. A posição semântica é restaurada pela mesma relayout.
+A opção Animação de virada controla viradas programáticas por toque, setas,
+volume e teclado; o movimento direto do dedo continua nativo. O modo sem
+animação não usa transição suave e respeita a preferência de movimento reduzido.
+
+No APK sintético, "Virar com botões de volume" é opt-in: volume − avança,
+volume + volta; na rolagem, move aproximadamente uma tela. O Activity QA
+reutiliza o gate nativo existente com canal separado, somente após o leitor
+estar pronto e enquanto estiver em primeiro plano sem modal. Ao fechar,
+pausar, abrir aparência/capítulos ou sair da rota, o lease é revogado e os
+botões voltam a controlar o som. Nada disso exige permissão ou rede.
+A sessão QA lembra escolhas e marcador em memória ao reabrir o livro
+sintético; a rota experimental já tem preferências locais próprias.
+O dispatcher de volume novo não está registrado no Activity oficial e a opção
+não é oferecida nessa rota: a integração real com arquivo e Conta Miau,
+inclusive o dispatcher oficial, exige etapa separada. Não altera KOSync.
+
+Os testes da interface e do navegador são sintéticos; confirmar no aparelho
+os botões físicos, a página instantânea e a justificação com as fontes originais.

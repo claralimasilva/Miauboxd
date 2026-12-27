@@ -21,10 +21,29 @@ void main() => runApp(
   ),
 );
 
-class _Home extends StatelessWidget {
+class _Home extends StatefulWidget {
   const _Home();
 
+  @override
+  State<_Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<_Home> {
+  EpubViewportChoices _choices = defaultEpubViewportChoices;
+  EpubAnchor _place = (chapter: 0, paragraph: 0, offset: 0);
+  bool _opening = false;
+
   Future<void> _open(BuildContext context) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      await _openBook(context);
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _openBook(BuildContext context) async {
     final clock = Stopwatch()..start();
     final data = await rootBundle.load('assets/livro.epub');
     final book = EpubViewportBook(
@@ -40,7 +59,12 @@ class _Home extends StatelessWidget {
         builder: (_) => EpubViewportPage(
           title: 'Gatos sintéticos',
           book: book,
-          onPlace: (_) {
+          initial: _place,
+          choices: _choices,
+          volumeKeysAvailable: true,
+          onChoices: (choices) => _choices = choices,
+          onPlace: (place) {
+            _place = place;
             if (!opened) _log('pronto', clock);
             opened = true;
           },
@@ -58,7 +82,7 @@ class _Home extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: SizedBox.expand(
       child: TextButton(
-        onPressed: () => _open(context),
+        onPressed: _opening ? null : () => _open(context),
         child: const Text('Abrir livro sintético'),
       ),
     ),

@@ -76,6 +76,9 @@ def main():
     if not (kotlin / 'MainActivity.kt').exists():
         raise SystemExit('Unexpected Flutter Android template')
     shutil.copy(HERE / 'app/MainActivity.kt.in', kotlin / 'MainActivity.kt')
+    gate = (ROOT / 'android-res/kotlin/ReaderVolumeKeyGate.kt').read_text()
+    (kotlin / 'ReaderVolumeKeyGate.kt').write_text(
+        gate.replace('package com.clara.miauboxd\n', f'package {PACKAGE}\n', 1))
     view = (ROOT / 'android-res/kotlin/EpubViewportView.kt').read_text()
     (kotlin / 'EpubViewportView.kt').write_text(
         view.replace('package com.clara.miauboxd\n', f'package {PACKAGE}\n', 1))

@@ -23,6 +23,9 @@ void main(List<String> args) {
       'dark': book.lookMessage(
         look.copyWith(ink: 0xffdedede, paper: 0xff121212, dark: true),
       ),
+      'justifiedInstant': book.lookMessage(
+        look.copyWith(justifyProse: true, animateTurns: false),
+      ),
       'looks': {
         for (final font in [14.0, 18.0, 24.0, 34.0, 60.0])
           for (final side in [4.0, 18.0, 52.0])

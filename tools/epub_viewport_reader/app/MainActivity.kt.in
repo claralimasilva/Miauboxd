@@ -1,11 +1,86 @@
 package com.clara.miauboxd.viewportqa
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.webkit.WebView
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    // The QA Activity uses the existing, independently tested pure gate.
+    // This channel is deliberately absent from the official Activity.
+    private val volumeGate = ReaderVolumeKeyGate()
+    private var volume: MethodChannel? = null
+    private var resumed = false
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    override fun onPause() {
+        resumed = false
+        volumeGate.disarm()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        resumed = false
+        volumeGate.disarm()
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) volumeGate.resetPresses()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val channel = volume ?: return super.dispatchKeyEvent(event)
+        val delta = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) {
+            return super.dispatchKeyEvent(event)
+        }
+        val decision = volumeGate.key(
+            delta = delta,
+            device = event.deviceId,
+            down = event.action == KeyEvent.ACTION_DOWN,
+            repeat = event.repeatCount > 0,
+            canceled = event.isCanceled,
+            available = resumed && hasWindowFocus(),
+        )
+        decision.turn?.let { turn ->
+            channel.invokeMethod(
+                "turn",
+                mapOf("lease" to turn.lease, "delta" to turn.delta),
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (result != true) volumeGate.disarm(turn.lease)
+                    }
+                    override fun error(code: String, message: String?, details: Any?) {
+                        volumeGate.disarm(turn.lease)
+                    }
+                    override fun notImplemented() {
+                        volumeGate.disarm(turn.lease)
+                    }
+                },
+            )
+        }
+        return if (decision.consumed) true else super.dispatchKeyEvent(event)
+    }
+
+    override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        volumeGate.disarm()
+        volume?.setMethodCallHandler(null)
+        volume = null
+        super.cleanUpFlutterEngine(engine)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The emulator script reads the page through DevTools. This app only
@@ -19,5 +94,22 @@ class MainActivity : FlutterActivity() {
             "com.clara.miauboxd/epub_viewport_view",
             EpubViewportViewFactory(engine.dartExecutor.binaryMessenger),
         )
+        volumeGate.disarm()
+        volume = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/epub_viewport_volume")
+        volume?.setMethodCallHandler { call, result ->
+            val lease = (call.arguments as? Number)?.toLong()
+            when {
+                lease == null || lease <= 0 -> result.error("ARG", "Invalid QA reader lease", null)
+                call.method == "arm" -> {
+                    if (resumed) volumeGate.arm(lease)
+                    result.success(resumed)
+                }
+                call.method == "disarm" -> {
+                    volumeGate.disarm(lease)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 }

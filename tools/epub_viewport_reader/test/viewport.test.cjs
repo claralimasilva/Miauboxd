@@ -87,6 +87,41 @@ test('fonte do livro é usada de verdade e pode ser trocada sem recarregar', opt
   assert.equal(await wide(), own);
 });
 
+test('justificação mantém a âncora e a virada instantânea não recarrega fontes', opts, async (t) => {
+  const r = await reader(t, {at: {chapter: 1, block: 3, offset: 0}});
+  const before = await r.frame.evaluate(() => {
+    window.kept = find(1).section;
+    window.facesBefore = [...document.fonts];
+    window.headingAlign = getComputedStyle(find(1).blocks.find(b => b.localName === 'h2')).textAlign;
+    return [anchor.chapter, anchor.block, anchor.offset];
+  });
+  await r.tell(book.justifiedInstant);
+  await r.idle();
+  const result = await r.frame.evaluate(() => {
+    const original = view.scrollTo.bind(view);
+    window.moves = [];
+    view.scrollTo = (options) => {
+      moves.push(options.behavior);
+      return original(options);
+    };
+    return {
+      at: [anchor.chapter, anchor.block, anchor.offset],
+      justified: find(1).blocks.some(b => b.localName === 'p' && getComputedStyle(b).textAlign === 'justify'),
+      sameHeading: getComputedStyle(find(1).blocks.find(b => b.localName === 'h2')).textAlign === headingAlign,
+      page: shown, same: find(1).section === kept,
+    };
+  });
+  assert.deepEqual(result.at, before);
+  assert.equal(result.justified, true);
+  assert.equal(result.sameHeading, true);
+  assert.equal(result.same, true);
+  await r.turn(1, true); // App or keyboard may request animation; preference wins.
+  assert.deepEqual(await r.frame.evaluate(() => ({
+    at: shown, instant: moves.includes('instant') && !moves.includes('smooth'),
+    same: find(1).section === kept, fonts: facesBefore.every(f => document.fonts.has(f)),
+  })), {at: result.page + 1, instant: true, same: true, fonts: true});
+});
+
 test('mantém a mesma posição ao mudar letra, margem, orientação e modo', opts, async (t) => {
   const r = await reader(t, {at: {chapter: 4, block: 11, offset: 40}});
   for (let i = 0; i < 3; i++) await r.turn(1);

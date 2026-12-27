@@ -72,6 +72,9 @@ class EpubViewportMemory {
           ? null
           : number('leading', 1.65, 1.2, 2.2),
       bookStyle: saved['bookStyle'] != false,
+      justifyProse: saved['justifyProse'] == true,
+      animateTurns: saved['animateTurns'] != false,
+      volumeKeys: saved['volumeKeys'] == true,
       paper: EpubViewportPaper.values.asNameMap()[saved['paper']] ?? base.paper,
     );
   }
@@ -84,6 +87,9 @@ class EpubViewportMemory {
       'side': c.side,
       'leading': c.leading,
       'bookStyle': c.bookStyle,
+      'justifyProse': c.justifyProse,
+      'animateTurns': c.animateTurns,
+      'volumeKeys': c.volumeKeys,
       'paper': c.paper.name,
     }),
   );

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'epub_viewport_book.dart';
 import 'epub_viewport_reader.dart';
@@ -18,6 +19,9 @@ typedef EpubViewportChoices = ({
   double side,
   double? leading,
   bool bookStyle,
+  bool justifyProse,
+  bool animateTurns,
+  bool volumeKeys,
   EpubViewportPaper paper,
 });
 
@@ -27,6 +31,9 @@ const EpubViewportChoices defaultEpubViewportChoices = (
   side: 18,
   leading: null,
   bookStyle: true,
+  justifyProse: false,
+  animateTurns: true,
+  volumeKeys: false,
   paper: EpubViewportPaper.app,
 );
 
@@ -45,6 +52,7 @@ class EpubViewportPage extends StatefulWidget {
     this.onChoices,
     this.changes,
     this.current,
+    this.volumeKeysAvailable = false,
     this.viewForTesting,
   });
 
@@ -59,26 +67,107 @@ class EpubViewportPage extends StatefulWidget {
   /// then tells whether this book is still the one to show.
   final Listenable? changes;
   final Future<bool> Function()? current;
+
+  /// Only the isolated QA Activity registers the pilot volume-key channel.
+  /// Real app integration remains a separate stage.
+  final bool volumeKeysAvailable;
   final Widget Function(ValueChanged<int> created)? viewForTesting;
 
   @override
   State<EpubViewportPage> createState() => _EpubViewportPageState();
 }
 
-class _EpubViewportPageState extends State<EpubViewportPage> {
+class _EpubViewportPageState extends State<EpubViewportPage>
+    with WidgetsBindingObserver {
   final _controller = EpubViewportController();
   final _place = ValueNotifier<EpubViewportPlace?>(null);
   late EpubViewportChoices _choices = widget.choices;
   bool _bars = false;
   int _missingFonts = 0;
   bool _left = false;
+  bool _overlayOpen = false;
+  ModalRoute<dynamic>? _route;
+  static const _volumeChannel = MethodChannel('com.clara.miauboxd/epub_viewport_volume');
+  static int _nextLease = 0;
+  int? _lease;
+
+  bool get _canUseVolume => mounted &&
+      widget.volumeKeysAvailable &&
+      _choices.volumeKeys &&
+      !_left &&
+      !_overlayOpen &&
+      _place.value != null &&
+      _route?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   @override
   void initState() {
     super.initState();
+    if (widget.volumeKeysAvailable) {
+      WidgetsBinding.instance.addObserver(this);
+      _volumeChannel.setMethodCallHandler(_onVolume);
+    }
     widget.changes?.addListener(_revalidate);
     // Something may have changed between the caller's check and this screen.
     unawaited(_revalidate());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    _syncVolume();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncVolume();
+
+  Future<bool> _onVolume(MethodCall call) async {
+    final args = call.arguments;
+    if (call.method != 'turn' || args is! Map ||
+        _lease == null || args['lease'] != _lease || !_canUseVolume) {
+      return false;
+    }
+    final delta = args['delta'];
+    if (delta != -1 && delta != 1) return false;
+    if (delta is! int) return false;
+    _controller.turn(delta);
+    return true;
+  }
+
+  void _syncVolume() {
+    if (!_canUseVolume) {
+      _releaseVolume();
+      return;
+    }
+    if (_lease != null) return;
+    final lease = ++_nextLease;
+    _lease = lease;
+    unawaited(_armVolume(lease));
+  }
+
+  Future<void> _armVolume(int lease) async {
+    try {
+      final armed = await _volumeChannel.invokeMethod<bool>('arm', lease);
+      if (armed == false && _lease == lease && _canUseVolume) {
+        // A resume notification can arrive just ahead of the Activity.
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        if (_lease == lease && _canUseVolume) {
+          await _volumeChannel.invokeMethod<bool>('arm', lease);
+        }
+      }
+    } catch (_) {
+      // No native pilot dispatcher: system volume stays unchanged.
+    }
+  }
+
+  void _releaseVolume() {
+    final lease = _lease;
+    _lease = null;
+    if (lease != null) {
+      unawaited(_volumeChannel.invokeMethod<void>('disarm', lease)
+          .catchError((Object _) {}));
+    }
   }
 
   Future<void> _revalidate() async {
@@ -94,6 +183,11 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
   @override
   void dispose() {
     widget.changes?.removeListener(_revalidate);
+    if (widget.volumeKeysAvailable) {
+      WidgetsBinding.instance.removeObserver(this);
+      _releaseVolume();
+      _volumeChannel.setMethodCallHandler(null);
+    }
     _place.dispose();
     super.dispose();
   }
@@ -101,6 +195,7 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
   void _change(EpubViewportChoices next) {
     if (_left || next == _choices) return;
     setState(() => _choices = next);
+    _syncVolume();
     widget.onChoices?.call(next);
   }
 
@@ -134,6 +229,7 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
     // Already closed by the person: there is nothing of ours left to pop.
     if (route == null || !route.isActive) return;
     _left = true;
+    _releaseVolume();
     // Close anything open above the reader, then leave the reader itself.
     Navigator.of(context)
       ..popUntil((other) => other == route)
@@ -180,6 +276,8 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
                 side: _choices.side,
                 leading: _choices.leading,
                 bookStyle: _choices.bookStyle,
+                justifyProse: _choices.justifyProse,
+                animateTurns: _choices.animateTurns,
                 ink: ink.toARGB32(),
                 paper: paper.toARGB32() | 0xff000000,
                 dark: dark,
@@ -187,6 +285,7 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
               onPlace: (place) {
                 if (_left) return;
                 _place.value = place;
+                _syncVolume();
                 widget.onPlace?.call(place.anchor);
               },
               onFonts: _fonts,
@@ -277,6 +376,8 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
 
   Future<void> _chapters() async {
     final chapters = widget.book.book.chapters;
+    _overlayOpen = true;
+    _syncVolume();
     final chosen = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -291,12 +392,18 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
         ),
       ),
     );
-    if (chosen == null || !mounted) return;
+    if (!mounted) return;
+    _overlayOpen = false;
+    _syncVolume();
+    if (chosen == null || _left) return;
     _controller.go((chapter: chosen, paragraph: 0, offset: 0));
     setState(() => _bars = false);
   }
 
-  void _appearance() => showModalBottomSheet<void>(
+  Future<void> _appearance() async {
+    _overlayOpen = true;
+    _syncVolume();
+    await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -315,6 +422,9 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
           double? side,
           double? Function()? leading,
           bool? bookStyle,
+          bool? justifyProse,
+          bool? animateTurns,
+          bool? volumeKeys,
           EpubViewportPaper? paper,
         }) {
           _change((
@@ -323,6 +433,9 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
             side: side ?? c.side,
             leading: leading == null ? c.leading : leading(),
             bookStyle: bookStyle ?? c.bookStyle,
+            justifyProse: justifyProse ?? c.justifyProse,
+            animateTurns: animateTurns ?? c.animateTurns,
+            volumeKeys: volumeKeys ?? c.volumeKeys,
             paper: paper ?? c.paper,
           ));
           refresh(() {});
@@ -375,6 +488,28 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
                 value: c.bookStyle,
                 onChanged: (on) => set(bookStyle: on),
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Texto justificado'),
+                subtitle: const Text('Alinha as duas margens dos parágrafos.'),
+                value: c.justifyProse,
+                onChanged: (on) => set(justifyProse: on),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Animação de virada'),
+                subtitle: const Text('Desative para virar por toque ou botão de imediato.'),
+                value: c.animateTurns,
+                onChanged: (on) => set(animateTurns: on),
+              ),
+              if (widget.volumeKeysAvailable)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Virar com botões de volume'),
+                  subtitle: const Text('Volume − avança, volume + volta; fora do leitor, ajustam o som.'),
+                  value: c.volumeKeys,
+                  onChanged: (on) => set(volumeKeys: on),
+                ),
               slider(
                 'Tamanho da letra: ${c.font.round()}',
                 c.font,
@@ -429,4 +564,8 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
       },
     ),
   );
+    if (!mounted) return;
+    _overlayOpen = false;
+    _syncVolume();
+  }
 }

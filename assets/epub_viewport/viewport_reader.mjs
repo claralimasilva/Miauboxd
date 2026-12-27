@@ -43,6 +43,7 @@ document.adoptedStyleSheets = [sheet];
 const validLook = (t, list) => t && number(t.side, 0, 240) && number(t.top, 0, 160) &&
   number(t.bottom, 0, 160) && number(t.leading, 1, 2.5) && whole(t.ink, 0, 0xffffffff) &&
   whole(t.paper, 0, 0xffffffff) && typeof t.dark === 'boolean' &&
+  typeof t.animateTurns === 'boolean' &&
   Array.isArray(list) && list.length > 0 && list.length <= 4000 &&
   list.every((s) => s && number(s.size, 6, 200) && [400, 700].includes(s.weight) &&
     (s.face == null || /^MiauFace[1-6]$/.test(s.face)) &&
@@ -290,7 +291,7 @@ view.addEventListener('scrollend', () => rest(true));
 
 function turn(delta, animate) {
   if (!ready || !delta) return;
-  const smooth = animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const smooth = theme.animateTurns && animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (mode === 'scroll') {
     const step = Math.max(40, height - theme.top - theme.bottom - 2 * theme.leading * styles[0].size);
     view.scrollBy({top: delta * step, behavior: smooth ? 'smooth' : 'instant'});
