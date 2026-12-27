@@ -402,7 +402,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     if (!await LibraryRepository(
       widget.prefs,
       store: widget.store,
-    ).save(next)) {
+    ).save(next, assignIncarnations: false)) {
       return false;
     }
     if (mounted) setState(() => currentEntries = List.of(next));

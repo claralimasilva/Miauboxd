@@ -416,6 +416,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         evaluateRewards: false,
         reconcileRewards: false,
         scheduleBackup: false,
+        assignIncarnations: false,
       )) {
         return false;
       }
@@ -503,9 +504,13 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     bool evaluateRewards = true,
     bool reconcileRewards = true,
     bool scheduleBackup = true,
+    bool assignIncarnations = true,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
-    final ok = await repository.save(next);
+    final ok = await repository.save(
+      next,
+      assignIncarnations: assignIncarnations,
+    );
     if (ok) {
       try {
         await SocialLocalVersion.record(view.prefs, next);
@@ -722,7 +727,6 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     if (!mounted || savingProgress) return false;
     final previous = decodeLibrary(encodeLibrary(items));
-    final expected = encodeLibrary(next);
     // Removing works cannot earn a new reward. Do not interrupt the undo
     // window with a reward dialog for an unrelated, previously saved work.
     final previousIds = previous.map((entry) => entry.id).toSet();
@@ -742,6 +746,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           ..addAll(next);
       });
       if (undoMessage != null) {
+        final expected = encodeLibrary(next);
+        final remaining = next.map((entry) => entry.id).toSet();
         unawaited(miauHaptic(view.prefs));
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -755,7 +761,15 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                     encodeLibrary(items) != expected) {
                   return;
                 }
-                await commitCollectionChange(previous, evaluateRewards: false);
+                await commitCollectionChange([
+                  for (final entry in previous)
+                    if (remaining.contains(entry.id))
+                      entry
+                    else
+                      MediaEntry.fromJson(
+                        entry.toJson()..remove(incarnationIdKey),
+                      ),
+                ], evaluateRewards: false);
               },
             ),
           );
@@ -774,11 +788,17 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
+  Future<bool> saveSteamLibrary(
+    List<MediaEntry> next, {
+    bool assignIncarnations = true,
+  }) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
     try {
-      final ok = await writeLibrary(next);
+      final ok = await writeLibrary(
+        next,
+        assignIncarnations: assignIncarnations,
+      );
       if (ok && mounted) {
         rebuild(() {
           items.clear();

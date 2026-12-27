@@ -23,6 +23,8 @@ G = 'miauboxd_private.miauyomi_work_generation_proof'
 BOOKS = 'miauboxd_private.backup_books'
 PARENT = 'public.miau_backups'
 TARGET = 'mal:manga:42'
+INCARNATION = '30000000-0000-4000-8000-000000000042'
+RECREATED = '30000000-0000-4000-8000-000000000043'
 
 
 def literal(value):
@@ -116,8 +118,22 @@ def verify():
     def unaltered_chapters():
         return sql('select row_to_json(r) from miauboxd_private.miauyomi_chapter_reads r order by link_id')
 
-    rev, original = fetch()
+    def target(payload):
+        return next(x for x in payload['library']['entries'] if x['id'] == TARGET)
+
+    rev, legacy = fetch()
     assert rev == 1
+    assert 'incarnation_id' not in target(legacy)
+    legacy_work = '1' * 64
+    legacy_token = issue(legacy_work)
+    receipt.rejected(receipt.confirm(yomi, legacy_token, legacy_work),
+                     'Monitor edition generation unproven')
+    original = copy.deepcopy(legacy)
+    target(original)['incarnation_id'] = INCARNATION
+    rev = upload(original, rev)
+    assert fetch() == (rev, original)
+    receipt.rejected(receipt.confirm(yomi, legacy_token, legacy_work),
+                     'Monitor edition generation unproven')
     original_generation = generation()
     other_before = sql('select entries::text from ' + BOOKS + ' where user_id=' + literal(base.owner(2)))
 
@@ -243,6 +259,63 @@ def verify():
     assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
     assert unaltered_chapters() == first_read
     assert sql('select entries::text from ' + BOOKS + ' where user_id=' + literal(base.owner(2))) == other_before
+
+    # The deletion and creation happened on the device before a single sync.
+    # The snapshot differs by one field even though the catalog ID, edition,
+    # progress and history are byte-for-byte equivalent as JSON values.
+    current_rev, current = fetch()
+    live_work = '2' * 64
+    live_token = issue(live_work)
+    live_link = confirm(live_token, live_work)
+    assert receipt.read_link(yomi, live_link)[0] == 200
+    pending_work = '3' * 64
+    pending_token = issue(pending_work)
+    before = generation()
+    replacement = copy.deepcopy(current)
+    target(replacement)['incarnation_id'] = RECREATED
+    consent = (
+        sql('select row_to_json(c) from miauboxd_private.miauyomi_match_consent c order by user_id'),
+        sql('select row_to_json(c) from miauboxd_private.miauyomi_progress_consent c order by user_id'),
+    )
+    assert call('POST', UPLOAD, boxd, {
+        'snapshot': replacement, 'expected_revision': current_rev - 1,
+    }, books_client=True) == (200, [])
+    assert generation() == before and fetch() == (current_rev, current)
+    assert receipt.read_link(yomi, live_link)[0] == 200
+
+    replacement_rev = upload(replacement, current_rev)
+    assert replacement_rev == current_rev + 1
+    assert fetch() == (replacement_rev, replacement) and generation() == before + 1
+    reject(pending_token, pending_work)
+    receipt.rejected(receipt.read_link(yomi, live_link), 'Monitor link unavailable')
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=live_link))[0] == 409
+
+    # Restore the same record without its ID. The writer must preserve the
+    # restored payload while refusing both old and newly issued receipts.
+    restore_work = '4' * 64
+    restore_token = issue(restore_work)
+    restore_link = confirm(restore_token, restore_work)
+    legacy_restore = copy.deepcopy(replacement)
+    del target(legacy_restore)['incarnation_id']
+    restored_rev = upload(legacy_restore, replacement_rev)
+    assert fetch() == (restored_rev, legacy_restore) and generation() == before + 2
+    receipt.rejected(receipt.confirm(yomi, restore_token, restore_work),
+                     'Monitor edition generation unproven')
+    receipt.rejected(receipt.read_link(yomi, restore_link), 'Monitor link unavailable')
+    unproven_work = '5' * 64
+    unproven_token = issue(unproven_work)
+    receipt.rejected(receipt.confirm(yomi, unproven_token, unproven_work),
+                     'Monitor edition generation unproven')
+    # Restoring a newer copy with the same ID still cannot resurrect links.
+    final_rev = upload(replacement, restored_rev)
+    assert fetch() == (final_rev, replacement) and generation() == before + 3
+    reject(restore_token, restore_work)
+    receipt.rejected(receipt.read_link(yomi, restore_link), 'Monitor link unavailable')
+    assert unaltered_chapters() == first_read
+    assert consent == (
+        sql('select row_to_json(c) from miauboxd_private.miauyomi_match_consent c order by user_id'),
+        sql('select row_to_json(c) from miauboxd_private.miauyomi_progress_consent c order by user_id'),
+    )
 
     truncate = subprocess.run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-c',
         'truncate ' + BOOKS], capture_output=True,text=True,timeout=10)

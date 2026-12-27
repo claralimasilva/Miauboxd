@@ -1,5 +1,7 @@
 # Próxima versão
 
+- Uma obra recriada ganha uma nova identidade no backup, mesmo quando tem a mesma ficha. Uma cópia antiga sem essa identidade não comprova um vínculo anterior do Miauyomi.
+
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
 
 - Em **Buscar capas de livros**, as falhas temporárias agora informam qual fonte falhou e a causa comprovada — limite de consultas (429), tempo esgotado, resposta indisponível (5xx) ou indisponível — mantendo as sugestões já obtidas e os dados salvos em cache sem consultas extras.

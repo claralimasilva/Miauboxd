@@ -12,9 +12,11 @@ create table miauboxd_private.miauyomi_work_generation_proof (
 alter table miauboxd_private.miauyomi_work_generation_proof enable row level security;
 revoke all on miauboxd_private.miauyomi_work_generation_proof from public, anon, authenticated, service_role;
 grant select on miauboxd_private.miauyomi_work_generation_proof
-  to miauboxd_match_reader, miauboxd_miauyomi_progress_writer;
+  to miauboxd_match_reader, miauboxd_miauyomi_progress_writer,
+    miauboxd_miauyomi_projection_reader;
 create policy generation_own on miauboxd_private.miauyomi_work_generation_proof
- for select to miauboxd_match_reader, miauboxd_miauyomi_progress_writer
+ for select to miauboxd_match_reader, miauboxd_miauyomi_progress_writer,
+   miauboxd_miauyomi_projection_reader
  using (user_id = (select auth.uid()));
 
 -- Serialize before acquiring individual row locks. Identical seed to the
@@ -55,9 +57,14 @@ begin
       (jsonb_agg(entry)->0) as entry
     from record_rows group by entry->>'id'
   ), signatures as (
-    select record_id, case when occurrences = 1 and entry->>'kind' = 'book' then
-      sha256(convert_to(jsonb_build_array(
-        entry->'id', entry->'kind', entry->'title', entry->'bookAuthor',
+    -- The writer retains the ID supplied by the local record across CAS.
+    -- A legacy or malformed snapshot must never inherit the previous ID.
+    select record_id, case
+      when occurrences = 1 and entry->>'kind' = 'book'
+        and length(entry->>'incarnation_id') = 36
+        and entry->>'incarnation_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      then sha256(convert_to(jsonb_build_array(
+        entry->'id', entry->'incarnation_id', entry->'kind', entry->'title', entry->'bookAuthor',
         entry->'source', entry->'bookPublisher', entry->'bookLanguage',
         entry->'releaseYear', entry->'externalIds', entry->'bookIsbn',
         entry->'bookFanfic', entry->'platforms'

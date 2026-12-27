@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/library_backup.dart';
+import 'package:miauboxd/library_repository.dart';
 import 'package:miauboxd/library_store.dart';
 import 'package:miauboxd/statistics.dart';
 
@@ -60,6 +62,48 @@ void main() {
         ),
         hasLength(1),
       );
+    },
+  );
+
+  test(
+    'record incarnation survives edits and differs after recreation',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = await LibraryStore.open(
+        prefs,
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final repository = LibraryRepository(prefs, store: store);
+      MediaEntry newEntry() => MediaEntry(
+        id: 'comic:1',
+        title: 'Synthetic comic',
+        kind: MediaKind.book,
+      );
+      final entry = newEntry();
+      final legacy = LibraryBackup.encode([entry]);
+      expect(await repository.save([entry]), isTrue);
+      final original = (await store.read()).single;
+      expect(original.incarnationId, isNotNull);
+      final updated = MediaEntry.fromJson(original.toJson())..favorite = true;
+      expect(await repository.saveEntry([original], 0, updated), isTrue);
+      expect((await store.read()).single.incarnationId, original.incarnationId);
+
+      expect(await repository.save([]), isTrue);
+      expect(await repository.save([newEntry()]), isTrue);
+      final recreated = (await store.read()).single;
+      expect(recreated.incarnationId, isNot(equals(original.incarnationId)));
+      expect(recreated.id, original.id);
+
+      final restored = LibraryBackup.decode(legacy);
+      expect(
+        await repository.save(restored, assignIncarnations: false),
+        isTrue,
+      );
+      expect((await store.read()).single.incarnationId, isNull);
+      expect((await store.read()).single.title, original.title);
     },
   );
 
