@@ -2615,9 +2615,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         busy = false;
         loading.clear();
       });
-      if (continueSubscriptionFilter &&
-          appendedNewEntries &&
-          appendSection != null) {
+      if (continueSubscriptionFilter && appendedNewEntries) {
         await filterOffers(
           preserveConfirmed: true,
           onlySection: _chartKey(
