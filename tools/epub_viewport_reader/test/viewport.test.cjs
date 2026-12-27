@@ -71,6 +71,25 @@ test('virar não reconstrói a página nem recarrega fontes', opts, async (t) =>
   assert.equal(await r.frame.evaluate(() => document.fonts.size), 2);
 });
 
+test('pesos CSS válidos de um capítulo posterior permitem abrir e virar', opts, async (t) => {
+  const r = await reader(t);
+  const weights = JSON.parse(book.looks['18/18/pages']).styles.map((s) => s.weight);
+  const expected = Array.from({length: 9}, (_, i) => (i + 1) * 100);
+  assert.ok(expected.every((weight) => weights.includes(weight)));
+  const fonts = await r.frame.evaluate(() => [...document.fonts].map((f) => f.family));
+  assert.equal(fonts.length, 2);
+  await r.tell({type: 'go', at: {chapter: 6, block: 0, offset: 0}, seq: 1});
+  await r.idle();
+  const actual = await r.frame.evaluate(() => find(6).blocks
+    .filter((block) => block.textContent.startsWith('Peso sintético '))
+    .map((block) => Number(getComputedStyle(block).fontWeight)));
+  assert.deepEqual(actual, expected);
+  await r.turn(1, false);
+  assert.deepEqual(await r.frame.evaluate(() => [...document.fonts].map((f) => f.family)), fonts);
+  assert.equal((await r.log()).filter((m) => m.type === 'failed').length, 0);
+  assert.deepEqual(r.problems, []);
+});
+
 test('fonte do livro é usada de verdade e pode ser trocada sem recarregar', opts, async (t) => {
   const r = await reader(t);
   const wide = () => r.frame.evaluate(() => {

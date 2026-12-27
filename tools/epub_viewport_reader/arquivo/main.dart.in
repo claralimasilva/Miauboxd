@@ -94,6 +94,7 @@ class _HomeState extends State<_Home> {
     }
     if (!mounted) return '';
     var ready = false;
+    String? failureDiagnostic;
     final shown = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => EpubViewportPage(
@@ -102,6 +103,7 @@ class _HomeState extends State<_Home> {
           choices: _choices,
           volumeKeysAvailable: true,
           onChoices: (choices) => _choices = choices,
+          onFailureDiagnostic: (code) => failureDiagnostic = code,
           onPlace: (_) {
             if (!ready) _log('aberto');
             ready = true;
@@ -115,8 +117,9 @@ class _HomeState extends State<_Home> {
       return '';
     }
     _log('falhou');
-    return 'O leitor não abriu. Atualize o Android System WebView e tente '
-        'de novo.';
+    final notice = ready ? 'O leitor foi interrompido.' : 'O leitor não abriu.';
+    return '$notice Código de diagnóstico: ${failureDiagnostic ?? "indisponivel"}. '
+        'Envie apenas este código.';
   }
 
   // Fixed words only: never a file name, title, text or position.

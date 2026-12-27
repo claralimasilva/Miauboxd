@@ -45,7 +45,7 @@ const validLook = (t, list) => t && number(t.side, 0, 240) && number(t.top, 0, 1
   whole(t.paper, 0, 0xffffffff) && typeof t.dark === 'boolean' &&
   typeof t.animateTurns === 'boolean' &&
   Array.isArray(list) && list.length > 0 && list.length <= 4000 &&
-  list.every((s) => s && number(s.size, 6, 200) && [400, 700].includes(s.weight) &&
+  list.every((s) => s && number(s.size, 6, 200) && whole(s.weight, 100, 900) && s.weight % 100 === 0 &&
     (s.face == null || /^MiauFace[1-6]$/.test(s.face)) &&
     (s.generic == null || GENERIC.includes(s.generic)) &&
     typeof s.italic === 'boolean' &&

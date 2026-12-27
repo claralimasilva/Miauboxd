@@ -148,6 +148,7 @@ void main() {
     final controller = EpubViewportController();
     final places = <EpubViewportPlace>[];
     final failures = <String>[];
+    final diagnostics = <String>[];
     var created = 0;
     Widget reader(EpubViewportLook look) => MediaQuery(
       data: const MediaQueryData(),
@@ -159,6 +160,7 @@ void main() {
           controller: controller,
           onPlace: places.add,
           onFailed: failures.add,
+          onFailureDiagnostic: diagnostics.add,
           viewForTesting: (done) => _View(() {
             created++;
             done(7);
@@ -244,6 +246,22 @@ void main() {
     expect(places.last.anchor, (chapter: 0, paragraph: 1, offset: 4));
     await reply({'type': 'failed', 'reason': 'chapter'});
     expect(failures, ['chapter']);
+    expect(diagnostics, ['leitura/chapter']);
+  });
+
+  test('diagnóstico do leitor contém apenas etapas e motivos fixos', () {
+    String code(bool created, bool requested, bool ready, String reason) =>
+        epubViewportFailureDiagnostic(
+          platformCreated: created,
+          chapterRequested: requested,
+          ready: ready,
+          reason: reason,
+        );
+    expect(code(false, false, false, 'timeout'), 'plataforma/timeout');
+    expect(code(true, false, false, 'open'), 'inicializacao/open');
+    expect(code(true, true, false, 'timeout'), 'capitulo/timeout');
+    expect(code(true, true, true, 'gone'), 'leitura/gone');
+    expect(code(true, false, false, 'título/texto privado'), 'inicializacao/outro');
   });
 
   test('estilo relativo existe só na leitura da rota nova', () {

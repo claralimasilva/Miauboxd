@@ -50,6 +50,7 @@ class EpubViewportPage extends StatefulWidget {
     this.choices = defaultEpubViewportChoices,
     this.onPlace,
     this.onChoices,
+    this.onFailureDiagnostic,
     this.changes,
     this.current,
     this.volumeKeysAvailable = false,
@@ -62,6 +63,7 @@ class EpubViewportPage extends StatefulWidget {
   final EpubViewportChoices choices;
   final ValueChanged<EpubAnchor>? onPlace;
   final ValueChanged<EpubViewportChoices>? onChoices;
+  final ValueChanged<String>? onFailureDiagnostic;
 
   /// Announces that the account or some attachment may have changed; [current]
   /// then tells whether this book is still the one to show.
@@ -299,6 +301,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
               },
               onFonts: _fonts,
               onTap: _tap,
+              onFailureDiagnostic: widget.onFailureDiagnostic,
               onFailed: (_) => _leave(false),
               viewForTesting: widget.viewForTesting,
             ),

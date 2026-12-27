@@ -92,7 +92,9 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     await tester.pumpAndSettle();
     expect(find.byType(EpubViewportPage), findsNothing);
-    expect(find.textContaining('WebView'), findsOneWidget);
+    expect(find.textContaining('plataforma/timeout'), findsOneWidget);
+    expect(find.textContaining('Gatos secretos'), findsNothing);
+    expect(find.textContaining('Um gato.'), findsNothing);
     expect(logs, ['viewportarquivo falhou']);
     finish();
   });
