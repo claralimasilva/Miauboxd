@@ -182,7 +182,10 @@ async function main() {
       assert.equal((await spot()).page, before + i);
     }
     // A tap goes through Flutter and back.
+    const from = await page(() => shown);
     adb('shell', 'input', 'tap', `${w * .9 | 0}`, `${h / 2 | 0}`);
+    // Give a slow emulator time to deliver it; a lost tap still fails below.
+    for (let i = 0; i < 50 && !await page((from) => moving || shown !== from, from); i++) await sleep(100);
     await idle();
     assert.equal((await spot()).page, before + 7);
     assert.deepEqual(await page(() => [seen.inside, seen.loading, find(1).section === kept, document.fonts.size]),

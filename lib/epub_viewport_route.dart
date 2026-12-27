@@ -89,23 +89,59 @@ class EpubViewportMemory {
   );
 }
 
-/// Returns false when the book was not shown, so the caller falls back to the
-/// current reader. [scope] identifies account, book and attachment.
+/// Saves positions one at a time, and only while [current] still holds. A
+/// newer position replaces one that is waiting.
+class EpubViewportPlaceSaver {
+  EpubViewportPlaceSaver(this._memory, this._current);
+
+  final EpubViewportMemory _memory;
+  final Future<bool> Function() _current;
+  EpubAnchor? _next;
+  bool _busy = false;
+
+  Future<void> save(EpubAnchor at) async {
+    _next = at;
+    if (_busy) return;
+    _busy = true;
+    try {
+      while (_next != null) {
+        final valid = await _current();
+        final place = _next!;
+        _next = null;
+        if (valid) await _memory.savePlace(place);
+      }
+    } catch (_) {
+      // Not being able to confirm the attachment is a reason not to write.
+      _next = null;
+    } finally {
+      _busy = false;
+    }
+  }
+}
+
+/// Returns false when the book was not shown. The caller must check the
+/// attachment again before it falls back to the current reader. [scope]
+/// identifies account, book and attachment; [current] tells whether they are
+/// still the ones [bytes] came from.
 Future<bool> openEpubViewport(
   BuildContext context, {
   required String title,
   required Uint8List bytes,
   required String scope,
+  required Future<bool> Function() current,
+  @visibleForTesting Widget Function(ValueChanged<int> created)? viewForTesting,
 }) async {
   final EpubViewportBook book;
   final EpubViewportMemory memory;
   try {
     book = EpubViewportBook(await compute(LocalEpub.parseForViewport, bytes));
     memory = EpubViewportMemory(await SharedPreferences.getInstance(), scope);
+    if (!await current()) return false;
   } catch (_) {
     return false;
   }
   if (!context.mounted) return true;
+  final saver = EpubViewportPlaceSaver(memory, current);
   final shown = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
       builder: (_) => EpubViewportPage(
@@ -113,8 +149,9 @@ Future<bool> openEpubViewport(
         book: book,
         initial: memory.place,
         choices: memory.choices,
-        onPlace: memory.savePlace,
+        onPlace: saver.save,
         onChoices: memory.saveChoices,
+        viewForTesting: viewForTesting,
       ),
     ),
   );

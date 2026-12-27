@@ -894,6 +894,12 @@ LocalEpubChapter? _chapter(
     for (final entry in fonts.entries)
       if (faces[(entry.key, 700)] case final String bold) entry.value: bold,
   };
+  if (bookLayout) {
+    // Keeps the book's request visible, so the reader can say it was not met.
+    for (final (_, name, _, _) in candidates) {
+      fonts.putIfAbsent(name, () => '${LocalBookCss.missingFontPrefix}$name');
+    }
+  }
   final rules = _styleRules(
     sheets.map((sheet) => sheet.$2),
     fonts: fonts,

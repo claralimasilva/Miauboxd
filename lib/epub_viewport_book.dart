@@ -89,6 +89,7 @@ class EpubViewportBook {
     final known = <String, int>{};
     final blockStyles = <List<int>>[];
     final use = <String, int>{};
+    final originals = <String>{};
     final before = <int>[0];
     for (final chapter in book.chapters) {
       final row = <int>[];
@@ -105,8 +106,13 @@ class EpubViewportBook {
             return styles.length - 1;
           }),
         );
-        if (css['font-family'] case final String family
-            when family.startsWith('miau-')) {
+        final chain = _families(css).toList();
+        if (chain.firstOrNull case final first?
+            when first.startsWith('miau-')) {
+          originals.add(first);
+        }
+        if (chain.where(book.temporaryFonts.containsKey).firstOrNull
+            case final family?) {
           use.update(
             family,
             (n) => n + text.length,
@@ -136,10 +142,16 @@ class EpubViewportBook {
       styles,
       blockStyles,
       aliases,
-      ordered.where((family) => !aliases.containsKey(family)).length,
+      originals.where((family) => !aliases.containsKey(family)).length,
       before,
     );
   }
+
+  /// The families asked for by the book, in its own order of preference.
+  static Iterable<String> _families(Map<String, Object> css) => [
+    ?css['font-family'] as String?,
+    ...?css[LocalBookCss.fontFallbacksKey] as List<String>?,
+  ];
 
   final LocalEpub book;
   final List<(LocalEpubBlock, Map<String, Object>)> _styles;
@@ -147,9 +159,13 @@ class EpubViewportBook {
   final Map<String, String> _aliases;
   final List<int> _before;
 
-  /// Fonts the book uses but the renderer will not receive.
+  /// Fonts the book asks for first but the renderer will not receive: refused
+  /// by the parser or over the limits.
   final int missingFonts;
   int get fontCount => _aliases.length;
+
+  /// Fonts the page has to confirm once loaded.
+  Iterable<String> get fontAliases => _aliases.values;
 
   /// One message per font, sent a single time when the book opens.
   Iterable<String> get fontMessages sync* {
@@ -167,15 +183,19 @@ class EpubViewportBook {
   String openMessage(EpubViewportLook look, EpubAnchor at) => jsonEncode({
     'type': 'open',
     'count': book.chapters.length,
-    'at': _place(at),
+    'at': _place(at) ?? _place((chapter: 0, paragraph: 0, offset: 0))!,
     ..._look(look),
   });
 
   String lookMessage(EpubViewportLook look) =>
       jsonEncode({'type': 'look', ..._look(look)});
 
-  String goMessage(EpubAnchor at) =>
-      jsonEncode({'type': 'go', 'at': _place(at)});
+  /// Null when [at] does not exist in this book. [seq] comes back with every
+  /// position reported after this jump.
+  String? goMessage(EpubAnchor at, {int seq = 0}) => switch (_place(at)) {
+    final place? => jsonEncode({'type': 'go', 'at': place, 'seq': seq}),
+    null => null,
+  };
 
   static String turnMessage(int delta, {bool animate = true}) =>
       jsonEncode({'type': 'turn', 'delta': delta, 'animate': animate});
@@ -210,6 +230,12 @@ class EpubViewportBook {
     if (block < 0 || block >= paragraphs.length) return null;
     final text = paragraphs[block];
     if (utf16 < 0 || utf16 >= text.length) return null;
+    // The second half of a surrogate pair is not a character.
+    if (utf16 > 0 &&
+        text.codeUnitAt(utf16) & 0xfc00 == 0xdc00 &&
+        text.codeUnitAt(utf16 - 1) & 0xfc00 == 0xd800) {
+      return null;
+    }
     return (
       chapter: chapter,
       paragraph: block,
@@ -226,14 +252,18 @@ class EpubViewportBook {
     return _before.last == 0 ? 0 : at / _before.last;
   }
 
-  Map<String, Object> _place(EpubAnchor at) {
-    final chapter = at.chapter.clamp(0, book.chapters.length - 1);
+  Map<String, Object>? _place(EpubAnchor at) {
+    final (:chapter, :paragraph, :offset) = at;
+    if (chapter < 0 || chapter >= book.chapters.length) return null;
     final paragraphs = book.chapters[chapter].paragraphs;
-    final block = at.paragraph.clamp(0, paragraphs.length - 1);
-    final utf16 = chapter == at.chapter && block == at.paragraph
-        ? String.fromCharCodes(paragraphs[block].runes.take(at.offset)).length
-        : 0;
-    return {'chapter': chapter, 'block': block, 'offset': utf16};
+    if (paragraph < 0 || paragraph >= paragraphs.length) return null;
+    final text = paragraphs[paragraph];
+    if (offset < 0 || offset >= text.runes.length) return null;
+    return {
+      'chapter': chapter,
+      'block': paragraph,
+      'offset': String.fromCharCodes(text.runes.take(offset)).length,
+    };
   }
 
   Map<String, Object> _look(EpubViewportLook look) => {
@@ -271,18 +301,18 @@ class EpubViewportBook {
           limit: limit,
           fallback: fallback,
         );
-    final family = css['font-family'] as String?;
-    final generic = [
-      family,
-      ...?css[LocalBookCss.fontFallbacksKey] as List<String>?,
-    ].where(EpubRendererSnapshot.genericFamilies.contains).firstOrNull;
+    final families = _families(css);
+    final generic = families
+        .where(EpubRendererSnapshot.genericFamilies.contains)
+        .firstOrNull;
+    final face = families.map((name) => _aliases[name]).nonNulls.firstOrNull;
     final italic = const {'italic', 'oblique'}.contains(css['font-style']);
     final (ink, paper) = _colors(look, css);
     final below = margin('bottom', 96, look.font * .65);
     return {
       'size': size,
       'weight': (css['font-weight'] as int?) ?? (heading ? 700 : 400),
-      'face': look.bookStyle ? _aliases[family] : null,
+      'face': look.bookStyle ? face : null,
       'generic': look.bookStyle ? generic : null,
       'italic': italic,
       'align': look.bookStyle ? css['text-align'] : null,

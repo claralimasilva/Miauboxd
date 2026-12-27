@@ -88,7 +88,7 @@ test('fonte do livro é usada de verdade e pode ser trocada sem recarregar', opt
 });
 
 test('mantém a mesma posição ao mudar letra, margem, orientação e modo', opts, async (t) => {
-  const r = await reader(t, {at: {chapter: 4, block: 9, offset: 40}});
+  const r = await reader(t, {at: {chapter: 4, block: 11, offset: 40}});
   for (let i = 0; i < 3; i++) await r.turn(1);
   const mark = () => r.frame.evaluate(() => {
     const rect = glyph(find(anchor.chapter).blocks[anchor.block], anchor.offset);
@@ -159,6 +159,90 @@ test('deslizar o dedo vira exatamente uma página, também entre capítulos', op
   await r.idle();
   const back = await spot();
   assert.deepEqual(back.slice(0, 2), page ? [chapter, page - 1] : [chapter - 1, back[2] - 1]);
+});
+
+// WebView 113 has no scrollend, and a slow phone can take longer between two
+// frames than any fixed wait. Both together undid the turn on Android 14.
+const slow = (r) => r.frame.evaluate(() => {
+  delete window.onscrollend;
+  addEventListener('scrollend', (e) => e.stopImmediatePropagation(), true);
+  view.addEventListener('scroll', () => {
+    const start = performance.now();
+    while (performance.now() - start < 200);
+  }, {passive: true});
+  return 'onscrollend' in window;
+});
+test('WebView sem scrollend e com quadros lentos não perde virada nem gesto', opts, async (t) => {
+  const r = await reader(t, {at: {chapter: 1, block: 1, offset: 0}});
+  assert.equal(await slow(r), false);
+  const page = () => r.frame.evaluate(() => [shown - find(1).start, view.scrollLeft / width - find(1).start]);
+  let at = (await page())[0];
+  for (const delta of [1, 1, 1, -1]) {
+    await r.turn(delta, true);
+    at += delta;
+    assert.deepEqual(await page(), [at, at]);
+  }
+  // Two quick taps count twice.
+  await r.tell({type: 'turn', delta: 1, animate: true});
+  await r.turn(1, true);
+  assert.deepEqual(await page(), [at += 2, at]);
+  for (const dx of [-260, -260, 260]) {
+    await swipe(r, dx);
+    await r.page.waitForTimeout(450);
+    await r.idle();
+    at -= Math.sign(dx);
+    assert.deepEqual(await page(), [at, at]);
+  }
+});
+test('rolagem contínua com quadros lentos completa o passo', opts, async (t) => {
+  const r = await reader(t, {look: book.looks['18/18/scroll'], at: {chapter: 4, block: 5, offset: 0}});
+  await slow(r);
+  const [before, step] = await r.frame.evaluate(() => [view.scrollTop,
+    Math.max(40, height - theme.top - theme.bottom - 2 * theme.leading * styles[0].size)]);
+  await r.turn(1, true);
+  assert.ok(Math.abs(await r.frame.evaluate(() => view.scrollTop) - before - step) < 2);
+});
+
+test('recusa posição inexistente ou no meio de um caractere e resposta não pedida', opts, async (t) => {
+  const odd = {...book, chapters: [...book.chapters]};
+  const second = JSON.parse(odd.chapters[1]);
+  second.blocks[0][0] = 'Um 🐈 gato';
+  odd.chapters[1] = JSON.stringify(second);
+  const r = await reader(t, {book: odd});
+  const go = async (at, seq) => {
+    await r.tell({type: 'go', at, seq});
+    await r.idle();
+    const {chapter, block, offset, seq: echoed} = (await r.log()).findLast((m) => m.type === 'place');
+    return [chapter, block, offset, echoed];
+  };
+  assert.deepEqual(await go({chapter: 1, block: 0, offset: 4}, 1), [0, 0, 0, 1]);
+  assert.deepEqual(await go({chapter: 1, block: 0, offset: 99}, 2), [0, 0, 0, 2]);
+  assert.deepEqual(await go({chapter: 1, block: 9999, offset: 0}, 3), [0, 0, 0, 3]);
+  // Same check when the chapter still has to arrive.
+  assert.deepEqual(await go({chapter: 6, block: 9999, offset: 0}, 4), [0, 0, 0, 4]);
+  assert.deepEqual(await go({chapter: 1, block: 0, offset: 3}, 5), [1, 0, 3, 5]);
+  // A late answer cannot add or replace a chapter.
+  const before = await r.frame.evaluate(() => loaded.map((c) => c.index));
+  await r.tell(book.chapters[3]);
+  await r.tell(book.chapters[1]);
+  await r.idle();
+  assert.deepEqual(await r.frame.evaluate(() => loaded.map((c) => c.index)), before);
+  assert.equal(await r.frame.evaluate(() => find(1).blocks[0].textContent), 'Um 🐈 gato');
+  assert.equal((await r.log()).filter((m) => m.type === 'failed').length, 0);
+});
+
+test('fonte que o navegador recusa não é dada como carregada', opts, async (t) => {
+  const bad = {...book, fonts: [...book.fonts]};
+  const font = JSON.parse(bad.fonts[0]);
+  const bytes = Buffer.from(font.data, 'base64');
+  for (let at = 12; at < 12 + bytes.readUInt16BE(4) * 16; at += 16) {
+    if (bytes.toString('latin1', at, at + 4) !== 'head') continue;
+    bytes.fill(0, bytes.readUInt32BE(at + 8), bytes.readUInt32BE(at + 8) + bytes.readUInt32BE(at + 12));
+  }
+  bad.fonts[0] = JSON.stringify({...font, data: bytes.toString('base64')});
+  const r = await reader(t, {book: bad});
+  const all = book.fonts.map((f) => JSON.parse(f).alias);
+  assert.deepEqual((await r.log()).find((m) => m.type === 'ready').fonts, all.slice(1));
 });
 
 test('modo página não rola na vertical', opts, async (t) => {

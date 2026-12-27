@@ -3,6 +3,8 @@ typedef LocalBookRelativeLength = ({double amount, bool percent});
 
 /// Parses a bounded CSS subset into inert, typed values. No browser or URLs.
 class LocalBookCss {
+  /// Marks a declared book font that could not be read. Viewport reader only.
+  static const missingFontPrefix = 'miau-missing-';
   static const maxSheetBytes = 24 * 1024;
   // Ordered compatible alternatives for EPUB font selection.
   static const fontFallbacksKey = 'miau-font-fallbacks';

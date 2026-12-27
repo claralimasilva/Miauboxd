@@ -26,7 +26,12 @@ class EpubViewportController {
 
   void go(EpubAnchor at) {
     final state = _state;
-    if (state != null) state._send(state.widget.book.goMessage(at));
+    // Before the book is on screen there is nothing to leave.
+    if (state == null || !state._ready) return;
+    final message = state.widget.book.goMessage(at, seq: state._jumps + 1);
+    if (message == null) return;
+    state._jumps++;
+    state._send(message);
   }
 }
 
@@ -42,6 +47,7 @@ class EpubViewportReader extends StatefulWidget {
     required this.onPlace,
     required this.onFailed,
     this.initial = (chapter: 0, paragraph: 0, offset: 0),
+    this.onFonts,
     this.onTap,
     this.onEdge,
     this.viewForTesting,
@@ -55,6 +61,9 @@ class EpubViewportReader extends StatefulWidget {
 
   /// The caller decides what to show instead; text is never hidden silently.
   final ValueChanged<String> onFailed;
+
+  /// How many of the book's own fonts are not in use, once it is on screen.
+  final ValueChanged<int>? onFonts;
   final ValueChanged<Offset>? onTap;
   final ValueChanged<int>? onEdge;
   final Widget Function(ValueChanged<int> created)? viewForTesting;
@@ -68,6 +77,9 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
   Timer? _guard;
   bool _ready = false;
   bool _failed = false;
+
+  /// Jumps sent. A position reported before the last one arrived is obsolete.
+  int _jumps = 0;
   String? _sentLook;
   late EpubViewportLook _look;
 
@@ -131,14 +143,21 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
       return _fail('message');
     }
     switch (data) {
-      case {'type': 'ready'}:
+      case final Map<String, Object?> data when data['type'] == 'ready':
         _guard?.cancel();
+        if (_ready) return;
         setState(() => _ready = true);
+        final loaded = data['fonts'];
+        final refused = widget.book.fontAliases.where(
+          (alias) => loaded is! List || !loaded.contains(alias),
+        );
+        widget.onFonts?.call(widget.book.missingFonts + refused.length);
       case {'type': 'need', 'chapter': final int chapter}:
         final message = widget.book.chapterMessage(chapter);
         if (message != null) _send(message);
       case {
         'type': 'place',
+        'seq': final int seq,
         'chapter': final int chapter,
         'block': final int block,
         'offset': final int offset,
@@ -146,6 +165,7 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
         'page': final int? page,
         'pages': final int? pages,
       }:
+        if (!_ready || seq != _jumps) return;
         final anchor = widget.book.anchorAt(chapter, block, offset);
         if (anchor == null) return;
         widget.onPlace((

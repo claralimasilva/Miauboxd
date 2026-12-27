@@ -15,6 +15,11 @@ Origem: protótipo do PR #252 e referência #249, que não foram alterados.
   aparelho (`epub_viewport_places_v1` e `epub_viewport_choices_v1`), fora do
   backup. A posição guarda só números, sob um hash de conta, livro e anexo, e
   vale para os 60 livros mais recentes. Sair da conta não apaga essas duas.
+- Conta, livro e arquivo anexado são conferidos de novo antes de abrir, antes
+  de cada gravação de posição e antes de cair no leitor atual. Se algo mudou,
+  nada abre e nada é gravado.
+- Posição que não existe no livro, ou que cai no meio de um caractere, é
+  recusada. Resposta anterior ao último salto é ignorada.
 - O marcador salvo, o progresso da ficha e o KOSync não recebem nada desta rota.
 
 ## Estilo do livro
@@ -61,6 +66,9 @@ Aproveitamos a técnica e mantivemos o nosso isolamento.
 - **Posição semântica:** capítulo, parágrafo e caractere. É o mesmo
   `EpubAnchor` já usado pelo KOSync. Só muda quando a pessoa navega, então
   mexer na letra várias vezes não desloca a leitura.
+- **Fim da virada:** a página só é dada como parada quando está mesmo no lugar.
+  WebView até a 113 não tem `scrollend`; com quadros lentos, esperar por tempo
+  desfazia a virada (visto no Android 14).
 - **Linha maior que a tela:** o leitor passa para rolagem em vez de cortar.
 
 ## Isolamento
@@ -85,7 +93,7 @@ Depois de editar `assets/epub_viewport/`, rode `node tools/epub_viewport_reader/
 - A progressão das páginas é sempre da esquerda para a direita. Texto em árabe
   aparece certo, mas o livro não abre pela direita.
 - No máximo seis fontes e 3 MiB por livro, das mais usadas para as menos.
-  `missingFonts` informa quantas ficaram de fora.
+  Se uma fonte declarada pelo livro não for carregada, a tela avisa.
 - Exige WebView recente (cerca de 97 ou mais). Num mais antigo o leitor avisa
   a falha em até 10 s, e quem o usa precisa mostrar outra leitura.
 - Falta: leitor de tela, teclas de volume, ligação com o marcador salvo do leitor atual

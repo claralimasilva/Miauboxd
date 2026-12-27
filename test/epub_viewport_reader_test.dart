@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,14 +7,18 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/epub_viewport_book.dart';
 import 'package:miauboxd/epub_viewport_page.dart';
 import 'package:miauboxd/epub_viewport_reader.dart';
 import 'package:miauboxd/epub_viewport_route.dart';
 import 'package:miauboxd/local_book_css.dart';
 import 'package:miauboxd/local_epub.dart';
+import 'package:miauboxd/local_epub_reader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 LocalEpub _epub(List<String> bodies) => LocalEpub.parse(_bytes(bodies));
 
@@ -44,6 +49,7 @@ Uint8List _bytes(List<String> bodies, {String css = ''}) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final book = EpubViewportBook(
     _epub([
       '<h1>Título</h1><p>Um 🐈 gato.</p><script>x()</script><p>Fim.</p>',
@@ -65,12 +71,27 @@ void main() {
     // "Um 🐈 g": the cat is one code point and two UTF-16 units.
     final anchor = book.anchorAt(0, 1, 6)!;
     expect(anchor, (chapter: 0, paragraph: 1, offset: 5));
-    expect((jsonDecode(book.goMessage(anchor)) as Map)['at'], {
+    expect((jsonDecode(book.goMessage(anchor)!) as Map)['at'], {
       'chapter': 0,
       'block': 1,
       'offset': 6,
     });
     expect(book.anchorAt(0, 9, 0), isNull);
+    // Between the two halves of the cat.
+    expect(book.anchorAt(0, 1, 4), isNull);
+    expect(book.anchorAt(0, 1, 3), isNotNull);
+    expect(book.anchorAt(0, 1, 11), isNull);
+    for (final bad in const [
+      (chapter: 2, paragraph: 0, offset: 0),
+      (chapter: -1, paragraph: 0, offset: 0),
+      (chapter: 0, paragraph: 3, offset: 0),
+      (chapter: 0, paragraph: 1, offset: 10),
+      (chapter: 0, paragraph: 1, offset: -1),
+    ]) {
+      expect(book.goMessage(bad), isNull, reason: '$bad');
+      final open = jsonDecode(book.openMessage(const EpubViewportLook(), bad));
+      expect((open as Map)['at'], {'chapter': 0, 'block': 0, 'offset': 0});
+    }
     expect(book.fractionAt(0, 0, 0), 0);
     expect(book.fractionAt(1, 0, 0), closeTo(21 / 38, .001));
   });
@@ -129,6 +150,7 @@ void main() {
     await reply({'type': 'need', 'chapter': 1});
     await reply({
       'type': 'place',
+      'seq': 0,
       'chapter': 1,
       'block': 0,
       'offset': 0,
@@ -149,6 +171,26 @@ void main() {
     expect(places.single.anchor, (chapter: 1, paragraph: 0, offset: 0));
     expect(created, 1);
     expect(cover, findsNothing);
+    // Only what was reported after the last jump counts.
+    controller.go((chapter: 9, paragraph: 0, offset: 0));
+    controller.go((chapter: 0, paragraph: 1, offset: 0));
+    expect(sent.last['type'], 'go');
+    expect(sent.last['seq'], 1);
+    Map<String, Object?> place(int seq, int offset) => {
+      'type': 'place',
+      'seq': seq,
+      'chapter': 0,
+      'block': 1,
+      'offset': offset,
+      'mode': 'pages',
+      'page': 0,
+      'pages': 1,
+    };
+    await reply(place(0, 0));
+    await reply(place(1, 4));
+    expect(places, hasLength(1));
+    await reply(place(1, 5));
+    expect(places.last.anchor, (chapter: 0, paragraph: 1, offset: 4));
     await reply({'type': 'failed', 'reason': 'chapter'});
     expect(failures, ['chapter']);
   });
@@ -279,6 +321,7 @@ void main() {
     await reply({'type': 'ready', 'fonts': <String>[]});
     await reply({
       'type': 'place',
+      'seq': 0,
       'chapter': 0,
       'block': 1,
       'offset': 0,
@@ -321,6 +364,217 @@ void main() {
     await reply({'type': 'failed', 'reason': 'boot'});
     expect(shown, isFalse);
     expect(find.text('Abrir'), findsOneWidget);
+  });
+
+  test('salvar confere conta e anexo e fica com a posição mais nova', () async {
+    SharedPreferences.setMockInitialValues({});
+    final memory = EpubViewportMemory(
+      await SharedPreferences.getInstance(),
+      'escopo',
+    );
+    EpubAnchor at(int offset) => (chapter: 0, paragraph: 0, offset: offset);
+    final answers = <Completer<bool>>[];
+    final saver = EpubViewportPlaceSaver(memory, () {
+      answers.add(Completer());
+      return answers.last.future;
+    });
+    final first = saver.save(at(1));
+    unawaited(saver.save(at(2)));
+    unawaited(saver.save(at(3)));
+    answers.single.complete(true);
+    await first;
+    expect(answers, hasLength(1));
+    expect(memory.place, at(3));
+
+    final refused = saver.save(at(4));
+    answers.last.complete(false);
+    await refused;
+    final failed = saver.save(at(5));
+    answers.last.completeError(StateError('banco'));
+    await failed;
+    expect(memory.place, at(3));
+    final again = saver.save(at(6));
+    answers.last.complete(true);
+    await again;
+    expect(memory.place, at(6));
+  });
+
+  testWidgets('anexo trocado não abre; falha do motor devolve a decisão', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final bytes = _bytes(['<p>Gato.</p>']);
+    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/5');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const Text('Ficha');
+          },
+        ),
+      ),
+    );
+    var valid = false;
+    Future<bool> open() => openEpubViewport(
+      context,
+      title: 'Livro',
+      bytes: bytes,
+      scope: 'escopo',
+      current: () async => valid,
+      viewForTesting: (done) => _View(() => done(5)),
+    );
+    expect(await tester.runAsync(open), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.byType(EpubViewportPage), findsNothing);
+
+    valid = true;
+    // Parsing uses a real isolate, so real time and frames alternate here.
+    bool? shown;
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    await tester.runAsync(() async {
+      unawaited(open().then((value) => shown = value));
+    });
+    await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.byType(EpubViewportPage), findsOneWidget);
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(
+        const MethodCall('message', '{"type":"failed","reason":"boot"}'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    await until(() => shown != null);
+    expect(shown, isFalse);
+    expect(find.text('Ficha'), findsOneWidget);
+  });
+
+  test('fonte original ausente é contada; a seguinte da lista é usada', () {
+    const css =
+        '@font-face{font-family:Sumida;src:url(sumida.ttf)}'
+        'p{font-family:Sumida,serif}';
+    final bytes = _bytes(['<p>Gato.</p>', '<p>Fim.</p>'], css: css);
+    final viewport = EpubViewportBook(LocalEpub.parseForViewport(bytes));
+    expect(viewport.missingFonts, 1);
+    expect(viewport.fontCount, 0);
+    final style =
+        ((jsonDecode(viewport.lookMessage(const EpubViewportLook()))
+                        as Map)['styles']
+                    as List)
+                .single
+            as Map;
+    expect([style['face'], style['generic']], [null, 'serif']);
+    // The current reader never sees the mark.
+    expect(
+      '${LocalEpub.parse(bytes).chapters.first.css}',
+      isNot(contains('missing')),
+    );
+    // A name that the book does not declare is only a suggestion.
+    final plain = _bytes(['<p>Gato.</p>'], css: 'p{font-family:Georgia,serif}');
+    expect(EpubViewportBook(LocalEpub.parseForViewport(plain)).missingFonts, 0);
+  });
+
+  testWidgets('fonte não carregada é avisada na tela', (tester) async {
+    const css =
+        '@font-face{font-family:Sumida;src:url(s.ttf)}p{font-family:Sumida}';
+    final book = EpubViewportBook(
+      LocalEpub.parseForViewport(_bytes(['<p>Gato.</p>'], css: css)),
+    );
+    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/6');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubViewportPage(
+          title: 'Livro',
+          book: book,
+          viewForTesting: (done) => _View(() => done(6)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(
+        const MethodCall('message', '{"type":"ready","fonts":[]}'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Uma fonte original do livro não foi carregada'),
+      findsOneWidget,
+    );
+  });
+
+  group('anexo', () {
+    late Directory temp;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    setUp(() async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      temp = await Directory.systemTemp.createTemp('epub_viewport');
+      messenger.setMockMethodCallHandler(paths, (_) async => temp.path);
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+    });
+    tearDown(() async {
+      await EpubShelf.store.close();
+      messenger.setMockMethodCallHandler(paths, null);
+      await temp.delete(recursive: true);
+    });
+
+    test('troca de arquivo, remoção ou de conta invalida a leitura', () async {
+      final bytes = _bytes(['<p>Gato.</p>']);
+      final key = await EpubShelf.key('livro');
+      Future<void> save() => EpubShelf.store.save(
+        key,
+        bytes,
+        filename: 'a.epub',
+        numberedPages: 0,
+      );
+      await save();
+      Future<bool> Function() reading(String token) {
+        final account = MiauCloud.localAccountRevision.value;
+        return () => EpubShelf.attachmentUnchanged(
+          'livro',
+          storageKey: key,
+          attachmentToken: token,
+          accountRevision: account,
+        );
+      }
+
+      Future<String> token() async =>
+          (await EpubShelf.store.header(key))!.attachmentToken;
+      final first = reading(await token());
+      expect(await first(), isTrue);
+      // The same bytes attached again are another attachment.
+      await save();
+      expect(await first(), isFalse);
+      final second = reading(await token());
+      expect(await second(), isTrue);
+      MiauCloud.localAccountRevision.value++;
+      expect(await second(), isFalse);
+      final third = reading(await token());
+      expect(await third(), isTrue);
+      await EpubShelf.store.delete(key);
+      expect(await third(), isFalse);
+    });
   });
 }
 

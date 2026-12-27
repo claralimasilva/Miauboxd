@@ -34,6 +34,8 @@ let owed = 0;             // turns waiting for a chapter that is still arriving
 let jump = null;          // destination chapter that is still arriving
 let touching = false, moving = false, settleTimer = 0;
 let held = [];            // chapters that would shift the page under a finger
+let late = 0;             // checks since the last scroll event of a movement
+let jumped = 0;           // number of the last jump done, echoed to the app
 const rules = [];
 const sheet = new CSSStyleSheet();
 document.adoptedStyleSheets = [sheet];
@@ -183,6 +185,7 @@ function restore() {
 function report() {
   const chapter = find(anchor.chapter);
   send('place', {
+    seq: jumped,
     chapter: anchor.chapter, block: anchor.block, offset: anchor.offset, mode,
     page: mode === 'pages' ? shown - chapter.start : null,
     pages: mode === 'pages' ? chapter.pages : null,
@@ -226,13 +229,36 @@ function tidy() {
   request(loaded[0].index - 1 >= low ? loaded[0].index - 1 : -1);
 }
 
+// Decides whether a movement is over. Old WebViews have no scrollend and slow
+// frames can be further apart than any timer, so silence is not enough: in page
+// mode the screen must be on its page, otherwise the turn would be undone.
+function rest(ended = false) {
+  clearTimeout(settleTimer);
+  if (touching || !ready || closed) return;
+  const frame = (then) => requestAnimationFrame(() => { if (moving && !touching) then(); });
+  if (mode === 'pages') {
+    const at = view.scrollLeft;
+    if (Math.abs(at - (wanted ?? Math.round(at / width)) * width) <= 1 || ++late > 8) return settle();
+    settleTimer = setTimeout(() => frame(rest), 120);
+  } else if (ended) {
+    settle();
+  } else {
+    const at = view.scrollTop;
+    // If it moved, the scroll event has already scheduled another check.
+    frame(() => frame(() => { if (view.scrollTop === at) settle(); }));
+  }
+}
+
 function settle() {
   clearTimeout(settleTimer);
   if (touching || !ready || closed) return;
+  const target = wanted;
   moving = false;
   wanted = null;
+  late = 0;
   if (mode === 'pages') {
-    const page = Math.round(view.scrollLeft / width);
+    // A requested turn always ends on its page, even if its animation did not.
+    const page = target ?? Math.round(view.scrollLeft / width);
     if (page !== shown) {
       const chapter = loaded.findLast((item) => item.start <= page) ?? loaded[0];
       const local = page - chapter.start;
@@ -256,11 +282,11 @@ view.addEventListener('scroll', () => {
   // Selection near an edge may try to scroll a page vertically.
   if (mode === 'pages' && view.scrollTop) view.scrollTop = 0;
   moving = true;
+  late = 0;
   clearTimeout(settleTimer);
-  // Older WebViews have no scrollend.
-  settleTimer = setTimeout(settle, 'onscrollend' in window ? 400 : 120);
+  settleTimer = setTimeout(rest, 'onscrollend' in window ? 400 : 120);
 }, {passive: true});
-view.addEventListener('scrollend', settle);
+view.addEventListener('scrollend', () => rest(true));
 
 function turn(delta, animate) {
   if (!ready || !delta) return;
@@ -282,7 +308,12 @@ function turn(delta, animate) {
     return;
   }
   wanted = target;
-  if (smooth) moving = true;
+  if (smooth) {
+    moving = true;
+    late = 0;
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(rest, 400);
+  }
   view.scrollTo({left: target * width, behavior: smooth ? 'smooth' : 'instant'});
   if (!smooth) settle();
 }
@@ -316,12 +347,21 @@ const validChapter = ({index, blocks}) => whole(index, 0, count - 1) &&
     whole(b[1], 0, TAGS.length - 1) && whole(b[2], 0, styles.length - 1)) &&
   blocks.reduce((sum, b) => sum + b[0].length, 0) <= 1_500_000;
 
+// The place must exist in the text and not split a surrogate pair.
+const holds = (texts, {block, offset}) => block < texts.length && offset < texts[block].length &&
+  !(offset > 0 && /^[\ud800-\udbff][\udc00-\udfff]$/.test(texts[block].slice(offset - 1, offset + 1)));
+// Refused: the page on screen stays, and its position is reported again.
+function refuse() {
+  if (!ready) return send('failed', {reason: 'place'});
+  jumped = jump.seq;
+  jump = null;
+  report();
+}
+
 function land() {
   const chapter = find(jump.chapter);
-  const block = Math.min(jump.block, chapter.blocks.length - 1);
-  const offset = block === jump.block
-    ? Math.min(jump.offset, chapter.blocks[block].firstChild.length - 1) : 0;
-  anchor = {chapter: chapter.index, block, offset, top: null};
+  anchor = {chapter: chapter.index, block: jump.block, offset: jump.offset, top: null};
+  jumped = jump.seq;
   jump = null;
   owed = 0;
   touching = false;
@@ -329,9 +369,10 @@ function land() {
 }
 function receive(item) {
   if (!validChapter(item)) return send('failed', {reason: 'chapter'});
-  requested.delete(item.index);
-  if (find(item.index)) return;
+  // Not asked for, or an answer that is no longer expected.
+  if (!requested.delete(item.index) || find(item.index)) return;
   if (jump?.chapter === item.index) {
+    if (!holds(item.blocks.map((b) => b[0]), jump)) return refuse();
     // The old page stays on screen until this very task swaps it.
     loaded = loaded.filter((chapter) => {
       if (Math.abs(chapter.index - item.index) === 1) return true;
@@ -385,7 +426,7 @@ const commands = {
     if (closed) return;
     document.body.append(view);
     applyLook();
-    jump = m.at;
+    jump = {...m.at, seq: 0};
     request(jump.chapter);
   },
   chapter: receive,
@@ -400,8 +441,11 @@ const commands = {
   turn(m) { if (whole(m.delta, -1, 1)) turn(m.delta, m.animate === true); },
   go(m) {
     if (!ready || !validPlace(m.at)) return;
-    jump = m.at;
-    if (find(jump.chapter)) { land(); tidy(); report(); } else request(jump.chapter);
+    jump = {...m.at, seq: whole(m.seq, 0, 1e9) ? m.seq : jumped};
+    const chapter = find(jump.chapter);
+    if (!chapter) return request(jump.chapter);
+    if (!holds(chapter.blocks.map((b) => b.firstChild.data), jump)) return refuse();
+    land(); tidy(); report();
   },
   close() {
     closed = true;
@@ -420,12 +464,14 @@ addEventListener('message', ({source, data}) => {
 let selecting = false;
 const selected = () => getSelection()?.isCollapsed === false;
 addEventListener('touchstart', () => { touching = true; }, {passive: true});
+// A dragging finger takes over from an animated turn; a tap does not.
+addEventListener('touchmove', () => { wanted = null; }, {passive: true});
 for (const type of ['touchend', 'touchcancel']) {
   addEventListener(type, (event) => {
     if (event.touches.length) return;
     touching = false;
     // A finger that stopped exactly on a page produces no further scroll event.
-    if (moving) { clearTimeout(settleTimer); settleTimer = setTimeout(settle, 400); }
+    if (moving) { clearTimeout(settleTimer); settleTimer = setTimeout(rest, 400); }
     else if (held.length) settle();
   }, {passive: true});
 }

@@ -61,6 +61,7 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
   final _place = ValueNotifier<EpubViewportPlace?>(null);
   late EpubViewportChoices _choices = widget.choices;
   bool _bars = false;
+  int _missingFonts = 0;
 
   @override
   void dispose() {
@@ -80,6 +81,21 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
       setState(() => _bars = !_bars);
     } else {
       _controller.turn(at.dx < .3 ? -1 : 1);
+    }
+  }
+
+  String get _fontNotice => _missingFonts == 1
+      ? 'Uma fonte original do livro não foi carregada. '
+            'O texto usa outra no lugar.'
+      : '$_missingFonts fontes originais do livro não foram carregadas. '
+            'O texto usa outras no lugar.';
+
+  void _fonts(int missing) {
+    if (missing == 0) return;
+    setState(() => _missingFonts = missing);
+    if (_choices.bookStyle) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_fontNotice)));
     }
   }
 
@@ -140,6 +156,7 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
                 _place.value = place;
                 widget.onPlace?.call(place.anchor);
               },
+              onFonts: _fonts,
               onTap: _tap,
               onFailed: _failed,
               viewForTesting: widget.viewForTesting,
@@ -317,7 +334,11 @@ class _EpubViewportPageState extends State<EpubViewportPage> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Estilo do livro'),
-                subtitle: const Text('Fontes, cores e alinhamento originais'),
+                subtitle: Text(
+                  _missingFonts == 0
+                      ? 'Fontes, cores e alinhamento originais'
+                      : _fontNotice,
+                ),
                 value: c.bookStyle,
                 onChanged: (on) => set(bookStyle: on),
               ),

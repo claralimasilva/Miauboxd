@@ -317,6 +317,22 @@ class EpubShelf {
       defaultTargetPlatform == TargetPlatform.android &&
       const bool.fromEnvironment('MIAU_EPUB_ANDROID_FONT_PILOT');
 
+  /// Same account, same book and same file as when it was read.
+  @visibleForTesting
+  static Future<bool> attachmentUnchanged(
+    String bookId, {
+    required String storageKey,
+    required String attachmentToken,
+    required int accountRevision,
+  }) async {
+    bool sameAccount() =>
+        accountRevision == MiauCloud.localAccountRevision.value;
+    return sameAccount() &&
+        await key(bookId, fresh: true) == storageKey &&
+        (await store.header(storageKey))?.attachmentToken == attachmentToken &&
+        sameAccount();
+  }
+
   static Future<EpubReadOutcome?> open(
     BuildContext context, {
     required String bookId,
@@ -340,6 +356,12 @@ class EpubShelf {
     }
     final pdf = isLocalPdfName(saved.filename);
     final isEpub = !pdf && !LocalEpub.isHtmlFilename(saved.filename);
+    Future<bool> unchanged() => attachmentUnchanged(
+      bookId,
+      storageKey: storageKey,
+      attachmentToken: saved.attachmentToken,
+      accountRevision: ownerRevision,
+    );
     // Test builds only. A KOSync request always uses the current reader.
     if (epubViewportRouteAvailable &&
         isEpub &&
@@ -350,8 +372,10 @@ class EpubShelf {
         title: title,
         bytes: saved.bytes,
         scope: '$storageKey|${saved.attachmentToken}',
+        current: unchanged,
       );
-      if (shown || !context.mounted) return null;
+      // The account or the file may have changed while the book was open.
+      if (shown || !await unchanged() || !context.mounted) return null;
     }
     final epub = pdf
         ? null
