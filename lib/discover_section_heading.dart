@@ -13,10 +13,7 @@ class DiscoverSectionHeading extends StatelessWidget {
     final title = Text(label, style: Theme.of(context).textTheme.titleMedium);
     final action = trailing;
     if (action == null) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 16),
-        child: title,
-      );
+      return Padding(padding: const EdgeInsets.only(top: 16), child: title);
     }
     // The button retains its normal Material tap target and wraps at large
     // font scales. Its maximum share prevents it from crowding out the title.

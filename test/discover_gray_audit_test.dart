@@ -102,10 +102,13 @@ void main() {
         final more = find.widgetWithText(TextButton, 'Carregar mais');
         expect(more, findsWidgets);
         expect(
-          find.descendant(
-            of: find.byType(DiscoverSectionHeading),
-            matching: more,
-          ).evaluate().length,
+          find
+              .descendant(
+                of: find.byType(DiscoverSectionHeading),
+                matching: more,
+              )
+              .evaluate()
+              .length,
           more.evaluate().length,
         );
       }
