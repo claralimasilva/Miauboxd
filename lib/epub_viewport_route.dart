@@ -11,8 +11,8 @@ import 'epub_viewport_book.dart';
 import 'epub_viewport_page.dart';
 import 'local_epub.dart';
 
-/// Off unless a test build asks for it. No official workflow sets this flag,
-/// and there is no preference that could turn it on.
+/// Enabled explicitly by the Android app build. Other builds keep the old
+/// reader; no preference can turn this flag on.
 bool get epubViewportRouteAvailable =>
     const bool.fromEnvironment('MIAU_EPUB_VIEWPORT_READER') &&
     !kIsWeb &&

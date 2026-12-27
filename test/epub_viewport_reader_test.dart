@@ -14,6 +14,7 @@ import 'package:miauboxd/epub_viewport_book.dart';
 import 'package:miauboxd/epub_viewport_page.dart';
 import 'package:miauboxd/epub_viewport_reader.dart';
 import 'package:miauboxd/epub_viewport_route.dart';
+import 'package:miauboxd/kosync_progress_preview.dart';
 import 'package:miauboxd/local_book_css.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -589,20 +590,38 @@ void main() {
     expect([own['ink'], own['face'], own['align']], [null, null, null]);
   });
 
-  test('rota fica desligada e nenhum workflow a liga', () {
+  test('rota só é ativada nos builds Android explícitos', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(epubViewportRouteAvailable, isFalse);
+    const builds = {
+      '.github/workflows/release.yml',
+      '.github/workflows/quality-checks.yml',
+    };
+    final enabled = <String>{};
     for (final folder in ['.github', 'scripts', 'android-res']) {
       for (final file in Directory(folder).listSync(recursive: true)) {
         if (file is! File || file.path.endsWith('.wav')) continue;
-        expect(
-          utf8.decode(file.readAsBytesSync(), allowMalformed: true),
-          isNot(contains('MIAU_EPUB_VIEWPORT_READER')),
-          reason: file.path,
+        final contents = utf8.decode(
+          file.readAsBytesSync(),
+          allowMalformed: true,
         );
+        if (!contents.contains('MIAU_EPUB_VIEWPORT_READER')) continue;
+        final path = file.path.replaceAll('\\', '/');
+        expect(builds, contains(path));
+        final lines = contents.split('\n').where(
+          (line) => line.contains('MIAU_EPUB_VIEWPORT_READER'),
+        );
+        expect(lines, hasLength(1));
+        expect(lines.single, contains('flutter build apk'));
+        expect(
+          lines.single,
+          contains('--dart-define=MIAU_EPUB_VIEWPORT_READER=true'),
+        );
+        enabled.add(path);
       }
     }
+    expect(enabled, builds);
   });
 
   test('memória guarda posição por livro e ignora valores inválidos', () async {
@@ -1459,6 +1478,53 @@ void main() {
           'epub-v1:1',
         );
         expect(checkpoints, [66]);
+        expect(tester.takeException(), isNull);
+
+        // Explicit KOSync destinations and the previous-reader action keep
+        // lookup/send on the legacy reader, even with the new route enabled.
+        Future<void> verifyLegacy({
+          bool useLegacyReader = false,
+          (String, KoSyncPreview)? requestedPosition,
+        }) async {
+          done = false;
+          sent.clear();
+          await tester.runAsync(() async {
+            unawaited(
+              EpubShelf.open(
+                context,
+                bookId: 'livro',
+                title: 'Livro',
+                requestedPosition: requestedPosition,
+                useLegacyReader: useLegacyReader,
+                viewportViewForTesting: (created) => _View(() => created(79)),
+              ).then((_) => done = true),
+            );
+          });
+          final legacy = find.byType(EpubReadingPage);
+          await until(() => legacy.evaluate().isNotEmpty);
+          await tester.pumpAndSettle();
+          expect(find.byType(EpubViewportPage), findsNothing);
+          expect(sent, isEmpty);
+          final page = tester.widget<EpubReadingPage>(legacy);
+          expect(page.lookupPosition, isNotNull);
+          expect(page.prepareSendPosition, isNotNull);
+          Navigator.of(tester.element(legacy)).pop();
+          await tester.pumpAndSettle();
+          await until(() => done);
+        }
+
+        await verifyLegacy(useLegacyReader: true);
+        await verifyLegacy(
+          requestedPosition: (
+            koSyncDocumentId(bytes),
+            (
+              status: KoSyncPreviewStatus.found,
+              fraction: 0.5,
+              updatedAt: null,
+              pointer: '/body/DocFragment[1]/body/p[1]/text().0',
+            ),
+          ),
+        );
         expect(tester.takeException(), isNull);
       },
     );

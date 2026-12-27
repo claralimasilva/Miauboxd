@@ -1,16 +1,17 @@
 # Leitor EPUB com um único motor (rota isolada)
 
-Estado: **integrado em uma rota própria e desligado na versão oficial**. Só abre
-em Android e em build feito com `--dart-define=MIAU_EPUB_VIEWPORT_READER=true`.
-Nenhum workflow passa essa opção (um teste vigia) e não há preferência que a
-ligue. O código e os arquivos do motor vão no APK, mas nada os abre.
+Estado: **candidato de ativação no APK oficial Android**. Só abre em Android e
+em build feito com `--dart-define=MIAU_EPUB_VIEWPORT_READER=true`.
+A flag é passada somente pelo build Android de release e pelo build Android
+nativo de CI. Web e builds sem essa opção continuam no leitor antigo.
 Origem: protótipo do PR #252 e referência #249, que não foram alterados.
 
 ## A rota
 
 - `EpubShelf.open` desvia para `openEpubViewport` só com a opção ligada, só para
-  EPUB e nunca quando há pedido de posição do KOSync. Se o motor falhar, o
-  leitor atual abre no lugar.
+  EPUB e nunca quando há pedido de posição do KOSync ou quando a pessoa
+  escolhe `Leitor anterior (KOSync)` na ficha. Se o motor falhar, o leitor
+  atual abre no lugar.
 - O anexo é apenas lido. Posição e aparência ficam em duas preferências do
   aparelho (`epub_viewport_places_v1` e `epub_viewport_choices_v1`), fora do
   backup. A posição guarda só números, sob um hash de conta, livro e anexo, e
@@ -120,17 +121,16 @@ pausar, abrir aparência/capítulos ou sair da rota, o lease é revogado e os
 botões voltam a controlar o som. Nada disso exige permissão ou rede.
 A sessão QA lembra escolhas e marcador em memória ao reabrir o livro
 sintético; a rota experimental já tem preferências locais próprias.
-O dispatcher de volume novo não está registrado no Activity oficial e a opção
-não é oferecida nessa rota: a integração real com arquivo e Conta Miau,
-inclusive o dispatcher oficial, exige etapa separada. Não altera KOSync.
+O Activity oficial registra o dispatcher da rota e os leases de volume e
+status. A validação no APK integrado continua necessária. Não altera KOSync.
 
 Os testes da interface e do navegador são sintéticos; confirmar no aparelho
 os botões físicos, a página instantânea e a justificação com as fontes originais.
 
 
-## Integração candidata do anexo local (ainda OFF)
+## Integração candidata do anexo local
 
-A versão oficial continua sem a flag. O APK SAF aprovado pela Clara é outra
+O APK SAF aprovado pela Clara é outra
 branch (#257); não contém nem modifica a biblioteca oficial e não é mesclado.
 Esta rota incorpora somente o motor, opções/dicionário local, relógio, rótulos,
 barra de status e volume aprovados. As preferências de aparência sobrevivem
@@ -148,9 +148,11 @@ precisa corresponder àquele marcador; se uma gravação antiga o alterar,
 ela é ignorada. Em falha do motor usa-se o marcador fresco do anexo, não o
 capturado antes de abrir o viewport.
 
-Não há PUT, consulta automática ou novo backend KOSync. Destinos explícitos
-do KOSync continuam na rota antiga. A abertura padrão não será ligada até
-a integração/CI e o teste físico desta rota real, inclusive preservação de
-progresso, status e volume, e decisão sobre os controles KOSync que ainda
-existem só no leitor antigo. A leitura em outros formatos ou Web continua
-na rota anterior. Não contar a aprovação do APK SAF como teste desta integração.
+Não há PUT, consulta automática ou novo backend KOSync nesta rota. Destinos
+explícitos do KOSync continuam na rota antiga; a ficha também oferece
+`Leitor anterior (KOSync)` para quem deseja consultar ou enviar progresso
+sem trocar o arquivo, mesmo se não houver marcador remoto. Os controles
+KOSync continuam no leitor antigo. A leitura em outros formatos ou Web
+continua na rota anterior. Antes de publicar, validar fisicamente a rota
+integrada, inclusive preservação de progresso, status e volume. Não contar
+a aprovação do APK SAF como teste desta integração.

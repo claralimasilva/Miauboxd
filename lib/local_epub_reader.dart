@@ -339,6 +339,7 @@ class EpubShelf {
     required String title,
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
+    bool useLegacyReader = false,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
     @visibleForTesting
     Widget Function(ValueChanged<int> created)? viewportViewForTesting,
@@ -536,9 +537,10 @@ class EpubShelf {
       return pending;
     }
 
-    // Keep the official default OFF until the actual shelf path is proved.
-    // Explicit KOSync destinations and other formats stay on the old reader.
+    // Explicit KOSync destinations, the legacy-reader action and other
+    // formats stay on the old reader, regardless of the Android build flag.
     if ((epubViewportRouteAvailable || viewportViewForTesting != null) &&
+        !useLegacyReader &&
         isEpub &&
         epub != null &&
         requestedPosition == null &&
@@ -1488,12 +1490,13 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       ) ??
       false;
 
-  Future<void> _read() => _run(() async {
+  Future<void> _read({bool useLegacyReader = false}) => _run(() async {
     await EpubShelf.open(
       context,
       bookId: widget.bookId,
       title: widget.title,
       onCheckpoint: widget.onRead,
+      useLegacyReader: useLegacyReader,
     );
   });
 
@@ -1710,6 +1713,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
             onPressed: _busy ? null : _lookupKoSync,
             icon: const Icon(Icons.sync_rounded),
             label: const Text('Buscar progresso no KOSync'),
+          ),
+        if (hasFile &&
+            snapshot.data?.isEpub == true &&
+            epubViewportRouteAvailable)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _read(useLegacyReader: true),
+            icon: const Icon(Icons.menu_book_outlined),
+            label: const Text('Leitor anterior (KOSync)'),
           ),
         if (hasFile && widget.fanfic && _ao3Link != null)
           FutureBuilder<Uri?>(
