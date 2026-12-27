@@ -3,11 +3,14 @@ package com.clara.miauboxd.viewportqa
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.Executors
 
 /**
@@ -18,7 +21,20 @@ class FileActivity : MainActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var books: MethodChannel? = null
-    private var waiting: MethodChannel.Result? = null
+    private var waiting: BookPick<MethodChannel.Result>? = null
+    // Never reuse a result code in this Activity (including its recreation).
+    private var nextCode = FIRST_PICK
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        nextCode = savedInstanceState?.getInt(NEXT_CODE, FIRST_PICK)
+            ?.coerceIn(FIRST_PICK, LAST_PICK + 1) ?: FIRST_PICK
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(NEXT_CODE, nextCode)
+        super.onSaveInstanceState(outState)
+    }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -26,14 +42,18 @@ class FileActivity : MainActivity() {
         books?.setMethodCallHandler { call, result ->
             when {
                 call.method != "pick" -> result.notImplemented()
-                waiting != null -> result.error("ocupado", null, null)
+                waiting != null || worker.isShutdown -> result.error("ocupado", null, null)
+                nextCode > LAST_PICK -> result.error("seletor", null, null)
                 else -> {
-                    waiting = result
+                    val pick = BookPick(nextCode++, result)
+                    waiting = pick
                     try {
                         @Suppress("DEPRECATION")
-                        startActivityForResult(request(), PICK)
+                        startActivityForResult(request(), pick.code)
                     } catch (_: ActivityNotFoundException) {
-                        answer { it.error("seletor", null, null) }
+                        answer(pick) { it.error("seletor", null, null) }
+                    } catch (_: SecurityException) {
+                        answer(pick) { it.error("seletor", null, null) }
                     }
                 }
             }
@@ -56,24 +76,35 @@ class FileActivity : MainActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != PICK) {
+        if (requestCode !in FIRST_PICK..LAST_PICK) {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
+        val pick = waiting ?: return
+        // A stale or duplicate result must not schedule a second read.
+        if (!pick.claim(requestCode)) return
         val uri = data?.data
         when {
-            waiting == null -> return
-            resultCode != RESULT_OK || uri == null -> answer { it.success(null) }
-            uri.scheme != "content" -> answer { it.error("leitura", null, null) }
-            else -> worker.execute { read(uri) }
+            resultCode != RESULT_OK || uri == null -> answer(pick) { it.success(null) }
+            uri.scheme != "content" -> answer(pick) { it.error("leitura", null, null) }
+            else -> worker.execute { read(pick, uri) }
         }
     }
 
-    private fun read(uri: Uri) {
+    private fun read(pick: BookPick<MethodChannel.Result>, uri: Uri) {
         val reply: (MethodChannel.Result) -> Unit = try {
-            val stream = contentResolver.openInputStream(uri) ?: throw java.io.IOException()
-            val bytes = stream.use { BoundedBook.read(it, BoundedBook.LIMIT) };
+            if (!pick.reading()) return
+            val stream = contentResolver.openInputStream(uri) ?: throw IOException()
+            if (!pick.attach(stream)) {
+                close(stream)
+                return
+            }
+            val bytes = try {
+                BoundedBook.read(stream, BoundedBook.LIMIT)
+            } finally {
+                pick.takeStream()?.let(::close)
+            };
             { it.success(bytes) }
         } catch (_: BoundedBook.TooLarge) {
             { it.error("grande", null, null) }
@@ -82,28 +113,54 @@ class FileActivity : MainActivity() {
         } catch (_: Exception) {
             { it.error("leitura", null, null) }
         }
-        main.post { answer(reply) }
+        main.post { answer(pick, reply) }
     }
 
-    private fun answer(reply: (MethodChannel.Result) -> Unit) {
-        val result = waiting ?: return
+    private fun close(stream: InputStream) {
+        try {
+            stream.close()
+        } catch (_: Exception) {
+            // No provider paths or exception details go to logs.
+        }
+    }
+
+    private fun answer(pick: BookPick<MethodChannel.Result>, reply: (MethodChannel.Result) -> Unit) {
+        if (waiting !== pick) return
+        val result = pick.complete() ?: return
         waiting = null
         reply(result)
+    }
+
+    private fun cancelPending() {
+        val pick = waiting ?: return
+        waiting = null
+        // Closing a provider pipe may block; never do it on the UI thread.
+        // If opening is still in progress, attach() will reject and close it.
+        pick.cancel()?.let { stream ->
+            Thread({ close(stream) }, "epub-picker-close").apply {
+                isDaemon = true
+                start()
+            }
+        }
+        main.removeCallbacksAndMessages(null)
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
         books?.setMethodCallHandler(null)
         books = null
-        waiting = null
+        cancelPending()
         super.cleanUpFlutterEngine(engine)
     }
 
     override fun onDestroy() {
+        cancelPending()
         worker.shutdownNow()
         super.onDestroy()
     }
 
     private companion object {
-        const val PICK = 4107
+        const val FIRST_PICK = 4107
+        const val LAST_PICK = 65535
+        const val NEXT_CODE = "epub_picker_next_code"
     }
 }

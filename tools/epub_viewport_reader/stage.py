@@ -119,7 +119,8 @@ def main():
         (kotlin / 'FileActivity.kt').write_text(native(HERE / 'arquivo/FileActivity.kt.in'))
         java = source / 'main/java' / package.replace('.', '/')
         java.mkdir(parents=True)
-        (java / 'BoundedBook.java').write_text(native(HERE / 'arquivo/BoundedBook.java'))
+        for helper in ('BoundedBook', 'BookPick'):
+            (java / f'{helper}.java').write_text(native(HERE / f'arquivo/{helper}.java'))
         (out / 'test').mkdir()
         shutil.copy(HERE / 'arquivo/arquivo_test.dart.in', out / 'test/arquivo_test.dart')
     else:

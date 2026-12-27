@@ -42,6 +42,33 @@ final class Test {
     }
     public static void main(String[] a) throws IOException {
         check(BoundedBook.LIMIT == 33554432, "limit");
+        BookPick<String> first = new BookPick<>(4107, "first");
+        check(!first.claim(4106), "wrong code");
+        check(first.claim(4107), "first result");
+        check(!first.claim(4107), "duplicate result");
+        InputStream active = new ByteArrayInputStream(new byte[1]);
+        check(first.attach(active), "attach");
+        check(!first.attach(active), "duplicate stream");
+        check(first.cancel() == active, "cancel owns close");
+        check(first.cancel() == null && first.takeStream() == null, "one close");
+        check(first.complete() == null && !first.reading(), "no late result");
+        check(!first.attach(active), "late open after cancellation");
+        BookPick<String> second = new BookPick<>(4108, "second");
+        check(!second.claim(4107), "old picker result");
+        check(second.claim(4108), "second result");
+        check(second.attach(active), "second stream");
+        check(second.takeStream() == active && second.cancel() == null, "worker owns close");
+        check(second.complete() == null, "cancel supersedes queued response");
+        BookPick<String> third = new BookPick<>(4109, "third");
+        check(third.claim(4109), "third result");
+        check("third".equals(third.complete()) && third.complete() == null, "one completion");
+        try {
+            BoundedBook.read(new InputStream() {
+                public int read() { return 0; }
+                public int read(byte[] b, int offset, int length) { return 0; }
+            }, 10);
+            check(false, "zero progress accepted");
+        } catch (IOException expected) { }
         for (int size : new int[] {0, 1, 9, 10}) whole(size, 3, 10);
         refused(11, 3, 10);
         int mib = 1024 * 1024;
@@ -67,7 +94,8 @@ class EpubLocalFileQaTest(unittest.TestCase):
             test = Path(folder) / 'Test.java'
             test.write_text(TEST)
             source = ROOT / 'tools/epub_viewport_reader/arquivo/BoundedBook.java'
-            subprocess.run(['javac', '-d', folder, str(source), str(test)], check=True)
+            session = source.with_name('BookPick.java')
+            subprocess.run(['javac', '-d', folder, str(source), str(session), str(test)], check=True)
             subprocess.run(['java', '-Xmx128m', '-cp', folder,
                             'com.clara.miauboxd.viewportqa.Test'], check=True)
 

@@ -95,9 +95,13 @@ Depois de editar `assets/epub_viewport/`, rode `node tools/epub_viewport_reader/
 (`com.clara.miauboxd.viewportarquivo`). Ele convive com o Miauboxd instalado e
 não lê nada dele.
 
-- O livro vem do seletor do Android (`ACTION_OPEN_DOCUMENT`), só de arquivos do
-  aparelho. O app lê até 32 MiB direto para a memória, seja qual for o tamanho
-  declarado. Não há cópia nem permissão guardada: fechou, precisa escolher de novo.
+- O livro vem do seletor do Android (`ACTION_OPEN_DOCUMENT`), que recebe o pedido
+  `EXTRA_LOCAL_ONLY`; escolha um EPUB já baixado no aparelho, pois o provedor
+  pode não respeitar esse pedido. O app lê até 32 MiB direto para a memória,
+  seja qual for o tamanho declarado. Não há cópia nem permissão persistida:
+  fechou, precisa escolher de novo. Uma seleção não pode responder pela
+  seguinte; ao sair da Activity, a leitura pendente é descartada e o fechamento
+  do fluxo é solicitado fora da thread da interface.
 - Passa pelo mesmo `LocalEpub.parseForViewport`, com os mesmos limites de ZIP,
   fontes e CSP, e pela mesma tela.
 - Sem permissão de rede, conta, banco ou KOSync. O log só tem palavras fixas

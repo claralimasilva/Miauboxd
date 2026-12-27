@@ -25,6 +25,9 @@ final class BoundedBook {
             }
             int count = in.read(data, size, data.length - size);
             if (count < 0) return Arrays.copyOf(data, size);
+            // InputStream with a nonzero requested length must make progress.
+            // A broken provider must not spin indefinitely without any bytes.
+            if (count == 0 || count > data.length - size) throw new IOException();
             size += count;
         }
     }
