@@ -979,7 +979,7 @@ void main() {
         home: Builder(
           builder: (c) {
             context = c;
-            return const Text('Ficha');
+            return const Scaffold(body: Text('Ficha'));
           },
         ),
       ),
@@ -1096,6 +1096,10 @@ void main() {
     await until(() => shown != null);
     expect(shown, isTrue);
     expect(find.text('Ficha'), findsOneWidget);
+    expect(
+      find.text('Não foi possível salvar todas as alterações do leitor.'),
+      findsOneWidget,
+    );
     expect(prefs.getString(EpubViewportMemory.choicesKey), isNull);
     expect(prefs.getString(EpubViewportMemory.placesKey), kept);
 
