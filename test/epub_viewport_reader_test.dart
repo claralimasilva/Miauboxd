@@ -405,6 +405,18 @@ void main() {
     tester,
   ) async {
     const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/77');
+    const statusChannel = MethodChannel(
+      'com.clara.miauboxd/epub_viewport_status',
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final statusCalls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      statusChannel,
+      (call) async {
+        statusCalls.add(call);
+        return null;
+      },
+    );
     final messenger = tester.binding.defaultBinaryMessenger;
     final sent = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -434,6 +446,7 @@ void main() {
             volumeKeys: false,
             paper: EpubViewportPaper.app,
           ),
+          fullscreenAvailable: true,
           viewForTesting: (done) => _View(() {
             created++;
             done(77);
@@ -480,14 +493,49 @@ void main() {
         tester.getBottomLeft(find.byType(EpubViewportReader)).dy,
       ),
     );
+    expect(statusCalls.single.method, 'hide');
+    final firstLease = statusCalls.single.arguments;
+    final clockVisibility = find.byKey(
+      const Key('epub-viewport-clock-visibility'),
+    );
+    final positionVisibility = find.byKey(
+      const Key('epub-viewport-position-visibility'),
+    );
+    final readerBounds = tester.getRect(find.byType(EpubViewportReader));
     final before = sent.length;
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    expect(tester.widget<Visibility>(clockVisibility).visible, isFalse);
+    expect(tester.widget<Visibility>(positionVisibility).visible, isFalse);
+    expect(find.byTooltip('Aparência'), findsOneWidget);
+    expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
+    expect(statusCalls, hasLength(1));
+    await reply({'type': 'tap', 'x': .5, 'y': .5});
+    expect(tester.widget<Visibility>(clockVisibility).visible, isTrue);
+    expect(tester.widget<Visibility>(positionVisibility).visible, isTrue);
+    expect(tester.getRect(find.byType(EpubViewportReader)), readerBounds);
     await reply(place(2));
     expect(tester.widget<Text>(pageLabel).data, 'página 3 de 4');
     await tester.pump(const Duration(minutes: 1));
     expect(created, 1);
     expect(sent.length, before);
     expect(tester.takeException(), isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(statusCalls.last.method, 'restore');
+    expect(statusCalls.last.arguments, firstLease);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(statusCalls.last.method, 'hide');
+    final latestLease = statusCalls.last.arguments;
+    expect(latestLease, greaterThan(firstLease));
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(statusCalls.last.method, 'restore');
+    expect(statusCalls.last.arguments, latestLease);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      statusChannel,
+      null,
+    );
   });
 
   test('estilo relativo existe só na leitura da rota nova', () {

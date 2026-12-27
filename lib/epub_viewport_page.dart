@@ -66,6 +66,7 @@ class EpubViewportPage extends StatefulWidget {
     this.changes,
     this.current,
     this.volumeKeysAvailable = false,
+    this.fullscreenAvailable = false,
     this.viewForTesting,
   });
 
@@ -85,6 +86,7 @@ class EpubViewportPage extends StatefulWidget {
   /// Only the isolated QA Activity registers the pilot volume-key channel.
   /// Real app integration remains a separate stage.
   final bool volumeKeysAvailable;
+  final bool fullscreenAvailable;
   final Widget Function(ValueChanged<int> created)? viewForTesting;
 
   @override
@@ -106,6 +108,11 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   );
   static int _nextLease = 0;
   int? _lease;
+  static const _statusChannel = MethodChannel(
+    'com.clara.miauboxd/epub_viewport_status',
+  );
+  static int _nextStatusLease = 0;
+  int? _statusLease;
 
   bool get _canUseVolume =>
       mounted &&
@@ -120,8 +127,10 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   @override
   void initState() {
     super.initState();
-    if (widget.volumeKeysAvailable) {
+    if (widget.volumeKeysAvailable || widget.fullscreenAvailable) {
       WidgetsBinding.instance.addObserver(this);
+    }
+    if (widget.volumeKeysAvailable) {
       _volumeChannel.setMethodCallHandler(_onVolume);
     }
     widget.changes?.addListener(_revalidate);
@@ -134,10 +143,47 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
     _syncVolume();
+    _syncStatus();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _syncVolume();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncVolume();
+    _syncStatus();
+  }
+
+  void _syncStatus() {
+    // Modal controls belong to this route: keep Android status hidden there
+    // too. Only this isolated QA Activity exposes the dispatcher.
+    final canHide =
+        mounted &&
+        widget.fullscreenAvailable &&
+        !_left &&
+        _route?.isActive == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!canHide) {
+      _releaseStatus();
+      return;
+    }
+    if (_statusLease != null) return;
+    final lease = ++_nextStatusLease;
+    _statusLease = lease;
+    unawaited(
+      _statusChannel.invokeMethod<void>('hide', lease).catchError((Object _) {}),
+    );
+  }
+
+  void _releaseStatus() {
+    final lease = _statusLease;
+    _statusLease = null;
+    if (lease != null) {
+      unawaited(
+        _statusChannel
+            .invokeMethod<void>('restore', lease)
+            .catchError((Object _) {}),
+      );
+    }
+  }
 
   Future<bool> _onVolume(MethodCall call) async {
     final args = call.arguments;
@@ -206,8 +252,11 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   @override
   void dispose() {
     widget.changes?.removeListener(_revalidate);
-    if (widget.volumeKeysAvailable) {
+    if (widget.volumeKeysAvailable || widget.fullscreenAvailable) {
       WidgetsBinding.instance.removeObserver(this);
+    }
+    _releaseStatus();
+    if (widget.volumeKeysAvailable) {
       _releaseVolume();
       _volumeChannel.setMethodCallHandler(null);
     }
@@ -253,6 +302,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     if (route == null || !route.isActive) return;
     _left = true;
     _releaseVolume();
+    _releaseStatus();
     // Close anything open above the reader, then leave the reader itself.
     Navigator.of(context)
       ..popUntil((other) => other == route)
@@ -288,9 +338,16 @@ class _EpubViewportPageState extends State<EpubViewportPage>
         child: Column(
           children: [
             if (_choices.showClock)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _ReaderMinuteClock(ink: ink),
+              Visibility(
+                key: const Key('epub-viewport-clock-visibility'),
+                visible: !_bars,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _ReaderMinuteClock(ink: ink),
+                ),
               )
             else
               const SizedBox.shrink(),
@@ -346,40 +403,47 @@ class _EpubViewportPageState extends State<EpubViewportPage>
             if (_choices.showChapterPage)
               ValueListenableBuilder(
                 valueListenable: _place,
-                builder: (context, place, _) => Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  child: Column(
-                    key: const Key('epub-viewport-always-position'),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        place == null
-                            ? ' '
-                            : widget.book.chapterLabel(place.anchor.chapter),
-                        key: const Key('epub-viewport-chapter-label'),
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: ink),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        place == null
-                            ? ' '
-                            : place.page == null
-                            ? '${(place.fraction * 100).floor()}%'
-                            : 'página ${place.page! + 1} de ${place.pages}',
-                        key: const Key('epub-viewport-page-label'),
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: ink),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                builder: (context, place, _) => Visibility(
+                  key: const Key('epub-viewport-position-visibility'),
+                  visible: !_bars,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    child: Column(
+                      key: const Key('epub-viewport-always-position'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          place == null
+                              ? ' '
+                              : widget.book.chapterLabel(place.anchor.chapter),
+                          key: const Key('epub-viewport-chapter-label'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: ink),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          place == null
+                              ? ' '
+                              : place.page == null
+                              ? '${(place.fraction * 100).floor()}%'
+                              : 'página ${place.page! + 1} de ${place.pages}',
+                          key: const Key('epub-viewport-page-label'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: ink),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               )

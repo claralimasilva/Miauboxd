@@ -1,6 +1,9 @@
 package com.clara.miauboxd.viewportqa
 
 import android.os.Bundle
+import android.os.Build
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.KeyEvent
 import android.webkit.WebView
 import io.flutter.embedding.android.FlutterActivity
@@ -13,27 +16,67 @@ open class MainActivity : FlutterActivity() {
     private val volumeGate = ReaderVolumeKeyGate()
     private var volume: MethodChannel? = null
     private var resumed = false
+    private var status: MethodChannel? = null
+    private var statusLease: Long? = null
+    private var lastStatusLease = 0L
+    private var statusWasVisible: Boolean? = null
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        applyStatus()
     }
 
     override fun onPause() {
         resumed = false
         volumeGate.disarm()
+        restoreStatus()
         super.onPause()
     }
 
     override fun onStop() {
         resumed = false
         volumeGate.disarm()
+        restoreStatus()
         super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) volumeGate.resetPresses()
+        else applyStatus()
+    }
+
+    // Only the status bar is hidden. Navigation/gesture bars and their
+    // behavior are never changed. Restore the original status state on exit.
+    @Suppress("DEPRECATION")
+    private fun applyStatus() {
+        if (!resumed || statusLease == null) return
+        if (statusWasVisible == null) {
+            statusWasVisible = if (Build.VERSION.SDK_INT >= 30) {
+                window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars()) ?: true
+            } else {
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN) == 0
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.hide(WindowInsets.Type.statusBars())
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreStatus() {
+        val wasVisible = statusWasVisible ?: return
+        statusWasVisible = null
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (wasVisible) window.insetsController?.show(WindowInsets.Type.statusBars())
+            else window.insetsController?.hide(WindowInsets.Type.statusBars())
+        } else {
+            if (wasVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -78,6 +121,10 @@ open class MainActivity : FlutterActivity() {
         volumeGate.disarm()
         volume?.setMethodCallHandler(null)
         volume = null
+        status?.setMethodCallHandler(null)
+        status = null
+        statusLease = null
+        restoreStatus()
         super.cleanUpFlutterEngine(engine)
     }
 
@@ -94,6 +141,33 @@ open class MainActivity : FlutterActivity() {
             "com.clara.miauboxd/epub_viewport_view",
             EpubViewportViewFactory(engine.dartExecutor.binaryMessenger),
         )
+        statusLease = null
+        lastStatusLease = 0L
+        restoreStatus()
+        status = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/epub_viewport_status")
+        status?.setMethodCallHandler { call, result ->
+            val lease = (call.arguments as? Number)?.toLong()
+            when {
+                lease == null || lease <= 0 -> result.error("ARG", "Invalid QA reader lease", null)
+                call.method == "hide" -> {
+                    // Stale routes cannot hide the bar again after release.
+                    if (lease > lastStatusLease || statusLease == lease) {
+                        lastStatusLease = lease
+                        statusLease = lease
+                        applyStatus()
+                    }
+                    result.success(null)
+                }
+                call.method == "restore" -> {
+                    if (statusLease == lease) {
+                        statusLease = null
+                        restoreStatus()
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         volumeGate.disarm()
         volume = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/epub_viewport_volume")
         volume?.setMethodCallHandler { call, result ->
