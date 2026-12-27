@@ -2,7 +2,7 @@ part of 'library.dart';
 
 Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
   'id': entry.id,
-  if (entry.incarnationId case final id?) incarnationIdKey: id,
+  incarnationIdKey: ?entry.incarnationId,
   'title': entry.title,
   'kind': entry.kind.name,
   'synopsis': entry.synopsis,
