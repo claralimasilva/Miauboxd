@@ -44,6 +44,7 @@ flutter:
   assets:
     - assets/
     - web/epub_font_session/
+    - assets/epub_viewport/
   fonts:
     - family: Quicksand
       fonts:
