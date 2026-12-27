@@ -100,6 +100,13 @@ class MediaEntry {
   String? _incarnationId;
   String? get incarnationId => _incarnationId;
 
+  /// An edit may omit its identity, but may not replace the existing one.
+  bool preserveIncarnationForEdit(String? existing) {
+    if (_incarnationId != null && _incarnationId != existing) return false;
+    _incarnationId = existing;
+    return true;
+  }
+
   /// Assign at a local write, never while decoding a backup or catalog row.
   void ensureIncarnationId() {
     if (_incarnationId != null) return;

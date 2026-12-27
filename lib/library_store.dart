@@ -178,9 +178,11 @@ class LibraryStore {
   }
 
   /// Update a known existing entry without encoding unrelated works.
-  Future<bool> saveEntry(MediaEntry entry) async {
+  Future<bool> saveEntry(MediaEntry entry, {MediaEntry? previous}) async {
     final id = entry.id;
-    final payload = jsonEncode(entry.toJson());
+    final expectedIncarnation = previous?.incarnationId;
+    final draftIncarnation = entry.incarnationId;
+    final draft = jsonEncode(entry.toJson());
     final kind = entry.kind.name;
     final status = entry.status.name;
     final favorite = entry.favorite ? 1 : 0;
@@ -188,6 +190,20 @@ class LibraryStore {
       if (!_loaded) await _readRows();
       final old = _saved[id];
       if (old == null) throw StateError('Unknown library entry');
+      final persisted = jsonDecode(old.payload) as Map<String, dynamic>;
+      final existingIncarnation = persisted[incarnationIdKey] as String?;
+      if ((previous != null &&
+              (previous.id != id ||
+                  existingIncarnation != expectedIncarnation)) ||
+          !entry.preserveIncarnationForEdit(existingIncarnation)) {
+        throw StateError('Library entry was replaced');
+      }
+      final payload = draftIncarnation == existingIncarnation
+          ? draft
+          : jsonEncode({
+              ...jsonDecode(draft) as Map<String, dynamic>,
+              incarnationIdKey: existingIncarnation,
+            });
       if (old.payload == payload) return;
       await db.transaction((txn) async {
         final count = await txn.update(

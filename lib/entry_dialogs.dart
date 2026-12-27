@@ -2112,6 +2112,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       id:
                           currentEntry?.id ??
                           DateTime.now().microsecondsSinceEpoch.toString(),
+                      incarnationId: currentEntry?.incarnationId,
                       title: title.text.trim(),
                       kind: widget.kind,
                       synopsis: synopsis.text,

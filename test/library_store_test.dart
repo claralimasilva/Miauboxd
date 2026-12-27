@@ -87,15 +87,22 @@ void main() {
       expect(await repository.save([entry]), isTrue);
       final original = (await store.read()).single;
       expect(original.incarnationId, isNotNull);
-      final updated = MediaEntry.fromJson(original.toJson())..favorite = true;
+      final updated = newEntry()..favorite = true;
+      expect(updated.incarnationId, isNull);
       expect(await repository.saveEntry([original], 0, updated), isTrue);
-      expect((await store.read()).single.incarnationId, original.incarnationId);
+      expect(updated.incarnationId, original.incarnationId);
+      final saved = (await store.read()).single;
+      expect(saved.incarnationId, original.incarnationId);
+      expect(saved.favorite, isTrue);
 
       expect(await repository.save([]), isTrue);
       expect(await repository.save([newEntry()]), isTrue);
       final recreated = (await store.read()).single;
       expect(recreated.incarnationId, isNot(equals(original.incarnationId)));
       expect(recreated.id, original.id);
+      final staleDraft = newEntry()..favorite = true;
+      expect(await repository.saveEntry([original], 0, staleDraft), isFalse);
+      expect((await store.read()).single.toJson(), recreated.toJson());
 
       final restored = LibraryBackup.decode(legacy);
       expect(

@@ -36,9 +36,10 @@ class LibraryRepository {
     if (index < 0 || index >= entries.length || entries[index].id != next.id) {
       return false;
     }
-    next.ensureIncarnationId();
+    final previous = entries[index];
     final database = store;
-    if (database != null) return database.saveEntry(next);
+    if (database != null) return database.saveEntry(next, previous: previous);
+    if (!next.preserveIncarnationForEdit(previous.incarnationId)) return false;
     final updated = [...entries]..[index] = next;
     return save(updated, assignIncarnations: false);
   }
