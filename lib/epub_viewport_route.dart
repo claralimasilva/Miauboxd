@@ -235,7 +235,7 @@ Future<bool> openEpubViewport(
   required Listenable changes,
   EpubViewportLegacyBridge? bridge,
   bool androidControls = false,
-  @visibleForTesting Widget Function(ValueChanged<int> created)? viewForTesting,
+  Widget Function(ValueChanged<int> created)? viewForTesting,
 }) async {
   final EpubViewportBook book;
   final EpubViewportMemory memory;
