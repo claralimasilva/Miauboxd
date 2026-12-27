@@ -169,7 +169,9 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     final lease = ++_nextStatusLease;
     _statusLease = lease;
     unawaited(
-      _statusChannel.invokeMethod<void>('hide', lease).catchError((Object _) {}),
+      _statusChannel
+          .invokeMethod<void>('hide', lease)
+          .catchError((Object _) {}),
     );
   }
 
