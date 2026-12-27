@@ -33,12 +33,14 @@ class LocalEpubDocument {
     required this.filename,
     this.location,
     this.attachmentToken = '',
+    this.markerRevision,
   });
 
   final Uint8List bytes;
   final String filename;
   final String? location;
   final String attachmentToken;
+  final String? markerRevision;
 }
 
 /// A device-local attachment database, deliberately separate from LibraryStore.
@@ -97,6 +99,26 @@ class LocalEpubStore {
               'ALTER TABLE epub_documents ADD COLUMN chosen_cover BLOB',
             );
           }
+        },
+        // Additive local metadata, deliberately no version bump: older
+        // readers can still open v6 and every location write fires the trigger.
+        onOpen: (database) async {
+          await database.transaction((txn) async {
+            await txn.execute('''
+CREATE TABLE IF NOT EXISTS epub_marker_revisions (
+  id TEXT PRIMARY KEY NOT NULL REFERENCES epub_documents(id) ON DELETE CASCADE,
+  revision TEXT NOT NULL
+)
+''');
+            await txn.execute('''
+CREATE TRIGGER IF NOT EXISTS epub_location_revision_update
+AFTER UPDATE OF location ON epub_documents
+BEGIN
+  INSERT OR REPLACE INTO epub_marker_revisions(id, revision)
+  VALUES (NEW.id, lower(hex(randomblob(24))));
+END
+''');
+          });
         },
         onConfigure: (database) async {
           await database.execute('PRAGMA foreign_keys = ON');
@@ -398,6 +420,7 @@ CREATE TABLE local_book_covers (
         filename: filename,
         location: row['location'] as String?,
         attachmentToken: row['attachment_token'] as String,
+        markerRevision: await _revision(txn, id),
       );
     });
   }
@@ -509,6 +532,46 @@ CREATE TABLE local_book_covers (
       whereArgs: [id, ?expectedAttachmentToken, if (compareLocation) expectedLocation],
     );
     return updated == 1;
+  }
+
+  static Future<String?> _revision(DatabaseExecutor db, String id) async {
+    final rows = await db.query(
+      'epub_marker_revisions',
+      columns: ['revision'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.singleOrNull?['revision'] as String?;
+  }
+
+  /// Atomic comparison and rotation of the local marker revision, even for
+  /// same-chunk writes or A→B→A through the legacy reader.
+  Future<String?> updateViewportLocation(
+    String bookId,
+    String location, {
+    required String attachmentToken,
+    required String? expectedLocation,
+    required String? expectedRevision,
+  }) async {
+    final id = _key(bookId);
+    if (utf8.encode(location).length > maxLocationBytes) {
+      throw ArgumentError('Posição de leitura grande demais.');
+    }
+    return (await _open()).transaction((txn) async {
+      if (await _revision(txn, id) != expectedRevision) return null;
+      final updated = await txn.update(
+        'epub_documents',
+        {'location': location},
+        where: 'id = ? AND attachment_token = ? AND location IS ?',
+        whereArgs: [id, attachmentToken, expectedLocation],
+      );
+      if (updated != 1) return null;
+      final revision = await _revision(txn, id);
+      if (revision == null || revision == expectedRevision) {
+        throw StateError('Revisão local não renovada.');
+      }
+      return revision;
+    });
   }
 
   /// Compare-and-delete inside a transaction. A file replaced after the

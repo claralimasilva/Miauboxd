@@ -937,10 +937,26 @@ void main() {
     answers.last.completeError(StateError('banco'));
     await failed;
     expect(memory.place, at(3));
+    expect(await saver.flush(), isFalse);
     final again = saver.save(at(6));
     answers.last.complete(true);
     await again;
     expect(memory.place, at(6));
+    expect(await saver.flush(), isTrue);
+  });
+
+  test('flush waits for a pending write and reports storage failure', () async {
+    final pending = Completer<void>();
+    final saver = EpubViewportSaver<int>((_) => pending.future, () async => true);
+    final saving = saver.save(1);
+    var closed = false;
+    final flushing = saver.flush().then((result) { closed = true; return result; });
+    await Future<void>.delayed(Duration.zero);
+    expect(closed, isFalse);
+    pending.completeError(StateError('armazenamento'));
+    await saving;
+    expect(await flushing, isFalse);
+    expect(await saver.flush(), isFalse);
   });
 
   testWidgets('anexo trocado não abre; falha do motor devolve a decisão', (
@@ -1293,6 +1309,23 @@ void main() {
       await open();
       expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 2});
       expect(tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).choices.mode, EpubViewportMode.scroll);
+      await close();
+      // Even a same-chunk write invalidates the exact marker.
+      await tester.runAsync(() async {
+        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:2'), isTrue);
+      });
+      await open();
+      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 0});
+      await reply({'type': 'ready', 'fonts': <String>[]});
+      await reply({...place(2, 2, navigation: true), 'mode': 'scroll', 'page': null, 'pages': null});
+      await close();
+      // ABA cannot resurrect that newly written exact marker.
+      await tester.runAsync(() async {
+        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:1'), isTrue);
+        expect(await EpubShelf.store.updateLocation(key, 'epub-v1:2'), isTrue);
+      });
+      await open();
+      expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {'chapter': 2, 'block': 0, 'offset': 0});
       await close();
       // A later write by the old reader invalidates the private exact marker.
       await tester.runAsync(() async {

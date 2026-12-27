@@ -197,6 +197,30 @@ test('mantém a mesma posição ao mudar letra, margem, orientação e modo', op
   assert.deepEqual(await mark(), start);
 });
 
+test('virada pendente recebe confirmação na nova aparência sem gravar reflow', opts, async (t) => {
+  const r = await reader(t, {at: {chapter: 1, block: 10, offset: 0}});
+  const look = JSON.parse(book.looks['24/18/pages']);
+  await r.frame.evaluate((look) => {
+    // Same task: no timer or scrollend can settle the accepted turn first.
+    turn(1, true);
+    if (wanted === null) throw Error('expected pending page turn');
+    commands.look({...look, seq: 91});
+  }, look);
+  await r.idle();
+  const messages = (await r.log()).filter(m => m.type === 'place' && m.seq === 91);
+  assert.equal(messages.filter(m => m.navigation === true).length, 1);
+  const saved = messages.find(m => m.navigation === true);
+  assert.ok(saved);
+  const next = JSON.parse(book.looks['18/18/pages']);
+  await r.frame.evaluate((look) => commands.look({...look, seq: 92}), next);
+  await r.idle();
+  const reflow = (await r.log()).filter(m => m.type === 'place' && m.seq === 92);
+  assert.ok(reflow.length > 0);
+  assert.ok(reflow.every(m => m.navigation === false));
+  assert.deepEqual([reflow.at(-1).chapter, reflow.at(-1).block, reflow.at(-1).offset],
+    [saved.chapter, saved.block, saved.offset]);
+});
+
 test('mudança de aparência no meio de uma virada não perde a posição', opts, async (t) => {
   const r = await reader(t, {at: {chapter: 1, block: 10, offset: 0}});
   for (let i = 0; i < 6; i++) {

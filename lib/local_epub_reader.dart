@@ -545,21 +545,22 @@ class EpubShelf {
         final bridge = EpubViewportLegacyBridge(
           book: epub,
           location: saved.location,
+          revision: saved.markerRevision,
           initial: start,
           locationFor: (anchor) {
             final index = _legacyViewportIndex(pages, anchor);
             return index == null ? null : 'epub-v1:$index';
           },
-          write: (location, expected) async {
-            if (!await unchanged()) return false;
-            final written = await store.updateLocation(
+          write: (location, expected, revision) async {
+            if (!await unchanged()) return null;
+            final written = await store.updateViewportLocation(
               storageKey,
               location,
-              expectedAttachmentToken: saved.attachmentToken,
-              compareLocation: true,
+              attachmentToken: saved.attachmentToken,
               expectedLocation: expected,
+              expectedRevision: revision,
             );
-            if (!written || !await unchanged()) return false;
+            if (written == null || !await unchanged()) return null;
             // Preserve the legacy percentage rules; a turn inside one old
             // chunk records an exact local position, not a new legacy percent.
             if (location != expected) {
@@ -567,7 +568,7 @@ class EpubShelf {
               outcome = EpubReadOutcome(100 * index ~/ pages.length);
               await checkpoint();
             }
-            return true;
+            return written;
           },
         );
         final shown = await openEpubViewport(

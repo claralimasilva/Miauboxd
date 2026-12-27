@@ -281,8 +281,10 @@ function settle(navigation = true) {
     }
   }
   tidy();
-  report(navigation && previous.some((value, i) => value !== [anchor.chapter, anchor.block, anchor.offset][i]));
+  const changed = previous.some((value, i) => value !== [anchor.chapter, anchor.block, anchor.offset][i]);
+  report(navigation && changed);
   if (owed) { const delta = owed; owed = 0; turn(delta, false); }
+  return changed;
 }
 view.addEventListener('scroll', () => {
   // Selection near an edge may try to scroll a page vertically.
@@ -446,11 +448,19 @@ const commands = {
   look(m) {
     if (!theme || !validLook(m.theme, m.styles) || m.styles.length !== styles.length ||
         !['pages', 'scroll'].includes(m.mode)) return send('failed', {reason: 'look'});
-    if (ready) { touching = false; settle(false); }
+    // A real page turn that was already accepted must not disappear when
+    // changing the appearance before its animation settles. Layout-only
+    // movement does not qualify. Confirm it under the new sequence/mode.
+    let navigated = false;
+    if (ready) {
+      const turning = wanted !== null && !jump;
+      touching = false;
+      navigated = settle(false) === true && turning;
+    }
     ({theme, styles, mode: asked} = m);
     applied(m.seq);
     relayout();
-    if (ready) report();
+    if (ready) report(navigated);
   },
   turn(m) { if (whole(m.delta, -1, 1)) turn(m.delta, m.animate === true); },
   go(m) {

@@ -47,28 +47,31 @@ class EpubViewportMemory {
     _ => (chapter: 0, paragraph: 0, offset: 0),
   };
 
-  EpubAnchor? matchingPlace(String? location) => switch (_read(placesKey)[_scope]) {
-    {'legacy': final String legacy, 'anchor': [final int chapter, final int paragraph, final int offset]}
-        when legacy == location && chapter >= 0 && paragraph >= 0 && offset >= 0 =>
+  EpubAnchor? matchingPlace(String? location, String? revision) => switch (_read(placesKey)[_scope]) {
+    {'legacy': final String legacy, 'revision': final String savedRevision, 'anchor': [final int chapter, final int paragraph, final int offset]}
+        when legacy == location && savedRevision == revision && chapter >= 0 && paragraph >= 0 && offset >= 0 =>
       (chapter: chapter, paragraph: paragraph, offset: offset),
     _ => null,
   };
 
   Future<void> savePlace(EpubAnchor at) => _savePlace([at.chapter, at.paragraph, at.offset]);
 
-  Future<void> saveBridgedPlace(EpubAnchor at, String location) => _savePlace({
+  Future<void> saveBridgedPlace(EpubAnchor at, String location, String revision) => _savePlace({
     'legacy': location,
+    'revision': revision,
     'anchor': [at.chapter, at.paragraph, at.offset],
   });
 
-  Future<void> _savePlace(Object value) {
+  Future<void> _savePlace(Object value) async {
     // Reinserting keeps the most recent books at the end.
     final all = _read(placesKey)..remove(_scope);
     while (all.length >= _limit) {
       all.remove(all.keys.first);
     }
     all[_scope] = value;
-    return _prefs.setString(placesKey, jsonEncode(all));
+    if (!await _prefs.setString(placesKey, jsonEncode(all))) {
+      throw StateError('Posição local não salva.');
+    }
   }
 
   EpubViewportChoices get choices {
@@ -102,7 +105,8 @@ class EpubViewportMemory {
     );
   }
 
-  Future<void> saveChoices(EpubViewportChoices c) => _prefs.setString(
+  Future<void> saveChoices(EpubViewportChoices c) async {
+    if (!await _prefs.setString(
     choicesKey,
     jsonEncode({
       'mode': c.mode.name,
@@ -121,7 +125,10 @@ class EpubViewportMemory {
       'volumeKeys': c.volumeKeys,
       'paper': c.paper.name,
     }),
-  );
+    )) {
+      throw StateError('Aparência local não salva.');
+    }
+  }
 }
 
 /// Writes values one at a time, and only while [_current] still holds. A newer
@@ -133,28 +140,37 @@ class EpubViewportSaver<T extends Object> {
   final Future<bool> Function() _current;
   T? _next;
   bool _busy = false;
-  Completer<void>? _idle;
+  Completer<bool>? _idle;
+  bool _saved = true;
 
-  Future<void> flush() => _idle?.future ?? Future<void>.value();
+  Future<bool> flush() => _idle?.future ?? Future<bool>.value(_saved);
 
   Future<void> save(T value) async {
     _next = value;
     if (_busy) return;
     _busy = true;
-    _idle = Completer<void>();
+    _idle = Completer<bool>();
+    _saved = false;
     try {
       while (_next != null) {
+        _saved = false;
         final valid = await _current();
         final value = _next!;
         _next = null;
-        if (valid) await _write(value);
+        if (!valid) {
+          _next = null;
+          return;
+        }
+        await _write(value);
+        _saved = true;
       }
     } catch (_) {
       // Not being able to confirm the attachment is a reason not to write.
       _next = null;
+      _saved = false;
     } finally {
       _busy = false;
-      _idle?.complete();
+      _idle?.complete(_saved);
       _idle = null;
     }
   }
@@ -166,15 +182,17 @@ class EpubViewportLegacyBridge {
   const EpubViewportLegacyBridge({
     required this.book,
     required this.location,
+    required this.revision,
     required this.initial,
     required this.locationFor,
     required this.write,
   });
   final LocalEpub book;
   final String? location;
+  final String? revision;
   final EpubAnchor initial;
   final String? Function(EpubAnchor) locationFor;
-  final Future<bool> Function(String location, String? expected) write;
+  final Future<String?> Function(String location, String? expected, String? revision) write;
 }
 
 bool _sameText(LocalEpub a, LocalEpub b) =>
@@ -220,7 +238,8 @@ Future<bool> openEpubViewport(
   }
 
   var legacy = bridge?.location;
-  final exact = memory.matchingPlace(legacy);
+  var markerRevision = bridge?.revision;
+  final exact = memory.matchingPlace(legacy, markerRevision);
   final initial = bridge == null
       ? memory.place
       : exact != null && bridge.locationFor(exact) == legacy && book.goMessage(exact) != null
@@ -232,12 +251,17 @@ Future<bool> openEpubViewport(
       return;
     }
     final location = bridge.locationFor(anchor);
-    if (location == null || !await bridge.write(location, legacy)) {
+    final revision = location == null
+        ? null
+        : await bridge.write(location, legacy, markerRevision);
+    if (location == null || revision == null) {
       refused.value = true;
-      return;
+      throw StateError('Posição local não salva.');
     }
     legacy = location;
-    if (await confirmed()) await memory.saveBridgedPlace(anchor, location);
+    markerRevision = revision;
+    if (!await confirmed()) throw StateError('Posição local não confirmada.');
+    await memory.saveBridgedPlace(anchor, location, revision);
   }, confirmed);
   final choices = EpubViewportSaver(memory.saveChoices, confirmed);
   final shown = await Navigator.of(context).push<bool>(
@@ -258,7 +282,12 @@ Future<bool> openEpubViewport(
       ),
     ),
   );
-  await places.flush();
-  await choices.flush();
+  final placeSaved = await places.flush();
+  final choicesSaved = await choices.flush();
+  if ((!placeSaved || !choicesSaved) && context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('Não foi possível salvar todas as alterações do leitor.')),
+    );
+  }
   return shown ?? true;
 }
