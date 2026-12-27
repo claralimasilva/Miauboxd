@@ -263,9 +263,28 @@ void main() {
       );
       expect(tester.getTopLeft(fourth).dx, tester.getTopLeft(first).dx);
       expect(tester.getSize(first).aspectRatio, closeTo(2 / 3, .01));
-      expect(find.text('Ver mais'), findsNWidgets(11));
-      expect(find.text('Em comum: Drama'), findsOneWidget);
-      expect(tester.widget<Text>(find.text('Em comum: Drama')).maxLines, 2);
+      final shortSummary = find.text('Em comum: Drama');
+      expect(shortSummary, findsOneWidget);
+      final shortText = tester.widget<Text>(shortSummary);
+      final summaryContext = tester.element(shortSummary);
+      // The test font can be wider than a device font. At 101 dp per card,
+      // even the short phrase can exceed two lines. Assert the branch using
+      // the actual width and text metrics, not a guessed character count.
+      final shortPainter = TextPainter(
+        text: TextSpan(text: shortText.data, style: shortText.style),
+        textDirection: Directionality.of(summaryContext),
+        textScaler: MediaQuery.textScalerOf(summaryContext),
+        maxLines: 2,
+        ellipsis: '…',
+      )..layout(maxWidth: tester.getSize(first).width);
+      final shortOverflow = shortPainter.didExceedMaxLines;
+      shortPainter.dispose();
+      expect(find.text('Ver mais'), findsNWidgets(shortOverflow ? 12 : 11));
+      expect(shortText.maxLines, shortOverflow ? 1 : 2);
+      expect(
+        find.byKey(const ValueKey('similar-reason:tmdb:movie:3')),
+        shortOverflow ? findsOneWidget : findsNothing,
+      );
       final longSummary = find.text(
         'Em comum: suspense, Drama, Mistério, Aventura, Comédia, Romance',
       );
@@ -319,8 +338,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, 1);
       expect(first, findsOneWidget);
+      // A wider viewport proves the short-summary branch independently of
+      // whether it fitted with the narrow test font. Still no new lookup.
+      tester.view.physicalSize = const Size(560, 480);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(shortSummary).maxLines, 2);
+      expect(
+        find.byKey(const ValueKey('similar-reason:tmdb:movie:3')),
+        findsNothing,
+      );
+      expect(find.text('Ver mais'), findsNWidgets(11));
+      expect(calls, 1);
+
       // Accessibility text uses two columns, still within the same outer
       // vertical scroll and the same cached result set.
+      tester.view.physicalSize = const Size(320, 480);
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       await tester.pumpAndSettle();
