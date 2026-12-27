@@ -261,7 +261,10 @@ void main() {
     expect(code(true, false, false, 'open'), 'inicializacao/open');
     expect(code(true, true, false, 'timeout'), 'capitulo/timeout');
     expect(code(true, true, true, 'gone'), 'leitura/gone');
-    expect(code(true, false, false, 'título/texto privado'), 'inicializacao/outro');
+    expect(
+      code(true, false, false, 'título/texto privado'),
+      'inicializacao/outro',
+    );
   });
 
   test('estilo relativo existe só na leitura da rota nova', () {

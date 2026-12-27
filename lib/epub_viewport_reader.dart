@@ -34,8 +34,15 @@ String epubViewportFailureDiagnostic({
       ? 'inicializacao'
       : 'plataforma';
   const reasons = {
-    'timeout', 'channel', 'gone', 'message', 'boot', 'open', 'look',
-    'chapter', 'place',
+    'timeout',
+    'channel',
+    'gone',
+    'message',
+    'boot',
+    'open',
+    'look',
+    'chapter',
+    'place',
   };
   return '$stage/${reasons.contains(reason) ? reason : "outro"}';
 }
@@ -152,12 +159,14 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
     if (_failed || !mounted) return;
     _failed = true;
     _guard?.cancel();
-    widget.onFailureDiagnostic?.call(epubViewportFailureDiagnostic(
-      platformCreated: _channel != null,
-      chapterRequested: _chapterRequested,
-      ready: _ready,
-      reason: reason,
-    ));
+    widget.onFailureDiagnostic?.call(
+      epubViewportFailureDiagnostic(
+        platformCreated: _channel != null,
+        chapterRequested: _chapterRequested,
+        ready: _ready,
+        reason: reason,
+      ),
+    );
     widget.onFailed(reason);
   }
 
