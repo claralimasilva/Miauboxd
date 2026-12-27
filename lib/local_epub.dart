@@ -564,8 +564,7 @@ class LocalEpub {
       final languages = bookLayout
           ? {
               for (final field in fields('language'))
-                if (safeEpubLanguage(field.innerText) case final language?)
-                  language,
+                ?safeEpubLanguage(field.innerText),
             }
           : const <String>{};
       return LocalEpub._(
@@ -1068,13 +1067,11 @@ LocalEpubChapter? _chapter(
   );
   final startIds = <String>{};
   Iterable<String> ids(XmlElement element) => {
-    if (element.getAttribute('id') case final id?) id,
-    if (element.getAttribute(
-          'id',
-          namespaceUri: 'http://www.w3.org/XML/1998/namespace',
-        )
-        case final id?)
-      id,
+    ?element.getAttribute('id'),
+    ?element.getAttribute(
+      'id',
+      namespaceUri: 'http://www.w3.org/XML/1998/namespace',
+    ),
   }.where((id) => id.isNotEmpty && id.length <= 256 && _safe(id));
   void startText(XmlNode node) {
     // Only the ancestors of the first semantic text may name this whole
