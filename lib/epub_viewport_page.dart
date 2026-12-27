@@ -564,6 +564,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
 
           return SafeArea(
             child: ListView(
+              key: const Key('epub-viewport-appearance-list'),
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [

@@ -666,14 +666,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rolagem contínua'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Escuro'),
-      80,
-      scrollable: find.byType(Scrollable).last,
+    final appearance = find.byKey(const Key('epub-viewport-appearance-list'));
+    expect(appearance, findsOneWidget);
+    final scrollable = find.descendant(
+      of: appearance,
+      matching: find.byType(Scrollable),
     );
-    await tester.ensureVisible(find.text('Escuro'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Escuro'));
+    expect(scrollable, findsOneWidget);
+    final position = tester.state<ScrollableState>(scrollable).position;
+    final start = position.pixels;
+    final dark = find.text('Escuro');
+    // The added controls make this sheet longer at 2x. Drag its free
+    // left padding, not the sliders or switches in the middle.
+    for (var i = 0; i < 40 && dark.hitTestable().evaluate().isEmpty; i++) {
+      final rect = tester.getRect(appearance);
+      await tester.dragFrom(
+        Offset(rect.left + 8, rect.center.dy),
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(position.pixels, greaterThan(start));
+    expect(dark.hitTestable(), findsOneWidget);
+    await tester.tap(dark.hitTestable());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(chosen.last.mode, EpubViewportMode.scroll);
