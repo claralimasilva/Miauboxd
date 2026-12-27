@@ -2521,8 +2521,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     Future<void> loadSection(MediaKind kind, String chart) async {
       if (!mounted || request != generation) return;
       final key = _chartKey(kind, chart, selected, search);
-      if (!refresh && failed == null && !append && cache.containsKey(key))
+      if (!refresh && failed == null && !append && cache.containsKey(key)) {
         return;
+      }
       if (showComics &&
           append &&
           chart == 'popular' &&
