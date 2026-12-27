@@ -2908,6 +2908,22 @@ class _DiscoverPageState extends State<DiscoverPage>
               ? 'em alta / em exibição'
               : 'em alta na semana')
         : 'populares';
+    final more = hasMore && sectionCached && problem == null
+        ? TextButton(
+            key: ValueKey('discover-more:$shelfId'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(48, 40),
+            ),
+            onPressed: busy || checkingOffers
+                ? null
+                : () => _appendSection(kind, sourceChart, shelfId, entries),
+            child: Text(
+              sectionLoading ? 'Carregando…' : 'Carregar mais',
+              textAlign: TextAlign.center,
+            ),
+          )
+        : null;
     return Column(
       key: comics
           ? ValueKey('discover-comics-section:$key')
@@ -2916,6 +2932,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       children: [
         DiscoverSectionHeading(
           '${comics ? (_showComics ? _comicSubtype?.label ?? 'Quadrinhos' : 'Quadrinhos') : searchCategories[workSearchCategory(kind)]} — $label',
+          trailing: _horizontalShelves ? more : null,
         ),
         if (recommending &&
             recommendation?.personalized == false &&
@@ -3030,18 +3047,13 @@ class _DiscoverPageState extends State<DiscoverPage>
               );
             },
           ),
-        if (hasMore && sectionCached && problem == null)
+        // A focused vertical grid keeps its action after the last row.
+        // Horizontal shelves reuse the heading's row instead of consuming a
+        // second vertical button row for every catalog.
+        if (!_horizontalShelves && more != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Center(
-              child: TextButton(
-                key: ValueKey('discover-more:$shelfId'),
-                onPressed: busy || checkingOffers
-                    ? null
-                    : () => _appendSection(kind, sourceChart, shelfId, entries),
-                child: Text(sectionLoading ? 'Carregando…' : 'Carregar mais'),
-              ),
-            ),
+            child: Center(child: more),
           ),
         if (_noNewVisible.contains(shelfId) && hasMore)
           const Padding(
