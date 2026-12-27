@@ -256,6 +256,10 @@ void main() {
       final more = find.byKey(ValueKey('discover-more:$shelfId'));
       await tester.scrollUntilVisible(more, 250, scrollable: scroll);
       await tester.ensureVisible(more);
+      // The horizontal action now sits above its shelf. ensureVisible may
+      // jump back to it; paint that position before requiring a hit test.
+      await tester.pumpAndSettle();
+      expect(more.hitTestable(), findsOneWidget);
       await tester.tap(more.hitTestable());
       await tester.pumpAndSettle();
     }
