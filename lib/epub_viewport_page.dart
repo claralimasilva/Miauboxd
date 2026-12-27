@@ -335,7 +335,10 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                   // Bars float inside the unchanged reader viewport.
                   if (_bars) ...[
                     Align(alignment: Alignment.topCenter, child: _top(context)),
-                    Align(alignment: Alignment.bottomCenter, child: _bottom(context)),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: _bottom(context),
+                    ),
                   ],
                 ],
               ),
@@ -344,15 +347,21 @@ class _EpubViewportPageState extends State<EpubViewportPage>
               ValueListenableBuilder(
                 valueListenable: _place,
                 builder: (context, place, _) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
                   child: Column(
                     key: const Key('epub-viewport-always-position'),
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        place == null ? ' ' : widget.book.chapterLabel(place.anchor.chapter),
+                        place == null
+                            ? ' '
+                            : widget.book.chapterLabel(place.anchor.chapter),
                         key: const Key('epub-viewport-chapter-label'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: ink),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: ink),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -364,7 +373,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                             ? '${(place.fraction * 100).floor()}%'
                             : 'página ${place.page! + 1} de ${place.pages}',
                         key: const Key('epub-viewport-page-label'),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: ink),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: ink),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -385,8 +395,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     if (place == null) return '';
     return [
       widget.book.chapterLabel(place.anchor.chapter),
-      if (place.page case final page?)
-        'página ${page + 1} de ${place.pages}',
+      if (place.page case final page?) 'página ${page + 1} de ${place.pages}',
       '${(place.fraction * 100).floor()}%',
     ].join(' · ');
   }
@@ -438,10 +447,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
           Expanded(
             child: ValueListenableBuilder(
               valueListenable: _place,
-              builder: (context, place, _) => Text(
-                _positionLabel(place),
-                textAlign: TextAlign.center,
-              ),
+              builder: (context, place, _) =>
+                  Text(_positionLabel(place), textAlign: TextAlign.center),
             ),
           ),
           const SizedBox(width: MiauSpacing.buttonGap),
@@ -466,9 +473,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
         itemCount: chapters.length,
         itemBuilder: (context, i) => ListTile(
           selected: i == _place.value?.anchor.chapter,
-          title: Text(
-            widget.book.chapterLabel(i),
-          ),
+          title: Text(widget.book.chapterLabel(i)),
           onTap: () => Navigator.of(context).pop(i),
         ),
       ),
@@ -603,10 +608,15 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                   DropdownButtonFormField<String>(
                     initialValue: c.language,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Idioma da hifenização'),
+                    decoration: const InputDecoration(
+                      labelText: 'Idioma da hifenização',
+                    ),
                     items: [
                       for (final item in epubViewportLanguages.entries)
-                        DropdownMenuItem(value: item.key, child: Text(item.value)),
+                        DropdownMenuItem(
+                          value: item.key,
+                          child: Text(item.value),
+                        ),
                     ],
                     onChanged: (value) {
                       if (value != null) set(language: value);
@@ -719,7 +729,6 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   }
 }
 
-
 /// Minute updates are local to this small widget; the WebView and its
 /// document receive no look, font, or position messages from the clock.
 class _ReaderMinuteClock extends StatefulWidget {
@@ -745,7 +754,13 @@ class _ReaderMinuteClockState extends State<_ReaderMinuteClock>
   void _schedule() {
     _timer?.cancel();
     final now = DateTime.now();
-    final next = DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
+    final next = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
     _timer = Timer(next.difference(now), () {
       if (!mounted) return;
       setState(() => _time = TimeOfDay.now());

@@ -50,7 +50,10 @@ Uint8List _bytes(
         '</manifest><spine${ncx.isEmpty ? "" : ' toc="ncx"'}>${[for (final i in ids) '<itemref idref="c$i"/>'].join()}</spine></package>',
   );
   if (toc.isNotEmpty) {
-    add('toc.xhtml', '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc">$toc</nav></body></html>');
+    add(
+      'toc.xhtml',
+      '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc">$toc</nav></body></html>',
+    );
   }
   if (ncx.isNotEmpty) add('toc.ncx', '<ncx><navMap>$ncx</navMap></ncx>');
   for (final i in ids) {
@@ -94,7 +97,8 @@ void main() {
             '<p>Sem título.</p>',
           ],
           language: 'pt-br',
-          toc: '<ol><li><a href="c0.xhtml">Folha inicial</a></li>'
+          toc:
+              '<ol><li><a href="c0.xhtml">Folha inicial</a></li>'
               '<li><a href="c1.xhtml">Dedicatória</a></li>'
               '<li><a href="c2.xhtml">Prefácio</a></li>'
               '<li><a href="c3.xhtml#titulo">Capítulo 1</a></li>'
@@ -105,10 +109,14 @@ void main() {
         ),
       ),
     );
-    expect(
-      List.generate(6, labeled.chapterLabel),
-      ['Folha inicial', 'Dedicatória', 'Prefácio', 'Capítulo 1', 'Capítulo 2', 'Seção 6'],
-    );
+    expect(List.generate(6, labeled.chapterLabel), [
+      'Folha inicial',
+      'Dedicatória',
+      'Prefácio',
+      'Capítulo 1',
+      'Capítulo 2',
+      'Seção 6',
+    ]);
     expect(labeled.book.viewportLanguage, 'pt-BR');
     final look = const EpubViewportLook(
       justifyProse: true,
@@ -124,38 +132,45 @@ void main() {
     final chapter = jsonDecode(labeled.chapterMessage(3)!) as Map;
     final blocks = chapter['blocks'] as List;
     final styles = message['styles'] as List;
-    final authored = jsonDecode(labeled.lookMessage(const EpubViewportLook())) as Map;
-    expect((authored['styles'] as List)[(blocks[0] as List)[2]], containsPair('align', 'justify'));
+    final authored =
+        jsonDecode(labeled.lookMessage(const EpubViewportLook())) as Map;
+    expect(
+      (authored['styles'] as List)[(blocks[0] as List)[2]],
+      containsPair('align', 'justify'),
+    );
     expect(styles[(blocks[0] as List)[2]], containsPair('align', 'start'));
     expect(styles[(blocks[0] as List)[2]], containsPair('prose', false));
     expect(styles[(blocks[1] as List)[2]], containsPair('align', 'justify'));
     expect(styles[(blocks[1] as List)[2]], containsPair('prose', true));
-    final overridden = jsonDecode(labeled.lookMessage(
-      look.copyWith(language: 'en-GB'),
-    )) as Map;
+    final overridden = jsonDecode(
+      labeled.lookMessage(look.copyWith(language: 'en-GB')),
+    ) as Map;
     expect(overridden['theme'], containsPair('language', 'en-GB'));
     expect(safeEpubLanguage('https://example.invalid'), isNull);
     expect(safeEpubLanguage('und'), isNull);
   });
 
   test('fragmentos de TOC precisam existir no início sem duplicação', () {
-    final parsed = LocalEpub.parseForViewport(_bytes(
-      [
-        '<section id="inicio"><h1>Primeira linha</h1><p>Corpo.</p></section>',
-        '<p id="verdadeiro">Primeiro texto.</p>',
-        '<p>Primeiro texto.</p><h2 id="meio">Heading real</h2>',
-        '<p id="duplicado">Primeiro.</p><p id="duplicado">Segundo.</p>',
-        '<p id="fora">Texto local.</p>',
-        '<p id="a">Texto inicial.</p><p>Outro.</p>',
-      ],
-      toc: '<ol>'
-          '<li><a href="c0.xhtml#inicio">Capítulo 1</a></li>'
-          '<li><a href="c1.xhtml#inexistente">Rótulo inexistente</a></li>'
-          '<li><a href="c2.xhtml#meio">Rótulo no meio</a></li>'
-          '<li><a href="c3.xhtml#duplicado">Rótulo duplicado</a></li>'
-          '<li><a href="https://example.invalid/c4.xhtml#fora">Rótulo externo</a></li>'
-          '<li><a href="c5.xhtml#a">Capítulo 6</a></li></ol>',
-    ));
+    final parsed = LocalEpub.parseForViewport(
+      _bytes(
+        [
+          '<section id="inicio"><h1>Primeira linha</h1><p>Corpo.</p></section>',
+          '<p id="verdadeiro">Primeiro texto.</p>',
+          '<p>Primeiro texto.</p><h2 id="meio">Heading real</h2>',
+          '<p id="duplicado">Primeiro.</p><p id="duplicado">Segundo.</p>',
+          '<p id="fora">Texto local.</p>',
+          '<p id="a">Texto inicial.</p><p>Outro.</p>',
+        ],
+        toc:
+            '<ol>'
+            '<li><a href="c0.xhtml#inicio">Capítulo 1</a></li>'
+            '<li><a href="c1.xhtml#inexistente">Rótulo inexistente</a></li>'
+            '<li><a href="c2.xhtml#meio">Rótulo no meio</a></li>'
+            '<li><a href="c3.xhtml#duplicado">Rótulo duplicado</a></li>'
+            '<li><a href="https://example.invalid/c4.xhtml#fora">Rótulo externo</a></li>'
+            '<li><a href="c5.xhtml#a">Capítulo 6</a></li></ol>',
+      ),
+    );
     expect(parsed.viewportLabels, {0: 'Capítulo 1', 5: 'Capítulo 6'});
     final viewport = EpubViewportBook(parsed);
     expect(viewport.chapterLabel(0), 'Capítulo 1');
@@ -167,14 +182,23 @@ void main() {
   });
 
   test('NCX explícito nomeia apenas uma seção inequívoca', () {
-    final oldBook = EpubViewportBook(LocalEpub.parseForViewport(_bytes(
-      ['<p>Introdução.</p>', '<p>Um capítulo.</p>', '<p>Fim.</p>'],
-      ncx: '<navPoint><navLabel><text>Introdução</text></navLabel><content src="c0.xhtml"/></navPoint>'
-          '<navPoint><navLabel><text>Capítulo 1</text></navLabel><content src="c1.xhtml"/></navPoint>'
-          '<navPoint><navLabel><text>Outro</text></navLabel><content src="c2.xhtml#a"/></navPoint>'
-          '<navPoint><navLabel><text>Fim</text></navLabel><content src="c2.xhtml#b"/></navPoint>',
-    )));
-    expect(List.generate(3, oldBook.chapterLabel), ['Introdução', 'Capítulo 1', 'Seção 3']);
+    final oldBook = EpubViewportBook(
+      LocalEpub.parseForViewport(
+        _bytes(
+          ['<p>Introdução.</p>', '<p>Um capítulo.</p>', '<p>Fim.</p>'],
+          ncx:
+              '<navPoint><navLabel><text>Introdução</text></navLabel><content src="c0.xhtml"/></navPoint>'
+              '<navPoint><navLabel><text>Capítulo 1</text></navLabel><content src="c1.xhtml"/></navPoint>'
+              '<navPoint><navLabel><text>Outro</text></navLabel><content src="c2.xhtml#a"/></navPoint>'
+              '<navPoint><navLabel><text>Fim</text></navLabel><content src="c2.xhtml#b"/></navPoint>',
+        ),
+      ),
+    );
+    expect(List.generate(3, oldBook.chapterLabel), [
+      'Introdução',
+      'Capítulo 1',
+      'Seção 3',
+    ]);
   });
 
   test('justification changes only prose and preserves original formats', () {
@@ -426,10 +450,17 @@ void main() {
       );
       await tester.pump();
     }
+
     await reply({'type': 'ready', 'fonts': <String>[]});
     Map<String, Object?> place(int page) => {
-      'type': 'place', 'seq': 0, 'chapter': 0, 'block': 1, 'offset': 0,
-      'mode': 'pages', 'page': page, 'pages': 4,
+      'type': 'place',
+      'seq': 0,
+      'chapter': 0,
+      'block': 1,
+      'offset': 0,
+      'mode': 'pages',
+      'page': page,
+      'pages': 4,
     };
     await reply(place(1));
     final footer = find.byKey(const Key('epub-viewport-always-position'));
@@ -439,10 +470,16 @@ void main() {
     expect(tester.widget<Text>(chapterLabel).data, 'Título');
     expect(tester.widget<Text>(pageLabel).data, 'página 2 de 4');
     expect(clock, findsOneWidget);
-    expect(tester.getBottomLeft(clock).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.byType(EpubViewportReader)).dy));
-    expect(tester.getTopLeft(footer).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(EpubViewportReader)).dy));
+    expect(
+      tester.getBottomLeft(clock).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(EpubViewportReader)).dy),
+    );
+    expect(
+      tester.getTopLeft(footer).dy,
+      greaterThanOrEqualTo(
+        tester.getBottomLeft(find.byType(EpubViewportReader)).dy,
+      ),
+    );
     final before = sent.length;
     await reply(place(2));
     expect(tester.widget<Text>(pageLabel).data, 'página 3 de 4');

@@ -564,7 +564,8 @@ class LocalEpub {
       final languages = bookLayout
           ? {
               for (final field in fields('language'))
-                if (safeEpubLanguage(field.innerText) case final language?) language,
+                if (safeEpubLanguage(field.innerText) case final language?)
+                  language,
             }
           : const <String>{};
       return LocalEpub._(
@@ -576,7 +577,14 @@ class LocalEpub {
         List<(String, int)?>.unmodifiable(occurrences),
         temporaryFonts,
         bookLayout
-            ? _viewportTocLabels(zip, parent, indexed, spine, occurrences, chapters)
+            ? _viewportTocLabels(
+                zip,
+                parent,
+                indexed,
+                spine,
+                occurrences,
+                chapters,
+              )
             : const <int, String>{},
         bookLayout && languages.length == 1 ? languages.single : null,
       );
@@ -615,8 +623,11 @@ Map<int, String> _viewportTocLabels(
   List<LocalEpubChapter> chapters,
 ) {
   try {
-    final nav = indexed.values.where((item) =>
-        (item.getAttribute('properties') ?? '').split(RegExp(r'\s+')).contains('nav'));
+    final nav = indexed.values.where(
+      (item) => (item.getAttribute('properties') ?? '')
+          .split(RegExp(r'\s+'))
+          .contains('nav'),
+    );
     final navigation = nav.length == 1
         ? nav.single
         : nav.isEmpty
@@ -639,7 +650,9 @@ Map<int, String> _viewportTocLabels(
       try {
         final parts = href.split('#');
         if (parts.length > 2) return;
-        final fragment = parts.length == 2 ? Uri.decodeComponent(parts.last) : null;
+        final fragment = parts.length == 2
+            ? Uri.decodeComponent(parts.last)
+            : null;
         if (fragment != null &&
             (fragment.isEmpty || fragment.length > 256 || !_safe(fragment))) {
           return;
@@ -650,10 +663,18 @@ Map<int, String> _viewportTocLabels(
         // Invalid/external links cannot name a local section.
       }
     }
+
     if (type == 'application/xhtml+xml') {
-      final tocs = _elements(doc, 'nav').where((node) =>
-          (node.getAttribute('type', namespaceUri: 'http://www.idpf.org/2007/ops') ?? '')
-              .split(RegExp(r'\s+')).contains('toc'));
+      final tocs = _elements(doc, 'nav').where(
+        (node) =>
+            (node.getAttribute(
+                      'type',
+                      namespaceUri: 'http://www.idpf.org/2007/ops',
+                    ) ??
+                    '')
+                .split(RegExp(r'\s+'))
+                .contains('toc'),
+      );
       if (tocs.length != 1) return const {};
       final links = _elements(tocs.single, 'a').take(1001).toList();
       if (links.length > 1000) return const {};
@@ -666,8 +687,12 @@ Map<int, String> _viewportTocLabels(
       final points = _elements(maps.single, 'navPoint').take(1001).toList();
       if (points.length > 1000) return const {};
       for (final point in points) {
-        final label = point.childElements.where((node) => node.name.local == 'navLabel').firstOrNull;
-        final target = point.childElements.where((node) => node.name.local == 'content').firstOrNull;
+        final label = point.childElements
+            .where((node) => node.name.local == 'navLabel')
+            .firstOrNull;
+        final target = point.childElements
+            .where((node) => node.name.local == 'content')
+            .firstOrNull;
         add(target?.getAttribute('src'), label?.innerText);
       }
     }
@@ -679,7 +704,8 @@ Map<int, String> _viewportTocLabels(
       for (final (path, index) in occurrences.nonNulls)
         if (counts[path] == 1 && labels[path]?.length == 1)
           if (labels[path]!.single case (final label, final fragment)
-              when fragment == null || chapters[index]._viewportStartIds.contains(fragment))
+              when fragment == null ||
+                  chapters[index]._viewportStartIds.contains(fragment))
             index: label,
     };
   } on Exception {
@@ -763,9 +789,9 @@ class LocalEpubChapter {
     List<Map<String, Object>> css, [
     Set<String> viewportStartIds = const {},
   ]) : _viewportStartIds = Set.unmodifiable(viewportStartIds),
-      css = List.unmodifiable(css),
-      paragraphs = List.unmodifiable(paragraphs),
-      blocks = List.unmodifiable(blocks);
+       css = List.unmodifiable(css),
+       paragraphs = List.unmodifiable(paragraphs),
+       blocks = List.unmodifiable(blocks);
 
   final String title;
   final List<String> paragraphs;
@@ -1043,7 +1069,12 @@ LocalEpubChapter? _chapter(
   final startIds = <String>{};
   Iterable<String> ids(XmlElement element) => {
     if (element.getAttribute('id') case final id?) id,
-    if (element.getAttribute('id', namespaceUri: 'http://www.w3.org/XML/1998/namespace') case final id?) id,
+    if (element.getAttribute(
+          'id',
+          namespaceUri: 'http://www.w3.org/XML/1998/namespace',
+        )
+        case final id?)
+      id,
   }.where((id) => id.isNotEmpty && id.length <= 256 && _safe(id));
   void startText(XmlNode node) {
     // Only the ancestors of the first semantic text may name this whole
@@ -1065,6 +1096,7 @@ LocalEpubChapter? _chapter(
     }
     startIds.removeWhere((id) => counts[id] != 1);
   }
+
   return _semanticChapter<XmlNode>(
     body,
     _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),

@@ -125,7 +125,9 @@ class EpubViewportBook {
       for (final (i, text) in chapter.paragraphs.indexed) {
         final css = chapter.css[i];
         final label = book.viewportLabels[index] ?? chapter.title;
-        final titleLike = i == 0 && label.trim().isNotEmpty &&
+        final titleLike =
+            i == 0 &&
+            label.trim().isNotEmpty &&
             text.trim().toLowerCase() == label.trim().toLowerCase();
         final keys = css.keys.toList()..sort();
         final key =
@@ -195,8 +197,14 @@ class EpubViewportBook {
     // a chapter name. Preserve the spine position but label it as a section.
     if (heading.isNotEmpty &&
         heading.toLowerCase() != book.title.trim().toLowerCase() &&
-        book.chapters.where((chapter) =>
-            chapter.title.trim().toLowerCase() == heading.toLowerCase()).length == 1) {
+        book.chapters
+                .where(
+                  (chapter) =>
+                      chapter.title.trim().toLowerCase() ==
+                      heading.toLowerCase(),
+                )
+                .length ==
+            1) {
       return heading;
     }
     return 'Seção ${index + 1}';
@@ -334,7 +342,10 @@ class EpubViewportBook {
       'language': languageFor(look),
       'hyphenate': look.hyphenate,
     },
-    'styles': [for (final (block, css, titleLike) in _styles) _style(look, block, css, titleLike)],
+    'styles': [
+      for (final (block, css, titleLike) in _styles)
+        _style(look, block, css, titleLike),
+    ],
   };
 
   Map<String, Object?> _style(
@@ -378,7 +389,9 @@ class EpubViewportBook {
       // verses or quotations; other book styling and font faces stay intact.
       'align': look.justifyProse && bodyProse
           ? 'justify'
-          : look.justifyProse && (heading || titleLike) && css['text-align'] == 'justify'
+          : look.justifyProse &&
+                (heading || titleLike) &&
+                css['text-align'] == 'justify'
           ? 'start'
           : look.bookStyle
           ? css['text-align']
