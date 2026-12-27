@@ -305,10 +305,7 @@ void main() {
           matching: find.text('Ver mais'),
         );
         expect(link, findsOneWidget);
-        await Scrollable.ensureVisible(
-          tester.element(link),
-          alignment: .5,
-        );
+        await Scrollable.ensureVisible(tester.element(link), alignment: .5);
         await tester.pumpAndSettle();
         expect(link.hitTestable(), findsOneWidget);
         await tester.tap(link.hitTestable());
