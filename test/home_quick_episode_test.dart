@@ -345,6 +345,7 @@ class _QuickMediaStore implements LibraryStore {
   Future<bool> saveEntry(
     MediaEntry entry, {
     LocalReviewMediaChange? media,
+    MediaEntry? previous,
   }) async {
     if (media != null) {
       if (!media.current()) return false;
