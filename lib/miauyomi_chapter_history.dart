@@ -239,8 +239,9 @@ class MiauyomiDiaryPage {
     if (payload is! Map ||
         payload['chapters'] is! List ||
         payload['as_of'] is! String ||
-        !payload.containsKey('next_cursor'))
+        !payload.containsKey('next_cursor')) {
       throw malformed;
+    }
     final asOf = DateTime.tryParse(payload['as_of'] as String);
     if (asOf == null || !asOf.isUtc) throw malformed;
     final rows = payload['chapters'] as List;
@@ -271,14 +272,16 @@ class MiauyomiDiaryPage {
           label is! String ||
           label.trim().isEmpty ||
           label.runes.length > 160 ||
-          date is! String)
+          date is! String) {
         throw malformed;
+      }
       final at = DateTime.tryParse(date);
       if (at == null ||
           !at.isUtc ||
           at.isAfter(asOf) ||
-          (receipts.isNotEmpty && at.isAfter(receipts.last.read.at)))
+          (receipts.isNotEmpty && at.isAfter(receipts.last.read.at))) {
         throw malformed;
+      }
       receipts.add(
         MiauyomiDiaryReceipt(
           record,
@@ -302,8 +305,9 @@ class MiauyomiDiaryPage {
           rawCursor['as_of'] != payload['as_of'] ||
           rawCursor['recorded_at'] != rows.last['recorded_at'] ||
           rawCursor['record_id'] != receipts.last.recordId ||
-          rawCursor['chapter_key'] != receipts.last.read.chapterKey)
+          rawCursor['chapter_key'] != receipts.last.read.chapterKey) {
         throw malformed;
+      }
       cursor = {
         'as_of': rawCursor['as_of'],
         'recorded_at': rawCursor['recorded_at'],

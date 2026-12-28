@@ -1325,7 +1325,7 @@ extension _LibraryPages on _LibraryScreenState {
 
     if (tab == 3) {
       if (diaryMode == 'history') {
-        if (miauyomiHistoryEnabled)
+        if (miauyomiHistoryEnabled) {
           builders.add(
             () => ListTile(
               dense: true,
@@ -1350,11 +1350,12 @@ extension _LibraryPages on _LibraryScreenState {
               ),
             ),
           );
+        }
         addDiaryTimeline(
           '3:timeline',
           activity.where((event) => !event.item.isFanfic).toList(),
         );
-        if (miauyomiHistoryEnabled && _miauyomiDiaryCursor != null)
+        if (miauyomiHistoryEnabled && _miauyomiDiaryCursor != null) {
           builders.add(
             () => TextButton(
               onPressed: _miauyomiDiaryBusy
@@ -1363,6 +1364,7 @@ extension _LibraryPages on _LibraryScreenState {
               child: const Text('Carregar mais capítulos do Miauyomi'),
             ),
           );
+        }
         final fanficEvents = activity
             .where((event) => event.item.isFanfic)
             .toList();
