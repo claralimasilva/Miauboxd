@@ -156,7 +156,8 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
       if (!ok) {
         if (_shown) {
           setState(() {
-            _feedback = 'Reconexão cancelada. Sua biblioteca continua no aparelho.';
+            _feedback =
+                'Reconexão cancelada. Sua biblioteca continua no aparelho.';
           });
         }
         return;
@@ -178,8 +179,7 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
       if (mounted && _shown) {
         setState(() {
           _error = true;
-          _feedback =
-              'Não foi possível reconectar. Sua biblioteca está no aparelho; tente novamente.';
+          _feedback = 'Não foi possível reconectar. Sua biblioteca está no aparelho; tente novamente.';
         });
       }
     } finally {
@@ -192,7 +192,9 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
         verifiedRevision == MiauCloud.localAccountRevision.value) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('Conta Miau reconectada. Sua biblioteca foi preservada.'),
+          content: Text(
+            'Conta Miau reconectada. Sua biblioteca foi preservada.',
+          ),
         ),
       );
       widget.onConnected();
@@ -257,7 +259,8 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxWidth < 620 ||
+            final compact =
+                constraints.maxWidth < 620 ||
                 MediaQuery.textScalerOf(context).scale(14) > 18;
             return compact
                 ? Column(

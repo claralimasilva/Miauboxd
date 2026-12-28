@@ -89,7 +89,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     // Use a separate MiauCloud for this local read. readSession() resets its
     // instance field before awaiting secure storage.
     try {
-      final snapshot = MiauCloud(client, secure: cloud.secure, oauth: cloud.oauth);
+      final snapshot = MiauCloud(
+        client,
+        secure: cloud.secure,
+        oauth: cloud.oauth,
+      );
       await _sessionRefresh.run(
         readSnapshot: () async {
           await snapshot.readSession();

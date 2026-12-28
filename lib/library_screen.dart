@@ -2142,8 +2142,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           children: [
             MiauLegacyReconnectNotice(
               session: _reconnectNoticeSession,
-              visible: !settingsOpen &&
-                  MediaQuery.viewInsetsOf(context).bottom == 0,
+              visible:
+                  !settingsOpen && MediaQuery.viewInsetsOf(context).bottom == 0,
               onConnected: () {
                 unawaited(initializeSocialSync());
                 if (cloudAutomaticEnabled(widget.prefs)) {
@@ -2185,7 +2185,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 _scheduleWishlistStreamingRefresh();
                                 if (value == 0) {
                                   _updatePatinhasSeason();
-                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
                                     if (mounted) {
                                       unawaited(_showPatinhasCampaignOnce());
                                     }
@@ -2195,7 +2197,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 if (_tabTarget == value && timer != null) {
                                   _tabTimer = null;
                                   _tabTarget = null;
-                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
                                     PerformanceDiagnostics.navigationMs[[
                                           'Início',
                                           'Descobrir',
