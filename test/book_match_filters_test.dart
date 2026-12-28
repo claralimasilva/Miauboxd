@@ -110,6 +110,32 @@ Widget _wrapEmbedded(
   ),
 );
 
+Future<void> _expectOrder(
+  WidgetTester tester,
+  String first,
+  String second,
+) async {
+  final scrollable = find.descendant(
+    of: find.byType(ListView),
+    matching: find.byType(Scrollable),
+  );
+  final position = tester.state<ScrollableState>(scrollable).position;
+  Future<double> offsetOf(String label) async {
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    final item = find.textContaining(label);
+    await tester.scrollUntilVisible(item, 80, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    return position.pixels + tester.getTopLeft(item).dy;
+  }
+
+  final firstOffset = await offsetOf(first);
+  final secondOffset = await offsetOf(second);
+  expect(firstOffset, lessThan(secondOffset));
+  position.jumpTo(0);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   const titleKey = ValueKey('book-match-title-field');
   const authorToggleKey = ValueKey('book-match-author-toggle');
@@ -120,9 +146,6 @@ void main() {
   testWidgets(
     'starts with author and year toggles off and omits both filters',
     (tester) async {
-      // Compare all three result positions in a single laid-out viewport.
-      await tester.binding.setSurfaceSize(const Size(800, 1200));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
       final book = _bookFixture();
       final catalog = _RecordingBookCatalog(_candidateFixtures());
       await tester.pumpWidget(
@@ -163,10 +186,7 @@ void main() {
       expect(catalog.queries, ['Duna']);
       expect(find.textContaining('Ano diferente'), findsNothing);
       expect(find.textContaining('Ano desconhecido'), findsNothing);
-      expect(
-        tester.getTopLeft(find.textContaining('Outro Autor')).dy,
-        lessThan(tester.getTopLeft(find.textContaining('Editora Gama')).dy),
-      );
+      await _expectOrder(tester, 'Outro Autor', 'Editora Gama');
       expect(book.bookAuthor, 'Frank Herbert');
       expect(book.releaseYear, '1965');
     },
@@ -219,9 +239,6 @@ void main() {
   testWidgets(
     'each toggle includes only its own field and turning off keeps values',
     (tester) async {
-      // Compare all three result positions in a single laid-out viewport.
-      await tester.binding.setSurfaceSize(const Size(800, 1200));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
       final book = _bookFixture();
       final catalog = _RecordingBookCatalog(_candidateFixtures());
       await tester.pumpWidget(
@@ -248,10 +265,7 @@ void main() {
       expect(catalog.queries, ['Duna', 'Duna Frank Herbert']);
       expect(find.textContaining('Ano diferente'), findsNothing);
       expect(find.textContaining('Ano desconhecido'), findsNothing);
-      expect(
-        tester.getTopLeft(find.textContaining('Editora Beta')).dy,
-        lessThan(tester.getTopLeft(find.textContaining('Outro Autor')).dy),
-      );
+      await _expectOrder(tester, 'Editora Beta', 'Outro Autor');
 
       // Disable author (keeping its text) and enable only year filter.
       await tester.tap(find.byKey(authorToggleKey));
@@ -265,10 +279,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(catalog.queries, ['Duna', 'Duna Frank Herbert', 'Duna']);
-      expect(
-        tester.getTopLeft(find.textContaining('Editora Gama')).dy,
-        lessThan(tester.getTopLeft(find.textContaining('Editora Beta')).dy),
-      );
+      await _expectOrder(tester, 'Editora Gama', 'Editora Beta');
       expect(find.textContaining('Ano desconhecido'), findsOneWidget);
       // The third, divergent result can be outside the lazy ListView viewport.
       final resultsScrollable = find.descendant(

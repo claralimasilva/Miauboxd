@@ -594,11 +594,13 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(epubViewportRouteAvailable, isFalse);
-    const pilots = {
+    const finalPilot = '.github/workflows/miauboxd-private-pilot-264-final.yml';
+    final pilots = {
+      if (File(finalPilot).existsSync()) finalPilot,
       '.github/workflows/miauboxd-private-pilot.yml',
       '.github/workflows/miauboxd-private-pilot-264.yml',
     };
-    const builds = {
+    final builds = {
       ...pilots,
       '.github/workflows/release.yml',
       '.github/workflows/quality-checks.yml',

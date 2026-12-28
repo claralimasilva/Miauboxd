@@ -50,7 +50,9 @@ void main() {
     }
     gate.completeError(StateError('offline'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tentar novamente'));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('Tentar novamente').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Tentar novamente'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Limpar'));
