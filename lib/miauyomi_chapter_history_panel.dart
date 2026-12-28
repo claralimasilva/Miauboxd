@@ -77,7 +77,7 @@ Future<Object?> _callMonitor({
   String? expectedRevision,
 }) async {
   if (!miauyomiHistoryEnabled || !current()) {
-    throw MiauyomiMonitorIssue.featureUnavailable;
+    throw StateError('Monitor indisponível.');
   }
   if (entry != null && !MiauyomiChapterHistory.supports(entry)) {
     throw MiauyomiMonitorIssue.identityUnavailable;
