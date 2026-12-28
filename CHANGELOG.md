@@ -1,5 +1,9 @@
 # Próxima versão
 
+- O **Início** separa Quadrinhos dos livros e mostra também os quadrinhos recém-adicionados em Quero ler.
+
+- Quando a sincronização automática da Conta Miau está ativa, uma obra salva pode ser enviada sem fechar a ficha. Se houver mudanças recebidas de outro dispositivo, elas aguardam o fechamento da ficha.
+
 - Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra. Os capítulos já registrados continuam no histórico.
 
 - No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.

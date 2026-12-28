@@ -1596,6 +1596,7 @@ Future<void> automaticCloudBackup(
   Future<bool> Function(Map<String, dynamic>, String)? applyRemote,
   bool force = false,
   bool revisionCheckFirst = false,
+  bool deferRemoteApply = false,
   bool Function()? canContinue,
   http.Client? client,
 }) async {
@@ -1730,6 +1731,16 @@ Future<void> automaticCloudBackup(
         if (merged != null) {
           final mergedDigest = cloudDigest(merged.payload);
           final receives = mergedDigest != localDigest;
+          // A persisted change can upload while its editor remains open, but
+          // never merge remote changes over that editor's current snapshot.
+          if (receives && deferRemoteApply) {
+            if (!allowed()) return;
+            await prefs.setString(
+              cloudStatusKey,
+              'Sincronização pendente: feche a ficha para receber as alterações.',
+            );
+            return;
+          }
           final gaps = edited || mergedDigest == theirDigest
               ? null
               : merged.plan.gaps(merged.payload);

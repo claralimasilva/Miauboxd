@@ -269,6 +269,10 @@ extension _LibraryPages on _LibraryScreenState {
         ? readHomeCollapsedCategories(view.prefs)
         : const <MediaKind>{};
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
+    final splitReadingKinds = tab == 0 || tab == 2;
+    final comicsSelected = tab == 0
+        ? homeComicsSelected
+        : wishlistComicsSelected;
     final showComicSubtypeSelector =
         tab == 2 &&
         (favorites ? favoriteCategory == 'Quadrinhos' : wishlistComicsSelected);
@@ -286,32 +290,32 @@ extension _LibraryPages on _LibraryScreenState {
           }
         : filtersFor(tab);
     final wishlistTextBooksOnly =
-        tab == 2 &&
+        splitReadingKinds &&
         (favorites
             ? favoriteCategory == 'Livros'
             : selectedKinds.contains(MediaKind.book) &&
-                  !wishlistComicsSelected);
+                  !comicsSelected);
     final wishlistComicsOnly =
-        tab == 2 &&
+        splitReadingKinds &&
         (favorites
             ? favoriteCategory == 'Quadrinhos'
-            : wishlistComicsSelected &&
+            : comicsSelected &&
                   !selectedKinds.contains(MediaKind.book));
     final wishlistCategoryCount =
         selectedKinds.length +
-        (tab == 2 && !favorites && wishlistComicsSelected ? 1 : 0);
+        (splitReadingKinds && !favorites && comicsSelected ? 1 : 0);
     final selectedKind = wishlistCategoryCount == 1 && selectedKinds.length == 1
         ? selectedKinds.single
         : null;
     final singleWishlistComics =
-        tab == 2 &&
+        splitReadingKinds &&
         (favorites
             ? favoriteCategory == 'Quadrinhos'
-            : wishlistCategoryCount == 1 && wishlistComicsSelected);
+            : wishlistCategoryCount == 1 && comicsSelected);
     final activeComicSubtype = showComicSubtypeSelector
         ? wishlistComicSubtype
         : null;
-    final candidateKinds = tab == 2 && !favorites && wishlistComicsSelected
+    final candidateKinds = splitReadingKinds && !favorites && comicsSelected
         ? {...selectedKinds, MediaKind.book}
         : selectedKinds;
     final favoriteEpisodes = <({MediaEntry item, int number})>[
@@ -392,7 +396,7 @@ extension _LibraryPages on _LibraryScreenState {
     final candidates = tab == 4
         ? const <MediaEntry>[]
         : tab == 0 && !favorites
-        ? index.homeCandidates(kinds: selectedKinds, platform: platform)
+        ? index.homeCandidates(kinds: candidateKinds, platform: platform)
         : index.candidates(
             kinds: candidateKinds,
             favorite: favorites,
@@ -400,7 +404,7 @@ extension _LibraryPages on _LibraryScreenState {
             status: !favorites && tab == 2 ? MediaStatus.planned : null,
           );
     bool matchesWishlistReadingKind(MediaEntry item) {
-      if (tab != 2 || item.kind != MediaKind.book) return true;
+      if (!splitReadingKinds || item.kind != MediaKind.book) return true;
       final classification = discoverComicClassification(item);
       if (classification.isComic) {
         if (wishlistTextBooksOnly) return false;
@@ -437,7 +441,7 @@ extension _LibraryPages on _LibraryScreenState {
         subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
       if (tab == 0 && !homeKinds.contains(item.kind)) return false;
-      if (tab == 2 && !matchesWishlistReadingKind(item)) return false;
+      if (splitReadingKinds && !matchesWishlistReadingKind(item)) return false;
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
           return false;
@@ -670,7 +674,7 @@ extension _LibraryPages on _LibraryScreenState {
                         'Séries': 'Séries e animes',
                         'Jogos': 'Jogos',
                         'Livros': 'Livros',
-                        if (tab == 2) 'Quadrinhos': 'Quadrinhos',
+                        if (splitReadingKinds) 'Quadrinhos': 'Quadrinhos',
                       },
                       onChanged: (value) => rebuild(() {
                         favoriteCategories[tab] = value;
@@ -689,7 +693,7 @@ extension _LibraryPages on _LibraryScreenState {
                         0: 'Todas as obras',
                         for (final value in homeKinds)
                           value.index + 1: kinds[value.index],
-                        if (tab == 2) comicsSearchCategory: 'Quadrinhos',
+                        if (splitReadingKinds) comicsSearchCategory: 'Quadrinhos',
                         if (wishlistCategoryCount > 1)
                           -1: '$wishlistCategoryCount categorias',
                       },
@@ -697,7 +701,7 @@ extension _LibraryPages on _LibraryScreenState {
                         0: Icons.apps_rounded,
                         for (final value in homeKinds)
                           value.index + 1: mediaKindIcon(value),
-                        if (tab == 2)
+                        if (splitReadingKinds)
                           comicsSearchCategory: Icons.auto_stories_outlined,
                         -1: Icons.category_outlined,
                       },
@@ -705,6 +709,9 @@ extension _LibraryPages on _LibraryScreenState {
                         if (value < 0) return;
                         rebuild(() {
                           selectedKinds.clear();
+                          if (tab == 0) {
+                            homeComicsSelected = value == comicsSearchCategory;
+                          }
                           if (tab == 2) {
                             wishlistComicsSelected =
                                 value == comicsSearchCategory;
@@ -737,7 +744,7 @@ extension _LibraryPages on _LibraryScreenState {
                 if (!mounted || !context.mounted) return;
                 final hasGutenberg = GutenbergLocalCatalog.installed != null;
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
-                var draftComics = tab == 2 && wishlistComicsSelected;
+                var draftComics = splitReadingKinds && comicsSelected;
                 var draftComicSubtype = wishlistComicSubtype;
                 var draftFavorites = favorites;
                 var draftPlatform =
@@ -863,7 +870,7 @@ extension _LibraryPages on _LibraryScreenState {
                                         }
                                       }),
                                     ),
-                                  if (tab == 2)
+                                  if (splitReadingKinds)
                                     FilterChip(
                                       label: const Text('Quadrinhos'),
                                       avatar: const Icon(
@@ -1053,6 +1060,7 @@ extension _LibraryPages on _LibraryScreenState {
                     ..clear()
                     ..addAll(draftKinds);
                   gamePlatformFilters[tab] = draftPlatform;
+                  if (tab == 0) homeComicsSelected = draftComics;
                   if (tab == 2) {
                     wishlistComicsSelected = draftComics;
                     wishlistComicSubtype = draftComicSubtype;
@@ -1526,7 +1534,7 @@ extension _LibraryPages on _LibraryScreenState {
               .where((item) => item.kind == category)
               .toList();
           if (categorySource.isEmpty) continue;
-          final separateComics = tab == 2 && category == MediaKind.book;
+          final separateComics = splitReadingKinds && category == MediaKind.book;
           final sections =
               <(String, String, List<MediaEntry>, List<MediaEntry>)>[
                 if (separateComics) ...[
@@ -1568,7 +1576,13 @@ extension _LibraryPages on _LibraryScreenState {
               in sections) {
             final source = [...regularSource, ...fanficSource];
             if (source.isEmpty) continue;
-            final order = readHomeOrder(view.prefs, category);
+            final comics = key == '$tab:works:comics';
+            final sectionId = comics ? 'comics' : category.name;
+            final collapsed = tab == 0 &&
+                (comics
+                    ? view.prefs.getBool(homeComicsCollapsedKey) == true
+                    : homeCollapsed.contains(category));
+            final order = readHomeOrder(view.prefs, category, comics: comics);
             final group = tab == 0
                 ? sortHomeCategoryEntries(
                     source,
@@ -1586,19 +1600,21 @@ extension _LibraryPages on _LibraryScreenState {
                         children: [
                           Expanded(
                             child: HomeSectionCollapseButton(
-                              key: ValueKey('home-collapse-${category.name}'),
-                              title: kinds[category.index],
+                              key: ValueKey('home-collapse-$sectionId'),
+                              title: sectionTitle,
                               count: group.length,
-                              collapsed: homeCollapsed.contains(category),
+                              collapsed: collapsed,
                               onToggle: () async {
-                                final wasCollapsed =
-                                    readHomeCollapsedCategories(view.prefs)
-                                        .contains(category);
-                                final saved = await setHomeCategoryCollapsed(
-                                  view.prefs,
-                                  category,
-                                  !wasCollapsed,
-                                );
+                                final saved = comics
+                                    ? await view.prefs.setBool(
+                                        homeComicsCollapsedKey,
+                                        !collapsed,
+                                      )
+                                    : await setHomeCategoryCollapsed(
+                                        view.prefs,
+                                        category,
+                                        !collapsed,
+                                      );
                                 if (!mounted) return;
                                 if (saved) {
                                   rebuild(() {});
@@ -1617,12 +1633,12 @@ extension _LibraryPages on _LibraryScreenState {
                             ),
                           ),
                           HomeSectionOrderButton(
-                            key: ValueKey('home-order-${category.name}'),
+                            key: ValueKey('home-order-$sectionId'),
                             kind: category,
                             value: order,
                             onChanged: (value) async {
                               final saved = await view.prefs.setString(
-                                homeOrderKey(category),
+                                comics ? homeComicsOrderKey : homeOrderKey(category),
                                 value.name,
                               );
                               if (!mounted) return;
@@ -1645,7 +1661,7 @@ extension _LibraryPages on _LibraryScreenState {
                       ),
                     ),
             );
-            if (homeCollapsed.contains(category)) continue;
+            if (collapsed) continue;
             final regular = group.where((item) => !item.isFanfic).toList();
             final limit = categoryPreviewLimit(key, regular.length, preview);
             addEntries(regular.take(limit));

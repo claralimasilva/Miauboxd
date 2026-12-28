@@ -38,7 +38,7 @@ void main() {
   });
 
   test(
-    'mobile saves and clean browser downloads the latest revision',
+    'mobile save with editor open uploads and browser receives latest revision',
     () async {
       var prefs = await device();
       final old = [film('movie')];
@@ -78,7 +78,12 @@ void main() {
       });
       addTearDown(client.close);
       await recordCloudSync(prefs, uid, revision, baseline);
-      await automaticCloudBackup(changed, prefs, client: client);
+      await automaticCloudBackup(
+        changed,
+        prefs,
+        client: client,
+        deferRemoteApply: true,
+      );
       expect(uploads, 1);
       expect(revision, 8);
       expect(validateCloudPayload(server).single.status, MediaStatus.completed);
@@ -217,6 +222,21 @@ void main() {
       });
       addTearDown(client.close);
       final local = [film('a', status: MediaStatus.completed), film('b')];
+      await automaticCloudBackup(
+        local,
+        prefs,
+        client: client,
+        deferRemoteApply: true,
+        applyRemote: (_, _) async {
+          fail('An open editor must not receive remote changes');
+        },
+      );
+      expect(uploads, 0);
+      expect(prefs.getInt(cloudRevisionKey(uid)), 7);
+      expect(
+        prefs.getString(cloudStatusKey),
+        contains('feche a ficha'),
+      );
       await automaticCloudBackup(
         local,
         prefs,

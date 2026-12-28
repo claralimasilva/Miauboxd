@@ -1398,6 +1398,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
   bool wishlistStreamingOnly = false;
+  bool homeComicsSelected = false;
   bool wishlistComicsSelected = false;
   DiscoverComicSubtype? wishlistComicSubtype;
   Map<String, DateTime> wishlistStreamingMatches = {};
@@ -1579,7 +1580,14 @@ class _LibraryScreenState extends State<LibraryScreen>
       await _editEntry(entry, customKind, heroTag, loadCatalogDetails);
     } finally {
       _openingEntry = false;
-      if (mounted) _scheduleWishlistStreamingRefresh();
+      if (mounted) {
+        _scheduleWishlistStreamingRefresh();
+        if ((view.prefs.getString(cloudStatusKey) ?? '').startsWith(
+          'Sincronização pendente: feche a ficha',
+        )) {
+          scheduleCloudBackup(delay: Duration.zero);
+        }
+      }
       if (mounted && _pendingWorkLink != null && !_readingWorkLink) {
         unawaited(openSharedWorkLink());
       }
@@ -1692,6 +1700,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                 .firstOrNull;
             final saved = savedEntry;
             deletionSnapshot = saved == null ? null : encodeLibrary([saved]);
+            // Attempt the ordinary CAS upload promptly, before an Android
+            // handoff can pause this app. Keep the scheduled backup in case
+            // another operation or temporary failure delays this attempt.
+            if (routeOpen &&
+                ownerAtOpen == MiauCloud.localAccountRevision.value &&
+                cloudAutomaticEnabled(view.prefs) &&
+                cloudForeground &&
+                !cloudOperationBusy &&
+                !cloudSyncBlocked) {
+              await runAutomaticCloudSync(allowEntryWrite: true);
+            }
           }
           return added;
         },
