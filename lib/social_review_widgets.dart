@@ -408,12 +408,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _localReady = true;
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _localReady = false;
           _reviewFeedback =
               'Não foi possível acessar o anexo local. Reabra a resenha.';
         });
+      }
     }
   }
 
@@ -422,8 +423,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     if (scope == null ||
         !scope.current() ||
         scope.retired == null ||
-        scope.recover == null)
+        scope.recover == null) {
       return;
+    }
     try {
       final rows = await scope.retired!();
       if (!mounted || !scope.current()) return;
@@ -489,10 +491,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _reviewFeedback = 'Não foi possível recuperar o anexo local.',
         );
+      }
     }
   }
 
@@ -501,8 +504,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     if (!_localSupported ||
         !_localReady ||
         scope == null ||
-        (_localMedia == null && !_localDirty))
+        (_localMedia == null && !_localDirty)) {
       return null;
+    }
     final snapshot = _localSnapshot!;
     return LocalReviewMediaChange(
       owner: scope.owner,
@@ -616,8 +620,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         return;
       }
       if (!mounted) return;
-      if (localChange != null)
+      if (localChange != null) {
         await _readLocalMedia(_savedReviewSnapshot(body));
+      }
       if (!mounted) return;
       widget.cache.clear();
       _lastSavedBody = body;
@@ -760,12 +765,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           : await save(context, '', _privateReview);
       if (!mounted) return;
       if (deleted) {
-        if (_localMedia != null && mounted)
+        if (_localMedia != null && mounted) {
           setState(() {
             _localMedia = null;
             _localDraft = null;
             _localDirty = false;
           });
+        }
         widget.cache.clear();
         if (!_privateReview && _user != null) await _load(flush: true);
       }
@@ -972,8 +978,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             onChanged: (value) {
               if (!mounted ||
                   _savingReview ||
-                  widget.localMediaScope?.current() != true)
+                  widget.localMediaScope?.current() != true) {
                 return;
+              }
               setState(() {
                 _localDraft = value;
                 _localDirty = true;

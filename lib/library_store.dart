@@ -211,8 +211,9 @@ class LibraryStore {
       if (old == null) throw StateError('Unknown library entry');
       if (old.payload == payload && media == null) return;
       await db.transaction((txn) async {
-        if (media != null && !media.current())
+        if (media != null && !media.current()) {
           throw StateError('Conta alterada.');
+        }
         final count = await txn.update(
           'library',
           {
@@ -238,8 +239,9 @@ class LibraryStore {
         final next = MediaEntry.fromJson(
           jsonDecode(payload) as Map<String, dynamic>,
         );
-        if (media != null)
+        if (media != null) {
           await LocalReviewMediaTable.apply(txn, previous, next, media);
+        }
         await LocalReviewMediaTable.invalidateChanged(
           txn,
           next,
@@ -249,8 +251,9 @@ class LibraryStore {
         if (old.payload != payload) {
           await LocalReviewMediaTable.retireEditorSnapshot(txn, id);
         }
-        if (media != null && !media.current())
+        if (media != null && !media.current()) {
           throw StateError('Conta alterada.');
+        }
       });
       _saved[id] = (position: old.position, payload: payload);
       _revision++;

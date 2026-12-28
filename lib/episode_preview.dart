@@ -1143,8 +1143,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       onSaveLocalMedia: widget.onLocalMediaReaction == null
           ? null
           : (_, text, isPrivate, _, media) async {
-              if (!mounted || busy || !watched || number != target)
+              if (!mounted || busy || !watched || number != target) {
                 return false;
+              }
               final previousText = review.text;
               final previousPrivacy = privateReview;
               setState(() {
@@ -1200,8 +1201,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   );
 
   Future<bool> saveReaction({LocalReviewMediaChange? media}) async {
-    if ((!dirty && media == null) || !watched || widget.onReaction == null)
+    if ((!dirty && media == null) || !watched || widget.onReaction == null) {
       return media == null;
+    }
     if (busy) return false;
     setState(() {
       busy = true;

@@ -1604,14 +1604,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                     !routeOpen ||
                     savingProgress ||
                     !media.current() ||
-                    ownerAtOpen != MiauCloud.localAccountRevision.value)
+                    ownerAtOpen != MiauCloud.localAccountRevision.value) {
                   return false;
+                }
                 final index = items.indexWhere(
                   (item) => item.id == previous.id,
                 );
                 if (index < 0 ||
-                    encodeLibrary([items[index]]) != encodeLibrary([previous]))
+                    encodeLibrary([items[index]]) !=
+                        encodeLibrary([previous])) {
                   return false;
+                }
                 final saved = await persistOpenedEntry(
                   index,
                   next,
