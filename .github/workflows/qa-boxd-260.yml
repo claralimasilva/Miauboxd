@@ -15,13 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Confirm exact approved source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD~2)" = daa3495ea0c6dc523ffb25276aadff32b07f4f2a
-          test "$(git rev-parse HEAD^)" = 9d02619b13c2c863816183b4aca3969c37a7d190
+          test "$(git rev-parse HEAD~3)" = daa3495ea0c6dc523ffb25276aadff32b07f4f2a
+          test "$(git rev-parse HEAD^)" = 312f1381b623a1c3481689bfc6c350f594038760
           test "$(git diff --name-only daa3495ea0c6dc523ffb25276aadff32b07f4f2a HEAD)" = .github/workflows/qa-boxd-260.yml
       - uses: subosito/flutter-action@v2
         with:
@@ -159,6 +159,13 @@ jobs:
           set -euo pipefail
           flutter pub get
           flutter build apk --debug --target=lib/qa260_main.dart --dart-define=MIAU_EPUB_VIEWPORT_READER=true --dart-define=MIAU_EPUB_ANDROID_FONT_PILOT=true --dart-define=MIAU_OAUTH_ENABLED=false --dart-define=MIAU_AWARDS_ENABLED=false --dart-define=MIAU_SHARED_CATALOG_ENABLED=false --dart-define=MIAU_PRICE_ALERTS_ENABLED=false --dart-define=MIAU_SOCIAL_MEDIA_ENABLED=false --dart-define=MIAU_SOCIAL_GIPHY_ENABLED=false --dart-define=MIAUYOMI_CHAPTER_HISTORY_ENABLED=false
+          # Flutter adds these exact analyzer exclusions during build.
+          # Restore only the previously observed generated configuration.
+          if ! git diff --quiet; then
+            test "$(git diff --name-only)" = analysis_options.yaml
+            printf '%s\n' 'analyzer:' '  exclude:' '    - build/**' '    - android/**' '    - web/**' 'include: package:flutter_lints/flutter.yaml' | cmp -s - analysis_options.yaml
+            git restore --source=daa3495ea0c6dc523ffb25276aadff32b07f4f2a -- analysis_options.yaml
+          fi
           git diff --exit-code
       - name: Verify distinct package, manifest and debug certificate
         run: |
