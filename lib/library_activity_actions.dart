@@ -424,15 +424,16 @@ extension _LibraryActivityActions on _LibraryScreenState {
             ..privateReview = isPrivate;
         }
         if (updated == null) return false;
-        final expected = encodeLibrary([updated]);
+        final savedEntry = updated;
+        final expected = encodeLibrary([savedEntry]);
         pendingReview = expected;
         rebuild(() => savingProgress = true);
         try {
-          if (!await writeEntry(position, updated, media: media)) return false;
+          if (!await writeEntry(position, savedEntry, media: media)) return false;
           final oldPosition = exactPosition(reviewExpected);
           if (oldPosition < 0 && exactPosition(expected) < 0) return false;
           if (oldPosition >= 0) {
-            rebuild(() => items[oldPosition] = updated);
+            rebuild(() => items[oldPosition] = savedEntry);
           }
           reviewExpected = expected;
           return true;
