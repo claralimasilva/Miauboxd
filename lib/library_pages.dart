@@ -371,8 +371,15 @@ extension _LibraryPages on _LibraryScreenState {
               .toList()
         : const <MediaEntry>[];
     final activity = tab == 3 && diaryMode == 'history'
-        ? index
-              .history(historySource)
+        ? <LibraryActivity>[
+              ...index.history(historySource),
+              if (miauyomiHistoryEnabled)
+                for (final item in historySource)
+                  for (final read in _miauyomiDiary.forWork(item,
+                    owner: view.prefs.getString(cloudLocalOwnerKey),
+                    accountRevision: MiauCloud.localAccountRevision.value))
+                    (item: item, record: read),
+            ]
               .where(
                 (event) =>
                     periodStart == null ||
@@ -380,6 +387,9 @@ extension _LibraryPages on _LibraryScreenState {
               )
               .toList()
         : const <LibraryActivity>[];
+    if (activity.any((event) => event.record is MiauyomiChapterRead)) {
+      activity.sort((a, b) => b.record.at.compareTo(a.record.at));
+    }
     final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]
@@ -1317,6 +1327,12 @@ extension _LibraryPages on _LibraryScreenState {
 
     if (tab == 3) {
       if (diaryMode == 'history') {
+        if (miauyomiHistoryEnabled)
+          builders.add(() => const ListTile(
+            dense: true,
+            title: Text('Capítulos do Miauyomi consultados nesta sessão'),
+            subtitle: Text('Abra o monitoramento de uma obra para atualizar seus últimos capítulos. Este Diário não consulta a biblioteca inteira.'),
+          ));
         addDiaryTimeline(
           '3:timeline',
           activity.where((event) => !event.item.isFanfic).toList(),

@@ -136,10 +136,12 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
     required this.entry,
     required this.ownerId,
     required this.current,
+    this.onHistory,
   });
   final MediaEntry entry;
   final String ownerId;
   final bool Function() current;
+  final ValueChanged<MiauyomiHistoryResult?>? onHistory;
 
   @override
   State<MiauyomiChapterHistoryPanel> createState() =>
@@ -207,6 +209,7 @@ class _MiauyomiChapterHistoryPanelState
         result?.history.dispose();
         return;
       }
+      widget.onHistory?.call(result);
       setState(() {
         _result?.history.dispose();
         _result = result;

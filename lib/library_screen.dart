@@ -1045,6 +1045,13 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
+  final _miauyomiDiary = MiauyomiDiaryHistory();
+
+  void _clearMiauyomiDiary() {
+    _miauyomiDiary.clear();
+    if (mounted) setState(() {});
+  }
+
   late final repository = LibraryRepository(widget.prefs, store: widget.store);
   late final List<MediaEntry> items;
   LibraryIndex? _libraryIndex;
@@ -1236,6 +1243,8 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void dispose() {
+    MiauCloud.localAccountRevision.removeListener(_clearMiauyomiDiary);
+    _miauyomiDiary.clear();
     unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     if (isAndroidNative) {
@@ -1342,6 +1351,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
+    MiauCloud.localAccountRevision.addListener(_clearMiauyomiDiary);
     MiauCloud.localAccountRevision.addListener(_coverAccountChanged);
     _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -1526,10 +1536,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                 final owner = widget.prefs.getString(cloudLocalOwnerKey);
                 if (owner == null) return null;
                 final identity = MiauyomiChapterHistory.editionIdentity(work);
+                final diaryGeneration = _miauyomiDiary.generation;
                 return MiauyomiChapterHistoryPanel(
                   key: ValueKey((work.id, work.incarnationId, identity)),
                   entry: work,
                   ownerId: owner,
+                  onHistory: (result) {
+                    if (!mounted || diaryGeneration != _miauyomiDiary.generation ||
+                        ownerAtOpen != MiauCloud.localAccountRevision.value) return;
+                    setState(() => _miauyomiDiary.remember(work, result,
+                      owner: owner, accountRevision: ownerAtOpen));
+                  },
                   current: () {
                     if (!mounted ||
                         !routeOpen ||

@@ -512,6 +512,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       assignIncarnations: assignIncarnations,
     );
     if (ok) {
+      _clearMiauyomiDiary();
       try {
         await SocialLocalVersion.record(view.prefs, next);
       } catch (_) {

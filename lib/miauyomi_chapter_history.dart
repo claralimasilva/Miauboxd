@@ -183,3 +183,54 @@ class MiauyomiHistoryResult {
     return MiauyomiHistoryResult(history, payload['truncated'] as bool);
   }
 }
+
+/// In-session copies of explicitly consulted, validated per-work receipts.
+/// No network, serialization, library-wide lookup, or inferred completions.
+class MiauyomiDiaryHistory {
+  static const _maxWorks = 20;
+  int _generation = 0;
+  int get generation => _generation;
+  final _works = <String, ({
+    String owner,
+    int accountRevision,
+    String edition,
+    List<MiauyomiChapterRead> reads,
+  })>{};
+
+  void remember(
+    MediaEntry entry,
+    MiauyomiHistoryResult? result, {
+    required String owner,
+    required int accountRevision,
+  }) {
+    _works.remove(entry.id);
+    if (result == null) return;
+    final reads = result.history.forWork([entry], activeOwner: owner, id: entry.id);
+    if (reads.isEmpty) return;
+    if (_works.length >= _maxWorks) _works.remove(_works.keys.first);
+    _works[entry.id] = (
+      owner: owner, accountRevision: accountRevision,
+      edition: MiauyomiChapterHistory.editionIdentity(entry),
+      reads: List.unmodifiable(reads),
+    );
+  }
+
+  List<MiauyomiChapterRead> forWork(
+    MediaEntry entry, {
+    required String? owner,
+    required int accountRevision,
+  }) {
+    final saved = _works[entry.id];
+    if (saved == null || owner != saved.owner ||
+        saved.accountRevision != accountRevision ||
+        saved.edition != MiauyomiChapterHistory.editionIdentity(entry)) {
+      return const [];
+    }
+    return saved.reads;
+  }
+
+  void clear() {
+    _generation++;
+    _works.clear();
+  }
+}

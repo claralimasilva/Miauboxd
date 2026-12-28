@@ -132,4 +132,26 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('Diary caches only explicit owner-scoped receipt reads for this session', () {
+    final entry = work(incarnation);
+    final before = encodeLibrary([entry]);
+    final history = MiauyomiDiaryHistory();
+    final parsed = MiauyomiHistoryResult.parse(response(), ownerId: owner, entry: entry);
+    expect(history.forWork(entry, owner: owner, accountRevision: 1), isEmpty);
+    history.remember(entry, parsed, owner: owner, accountRevision: 1);
+    history.remember(entry, parsed, owner: owner, accountRevision: 1);
+    parsed.history.dispose();
+    expect(history.forWork(entry, owner: owner, accountRevision: 1).single.label, 'Capítulo 12');
+    expect(history.forWork(entry, owner: owner, accountRevision: 2), isEmpty);
+    expect(history.forWork(entry, owner: 'other', accountRevision: 1), isEmpty);
+    expect(history.forWork(work('30000000-0000-4000-8000-000000000043'),
+      owner: owner, accountRevision: 1), isEmpty);
+    expect(encodeLibrary([entry]), before);
+    expect(entry.history.single.label, 'Leitura manual');
+    final generation = history.generation;
+    history.clear();
+    expect(history.generation, generation + 1);
+    expect(history.forWork(entry, owner: owner, accountRevision: 1), isEmpty);
+  });
 }
