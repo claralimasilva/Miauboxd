@@ -19,8 +19,9 @@ Future<MiauyomiHistoryResult> fetchMiauyomiHistory({
   required String ownerId,
   required bool Function() current,
 }) async {
-  if (!miauyomiHistoryEnabled || !current())
+  if (!miauyomiHistoryEnabled || !current()) {
     throw StateError('Monitor indisponível.');
+  }
   final client = http.Client();
   try {
     final cloud = MiauCloud(client);
