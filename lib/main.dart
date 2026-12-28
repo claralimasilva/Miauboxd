@@ -134,6 +134,7 @@ import 'external_reviews_panel.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 import 'cloud_backup_panel.dart';
+import 'miau_reconnect_notice.dart';
 import 'shared_catalog.dart';
 import 'onboarding.dart';
 import 'experience_preferences.dart';
@@ -401,6 +402,7 @@ class MiauboxdApp extends StatefulWidget {
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
+  final _reconnectNoticeSession = MiauReconnectNoticeSession();
   late List<MediaEntry>? currentEntries = widget.initialEntries;
   late bool returningAccount = widget.returningAccount;
   late Uri? sharedDestination = widget.sharedDestination;
@@ -493,6 +495,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             prefs: widget.prefs,
             store: widget.store,
             initialEntries: currentEntries,
+            reconnectNoticeSession: _reconnectNoticeSession,
             onAccountReset: accountReset,
             initialTab: returningAccount ? 4 : 0,
             sharedDestination: sharedDestination,

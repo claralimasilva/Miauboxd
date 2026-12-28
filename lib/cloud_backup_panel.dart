@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'app_failure.dart';
 
 // ignore: deprecated_member_use
@@ -51,7 +53,24 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   @override
   void initState() {
     super.initState();
+    MiauCloud.localAccountRevision.addListener(_accountChanged);
     loadSession();
+  }
+
+  void _accountChanged() {
+    if (!busy) unawaited(_refreshLocalSession());
+  }
+
+  Future<void> _refreshLocalSession() async {
+    final revision = MiauCloud.localAccountRevision.value;
+    try {
+      await cloud.readSession();
+      if (mounted && !busy && revision == MiauCloud.localAccountRevision.value) {
+        setState(() {});
+      }
+    } catch (_) {
+      // A later explicit account check remains available.
+    }
   }
 
   Future<void> loadSession() async {
@@ -133,6 +152,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   @override
   void dispose() {
+    MiauCloud.localAccountRevision.removeListener(_accountChanged);
     client.close();
     super.dispose();
   }
@@ -244,24 +264,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> reconnectAccount() async {
-    final user = await cloud.requireAccount();
-    if (!cloud.canReconnectOAuth || !mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => MiauAuthDialog(
-        cloud: cloud,
-        mode: MiauAuthMode.signIn,
-        centralOnly: true,
-        reconnectUser: user,
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await cloud.requireAccount(expectedUser: user);
-    if (cloud.session?['oauth_client_id'] != cloud.oauth?.clientId) {
-      throw const CloudFailure('Não foi possível confirmar a reconexão.');
-    }
-    if (!mounted) return;
+    if (!await showMiauReconnectDialog(context, cloud) || !mounted) return;
     setState(
       () => message = 'Conta Miau reconectada. Sua biblioteca foi preservada.',
     );

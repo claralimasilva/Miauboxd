@@ -12,6 +12,7 @@ class LibraryScreen extends StatefulWidget {
     this.palette = MiauPalette.original,
     this.onPaletteChanged,
     this.onAccountReset,
+    this.reconnectNoticeSession,
     this.initialTab = 0,
     this.sharedDestination,
     this.onSharedDestinationConsumed,
@@ -26,6 +27,7 @@ class LibraryScreen extends StatefulWidget {
   final MiauPalette palette;
   final ValueChanged<MiauPalette>? onPaletteChanged;
   final VoidCallback? onAccountReset;
+  final MiauReconnectNoticeSession? reconnectNoticeSession;
   final int initialTab;
   final Uri? sharedDestination;
   final VoidCallback? onSharedDestinationConsumed;
@@ -36,6 +38,8 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  late final _reconnectNoticeSession =
+      widget.reconnectNoticeSession ?? MiauReconnectNoticeSession();
   late final _friendsWorkAuto = FriendsWorkAutoSync(
     widget.prefs,
     canRetryNow: () =>
@@ -2134,83 +2138,101 @@ class _LibraryScreenState extends State<LibraryScreen>
                   semanticLabel: 'Miauboxd',
                 ),
         ),
-        body: Row(
+        body: Column(
           children: [
-            if (sideNavigation)
-              AdaptiveLibrarySidebar(
-                width: viewportWidth,
-                selectedIndex: settingsOpen ? null : tab,
-                onSelected: (index) {
-                  if (settingsOpen) toggleSettings(false);
-                  selectTab(index);
-                },
-                onSettings: () => openTabSettings(),
-                settingsSelected: settingsOpen,
-              ),
+            MiauLegacyReconnectNotice(
+              session: _reconnectNoticeSession,
+              visible: !settingsOpen &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0,
+              onConnected: () {
+                unawaited(initializeSocialSync());
+                if (cloudAutomaticEnabled(widget.prefs)) {
+                  scheduleCloudBackup(delay: Duration.zero);
+                  startCloudRevisionPolling();
+                }
+              },
+            ),
             Expanded(
-              key: const ValueKey('library-content'),
-              child: Stack(
+              child: Row(
                 children: [
-                  Offstage(
-                    offstage: settingsOpen,
-                    child: TickerMode(
-                      enabled: !settingsOpen,
-                      child: PageView.builder(
-                        controller: pages,
-                        onPageChanged: (value) {
-                          DevEvents.setTab(value);
-                          setState(() {
-                            tab = value;
-                            revealedId = null;
-                          });
-                          _scheduleWishlistStreamingRefresh();
-                          if (value == 0) {
-                            _updatePatinhasSeason();
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) {
-                                unawaited(_showPatinhasCampaignOnce());
-                              }
-                            });
-                          }
-                          final timer = _tabTimer;
-                          if (_tabTarget == value && timer != null) {
-                            _tabTimer = null;
-                            _tabTarget = null;
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              PerformanceDiagnostics.navigationMs[[
-                                    'Início',
-                                    'Descobrir',
-                                    'Lista',
-                                    'Diário',
-                                    'Perfil',
-                                  ][value]] =
-                                  timer.elapsedMilliseconds;
-                            });
-                          }
-                        },
-                        itemCount: 5,
-                        itemBuilder: (context, index) => KeyedSubtree(
-                          key: ValueKey((reloadGeneration, index)),
-                          child: buildPage(context, index),
+                  if (sideNavigation)
+                    AdaptiveLibrarySidebar(
+                      width: viewportWidth,
+                      selectedIndex: settingsOpen ? null : tab,
+                      onSelected: (index) {
+                        if (settingsOpen) toggleSettings(false);
+                        selectTab(index);
+                      },
+                      onSettings: () => openTabSettings(),
+                      settingsSelected: settingsOpen,
+                    ),
+                  Expanded(
+                    key: const ValueKey('library-content'),
+                    child: Stack(
+                      children: [
+                        Offstage(
+                          offstage: settingsOpen,
+                          child: TickerMode(
+                            enabled: !settingsOpen,
+                            child: PageView.builder(
+                              controller: pages,
+                              onPageChanged: (value) {
+                                DevEvents.setTab(value);
+                                setState(() {
+                                  tab = value;
+                                  revealedId = null;
+                                });
+                                _scheduleWishlistStreamingRefresh();
+                                if (value == 0) {
+                                  _updatePatinhasSeason();
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    if (mounted) {
+                                      unawaited(_showPatinhasCampaignOnce());
+                                    }
+                                  });
+                                }
+                                final timer = _tabTimer;
+                                if (_tabTarget == value && timer != null) {
+                                  _tabTimer = null;
+                                  _tabTarget = null;
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    PerformanceDiagnostics.navigationMs[[
+                                          'Início',
+                                          'Descobrir',
+                                          'Lista',
+                                          'Diário',
+                                          'Perfil',
+                                        ][value]] =
+                                        timer.elapsedMilliseconds;
+                                  });
+                                }
+                              },
+                              itemCount: 5,
+                              itemBuilder: (context, index) => KeyedSubtree(
+                                key: ValueKey((reloadGeneration, index)),
+                                child: buildPage(context, index),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        if (settingsVisited)
+                          Offstage(
+                            offstage: !settingsOpen,
+                            child: TickerMode(
+                              enabled: settingsOpen,
+                              child: _SettingsTab(sections: settingsSections),
+                            ),
+                          ),
+                        if (!isWebRuntime)
+                          Offstage(
+                            child: AndroidServicesPanel(
+                              prefs: widget.prefs,
+                              active: true,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (settingsVisited)
-                    Offstage(
-                      offstage: !settingsOpen,
-                      child: TickerMode(
-                        enabled: settingsOpen,
-                        child: _SettingsTab(sections: settingsSections),
-                      ),
-                    ),
-                  if (!isWebRuntime)
-                    Offstage(
-                      child: AndroidServicesPanel(
-                        prefs: widget.prefs,
-                        active: true,
-                      ),
-                    ),
                 ],
               ),
             ),

@@ -38,6 +38,36 @@ class MiauAuthDialog extends StatefulWidget {
   State<MiauAuthDialog> createState() => _MiauAuthDialogState();
 }
 
+/// Opens the approved same-account flow without first-login or backup actions.
+/// Callers guard concurrent sync and report the result in their own UI.
+Future<bool> showMiauReconnectDialog(
+  BuildContext context,
+  MiauCloud cloud,
+) async {
+  final user = await cloud.requireAccount();
+  if (!context.mounted ||
+      !cloud.canReconnectOAuth ||
+      !MiauAuthDialog.centralAvailable(cloud)) {
+    return false;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => MiauAuthDialog(
+      cloud: cloud,
+      mode: MiauAuthMode.signIn,
+      centralOnly: true,
+      reconnectUser: user,
+    ),
+  );
+  if (ok != true) return false;
+  await cloud.requireAccount(expectedUser: user);
+  if (cloud.session?['oauth_client_id'] != cloud.oauth?.clientId) {
+    throw const CloudFailure('Não foi possível confirmar a reconexão.');
+  }
+  return true;
+}
+
 class _MiauAuthDialogState extends State<MiauAuthDialog>
     with WidgetsBindingObserver {
   static const _channel = MethodChannel('com.clara.miauboxd/app');
