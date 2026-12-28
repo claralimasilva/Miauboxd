@@ -1,5 +1,9 @@
 # Próxima versão
 
+- No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.
+
+- Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
+
 - Uma obra recriada ganha uma nova identidade no backup, mesmo quando tem a mesma ficha. Uma cópia antiga sem essa identidade não comprova um vínculo anterior do Miauyomi.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.

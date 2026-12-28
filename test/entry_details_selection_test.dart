@@ -167,6 +167,71 @@ void main() {
     },
   );
 
+  testWidgets('critics open from the work menu without the social feed', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'manual-critics-book',
+      title: 'Livro local',
+      kind: MediaKind.book,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(kind: MediaKind.book, entry: entry, isSaved: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(menuTile('Avaliações da crítica'), findsNothing);
+    await openPosterMenu(tester);
+    final critics = menuTile('Avaliações da crítica');
+    expect(critics, findsOneWidget);
+    await tester.ensureVisible(critics);
+    await tester.tap(critics);
+    await tester.pumpAndSettle();
+    expect(find.text('Avaliações da crítica'), findsOneWidget);
+    expect(find.text('Crítica especializada'), findsOneWidget);
+    expect(find.text('Comunidades externas'), findsOneWidget);
+    expect(find.text('Nenhuma avaliação externa disponível.'), findsOneWidget);
+    expect(find.text('Entre na Conta Miau'), findsNothing);
+    expect(find.text('Resenhas'), findsNothing);
+    expect(find.text('Publicações'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(critics, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'manual work with exact TMDB identity exposes a closed similar drawer',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.film,
+              entry: MediaEntry(
+                id: 'manual-film',
+                title: 'Filme local',
+                kind: MediaKind.film,
+                externalIds: const ['tmdb:movie:42'],
+              ),
+              isSaved: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Elenco'), findsNothing);
+      expect(find.text('Obras similares'), findsOneWidget);
+      expect(find.text('Ver similares'), findsOneWidget);
+      expect(find.text('Ocultar similares'), findsNothing);
+      expect(find.bySemanticsLabel('Carregando obras similares'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('poster menu long press does not activate any action', (
     tester,
   ) async {

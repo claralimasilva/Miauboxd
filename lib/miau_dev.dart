@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'api_diagnostics.dart';
 import 'dev_events.dart';
+import 'discover_evaluation.dart';
 import 'miau_spacing.dart';
 import 'performance_diagnostics.dart';
 import 'benchmark_history.dart';
@@ -150,6 +151,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
   Map<String, Object?>? databaseHealth;
   bool checkingDatabase = false;
   bool databaseFailed = false;
+  DiscoverOfflineEvaluation? discoverEvaluation;
+  bool evaluatingDiscover = false;
+  bool discoverEvaluationFailed = false;
 
   @override
   void initState() {
@@ -234,6 +238,137 @@ class _MiauDevPageState extends State<MiauDevPage> {
     } finally {
       if (mounted) setState(() => checkingDatabase = false);
     }
+  }
+
+  Future<void> evaluateRecommendations() async {
+    final store = widget.store;
+    if (store == null || evaluatingDiscover) return;
+    final revision = store.revision;
+    setState(() {
+      evaluatingDiscover = true;
+      discoverEvaluation = null;
+      discoverEvaluationFailed = false;
+    });
+    try {
+      final entries = await store.read();
+      if (!mounted) return;
+      if (store.revision != revision) {
+        throw StateError('Library changed during evaluation');
+      }
+      final evaluation = evaluateDiscoverOffline(entries);
+      if (store.revision != revision) {
+        throw StateError('Library changed during evaluation');
+      }
+      if (mounted) setState(() => discoverEvaluation = evaluation);
+    } catch (_) {
+      if (mounted) setState(() => discoverEvaluationFailed = true);
+    } finally {
+      if (mounted) setState(() => evaluatingDiscover = false);
+    }
+  }
+
+  Widget discoverEvaluationCard() {
+    final evaluation = discoverEvaluation;
+    String percent(double value) =>
+        '${(value * 100).toStringAsFixed(1).replaceFirst('.', ',')}%';
+    return Card(
+      child: ExpansionTile(
+        title: const Text('Avaliação offline das recomendações'),
+        subtitle: const Text('Ranking de obras avaliadas · somente local'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Text(
+              'Compara o ranking adaptativo e o básico por categoria, '
+              'retirando do treino parte das obras avaliadas (nota ≥ 4 '
+              'ou ≤ 2,5). Usa somente conteúdo já salvo, sem artistas, '
+              'favoritos, histórico ou consultas. A amostra é estratificada '
+              'pelas notas e exclui identidades e títulos exatos repetidos; '
+              'não mede recomendações futuras no catálogo.',
+            ),
+          ),
+          if (widget.store == null)
+            const ListTile(
+              title: Text('Biblioteca local indisponível nesta sessão.'),
+            ),
+          if (discoverEvaluationFailed)
+            const ListTile(
+              title: Text('Avaliação indisponível. Tente novamente.'),
+            ),
+          if (evaluation != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                '${evaluation.restrictedRated} avaliações excluídas por fonte '
+                'restrita · ${evaluation.ambiguousRated} por identidade '
+                'repetida ou ambígua.',
+              ),
+            ),
+            for (final row in evaluation.categories)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      row.category.label,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(
+                      '${row.liked} aprovadas · ${row.disliked} rejeitadas'
+                      '${row.sample < row.eligible ? ' · amostra limitada: ${row.sample}/${row.eligible}' : ''}',
+                    ),
+                    if (row.eligible == 0)
+                      const Text('Sem avaliações elegíveis.')
+                    else if (!row.available && row.heldOut == 0)
+                      const Text(
+                        'Amostra insuficiente: são necessárias pelo menos '
+                        '8 aprovadas e 8 rejeitadas, de obras distintas.',
+                      )
+                    else if (!row.available)
+                      const Text('Ranking indisponível para esta amostra.')
+                    else ...[
+                      Text(
+                        'Treino: ${row.training} · teste: ${row.heldOut} '
+                        '(${row.heldOutLiked} aprovadas)',
+                      ),
+                      Text(
+                        'Top 5 adaptativo: ${row.adaptiveHits}/5 aprovadas '
+                        '· precisão no Top 5 ${percent(row.precision!)}',
+                      ),
+                      Text(
+                        'Cobertura das aprovadas no teste (recall): '
+                        '${row.adaptiveHits}/${row.heldOutLiked} '
+                        '(${percent(row.recall!)})',
+                      ),
+                      Text(
+                        'Top 5 básico: ${row.fallbackHits}/5 · base aleatória: '
+                        '${row.expectedRandomHits!.toStringAsFixed(1).replaceFirst('.', ',')}/5 esperadas',
+                      ),
+                      if (row.lowSample)
+                        const Text(
+                          'Amostra pequena; o resultado é apenas exploratório.',
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+          TextButton.icon(
+            onPressed: widget.store == null || evaluatingDiscover
+                ? null
+                : evaluateRecommendations,
+            icon: const Icon(Icons.assessment_outlined),
+            label: Text(
+              evaluatingDiscover ? 'Avaliando…' : 'Avaliar biblioteca local',
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Map<String, Object?> diagnosticReport() => {
@@ -666,6 +801,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
             ],
           ),
         ),
+        discoverEvaluationCard(),
         const CatalogSettings(developerOnly: true),
         Card(
           child: ListTile(

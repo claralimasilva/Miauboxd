@@ -43,7 +43,9 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    final more = find.text('Carregar mais');
+    final more = find.byKey(
+      const ValueKey('discover-more:book:comics::comics'),
+    );
     await tester.scrollUntilVisible(more, 350, scrollable: scroll);
     await tester.ensureVisible(more);
     await tester.pumpAndSettle();
@@ -639,7 +641,7 @@ void main() {
         .first;
     await tester.tap(find.byTooltip('Filtros').hitTestable());
     await tester.pumpAndSettle();
-    var current = 'Populares';
+    var current = 'Todos os modos';
     for (final (mode, label, chartKey, id) in [
       (
         'Em alta',
