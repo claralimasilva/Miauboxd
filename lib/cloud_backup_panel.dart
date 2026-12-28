@@ -65,6 +65,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     try {
       await cloud.readSession();
       var recoveredOAuth = false;
+      var recoveredReconnection = false;
       final oauth = cloud.oauth;
       if (oauth != null &&
           (kIsWeb
@@ -82,16 +83,16 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             );
             callback = raw == null ? null : Uri.parse(raw);
           }
-          if (callback != null && cloud.userId == null) {
-            await cloud.completeOAuth(callback);
-            recoveredOAuth = true;
+          if (callback != null &&
+              (cloud.userId == null || await cloud.hasPendingReconnection())) {
+            recoveredReconnection = await cloud.completeOAuth(callback);
+            recoveredOAuth = !recoveredReconnection;
           }
-        } catch (_) {
+        } catch (error) {
           await cloud.cancelOAuth();
           if (mounted) {
             setState(
-              () => message =
-                  'O acesso pelo navegador não foi concluído. Tente novamente.',
+              () => message = error is CloudFailure ? error.message : 'O acesso pelo navegador não foi concluído. Tente novamente.',
             );
           }
         }
@@ -106,6 +107,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               : (prefs.getString(cloudCredentialStatusKey(cloud.userId!)) ??
                     '');
           sessionReady = true;
+          if (recoveredReconnection) {
+            message = 'Conta Miau reconectada. Sua biblioteca foi preservada.';
+          }
         });
         if (recoveredOAuth) {
           await firstBackup();
@@ -237,6 +241,31 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       setState(() => automatic = cloudAutomaticEnabled(prefs));
       widget.onConnected?.call();
     }
+  }
+
+  Future<void> reconnectAccount() async {
+    final user = await cloud.requireAccount();
+    if (!cloud.canReconnectOAuth || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => MiauAuthDialog(
+        cloud: cloud,
+        mode: MiauAuthMode.signIn,
+        centralOnly: true,
+        reconnectUser: user,
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await cloud.requireAccount(expectedUser: user);
+    if (cloud.session?['oauth_client_id'] != cloud.oauth?.clientId) {
+      throw const CloudFailure('Não foi possível confirmar a reconexão.');
+    }
+    if (!mounted) return;
+    setState(
+      () => message = 'Conta Miau reconectada. Sua biblioteca foi preservada.',
+    );
+    widget.onConnected?.call();
   }
 
   Future<void> firstBackup() async {
@@ -790,6 +819,18 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 ),
               ),
               if (busy) const LinearProgressIndicator(),
+              if (sessionReady &&
+                  cloud.canReconnectOAuth &&
+                  MiauAuthDialog.centralAvailable(cloud))
+                ListTile(
+                  leading: const Icon(Icons.link_rounded),
+                  title: const Text('Reconectar Conta Miau'),
+                  subtitle: const Text(
+                    'Atualize seu acesso sem sair da conta nem apagar a biblioteca.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: busy ? null : () => run(reconnectAccount),
+                ),
               if (!sessionReady) ...[
                 if (message.isEmpty)
                   const LinearProgressIndicator()

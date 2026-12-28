@@ -1388,6 +1388,20 @@ class _EntryDialogState extends State<EntryDialog> {
     final miauyomiHandoff = miauyomiAndroidAvailable && currentEntry != null
         ? miauyomiHandoffFor(currentEntry!)
         : null;
+    final monitorMatchesSaved =
+        currentEntry != null &&
+        widget.entry != null &&
+        currentEntry!.id == widget.entry!.id &&
+        currentEntry!.incarnationId == widget.entry!.incarnationId &&
+        MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
+            MiauyomiChapterHistory.editionIdentity(widget.entry!);
+    final monitor = widget.miauyomiChapters == null
+        ? null
+        : monitorMatchesSaved
+        ? widget.miauyomiChapters
+        : const MiauyomiMonitorSummary(
+            issue: MiauyomiMonitorIssue.identityUnavailable,
+          );
     final cover = <Widget>[
       if (currentEntry != null) ...[
         if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) ==
@@ -1526,6 +1540,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     runSpacing: MiauSpacing.buttonGap,
                     children: [primary, _miauyomiButton(miauyomiHandoff)],
                   ),
+                if (monitor != null) monitor,
               ],
             ),
           )
@@ -2030,14 +2045,6 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
-                  if (currentEntry != null &&
-                      widget.entry != null &&
-                      currentEntry!.id == widget.entry!.id &&
-                      currentEntry!.incarnationId ==
-                          widget.entry!.incarnationId &&
-                      MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
-                          MiauyomiChapterHistory.editionIdentity(widget.entry!))
-                    ?widget.miauyomiChapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
                     TextFormField(

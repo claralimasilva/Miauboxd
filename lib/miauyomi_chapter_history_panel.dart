@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -40,6 +41,32 @@ class MiauyomiConsentConflict implements Exception {
   const MiauyomiConsentConflict();
 }
 
+/// User-facing states, without exposing identifiers or RPC response details.
+enum MiauyomiMonitorIssue implements Exception {
+  legacySession,
+  accountUnavailable,
+  featureUnavailable,
+  identityUnavailable,
+  connection,
+  conflict,
+  unavailable;
+
+  String get message => switch (this) {
+    legacySession =>
+      'Reconecte a Conta Miau para ativar. Em Ajustes › Conta Miau, '
+          'toque em Reconectar Conta Miau. Sua biblioteca será preservada.',
+    accountUnavailable =>
+      'Não foi possível confirmar sua conta. Confira Ajustes › Conta Miau.',
+    featureUnavailable =>
+      'O monitoramento ainda não está disponível para esta obra.',
+    identityUnavailable => 'Não foi possível confirmar a identidade da obra salva. Confira a ficha e reabra.',
+    connection => 'Não foi possível consultar o monitor. Confira sua conexão e tente novamente.',
+    conflict =>
+      'O monitoramento mudou. Atualize o estado antes de decidir novamente.',
+    unavailable => 'Não foi possível consultar o monitor. Sua biblioteca local não foi alterada.',
+  };
+}
+
 Future<Object?> _callMonitor({
   required String route,
   MediaEntry? entry,
@@ -50,7 +77,10 @@ Future<Object?> _callMonitor({
   String? expectedRevision,
 }) async {
   if (!miauyomiHistoryEnabled || !current()) {
-    throw StateError('Monitor indisponível.');
+    throw MiauyomiMonitorIssue.featureUnavailable;
+  }
+  if (entry != null && !MiauyomiChapterHistory.supports(entry)) {
+    throw MiauyomiMonitorIssue.identityUnavailable;
   }
   if ((enabled == null) != (expectedRevision == null) ||
       (expectedRevision != null &&
@@ -61,14 +91,22 @@ Future<Object?> _callMonitor({
   try {
     final cloud = MiauCloud(client);
     await cloud.readSession();
-    if (!current() ||
-        cloud.userId != ownerId ||
-        cloud.oauth == null ||
-        cloud.session?['oauth_client_id'] != cloud.oauth!.clientId) {
-      throw StateError('Conta Miau indisponível.');
+    if (!current() || cloud.userId != ownerId) {
+      throw MiauyomiMonitorIssue.accountUnavailable;
+    }
+    final oauth = cloud.oauth;
+    if (oauth == null) throw MiauyomiMonitorIssue.featureUnavailable;
+    final sessionClient = cloud.session?['oauth_client_id'];
+    if (sessionClient == null) throw MiauyomiMonitorIssue.legacySession;
+    if (sessionClient != oauth.clientId) {
+      throw MiauyomiMonitorIssue.accountUnavailable;
     }
     final headers = await cloud.headers(expectedUser: ownerId);
-    if (!current()) throw StateError('Conta alterada.');
+    if (!current() ||
+        cloud.userId != ownerId ||
+        cloud.session?['oauth_client_id'] != oauth.clientId) {
+      throw MiauyomiMonitorIssue.accountUnavailable;
+    }
     final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
           Uri.parse('$cloudUrl/rest/v1/rpc/$route'),
@@ -86,15 +124,22 @@ Future<Object?> _callMonitor({
           ),
         );
     await cloud.requireAccount(expectedUser: ownerId);
-    if (!current() ||
-        cloud.session?['oauth_client_id'] != cloud.oauth!.clientId ||
-        response.bodyBytes.length > 128 * 1024) {
-      throw StateError('Monitor indisponível.');
+    if (!current() || cloud.session?['oauth_client_id'] != oauth.clientId) {
+      throw MiauyomiMonitorIssue.accountUnavailable;
+    }
+    if (response.bodyBytes.length > 128 * 1024) {
+      throw MiauyomiMonitorIssue.unavailable;
     }
     if (response.statusCode == 409 && enabled != null) {
       throw const MiauyomiConsentConflict();
     }
-    if (response.statusCode != 200) throw StateError('Monitor indisponível.');
+    if (response.statusCode == 401) {
+      throw MiauyomiMonitorIssue.accountUnavailable;
+    }
+    if (response.statusCode == 403 || response.statusCode == 404) {
+      throw MiauyomiMonitorIssue.featureUnavailable;
+    }
+    if (response.statusCode != 200) throw MiauyomiMonitorIssue.unavailable;
     return response.bodyBytes.isEmpty ? null : jsonDecode(response.body);
   } finally {
     client.close();
@@ -149,16 +194,131 @@ Future<MiauyomiDiaryPage> fetchMiauyomiDiary({
   return MiauyomiDiaryPage.parse(payload, ownerId);
 }
 
+/// Compact status next to the reading actions. Only the chapter history is
+/// collapsible, so activation never depends on discovering a second drawer.
+class MiauyomiMonitorSummary extends StatelessWidget {
+  const MiauyomiMonitorSummary({
+    super.key,
+    this.monitoring,
+    this.issue,
+    this.busy = false,
+    this.onToggle,
+    this.onRefresh,
+  });
+
+  final MiauyomiMonitoring? monitoring;
+  final MiauyomiMonitorIssue? issue;
+  final bool busy;
+  final VoidCallback? onToggle;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final loading = busy || (monitoring == null && issue == null);
+    return Padding(
+      key: const ValueKey('miauyomi-monitor-summary'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Monitoramento pelo Miauyomi',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (monitoring != null && onRefresh != null)
+                IconButton(
+                  tooltip: 'Atualizar monitoramento',
+                  onPressed: busy ? null : onRefresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+            ],
+          ),
+          if (monitoring != null)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(switch (monitoring!) {
+                      MiauyomiMonitoring.disabled => 'Desativado',
+                      MiauyomiMonitoring.pending => 'Aguardando vínculo',
+                      MiauyomiMonitoring.linked => 'Ativo',
+                    }),
+                  ),
+                ),
+                TextButton(
+                  onPressed: loading ? null : onToggle,
+                  child: Text(
+                    monitoring == MiauyomiMonitoring.disabled
+                        ? 'Ativar'
+                        : 'Desativar',
+                  ),
+                ),
+              ],
+            ),
+          if (loading) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                monitoring == null
+                    ? 'Consultando monitoramento…'
+                    : 'Atualizando monitoramento…',
+              ),
+            ),
+            const SizedBox(height: 4),
+            const LinearProgressIndicator(minHeight: 2),
+          ] else if (issue != null) ...[
+            const SizedBox(height: 4),
+            Semantics(liveRegion: true, child: Text(issue!.message)),
+            if (onRefresh != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: onRefresh,
+                  child: const Text('Atualizar estado'),
+                ),
+              ),
+          ] else if (monitoring == MiauyomiMonitoring.pending)
+            const Text('Confirme o vínculo desta obra no Miauyomi.'),
+        ],
+      ),
+    );
+  }
+}
+
+typedef MiauyomiMonitoringRequest = Future<MiauyomiMonitoringStatus> Function({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+  bool? enabled,
+  String? expectedRevision,
+});
+
+typedef MiauyomiHistoryRequest = Future<MiauyomiHistoryResult?> Function({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+});
+
 class MiauyomiChapterHistoryPanel extends StatefulWidget {
   const MiauyomiChapterHistoryPanel({
     super.key,
     required this.entry,
     required this.ownerId,
     required this.current,
+    this.loadMonitoring = updateMiauyomiMonitoring,
+    this.loadHistory = fetchMiauyomiHistory,
   });
   final MediaEntry entry;
   final String ownerId;
   final bool Function() current;
+  final MiauyomiMonitoringRequest loadMonitoring;
+  final MiauyomiHistoryRequest loadHistory;
 
   @override
   State<MiauyomiChapterHistoryPanel> createState() =>
@@ -169,9 +329,9 @@ class _MiauyomiChapterHistoryPanelState
     extends State<MiauyomiChapterHistoryPanel> {
   int _epoch = 0;
   bool _busy = false;
-  bool _failed = false;
+  MiauyomiMonitorIssue? _issue;
+  bool _historyUnavailable = false;
   MiauyomiMonitoringStatus? _monitoring;
-  bool _conflict = false;
   MiauyomiHistoryResult? _result;
 
   @override
@@ -189,11 +349,6 @@ class _MiauyomiChapterHistoryPanelState
     super.dispose();
   }
 
-  void _changed(bool open) {
-    // Keep the last verified summary when the drawer is collapsed.
-    if (open && !_busy) _refresh();
-  }
-
   Future<void> _refresh({bool? enabled, String? expectedRevision}) async {
     if (_busy || !widget.current()) return;
     if (enabled != null && expectedRevision == null) return;
@@ -201,11 +356,11 @@ class _MiauyomiChapterHistoryPanelState
     bool current() => mounted && epoch == _epoch && widget.current();
     setState(() {
       _busy = true;
-      _failed = false;
-      _conflict = false;
+      _issue = null;
+      _historyUnavailable = false;
     });
     try {
-      final monitoring = await updateMiauyomiMonitoring(
+      final monitoring = await widget.loadMonitoring(
         entry: widget.entry,
         ownerId: widget.ownerId,
         current: current,
@@ -214,37 +369,52 @@ class _MiauyomiChapterHistoryPanelState
       );
       if (!current()) return;
       setState(() => _monitoring = monitoring);
-      if (enabled != null) return;
-      final result = await fetchMiauyomiHistory(
-        entry: widget.entry,
-        ownerId: widget.ownerId,
-        current: current,
-      );
-      if (!current()) {
-        result?.history.dispose();
+      // Only a linked work can receive chapter receipts. A secondary read
+      // must never hide a status or activation proven by the first RPC.
+      if (enabled != null || monitoring.state != MiauyomiMonitoring.linked) {
         return;
       }
-      setState(() {
-        _result?.history.dispose();
-        _result = result;
-      });
+      try {
+        final result = await widget.loadHistory(
+          entry: widget.entry,
+          ownerId: widget.ownerId,
+          current: current,
+        );
+        if (!current()) {
+          result?.history.dispose();
+          return;
+        }
+        setState(() {
+          _result?.history.dispose();
+          _result = result;
+        });
+      } catch (_) {
+        if (current()) setState(() => _historyUnavailable = true);
+      }
     } on MiauyomiConsentConflict {
-      if (current()) {
-        setState(() {
-          _conflict = true;
-          _monitoring = null;
-        });
-      }
+      if (current()) _showIssue(MiauyomiMonitorIssue.conflict);
+    } on MiauyomiMonitorIssue catch (issue) {
+      if (current()) _showIssue(issue);
+    } on TimeoutException {
+      if (current()) _showIssue(MiauyomiMonitorIssue.connection);
+    } on http.ClientException {
+      if (current()) _showIssue(MiauyomiMonitorIssue.connection);
+    } on CloudFailure {
+      if (current()) _showIssue(MiauyomiMonitorIssue.accountUnavailable);
     } catch (_) {
-      if (current()) {
-        setState(() {
-          _failed = true;
-          if (enabled != null) _monitoring = null;
-        });
-      }
+      if (current()) _showIssue(MiauyomiMonitorIssue.unavailable);
     } finally {
       if (current()) setState(() => _busy = false);
     }
+  }
+
+  void _showIssue(MiauyomiMonitorIssue issue) {
+    // A failed read or mutation is not proof of a current consent state.
+    // Keep previously received chapters, but do not offer a stale mutation.
+    setState(() {
+      _issue = issue;
+      _monitoring = null;
+    });
   }
 
   Future<void> _confirmChange(bool enabled) async {
@@ -305,84 +475,65 @@ class _MiauyomiChapterHistoryPanelState
       final maximumLabel = maximum == null
           ? 'Número não informado'
           : 'Maior capítulo registrado: ${maximum.toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')}';
-      return ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        title: const Text('Monitoramento pelo Miauyomi'),
-        subtitle: progress == null
-            ? null
-            : Text(
-                'Progresso no Miauyomi: $maximumLabel · Último: $latest',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-        onExpansionChanged: _changed,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (monitoring != null)
-            ListTile(
-              title: Text(switch (monitoring) {
-                MiauyomiMonitoring.disabled => 'Monitoramento desativado',
-                MiauyomiMonitoring.pending => 'Aguardando vínculo no Miauyomi',
-                MiauyomiMonitoring.linked => 'Monitoramento ativo',
-              }),
-              subtitle: monitoring == MiauyomiMonitoring.pending
-                  ? const Text('Confirme o vínculo desta obra no Miauyomi.')
-                  : null,
-              trailing: TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => _confirmChange(
-                        monitoring == MiauyomiMonitoring.disabled,
-                      ),
-                child: Text(
-                  monitoring == MiauyomiMonitoring.disabled
-                      ? 'Ativar'
-                      : 'Desativar',
+          MiauyomiMonitorSummary(
+            monitoring: monitoring,
+            issue: _issue,
+            busy: _busy,
+            onToggle: monitoring == null
+                ? null
+                : () =>
+                      _confirmChange(monitoring == MiauyomiMonitoring.disabled),
+            onRefresh: () => _refresh(),
+          ),
+          if (_historyUnavailable)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'Não foi possível consultar os capítulos registrados. '
+                'Atualize o monitoramento para tentar novamente.',
+              ),
+            ),
+          if (!_historyUnavailable &&
+              result != null &&
+              chapters.isEmpty &&
+              monitoring == MiauyomiMonitoring.linked)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('Nenhum capítulo recebido ainda.'),
+            ),
+          if (chapters.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Capítulos registrados'),
+              subtitle: progress == null
+                  ? null
+                  : Text(
+                      '$maximumLabel · Último: $latest',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              children: [
+                const Text(
+                  'Apenas capítulos recebidos. Não altera o progresso manual.',
                 ),
-              ),
-            ),
-          if (_failed || _conflict)
-            ListTile(
-              title: Text(
-                _conflict
-                    ? 'O monitoramento mudou. Atualize o estado antes de decidir novamente.'
-                    : 'Não foi possível atualizar o monitor.',
-              ),
-              trailing: TextButton(
-                onPressed: _busy ? null : () => _refresh(),
-                child: const Text('Atualizar estado'),
-              ),
-            ),
-          if (result != null && chapters.isEmpty)
-            const ListTile(
-              title: Text('Nenhum capítulo registrado nesta obra.'),
-            ),
-          if (progress != null)
-            ListTile(
-              title: const Text('Progresso no Miauyomi'),
-              subtitle: Text(
-                '$maximumLabel\nÚltimo registro: $latest\n'
-                'Apenas capítulos recebidos. Não altera o progresso manual.',
-              ),
-              trailing: IconButton(
-                tooltip: 'Atualizar monitoramento',
-                onPressed: _busy ? null : () => _refresh(),
-                icon: const Icon(Icons.refresh),
-              ),
-            ),
-          for (final chapter in chapters)
-            ListTile(
-              leading: const Icon(Icons.check_circle_outline),
-              title: Text(chapter.label),
-              subtitle: Text(
-                'Registrado em ${MaterialLocalizations.of(context).formatShortDate(chapter.at.toLocal())}',
-              ),
-            ),
-          if (result?.truncated == true)
-            const ListTile(
-              title: Text(
-                'Exibindo os 100 capítulos registrados mais recentes.',
-              ),
+                for (final chapter in chapters)
+                  ListTile(
+                    leading: const Icon(Icons.check_circle_outline),
+                    title: Text(chapter.label),
+                    subtitle: Text(
+                      'Registrado em ${MaterialLocalizations.of(context).formatShortDate(chapter.at.toLocal())}',
+                    ),
+                  ),
+                if (result?.truncated == true)
+                  const ListTile(
+                    title: Text(
+                      'Exibindo os 100 capítulos registrados mais recentes.',
+                    ),
+                  ),
+              ],
             ),
         ],
       );

@@ -313,57 +313,167 @@ class MiauCloud {
   static const oauthPendingKey = 'miauboxd_oauth_pending_v1';
   static bool _oauthCompleting = false;
 
-  Future<Uri> beginOAuth() async {
+  // All local session/pending mutations share this short queue. The browser
+  // and token exchange run outside it; a cancelled or replaced transaction
+  // cannot write a session after the current one has changed.
+  static Future<void>? _sessionMutationQueue;
+
+  Future<T> _mutateSession<T>(Future<T> Function() action) async {
+    final previous = _sessionMutationQueue;
+    final result = previous == null
+        ? Future<T>.sync(action)
+        : previous.then((_) => action());
+    final barrier = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _sessionMutationQueue = barrier;
+    try {
+      return await result;
+    } finally {
+      if (identical(_sessionMutationQueue, barrier)) {
+        _sessionMutationQueue = null;
+      }
+    }
+  }
+
+  static String? _sessionFingerprint(String? raw) =>
+      raw == null ? null : sha256.convert(utf8.encode(raw)).toString();
+
+  bool get canReconnectOAuth =>
+      !kIsWeb &&
+      oauth != null &&
+      userId != null &&
+      session?['oauth_client_id'] == null;
+
+  Future<Uri> beginOAuth({String? reconnectUser}) => _mutateSession(() async {
     final configured = oauth;
     if (configured == null || _oauthCompleting) {
       throw const CloudFailure('Acesso central ainda indisponível.');
     }
     await readSession();
-    if (session != null) {
+    final reconnect = reconnectUser != null;
+    String? fingerprint;
+    if (reconnect) {
+      if (!canReconnectOAuth || userId != reconnectUser) {
+        throw const CloudFailure('A conta atual mudou. Tente novamente.');
+      }
+      fingerprint = _sessionFingerprint(await secure.read(key: sessionKey));
+      if (fingerprint == null) {
+        throw const CloudFailure('A conta atual mudou. Tente novamente.');
+      }
+    } else if (session != null) {
       throw const CloudFailure(
         'Saia da conta atual antes de entrar novamente.',
       );
     }
     final attempt = configured.begin();
-    await secure.write(
-      key: oauthPendingKey,
-      value: jsonEncode(configured.pendingRecord(attempt)),
-    );
+    final pending = configured.pendingRecord(attempt);
+    if (reconnect) {
+      pending['reconnect_user'] = reconnectUser;
+      pending['reconnect_session'] = fingerprint;
+    }
+    await secure.write(key: oauthPendingKey, value: jsonEncode(pending));
     return attempt.authorizationUri;
+  });
+
+  Future<bool> hasPendingReconnection() async {
+    final raw = await secure.read(key: oauthPendingKey);
+    if (raw == null) return false;
+    try {
+      final value = jsonDecode(raw);
+      return value is Map &&
+          value['reconnect_user'] is String &&
+          value['reconnect_session'] is String;
+    } on FormatException {
+      return false;
+    }
   }
 
-  Future<void> cancelOAuth() => secure.delete(key: oauthPendingKey);
+  Future<void> cancelOAuth() =>
+      _mutateSession(() => secure.delete(key: oauthPendingKey));
 
-  Future<void> completeOAuth(Uri callback) async {
+  /// Returns true only for a completed same-account reconnection. This is not
+  /// a first login: callers must keep local data and all backup state intact.
+  Future<bool> completeOAuth(Uri callback) async {
     final configured = oauth;
     if (configured == null || _oauthCompleting) {
       throw const CloudFailure('Solicitação de acesso indisponível.');
     }
     _oauthCompleting = true;
     try {
-      await readSession();
-      final raw = await secure.read(key: oauthPendingKey);
-      if (session != null || raw == null) {
-        throw const CloudFailure('Solicitação de acesso inválida.');
-      }
-      final attempt = configured.restorePending(jsonDecode(raw));
-      // Remove the verifier before exchange; retain only a cancellation marker.
-      final marker = jsonEncode({
-        'completing': attempt.authorizationUri.queryParameters['state'],
-      });
-      await secure.write(key: oauthPendingKey, value: marker);
-      try {
-        final data = await configured.complete(attempt, callback);
+      final transaction = await _mutateSession(() async {
         await readSession();
-        if (session != null ||
-            await secure.read(key: oauthPendingKey) != marker) {
-          throw const CloudFailure('A solicitação de acesso mudou.');
+        final raw = await secure.read(key: oauthPendingKey);
+        if (raw == null) {
+          throw const CloudFailure('Solicitação de acesso inválida.');
         }
-        await _save(data);
+        final pending = jsonDecode(raw);
+        if (pending is! Map) {
+          throw const CloudFailure('Solicitação de acesso inválida.');
+        }
+        final owner = pending['reconnect_user'];
+        final fingerprint = pending['reconnect_session'];
+        final reconnect =
+            pending.containsKey('reconnect_user') ||
+            pending.containsKey('reconnect_session');
+        if (reconnect) {
+          if (!canReconnectOAuth ||
+              owner is! String ||
+              owner != userId ||
+              fingerprint is! String ||
+              fingerprint !=
+                  _sessionFingerprint(await secure.read(key: sessionKey))) {
+            throw const CloudFailure('A conta atual mudou. Tente novamente.');
+          }
+        } else if (session != null) {
+          throw const CloudFailure('Solicitação de acesso inválida.');
+        }
+        final attempt = configured.restorePending(pending);
+        // Remove the verifier before exchange; retain only a cancellation marker.
+        final marker = jsonEncode({
+          'completing': attempt.authorizationUri.queryParameters['state'],
+        });
+        await secure.write(key: oauthPendingKey, value: marker);
+        return (
+          attempt: attempt,
+          marker: marker,
+          owner: owner,
+          fingerprint: fingerprint,
+          reconnect: reconnect,
+        );
+      });
+      try {
+        final data = await configured.complete(transaction.attempt, callback);
+        return await _mutateSession(() async {
+          await readSession();
+          if (await secure.read(key: oauthPendingKey) != transaction.marker) {
+            throw const CloudFailure('A solicitação de acesso mudou.');
+          }
+          if (transaction.reconnect) {
+            if (!canReconnectOAuth ||
+                userId != transaction.owner ||
+                transaction.fingerprint !=
+                    _sessionFingerprint(await secure.read(key: sessionKey))) {
+              throw const CloudFailure('A conta atual mudou. Tente novamente.');
+            }
+            if ((data['user'] as Map)['id'] != transaction.owner) {
+              throw const CloudFailure(
+                'Escolha a mesma Conta Miau. Seu acesso anterior e biblioteca foram preservados.',
+              );
+            }
+          } else if (session != null) {
+            throw const CloudFailure('A solicitação de acesso mudou.');
+          }
+          await _saveSession(data, reconnected: transaction.reconnect);
+          return transaction.reconnect;
+        });
       } finally {
-        if (await secure.read(key: oauthPendingKey) == marker) {
-          await cancelOAuth();
-        }
+        await _mutateSession(() async {
+          if (await secure.read(key: oauthPendingKey) == transaction.marker) {
+            await secure.delete(key: oauthPendingKey);
+          }
+        });
       }
     } on MiauOAuthFailure catch (error) {
       throw CloudFailure(error.message);
@@ -420,7 +530,16 @@ class MiauCloud {
     return user;
   }
 
-  Future<void> _save(Map<String, dynamic> data) async {
+  Future<void> _save(Map<String, dynamic> data) => _mutateSession(() async {
+    await readSession();
+    await _saveSession(data);
+  });
+
+  /// Must be called while holding the local session mutation queue.
+  Future<void> _saveSession(
+    Map<String, dynamic> data, {
+    bool reconnected = false,
+  }) async {
     _requireWebAccount();
     if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
@@ -430,11 +549,11 @@ class MiauCloud {
         ? expiry.clamp(1, 86400).toInt()
         : 3600;
     data['local_expiry'] = _now().millisecondsSinceEpoch + seconds * 1000;
-    await cancelOAuth();
+    await secure.delete(key: oauthPendingKey);
     final previousUser = userId;
     await secure.write(key: sessionKey, value: jsonEncode(data));
     session = data;
-    if (previousUser != userId) localAccountRevision.value++;
+    if (previousUser != userId || reconnected) localAccountRevision.value++;
   }
 
   static void _requireWebAccount() {
@@ -580,10 +699,12 @@ class MiauCloud {
         // The browser delivery gate was closed before remote cleanup.
       }
     }
-    await cancelOAuth();
-    await secure.delete(key: sessionKey);
-    session = null;
-    localAccountRevision.value++;
+    await _mutateSession(() async {
+      await secure.delete(key: oauthPendingKey);
+      await secure.delete(key: sessionKey);
+      session = null;
+      localAccountRevision.value++;
+    });
   }
 
   // Multiple catalog, profile and backup clients can need a refresh at once.
@@ -744,20 +865,20 @@ class MiauCloud {
       }
       // Do not restore a session that was disconnected or replaced
       // while its refresh request was in flight.
-      await requireAccount(expectedUser: user);
-      if (session!['oauth_client_id'] != oauthId ||
-          refreshed['oauth_client_id'] != oauthId ||
-          !_validSession(refreshed) ||
-          (refreshed['user'] as Map)['id'] != user) {
-        throw const CloudFailure('A sessão mudou. Tente novamente.');
-      }
-      if (session!['refresh_token'] != token) {
-        if (_isFreshFor(session, user, oauthId)) {
-          return _headersFromCurrentSession();
+      await _mutateSession(() async {
+        await requireAccount(expectedUser: user);
+        if (session!['oauth_client_id'] != oauthId ||
+            refreshed['oauth_client_id'] != oauthId ||
+            !_validSession(refreshed) ||
+            (refreshed['user'] as Map)['id'] != user) {
+          throw const CloudFailure('A sessão mudou. Tente novamente.');
         }
-        throw const CloudFailure('A sessão mudou. Tente novamente.');
-      }
-      await _save(refreshed);
+        if (session!['refresh_token'] != token) {
+          if (_isFreshFor(session, user, oauthId)) return;
+          throw const CloudFailure('A sessão mudou. Tente novamente.');
+        }
+        await _saveSession(refreshed);
+      });
     }
     return _headersFromCurrentSession();
   }

@@ -1634,11 +1634,21 @@ class _LibraryScreenState extends State<LibraryScreen>
         miauyomiChapters:
             miauyomiHistoryEnabled &&
                 saved != null &&
-                MiauyomiChapterHistory.supports(saved)
+                (MiauyomiChapterHistory.supports(saved) ||
+                    (isDiscoverComic(saved) && !saved.isFanfic))
             ? (() {
                 final work = saved;
+                if (!MiauyomiChapterHistory.supports(work)) {
+                  return const MiauyomiMonitorSummary(
+                    issue: MiauyomiMonitorIssue.identityUnavailable,
+                  );
+                }
                 final owner = widget.prefs.getString(cloudLocalOwnerKey);
-                if (owner == null) return null;
+                if (owner == null) {
+                  return const MiauyomiMonitorSummary(
+                    issue: MiauyomiMonitorIssue.accountUnavailable,
+                  );
+                }
                 final identity = MiauyomiChapterHistory.editionIdentity(work);
                 return MiauyomiChapterHistoryPanel(
                   key: ValueKey((work.id, work.incarnationId, identity)),

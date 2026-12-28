@@ -101,10 +101,12 @@ void main() {
     await tester.pump();
     expect(requests, hasLength(2));
     requests.first.complete('unique');
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text(miauyomiOpenButtonLabel), findsNothing);
     requests.last.complete('unique');
-    await tester.pump();
+    // Completion of the asynchronous platform reply schedules a new frame.
+    // Wait for both the reply and that frame rather than a single pump.
+    await tester.pumpAndSettle();
     expect(find.text(miauyomiOpenButtonLabel), findsOneWidget);
     await tester.pumpWidget(screen(id, 'new'));
     await tester.pump();
