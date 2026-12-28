@@ -90,3 +90,38 @@ nem prova canonicidade de chaves de capítulo de extensões.
 Não é necessário contratar outro serviço para preparar/revisar esses SQLs.
 Nenhuma aplicação a produção, configuração Auth ou migração hospedada foi
 realizada.
+
+## Piloto individual (candidato separado, começa OFF)
+
+`hosted_pilot_candidate.sql` instala a restrição do singleton existente
+somente com o gate desligado. Nenhum ID de conta ou ficha fica no repositório.
+A policy restritiva é combinada com as policies de leitura atuais para os
+quatro papéis de decisão. A prova de geração também exige a conta e o ID de
+registro selecionado; o Diário aplica esse mesmo ID em cada linha. A proteção
+de incarnation_id, edição, consentimento e recibo continua inalterada.
+O writer de backups e as permissões dos outros apps não mudam. Os controles
+de consentimento da conta, isoladamente, nunca autorizam uma ficha.
+
+**Ativação:** somente depois do CI descartável e da aprovação de Clara sobre a
+conta e a ficha exatas, revalidar identidade e geração do registro sincronizado.
+O administrador deve adquirir o mesmo lock da conta
+(`pg_advisory_xact_lock(hashtextextended(owner_id::text,2587396104))`) e,
+na mesma transação, preencher `pilot_owner` e `pilot_record_id` e ligar
+`enabled`. A ficha ainda exige consentimento individual e confirmação
+do vínculo no Miauyomi; não alterar consentimentos em lote. Nenhum comando de
+ativação está na migração. Não habilitar clientes globais ou de outros usuários.
+
+**Encerramento/rollback:** na mesma transação, adquirir aquele lock, desligar
+o gate e zerar os dois campos de escopo; retirar apenas a autorização da
+ficha do piloto (enabled=false e nova consent_revision). Não apagar recibos,
+vínculos, capítulos, geração, backups ou o histórico manual. Essa revogação
+evita que reabrir o mesmo escopo reative automaticamente um vínculo antigo:
+uma nova autorização e confirmação serão necessárias. Enquanto OFF, as
+rotas de monitor ficam indisponíveis; os backups normais continuam intactos.
+Se o piloto precisar ser reaberto depois, repetir a decisão explícita e
+confirmar o registro de novo.
+
+O teste existente do writer instala a restrição após comprovar vínculos
+válidos em duas contas e duas fichas, só em PG17 descartável; verifica o gate
+OFF, a única ficha permitida, denegação para as outras, o Diário filtrado,
+gravação normal de backup não piloto e desligamento sem perder recibos.

@@ -578,7 +578,116 @@ def verify():
     truncate = subprocess.run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-c',
         'truncate ' + BOOKS], capture_output=True,text=True,timeout=10)
     assert truncate.returncode != 0 and 'truncate forbidden' in truncate.stderr
-    print('writer generation proof: real v60 body, preserved data, tombstones and stale rejection ok')
+    # Pilot is layered over already valid links, so denials cannot be
+    # explained by missing identity, edition, or consent.
+    sibling = next(e for e in replacement['library']['entries'] if e['id'] == 'own-other')
+    assert monitor(sibling, True) == (200, 'pending')
+    receipt.reset_quota()
+    sibling_key = '8' * 64
+    code, rows = call('POST', receipt.MATCH, yomi, {
+        'p_work_key': sibling_key, 'p_ids': ['kitsu:manga:42'],
+    })
+    assert code == 200 and [row['record_id'] for row in rows] == ['own-other']
+    sibling_token = rows[0]['selection_receipt']
+    pilot_sibling_link = confirm(sibling_token, sibling_key)
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=pilot_sibling_link)) == (200, True)
+    assert receipt.read_link(yomi, pilot_sibling_link)[0] == 200
+
+    code, rows = call('POST', FETCH, other_boxd, {}, books_client=True)
+    assert code == 200 and len(rows) == 1
+    other_payload = rows[0]['payload']
+    other_entry = next(e for e in other_payload['library']['entries'] if e['id'] == 'other-owner')
+    other_entry['incarnation_id'] = '30000000-0000-4000-8000-000000000099'
+    code, rows = call('POST', UPLOAD, other_boxd, {
+        'snapshot': other_payload, 'expected_revision': rows[0]['revision'],
+    }, books_client=True)
+    assert code == 200 and len(rows) == 1
+    other_revision = rows[0]['revision']
+    assert monitor(other_entry, True, other_boxd) == (200, 'pending')
+    receipt.reset_quota()
+    other_key = '9' * 64
+    code, rows = call('POST', receipt.MATCH, other, dict(receipt.LOOKUP, p_work_key=other_key))
+    assert code == 200 and [row['record_id'] for row in rows] == ['other-owner']
+    other_token = rows[0]['selection_receipt']
+    code, other_link = receipt.confirm(other, other_token, other_key)
+    assert code == 200 and receipt.read_link(other, other_link)[0] == 200
+    assert call('POST', base.CHAPTER, other, dict(chapter, p_link_id=other_link)) == (200, True)
+
+    gate = 'miauboxd_private.miauyomi_generation_gate'
+    own_before = fetch()
+    unrelated_before = sql("select payload::text from " + PARENT + " where app_id='miau-treino'")
+    sql('update ' + gate + ' set enabled=false')
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+        '-c','set role fixture_host_postgres','-f',str(HERE / 'hosted_pilot_candidate.sql')],
+        check=True, timeout=30)
+    assert sql('select not enabled and pilot_owner is null and pilot_record_id is null from ' + gate) == 't'
+    assert sql("""select count(*) from pg_roles where rolname in ('anon','authenticated','service_role')
+      and has_table_privilege(oid,'miauboxd_private.miauyomi_generation_gate','SELECT,UPDATE')""") == '0'
+    bad_enable = subprocess.run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-c',
+        'update ' + gate + ' set enabled=true'], capture_output=True,text=True,timeout=10)
+    assert bad_enable.returncode != 0 and 'monitor_pilot_required_when_enabled' in bad_enable.stderr
+    assert receipt.read_link(yomi, duplicate_link)[0] == 409
+    assert call('POST', diary_route, boxd, {})[0] == 409
+    assert monitor(target(replacement), True)[0] == 409
+
+    # Only the disposable administrator configures this synthetic scope.
+    lock = "select pg_advisory_xact_lock(hashtextextended(" + literal(owner) + "::text,2587396104)); "
+    enable_pilot = ('begin; ' + lock + 'update ' + gate + ' set pilot_owner='
+        + literal(owner) + ',pilot_record_id=' + literal(TARGET) + ',enabled=true; commit;')
+    sql(enable_pilot)
+    assert receipt.read_link(yomi, duplicate_link)[0] == 200
+    assert monitor(target(replacement)) == (200, 'linked')
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=duplicate_link,
+        p_chapter_key='f' * 64, p_chapter_number=251.5))[0] == 200
+    code, scoped_history = call('POST', history_route, boxd, history_payload(target(replacement)))
+    assert code == 200 and scoped_history['progress']['max_chapter_number'] == 251.5
+    code, scoped_diary = call('POST', diary_route, boxd, {})
+    assert code == 200 and scoped_diary['chapters']
+    assert all(r['record_id'] == TARGET for r in scoped_diary['chapters'])
+
+    for user, client, record, valid_link, token, work_key in (
+        (yomi, boxd, sibling, pilot_sibling_link, sibling_token, sibling_key),
+        (other, other_boxd, other_entry, other_link, other_token, other_key),
+    ):
+        assert receipt.read_link(user, valid_link)[0] == 409
+        assert receipt.confirm(user, token, work_key)[0] == 409
+        assert call('POST', base.CHAPTER, user, dict(chapter, p_link_id=valid_link,
+            p_chapter_key='f' * 64))[0] == 409
+        assert call('POST', history_route, client, history_payload(record))[0] == 409
+        assert monitor(record, True, client)[0] == 409
+        receipt.reset_quota()
+        ids = ['kitsu:manga:42'] if record['id'] == 'own-other' else ['mal:manga:42']
+        assert call('POST', receipt.MATCH, user, {'p_work_key': 'a' * 64, 'p_ids': ids}) == (200, [])
+        assert call('POST', '/rpc/miauboxd_miauyomi_match_v1', user,
+                    {'p_ids': ids}) == (200, [])
+    assert call('POST', diary_route, other_boxd, {})[0] == 409
+    assert fetch() == own_before
+    assert call('POST', FETCH, other_boxd, {}, books_client=True) == (
+        200, [{'revision': other_revision, 'payload': other_payload}])
+    # Restrict the monitor, not this nonpilot's ordinary versioned writes.
+    code, rows = call('POST', UPLOAD, other_boxd, {
+        'snapshot': other_payload, 'expected_revision': other_revision,
+    }, books_client=True)
+    assert code == 200 and rows[0]['revision'] == other_revision + 1
+    assert sql("select payload::text from " + PARENT + " where app_id='miau-treino'") == unrelated_before
+
+    # Retire the one authorization and switch OFF under its owner lock;
+    # preserve all receipts/history. Reopening scope alone cannot revive it.
+    retained = sql('select count(*) from miauboxd_private.miauyomi_chapter_reads')
+    sql('begin; ' + lock + 'update ' + gate
+        + ' set enabled=false,pilot_owner=null,pilot_record_id=null; '
+        + 'update miauboxd_private.miauyomi_work_consent set enabled=false,'
+        + 'consent_revision=gen_random_uuid() where user_id=' + literal(owner)
+        + ' and record_id=' + literal(TARGET) + '; commit;')
+    assert receipt.read_link(yomi, duplicate_link)[0] == 409
+    assert call('POST', diary_route, boxd, {})[0] == 409
+    assert sql('select count(*) from miauboxd_private.miauyomi_chapter_reads') == retained
+    sql(enable_pilot)
+    assert monitor(target(replacement)) == (200, 'disabled')
+    assert receipt.read_link(yomi, duplicate_link)[0] == 409
+    sql('begin; ' + lock + 'update ' + gate + ' set enabled=false,pilot_owner=null,pilot_record_id=null; commit;')
+    assert sql('select not enabled and pilot_owner is null and pilot_record_id is null from ' + gate) == 't'
+    print('writer generation proof: preserved data, stale rejection, and exact owner/work pilot ok')
 
 
 if __name__ == '__main__':
