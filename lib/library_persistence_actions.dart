@@ -417,6 +417,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         reconcileRewards: false,
         scheduleBackup: false,
         assignIncarnations: false,
+        replaceLocalMedia: true,
       )) {
         return false;
       }
@@ -505,11 +506,13 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     bool reconcileRewards = true,
     bool scheduleBackup = true,
     bool assignIncarnations = true,
+    bool replaceLocalMedia = false,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.save(
       next,
       assignIncarnations: assignIncarnations,
+      replaceLocalMedia: replaceLocalMedia,
     );
     if (ok) {
       if (!assignIncarnations) {
@@ -578,7 +581,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     return ok;
   }
 
-  Future<bool> writeEntry(int index, MediaEntry next) async {
+  Future<bool> writeEntry(
+    int index,
+    MediaEntry next, {
+    LocalReviewMediaChange? media,
+  }) async {
     if (index < 0 || index >= items.length || items[index].id != next.id) {
       return false;
     }
@@ -587,7 +594,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final revision = MiauCloud.localAccountRevision.value;
     final updated = [...items]..[index] = next;
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
-    final ok = await repository.saveEntry(items, index, next);
+    final ok = await repository.saveEntry(items, index, next, media: media);
     if (ok) {
       if (MiauyomiChapterHistory.editionIdentity(before) !=
           MiauyomiChapterHistory.editionIdentity(next)) {
@@ -825,6 +832,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<bool> saveSteamLibrary(
     List<MediaEntry> next, {
     bool assignIncarnations = true,
+    bool replaceLocalMedia = false,
   }) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
@@ -832,6 +840,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       final ok = await writeLibrary(
         next,
         assignIncarnations: assignIncarnations,
+        replaceLocalMedia: replaceLocalMedia,
       );
       if (ok && mounted) {
         rebuild(() {

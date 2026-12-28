@@ -29,6 +29,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'local_review_media.dart';
 import 'miauyomi_chapter_history.dart';
 import 'miauyomi_chapter_history_panel.dart';
 import 'book_credits_panel.dart';
@@ -407,7 +408,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     if (!await LibraryRepository(
       widget.prefs,
       store: widget.store,
-    ).save(next, assignIncarnations: false)) {
+    ).save(next, assignIncarnations: false, replaceLocalMedia: true)) {
       return false;
     }
     if (mounted) setState(() => currentEntries = List.of(next));

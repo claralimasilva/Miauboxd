@@ -36,3 +36,23 @@ de autores iguais não são prova de identidade. Não altera o proxy hospedado,
 rotas, chaves ou permissões.
 
 [Open Library Search API](https://openlibrary.org/dev/docs/api/search)
+
+
+## Livros: metadados e avaliações externas
+
+Se um livro público confirmado não tem assuntos específicos nem autor, a
+gaveta consulta uma vez os detalhes pelo ID existente. Usa os assuntos/autor
+retornados apenas na comparação e nos motivos exibidos, sem alterar o livro
+salvo. Fanfic, quadrinhos, IDs contraditórios ou registros sem identidade
+pública continuam excluídos.
+
+Avaliações de livros usam a nota e quantidade de leitores retornadas pela
+[Open Library (obra)](https://openlibrary.org/dev/docs/api/books#ratings-and-bookshelves)
+e pelo [Google Books (edição)](https://developers.google.com/books/docs/v1/reference/volumes).
+Uma pesquisa ISBN somente aceita um volume inequívoco e completo. Não agrega
+notas de edições, não classifica notas de leitores como crítica especializada,
+não copia resenhas. Se não houver notas confiáveis, mantém apenas a fonte
+confirmada ou o estado sem avaliações. Sem API autorizada de crítica
+profissional, essa seção continua sem dados. Goodreads deixou de emitir
+novas chaves; não há scraping nem novas credenciais. As consultas são
+pontuais, com cache, usando o transporte existente e os limites da fonte.

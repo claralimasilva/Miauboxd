@@ -1248,6 +1248,77 @@ class BookCatalog {
     };
   }
 
+  /// Only the public ratings/volume routes. _json rejects redirects and
+  /// uses the same transport, timeouts and provider policies as book details.
+  Future<Map<String, dynamic>?> publicRatingData(Uri uri) {
+    final work =
+        uri.host == 'openlibrary.org' &&
+        RegExp(r'^/works/OL[0-9]{1,12}W/ratings\.json$').hasMatch(uri.path) &&
+        !uri.hasQuery;
+    final volume =
+        uri.host == 'www.googleapis.com' &&
+        RegExp(r'^/books/v1/volumes/[A-Za-z0-9_-]{1,40}$').hasMatch(uri.path) &&
+        !uri.hasQuery;
+    final isbn =
+        uri.host == 'www.googleapis.com' &&
+        uri.path == '/books/v1/volumes' &&
+        uri.queryParameters.length == 2 &&
+        uri.queryParameters['maxResults'] == '8' &&
+        RegExp(r'^isbn:97[89][0-9]{10}$')
+            .hasMatch(uri.queryParameters['q'] ?? '');
+    if (uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.port != 443 ||
+        !(work || volume || isbn)) {
+      return Future.value(null);
+    }
+    return _json(uri);
+  }
+
+  /// A similarity seed may not choose the first of multiple ISBN hits.
+  /// Require a complete bounded response and a single matching volume.
+  Future<BookEdition?> exactIsbnSimilarityDetails(String rawIsbn) async {
+    final isbn = _isbn(rawIsbn);
+    if (isbn.isEmpty) return null;
+    final result = await _cached('similar-isbn:$isbn', () async {
+      final data = await publicRatingData(
+        Uri.https('www.googleapis.com', '/books/v1/volumes', {
+          'q': 'isbn:$isbn',
+          'maxResults': '8',
+        }),
+      );
+      final rows = _list(data?['items']);
+      if (rows.isEmpty ||
+          rows.length > 8 ||
+          data?['totalItems'] != rows.length) {
+        return const [];
+      }
+      final matches = <BookEdition>[];
+      for (final row in rows) {
+        final item = _map(row);
+        final id = _text(item?['id']);
+        if (!RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(id)) return const [];
+        final info = _map(item?['volumeInfo']);
+        final isbns = {
+          for (final identifier in _list(
+            info?['industryIdentifiers'],
+          ).whereType<Map>())
+            if (identifier['type'] == 'ISBN_13' ||
+                identifier['type'] == 'ISBN_10')
+              _isbn(_text(identifier['identifier'])),
+        }..remove('');
+        if (!isbns.contains(isbn)) continue;
+        if (isbns.length != 1) return const [];
+        final book = _google(item);
+        if (book == null || book.isbn != isbn) return const [];
+        matches.add(book);
+      }
+      return matches.length == 1 ? matches : const [];
+    }, cacheEmpty: true);
+    return result.firstOrNull;
+  }
+
   Future<BookEdition?> details(String id, String isbn) async {
     final exact = _isbn(isbn.isEmpty ? id : isbn);
     final workId = _workKey(id.replaceFirst('openlibrary:', ''));
@@ -1342,6 +1413,7 @@ class BookCatalog {
               title: _text(row?['title']),
               provider: 'Open Library',
               workKey: work,
+              subjects: _list(row?['subjects']).whereType<String>().toList(),
               description: cleanCatalogSynopsis(
                 description is Map ? description['value'] : description,
               ),
@@ -1367,7 +1439,7 @@ class BookCatalog {
       title: first.title,
       provider: first.provider,
       isbn: first.isbn,
-      author: first.author,
+      author: first.author.isEmpty ? second.author : first.author,
       publisher: first.publisher,
       language: first.language,
       sourceUrl: first.sourceUrl,
@@ -1381,6 +1453,7 @@ class BookCatalog {
           ? second.description
           : first.description,
       pageCount: first.pageCount ?? second.pageCount,
+      subjects: {...first.subjects, ...second.subjects}.toList(),
     );
   }
 
@@ -1949,6 +2022,8 @@ class BookCatalog {
         ? uri.replace(scheme: 'https').toString()
         : '';
   }
+
+  static String normalizedIsbn(String input) => _isbn(input);
 
   static String _isbn(String input) {
     final value = input

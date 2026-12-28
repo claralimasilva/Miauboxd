@@ -586,6 +586,7 @@ Future<bool> showFeedReview(
   bool community = false,
   void Function(SocialActivity review)? onConversation,
 }) async {
+  if (event.eventType == 'post') return false;
   Future<bool> reveal(String message) async =>
       await showDialog<bool>(
         context: context,
@@ -827,7 +828,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
-          if (!_events.any((e) => e.feedKey == row.feedKey)) {
+          if (row.eventType != 'post' &&
+              !_events.any((e) => e.feedKey == row.feedKey)) {
             _events.add(row);
           }
         }
@@ -951,7 +953,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 ],
               );
             }
-            if (_events.isEmpty) {
+            if (_events.isEmpty && !_more) {
               return const ListTile(title: Text('Nenhuma atividade recente.'));
             }
             if (_more) {

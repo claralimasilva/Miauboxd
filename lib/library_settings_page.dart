@@ -1160,7 +1160,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
 
   Future<bool> restoreAccountLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
-    final ok = await saveSteamLibrary(next, assignIncarnations: false);
+    final ok = await saveSteamLibrary(
+      next,
+      assignIncarnations: false,
+      replaceLocalMedia: true,
+    );
     if (ok && mounted) {
       await calendar.schedule(items);
       refreshCalendar(force: true);
