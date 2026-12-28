@@ -1269,6 +1269,43 @@ class BookCatalog {
     return _json(uri);
   }
 
+  /// A similarity seed may not choose the first of multiple ISBN hits.
+  /// Require a complete bounded response and a single matching volume.
+  Future<BookEdition?> exactIsbnSimilarityDetails(String rawIsbn) async {
+    final isbn = _isbn(rawIsbn);
+    if (isbn.isEmpty) return null;
+    final result = await _cached('similar-isbn:$isbn', () async {
+      final data = await publicRatingData(
+        Uri.https('www.googleapis.com', '/books/v1/volumes', {
+          'q': 'isbn:$isbn',
+          'maxResults': '8',
+        }),
+      );
+      final rows = _list(data?['items']);
+      if (rows.isEmpty || rows.length > 8 ||
+          data?['totalItems'] != rows.length) return const [];
+      final matches = <BookEdition>[];
+      for (final row in rows) {
+        final item = _map(row);
+        final id = _text(item?['id']);
+        if (!RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(id)) return const [];
+        final info = _map(item?['volumeInfo']);
+        final isbns = {
+          for (final identifier in _list(info?['industryIdentifiers']).whereType<Map>())
+            if (identifier['type'] == 'ISBN_13' || identifier['type'] == 'ISBN_10')
+              _isbn(_text(identifier['identifier'])),
+        }..remove('');
+        if (!isbns.contains(isbn)) continue;
+        if (isbns.length != 1) return const [];
+        final book = _google(item);
+        if (book == null || book.isbn != isbn) return const [];
+        matches.add(book);
+      }
+      return matches.length == 1 ? matches : const [];
+    }, cacheEmpty: true);
+    return result.firstOrNull;
+  }
+
   Future<BookEdition?> details(String id, String isbn) async {
     final exact = _isbn(isbn.isEmpty ? id : isbn);
     final workId = _workKey(id.replaceFirst('openlibrary:', ''));

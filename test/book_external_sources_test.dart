@@ -75,6 +75,36 @@ void main() {
     expect(calls, hasLength(2));
   });
 
+  test('ambiguous exact ISBN cannot seed book similarity metadata', () async {
+    final calls = <Uri>[];
+    final client = MockClient((request) async {
+      calls.add(request.url);
+      expect(request.url.host, 'www.googleapis.com');
+      expect(request.url.queryParameters['q'], 'isbn:9780140328721');
+      Map<String, Object> volume(String id, String author) => {
+        'id': id, 'volumeInfo': {
+          'title': 'Book',
+          'authors': [author],
+          'categories': ['Detective fiction'],
+          'industryIdentifiers': [{'type': 'ISBN_13', 'identifier': '9780140328721'}],
+        },
+      };
+      return response({'totalItems': 2, 'items': [
+        volume('first', 'A. Author'), volume('second', 'B. Author'),
+      ]});
+    });
+    addTearDown(client.close);
+    final book = MediaEntry(id: 'isbn:9780140328721',
+      title: 'Book', kind: MediaKind.book);
+    MediaEntry? comparison;
+    final result = await Catalog(client).similarWorks(book,
+      onComparisonSource: (source) => comparison = source);
+    expect(result, isEmpty);
+    expect(comparison?.bookAuthor, isEmpty);
+    expect(comparison?.genres, isEmpty);
+    expect(calls, hasLength(1));
+  });
+
   test('ambiguous ISBN, conflicting IDs, manga and fanfic never invent ratings', () async {
     var calls = 0;
     final client = MockClient((request) async {

@@ -687,7 +687,11 @@ class Catalog {
             : identity.googleVolume != null
                 ? 'google:${identity.googleVolume}'
                 : 'isbn:${identity.isbn}';
-        final detail = await _books(() => _bookCatalog.details(id, ''));
+        final detail = await _books(() =>
+          identity.openWork == null && identity.googleVolume == null
+              ? _bookCatalog.exactIsbnSimilarityDetails(identity.isbn!)
+              : _bookCatalog.details(id, ''),
+        );
         if (detail != null &&
             (identity.openWork != null || identity.isbn == null ||
                 detail.isbn == identity.isbn)) {
