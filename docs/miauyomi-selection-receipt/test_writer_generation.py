@@ -126,7 +126,10 @@ def verify():
         assert len(token) == 64
         return token
     def reject(token, work):
-        receipt.rejected(receipt.confirm(yomi, token, work))
+        status, body = receipt.confirm(yomi, token, work)
+        assert status == 409 and body['message'] in (
+            'Monitor selection unavailable', 'Monitor edition generation unproven',
+        ), (status, body)
     def confirm(token, work):
         code, link = receipt.confirm(yomi, token, work)
         assert code == 200 and isinstance(link,str), (code, link)
@@ -140,31 +143,51 @@ def verify():
     rev, legacy = fetch()
     assert rev == 1
     assert 'incarnation_id' not in target(legacy)
-    legacy_work = '1' * 64
-    legacy_token = issue(legacy_work)
-    receipt.rejected(receipt.confirm(yomi, legacy_token, legacy_work),
-                     'Monitor edition generation unproven')
+    consent_route = '/rpc/miauboxd_miauyomi_work_consent_v1'
+    history_route = '/rpc/miauboxd_miauyomi_history_v1'
+
+    def history_payload(entry):
+        keys = ('id', 'incarnation_id', 'kind', 'title', 'bookAuthor', 'source',
+                'bookPublisher', 'bookLanguage', 'releaseYear', 'externalIds',
+                'bookIsbn', 'bookFanfic', 'platforms')
+        return {'p_record_id': entry['id'], 'p_incarnation_id': entry['incarnation_id'],
+                'p_identity': [entry.get(key) for key in keys]}
+
+    def monitor(entry, enabled=None, account=boxd):
+        return call('POST', consent_route, account,
+                    dict(history_payload(entry), p_enabled=enabled))
+
+    def expect_no_match(work):
+        receipt.reset_quota()
+        request = dict(receipt.LOOKUP, p_work_key=work)
+        assert call('POST', receipt.MATCH, yomi, request) == (200, [])
+        assert call('POST', '/rpc/miauboxd_miauyomi_match_v1', yomi,
+                    {'p_ids': receipt.LOOKUP['p_ids']}) == (200, [])
+
+    expect_no_match('1' * 64)
     original = copy.deepcopy(legacy)
     target(original)['incarnation_id'] = INCARNATION
+    sibling = next(x for x in original['library']['entries'] if x['id'] == 'own-other')
+    sibling['incarnation_id'] = '30000000-0000-4000-8000-000000000044'
     rev = upload(original, rev)
     assert fetch() == (rev, original)
-    receipt.rejected(receipt.confirm(yomi, legacy_token, legacy_work),
-                     'Monitor edition generation unproven')
-    # Valid incarnation is now present, but the candidate installed OFF.
-    disabled_work = '2' * 64
-    history_route = '/rpc/miauboxd_miauyomi_history_v1'
-    def history_payload(entry):
-        return {'p_record_id': entry['id'], 'p_incarnation_id': entry['incarnation_id'],
-                'p_identity': [entry.get(k) for k in ["id","incarnation_id","kind","title","bookAuthor","source","bookPublisher","bookLanguage","releaseYear","externalIds","bookIsbn","bookFanfic","platforms"]]}
     history_request = history_payload(target(original))
     assert call('POST', history_route, boxd, history_request)[0] == 409
-    disabled_token = issue(disabled_work)
-    receipt.rejected(receipt.confirm(yomi, disabled_token, disabled_work),
-                     'Monitor edition generation unproven')
-    # Only the disposable fixture enables it, after testing the actual RPC.
+    assert monitor(target(original), True)[0] == 409
+    expect_no_match('2' * 64)
+    # Only the disposable fixture can enable the deployment gate.
     sql('update miauboxd_private.miauyomi_generation_gate set enabled=true')
-    receipt.rejected(receipt.confirm(yomi, disabled_token, disabled_work),
-                     'Monitor edition generation unproven')
+    assert monitor(target(original)) == (200, 'disabled')
+    base.denied(monitor(target(original), True, yomi))
+    assert monitor(target(original), True, other_boxd)[0] == 409
+    wrong = copy.deepcopy(target(original))
+    wrong['title'] = 'Different unsynchronized edition'
+    assert monitor(wrong, True)[0] == 409
+    expect_no_match('2' * 64)
+    for route in (receipt.MATCH_CONSENT, base.CONSENT):
+        assert call('POST', route, boxd, {'p_enabled': False}) == (200, False)
+    assert monitor(target(original), True) == (200, 'pending')
+    assert monitor(target(original), True) == (200, 'pending')
     original_generation = generation()
     other_before = sql('select entries::text from ' + BOOKS + ' where user_id=' + literal(base.owner(2)))
 
@@ -213,6 +236,46 @@ def verify():
       or pg_has_role('authenticated','miauboxd_books_monitor_writer','MEMBER')
       or has_schema_privilege('miauboxd_books_monitor_writer','public','CREATE')""") == 'f'
 
+    # Revocation retires just this grant, even with a request queued offline.
+    sibling = next(x for x in progress['library']['entries'] if x['id'] == 'own-other')
+    assert monitor(sibling, True) == (200, 'pending')
+    sibling_key = '8' * 64
+    receipt.reset_quota()
+    status, rows = call('POST', receipt.MATCH, yomi, {
+        'p_ids': ['kitsu:manga:42'], 'p_work_key': sibling_key,
+    })
+    assert status == 200 and [row['record_id'] for row in rows] == ['own-other']
+    sibling_link = confirm(rows[0]['selection_receipt'], sibling_key)
+    assert monitor(target(progress)) == (200, 'linked')
+    pending_key = '6' * 64
+    pending_token = issue(pending_key)
+    assert monitor(target(progress), False) == (200, 'disabled')
+    assert monitor(target(progress), False) == (200, 'disabled')
+    assert monitor(sibling) == (200, 'linked')
+    assert receipt.read_link(yomi, sibling_link)[0] == 200
+    expect_no_match('7' * 64)
+    reject(pending_token, pending_key)
+    assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
+    assert receipt.read_link(yomi, link)[0] == 409
+    assert call('POST', history_route, boxd, history_request) == (200, history)
+    assert fetch() == (next_rev, progress)
+    assert unaltered_chapters() == first_read
+    assert monitor(target(progress), True) == (200, 'pending')
+    reject(pending_token, pending_key)
+    assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
+    renewed_link = confirm(issue(work), work)
+    assert renewed_link != link
+    assert monitor(target(progress)) == (200, 'linked')
+    assert call('POST', history_route, boxd, history_request)[1]['chapters'] == history['chapters']
+    # Account revocation also retires the grant. Re-enabling the account alone
+    # cannot reactivate this work.
+    assert call('POST', base.CONSENT, boxd, {'p_enabled': False}) == (200, False)
+    assert call('POST', base.CONSENT, boxd, {'p_enabled': True}) == (200, True)
+    assert monitor(target(progress)) == (200, 'disabled')
+    expect_no_match('7' * 64)
+    assert call('POST', history_route, boxd, history_request)[1]['chapters'] == history['chapters']
+    assert monitor(target(progress), True) == (200, 'pending')
+
     # An exact delete/recreate across real writer commits: content is identical
     # but the old generation/token/link cannot become current again.
     queued_work = 'c' * 64
@@ -228,6 +291,8 @@ def verify():
     reject(stale, queued_work)
     assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
     assert unaltered_chapters() == first_read
+    assert monitor(target(progress)) == (200, 'disabled')
+    assert monitor(target(progress), True) == (200, 'pending')
     fresh = issue(queued_work)
     assert confirm(fresh, queued_work) != link
 
@@ -271,6 +336,7 @@ def verify():
     # Duplicate IDs are an ambiguous state, not two copies of the same
     # authority. Resuming a unique row after ambiguity creates a generation.
     duplicate_work = 'f' * 64
+    assert monitor(target(changed), True) == (200, 'pending')
     duplicate_receipt = issue(duplicate_work)
     duplicate = copy.deepcopy(changed)
     duplicate['library']['entries'].append(copy.deepcopy(
@@ -288,6 +354,7 @@ def verify():
     # generation, followed by v60 initial upload recreating the same payload.
     pre_cascade = generation()
     cascade_work = 'e' * 64
+    assert monitor(target(changed), True) == (200, 'pending')
     cascade_receipt = issue(cascade_work)
     status, _ = call('DELETE', '/miau_backups?user_id=eq.' + owner + '&app_id=eq.miauboxd', boxd)
     assert status in (200, 204), status
@@ -306,6 +373,7 @@ def verify():
     # progress and history are byte-for-byte equivalent as JSON values.
     current_rev, current = fetch()
     live_work = '2' * 64
+    assert monitor(target(current), True) == (200, 'pending')
     live_token = issue(live_work)
     live_link = confirm(live_token, live_work)
     assert receipt.read_link(yomi, live_link)[0] == 200
@@ -334,6 +402,8 @@ def verify():
     # Restore the same record without its ID. The writer must preserve the
     # restored payload while refusing both old and newly issued receipts.
     restore_work = '4' * 64
+    assert monitor(target(replacement)) == (200, 'disabled')
+    assert monitor(target(replacement), True) == (200, 'pending')
     restore_token = issue(restore_work)
     restore_link = confirm(restore_token, restore_work)
     legacy_restore = copy.deepcopy(replacement)
@@ -343,10 +413,7 @@ def verify():
     receipt.rejected(receipt.confirm(yomi, restore_token, restore_work),
                      'Monitor edition generation unproven')
     receipt.rejected(receipt.read_link(yomi, restore_link), 'Monitor link unavailable')
-    unproven_work = '5' * 64
-    unproven_token = issue(unproven_work)
-    receipt.rejected(receipt.confirm(yomi, unproven_token, unproven_work),
-                     'Monitor edition generation unproven')
+    expect_no_match('5' * 64)
     # Restoring a newer copy with the same ID still cannot resurrect links.
     final_rev = upload(replacement, restored_rev)
     assert fetch() == (final_rev, replacement) and generation() == before + 3

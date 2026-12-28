@@ -13,12 +13,14 @@ const miauyomiHistoryEnabled = bool.fromEnvironment(
   'MIAUYOMI_CHAPTER_HISTORY_ENABLED',
 );
 
-/// Read only on explicit expansion, never from an app-wide scan.
-/// A production build without the approved flag makes no calls.
-Future<MiauyomiHistoryResult> fetchMiauyomiHistory({
+enum MiauyomiMonitoring { disabled, pending, linked }
+
+Future<Object?> _callMonitor({
+  required String route,
   required MediaEntry entry,
   required String ownerId,
   required bool Function() current,
+  bool? enabled,
 }) async {
   if (!miauyomiHistoryEnabled || !current()) {
     throw StateError('Monitor indisponível.');
@@ -37,12 +39,13 @@ Future<MiauyomiHistoryResult> fetchMiauyomiHistory({
     if (!current()) throw StateError('Conta alterada.');
     final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
-          Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_miauyomi_history_v1'),
+          Uri.parse('$cloudUrl/rest/v1/rpc/$route'),
           headers: headers,
           body: jsonEncode({
             'p_record_id': entry.id,
             'p_incarnation_id': entry.incarnationId,
             'p_identity': MiauyomiChapterHistory.identity(entry),
+            if (enabled != null) 'p_enabled': enabled,
           }),
         );
     await cloud.requireAccount(expectedUser: ownerId);
@@ -50,17 +53,49 @@ Future<MiauyomiHistoryResult> fetchMiauyomiHistory({
         cloud.session?['oauth_client_id'] != cloud.oauth!.clientId ||
         response.statusCode != 200 ||
         response.bodyBytes.length > 128 * 1024) {
-      // Missing consent/link/route and errors are never displayed as zero.
       throw StateError('Monitor indisponível.');
     }
-    return MiauyomiHistoryResult.parse(
-      jsonDecode(response.body),
-      ownerId: ownerId,
-      entry: entry,
-    );
+    return response.bodyBytes.isEmpty ? null : jsonDecode(response.body);
   } finally {
     client.close();
   }
+}
+
+/// Read only on explicit expansion, never from an app-wide scan.
+Future<MiauyomiHistoryResult?> fetchMiauyomiHistory({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+}) async {
+  final payload = await _callMonitor(
+    route: 'miauboxd_miauyomi_history_v1',
+    entry: entry,
+    ownerId: ownerId,
+    current: current,
+  );
+  if (payload == null) return null;
+  return MiauyomiHistoryResult.parse(payload, ownerId: ownerId, entry: entry);
+}
+
+Future<MiauyomiMonitoring> updateMiauyomiMonitoring({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+  bool? enabled,
+}) async {
+  final payload = await _callMonitor(
+    route: 'miauboxd_miauyomi_work_consent_v1',
+    entry: entry,
+    ownerId: ownerId,
+    current: current,
+    enabled: enabled,
+  );
+  return switch (payload) {
+    'disabled' => MiauyomiMonitoring.disabled,
+    'pending' => MiauyomiMonitoring.pending,
+    'linked' => MiauyomiMonitoring.linked,
+    _ => throw const FormatException('Estado do monitor inválido.'),
+  };
 }
 
 class MiauyomiChapterHistoryPanel extends StatefulWidget {
@@ -82,8 +117,10 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
 class _MiauyomiChapterHistoryPanelState
     extends State<MiauyomiChapterHistoryPanel> {
   int _epoch = 0;
+  bool _open = false;
   bool _busy = false;
   bool _failed = false;
+  MiauyomiMonitoring? _monitoring;
   MiauyomiHistoryResult? _result;
 
   @override
@@ -93,36 +130,91 @@ class _MiauyomiChapterHistoryPanelState
     super.dispose();
   }
 
-  Future<void> _changed(bool open) async {
-    final epoch = ++_epoch;
+  void _changed(bool open) {
+    _epoch++;
     setState(() {
+      _open = open;
       _result?.history.dispose();
       _result = null;
+      _monitoring = null;
       _failed = false;
-      _busy = open;
+      _busy = false;
     });
-    if (!open) return;
+    if (open) _refresh();
+  }
+
+  Future<void> _refresh({bool? enabled}) async {
+    if (_busy || !_open || !widget.current()) return;
+    final epoch = ++_epoch;
     bool current() => mounted && epoch == _epoch && widget.current();
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
     try {
+      final monitoring = await updateMiauyomiMonitoring(
+        entry: widget.entry,
+        ownerId: widget.ownerId,
+        current: current,
+        enabled: enabled,
+      );
+      if (!current()) return;
+      setState(() => _monitoring = monitoring);
+      if (enabled != null) return;
       final result = await fetchMiauyomiHistory(
         entry: widget.entry,
         ownerId: widget.ownerId,
         current: current,
       );
       if (!current()) {
-        result.history.dispose();
+        result?.history.dispose();
         return;
       }
       setState(() {
+        _result?.history.dispose();
         _result = result;
-        _busy = false;
       });
     } catch (_) {
-      if (!current()) return;
-      setState(() {
-        _failed = true;
-        _busy = false;
-      });
+      if (current()) {
+        setState(() {
+          _failed = true;
+          if (enabled != null) _monitoring = null;
+        });
+      }
+    } finally {
+      if (current()) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmChange(bool enabled) async {
+    final epoch = _epoch;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          enabled ? 'Ativar monitoramento?' : 'Desativar monitoramento?',
+        ),
+        content: Text(
+          enabled
+              ? 'Você autoriza a Conta Miau a localizar esta obra no Miauyomi '
+                    'e registrar os capítulos lidos após confirmar o vínculo por lá.'
+              : 'A Conta Miau revogará a autorização desta obra. '
+                    'Os capítulos já registrados continuarão no histórico.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(enabled ? 'Autorizar' : 'Revogar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted && epoch == _epoch) {
+      await _refresh(enabled: enabled);
     }
   }
 
@@ -139,21 +231,47 @@ class _MiauyomiChapterHistoryPanelState
             id: widget.entry.id,
           ) ??
           const <MiauyomiChapterRead>[];
+      final monitoring = _monitoring;
       return ExpansionTile(
         tilePadding: EdgeInsets.zero,
-        title: const Text('Capítulos lidos no Miauyomi'),
+        title: const Text('Monitoramento pelo Miauyomi'),
         onExpansionChanged: _changed,
         children: [
           if (_busy) const LinearProgressIndicator(),
+          if (monitoring != null)
+            ListTile(
+              title: Text(switch (monitoring) {
+                MiauyomiMonitoring.disabled => 'Monitoramento desativado',
+                MiauyomiMonitoring.pending => 'Aguardando vínculo no Miauyomi',
+                MiauyomiMonitoring.linked => 'Monitoramento ativo',
+              }),
+              subtitle: monitoring == MiauyomiMonitoring.pending
+                  ? const Text('Confirme o vínculo desta obra no Miauyomi.')
+                  : null,
+              trailing: TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => _confirmChange(
+                        monitoring == MiauyomiMonitoring.disabled,
+                      ),
+                child: Text(
+                  monitoring == MiauyomiMonitoring.disabled
+                      ? 'Ativar'
+                      : 'Desativar',
+                ),
+              ),
+            ),
           if (_failed)
-            const ListTile(
-              title: Text(
-                'Monitor indisponível. Verifique o vínculo e a Conta Miau.',
+            ListTile(
+              title: const Text('Não foi possível atualizar o monitor.'),
+              trailing: TextButton(
+                onPressed: _busy ? null : () => _refresh(),
+                child: const Text('Tentar novamente'),
               ),
             ),
           if (result != null && chapters.isEmpty)
             const ListTile(
-              title: Text('Nenhum capítulo registrado neste vínculo.'),
+              title: Text('Nenhum capítulo registrado nesta obra.'),
             ),
           for (final chapter in chapters)
             ListTile(

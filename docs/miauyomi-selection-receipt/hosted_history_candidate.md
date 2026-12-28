@@ -1,29 +1,29 @@
-# Histórico por ficha (candidato OFF)
+# Monitoramento individual por ficha
 
-Complementa #240 usando o modelo e a gaveta de #242, sem transportar a biblioteca.
-Depois do writer candidato, `hosted_history_candidate.sql` oferece somente POST
-`/rpc/miauboxd_miauyomi_history_v1` ao cliente OAuth Miauboxd do titular.
-O pedido inclui ID, incarnation_id e somente os 13 campos de identidade
-já usados no writer. O servidor valida via lock, consentimentos/épocas,
-edição, geração e gate. Identidade local desatualizada, vínculo ausente,
-ambiguidade de dois vínculos atuais ou gate OFF retorna 409, nunca sucesso
-vazio falso. Só o vínculo único comprovado retorna os últimos 100 recibos,
-com rótulo, chave e data de registro; sinaliza quando há mais. Nenhuma
-alteração de progresso/manual, histórico ou biblioteca é feita.
+Após o writer candidato, `hosted_history_candidate.sql` acrescenta
+`POST /rpc/miauboxd_miauyomi_work_consent_v1` e mantém a RPC de histórico.
+O cliente OAuth do Miauboxd pode consultar o estado com `p_enabled` ausente
+ou autorizar e revogar com `true` e `false`. As duas RPCs conferem a Conta
+Miau, o gate e a identidade da edição gravada pelo writer. Uma ficha local
+ainda não sincronizada ou com identidade divergente recebe 409.
 
-O app Flutter reutiliza `MiauCloud` e a mesma gaveta de `EntryDialog` de #242,
-filtrando proprietário/identidade e descartando respostas atrasadas. A flag
-`MIAUYOMI_CHAPTER_HISTORY_ENABLED` inicia false. Quando habilitada com autorização,
-a consulta acontece só ao abrir a gaveta de uma ficha salva e com identidade
-comprovada; não cria vínculo ou consentimento. Sem retry automático; fechar
-e reabrir faz nova leitura. Não exibe zero em falha. O Diário geral ainda
-precisa de uma consulta de recibos autorizada, limitada e paginada por titular,
-sem enumerar a biblioteca; esta etapa não promete histórico completo do Diário.
-A data mostrada é a data em que o servidor registrou o capítulo, não uma
-estimativa da hora de leitura offline.
+Autorizar habilita as permissões de busca e registro de capítulos da Conta
+Miau e limita o acesso a esta obra. O vínculo ainda precisa ser confirmado
+no Miauyomi pelo fluxo de recibo existente. A revogação retira a autorização
+da ficha em uma transação protegida pelo mesmo lock das RPCs de vínculo e
+capítulo. Reautorizar gera uma autorização diferente e exige novo vínculo.
+Revogar uma das permissões da conta invalida também as autorizações de obra
+existentes. Habilitar novamente uma permissão da conta exige nova autorização
+por ficha.
 
-A prova existente de writer agora testa também OFF, conta/app diversos,
-identidade local divergente e repetição do mesmo capítulo. O novo teste Dart
-verifica decodificação limitada e encarnação exata. Nenhum SQL hospedado,
-migração ou ativação ocorreu. Não habilitar antes das condições de restauração,
-revogação e cliente real do candidato writer.
+Os recibos antigos de seleção e os vínculos históricos são preservados no
+banco. O Miauboxd continua mostrando ao titular até 100 capítulos da mesma
+geração da ficha, deduplicados por chave, também após revogar ou vincular de
+novo. A data corresponde ao registro no servidor. Em outra geração, edição
+ou conta, a consulta de histórico exige a identidade correspondente. A ficha,
+o progresso manual, o leitor e o Diário geral usam seus fluxos existentes.
+
+O painel Flutter usa `MiauCloud` e carrega apenas ao abrir a seção da ficha.
+As alterações exigem confirmação e o status vem do servidor. Tanto
+`MIAUYOMI_CHAPTER_HISTORY_ENABLED` quanto o gate do writer começam desativados.
+O workflow existente de writer testa o conjunto em PG17/PostgREST descartável.

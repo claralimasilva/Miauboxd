@@ -95,6 +95,15 @@ void main() {
   test('feature is off by default and never reaches transport', () async {
     expect(miauyomiHistoryEnabled, isFalse);
     await expectLater(
+      updateMiauyomiMonitoring(
+        entry: work(incarnation),
+        ownerId: owner,
+        current: () => true,
+        enabled: true,
+      ),
+      throwsStateError,
+    );
+    await expectLater(
       fetchMiauyomiHistory(
         entry: work(incarnation),
         ownerId: owner,
