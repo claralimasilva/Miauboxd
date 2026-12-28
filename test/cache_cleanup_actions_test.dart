@@ -50,6 +50,7 @@ void main() {
     }
     gate.completeError(StateError('offline'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tentar novamente'));
     await tester.tap(find.text('Tentar novamente'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Limpar'));

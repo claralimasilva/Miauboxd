@@ -120,6 +120,9 @@ void main() {
   testWidgets(
     'starts with author and year toggles off and omits both filters',
     (tester) async {
+      // Compare all three result positions in a single laid-out viewport.
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final book = _bookFixture();
       final catalog = _RecordingBookCatalog(_candidateFixtures());
       await tester.pumpWidget(
@@ -216,6 +219,9 @@ void main() {
   testWidgets(
     'each toggle includes only its own field and turning off keeps values',
     (tester) async {
+      // Compare all three result positions in a single laid-out viewport.
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final book = _bookFixture();
       final catalog = _RecordingBookCatalog(_candidateFixtures());
       await tester.pumpWidget(

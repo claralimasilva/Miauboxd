@@ -594,7 +594,12 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(epubViewportRouteAvailable, isFalse);
+    const pilots = {
+      '.github/workflows/miauboxd-private-pilot.yml',
+      '.github/workflows/miauboxd-private-pilot-264.yml',
+    };
     const builds = {
+      ...pilots,
       '.github/workflows/release.yml',
       '.github/workflows/quality-checks.yml',
     };
@@ -609,7 +614,15 @@ void main() {
         if (!contents.contains('MIAU_EPUB_VIEWPORT_READER')) continue;
         final path = file.path.replaceAll('\\', '/');
         expect(builds, contains(path));
+        if (pilots.contains(path)) {
+          expect(
+            contents,
+            contains("github.event_name == 'workflow_dispatch'"),
+          );
+          expect(contents, contains("github.ref == 'refs/heads/main'"));
+        }
         final lines = contents
+            .replaceAll('\\\n', ' ')
             .split('\n')
             .where((line) => line.contains('MIAU_EPUB_VIEWPORT_READER'));
         expect(lines, hasLength(1));

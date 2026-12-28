@@ -1978,6 +1978,7 @@ class CacheCleanupActions extends StatefulWidget {
 
 class _CacheCleanupActionsState extends State<CacheCleanupActions> {
   String? _active;
+  String? _failed;
   bool _confirming = false;
 
   Future<void> _clear(
@@ -2007,7 +2008,10 @@ class _CacheCleanupActionsState extends State<CacheCleanupActions> {
         ),
       );
       if (!mounted || confirmed != true) return;
-      setState(() => _active = name);
+      setState(() {
+        _active = name;
+        _failed = null;
+      });
       try {
         await action();
         if (!mounted) return;
@@ -2015,17 +2019,7 @@ class _CacheCleanupActionsState extends State<CacheCleanupActions> {
             .showSnackBar(SnackBar(content: Text('Cache de $name limpo.')));
       } catch (_) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Não foi possível limpar o cache de $name.'),
-            action: SnackBarAction(
-              label: 'Tentar novamente',
-              onPressed: () {
-                if (mounted) _clear(name, explanation, action);
-              },
-            ),
-          ),
-        );
+        _failed = name;
       }
     } finally {
       _confirming = false;
@@ -2049,7 +2043,18 @@ class _CacheCleanupActionsState extends State<CacheCleanupActions> {
     title: Text(
       _active == name ? 'Limpando cache de $name…' : 'Limpar cache de $name',
     ),
-    subtitle: Text(description),
+    subtitle: _failed == name
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Não foi possível limpar o cache de $name.'),
+              TextButton(
+                onPressed: () => _clear(name, explanation, action),
+                child: const Text('Tentar novamente'),
+              ),
+            ],
+          )
+        : Text(description),
     onTap: _active == null ? () => _clear(name, explanation, action) : null,
   );
 
