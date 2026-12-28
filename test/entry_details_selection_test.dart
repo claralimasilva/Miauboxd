@@ -1269,6 +1269,7 @@ void main() {
                       kind: MediaKind.book,
                       entry: MediaEntry(
                         id: 'imported-book',
+                        incarnationId: '30000000-0000-4000-8000-000000000042',
                         title: 'Livro original',
                         kind: MediaKind.book,
                         status: MediaStatus.active,
@@ -1332,6 +1333,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
       await tester.pumpAndSettle();
       expect(saved?.id, 'imported-book');
+      expect(saved?.incarnationId, '30000000-0000-4000-8000-000000000042');
       expect(saved?.title, 'Livro editado');
       expect(saved?.bookAuthor, 'Autora editada');
       expect(saved?.bookPublisher, 'Nova editora');

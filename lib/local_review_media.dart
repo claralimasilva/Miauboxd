@@ -141,6 +141,15 @@ CREATE TABLE IF NOT EXISTS local_review_bindings (
     await db.delete('local_review_incarnations');
   }
 
+  static Future<void> invalidateEntry(DatabaseExecutor db, String id) async {
+    await db.delete(
+      'local_review_bindings',
+      where: 'entry_id = ?',
+      whereArgs: [id],
+    );
+    await retireEditorSnapshot(db, id);
+  }
+
   static Future<void> invalidateChanged(
     DatabaseExecutor db,
     MediaEntry next, {

@@ -156,6 +156,7 @@ class EntryDialog extends StatefulWidget {
     this.onNewFanficAttachment,
     this.isCatalogDuplicate,
     this.nominationEdition,
+    this.miauyomiChapters,
     this.onNominate,
   });
   final AwardEdition? nominationEdition;
@@ -163,6 +164,7 @@ class EntryDialog extends StatefulWidget {
 
   final MediaKind kind;
   final MediaEntry? entry;
+  final Widget? miauyomiChapters;
   final SharedPreferences? prefs;
   final String? heroTag;
   final bool? isSaved;
@@ -2039,6 +2041,14 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
+                  if (currentEntry != null &&
+                      widget.entry != null &&
+                      currentEntry!.id == widget.entry!.id &&
+                      currentEntry!.incarnationId ==
+                          widget.entry!.incarnationId &&
+                      MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
+                          MiauyomiChapterHistory.editionIdentity(widget.entry!))
+                    ?widget.miauyomiChapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
                     TextFormField(
@@ -2226,6 +2236,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       id:
                           currentEntry?.id ??
                           DateTime.now().microsecondsSinceEpoch.toString(),
+                      incarnationId: currentEntry?.incarnationId,
                       title: title.text.trim(),
                       kind: widget.kind,
                       synopsis: synopsis.text,

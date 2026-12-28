@@ -1,0 +1,42 @@
+name: Miauyomi chapter contract (disposable)
+on:
+  pull_request:
+    paths:
+      - 'docs/miauyomi-chapter-contract/**'
+      - 'supabase/sql/tests/fixtures/pre_request_after_67.sql'
+      - '.github/workflows/miauyomi-chapter-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pg17-postgrest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: chapter_fixture
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chapter_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test signed synthetic requests
+        working-directory: docs/miauyomi-chapter-contract
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGCONNECT_TIMEOUT: '5'
+          PGUSER: postgres
+          PGPASSWORD: fixture-only
+          PGDATABASE: chapter_fixture
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f fixture.sql
+          python3 test_postgrest.py

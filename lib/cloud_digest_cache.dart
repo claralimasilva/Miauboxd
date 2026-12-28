@@ -68,6 +68,7 @@ abstract final class CloudDigestCache {
       // The object itself covers its final values.
       state
         ..add(e)
+        ..add(e.incarnationId)
         ..add(e.status)
         ..add(e.total)
         ..add(e.progress)

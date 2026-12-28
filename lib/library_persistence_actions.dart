@@ -416,6 +416,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         evaluateRewards: false,
         reconcileRewards: false,
         scheduleBackup: false,
+        assignIncarnations: false,
         replaceLocalMedia: true,
       )) {
         return false;
@@ -504,14 +505,41 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     bool evaluateRewards = true,
     bool reconcileRewards = true,
     bool scheduleBackup = true,
+    bool assignIncarnations = true,
     bool replaceLocalMedia = false,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.save(
       next,
+      assignIncarnations: assignIncarnations,
       replaceLocalMedia: replaceLocalMedia,
     );
     if (ok) {
+      if (!assignIncarnations) {
+        _clearMiauyomiDiary();
+      } else if (_miauyomiDiary.isNotEmpty || _miauyomiDiaryBusy) {
+        final owner = view.prefs.getString(cloudLocalOwnerKey);
+        final cachedIds = _miauyomiDiary.keys.toSet();
+        final matches = <String, List<MediaEntry>>{};
+        for (final entry in next) {
+          if (cachedIds.contains(entry.id)) {
+            matches.putIfAbsent(entry.id, () => []).add(entry);
+          }
+        }
+        _miauyomiDiary.removeWhere((id, receipts) {
+          final entries = matches[id];
+          return entries == null ||
+              entries.length != 1 ||
+              receipts.values.any(
+                (receipt) => !receipt.matches(entries.single, owner),
+              );
+        });
+        if (_miauyomiDiaryBusy) {
+          _miauyomiDiaryEpoch++;
+          _miauyomiDiaryBusy = false;
+          _miauyomiDiaryFailed = true;
+        }
+      }
       try {
         await SocialLocalVersion.record(view.prefs, next);
       } catch (_) {
@@ -568,6 +596,15 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.saveEntry(items, index, next, media: media);
     if (ok) {
+      if (MiauyomiChapterHistory.editionIdentity(before) !=
+          MiauyomiChapterHistory.editionIdentity(next)) {
+        _miauyomiDiary.remove(next.id);
+        if (_miauyomiDiaryBusy) {
+          _miauyomiDiaryEpoch++;
+          _miauyomiDiaryBusy = false;
+          _miauyomiDiaryFailed = true;
+        }
+      }
       if (mounted) {
         _friendsWorkAuto.enqueue(
           owner: owner,
@@ -731,7 +768,6 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     if (!mounted || savingProgress) return false;
     final previous = decodeLibrary(encodeLibrary(items));
-    final expected = encodeLibrary(next);
     // Removing works cannot earn a new reward. Do not interrupt the undo
     // window with a reward dialog for an unrelated, previously saved work.
     final previousIds = previous.map((entry) => entry.id).toSet();
@@ -751,6 +787,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           ..addAll(next);
       });
       if (undoMessage != null) {
+        final expected = encodeLibrary(next);
+        final remaining = next.map((entry) => entry.id).toSet();
         unawaited(miauHaptic(view.prefs));
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -764,7 +802,15 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                     encodeLibrary(items) != expected) {
                   return;
                 }
-                await commitCollectionChange(previous, evaluateRewards: false);
+                await commitCollectionChange([
+                  for (final entry in previous)
+                    if (remaining.contains(entry.id))
+                      entry
+                    else
+                      MediaEntry.fromJson(
+                        entry.toJson()..remove(incarnationIdKey),
+                      ),
+                ], evaluateRewards: false);
               },
             ),
           );
@@ -785,12 +831,17 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
 
   Future<bool> saveSteamLibrary(
     List<MediaEntry> next, {
+    bool assignIncarnations = true,
     bool replaceLocalMedia = false,
   }) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
     try {
-      final ok = await writeLibrary(next, replaceLocalMedia: replaceLocalMedia);
+      final ok = await writeLibrary(
+        next,
+        assignIncarnations: assignIncarnations,
+        replaceLocalMedia: replaceLocalMedia,
+      );
       if (ok && mounted) {
         rebuild(() {
           items.clear();

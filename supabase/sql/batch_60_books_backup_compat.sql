@@ -140,6 +140,9 @@ begin
      or coalesce(octet_length(snapshot::text), 0) > 10485760 then
     raise exception 'Malformed Miauboxd backup' using errcode = '22023';
   end if;
+  -- Split complete entries, including optional incarnation_id. Old clients
+  -- can omit it. Never recover identity from another snapshot or from an ID
+  -- or fingerprint shared by two instances of the same catalog work.
   select * into strict parts from miauboxd_private.split_backup_documents(snapshot);
 
   if expected_revision is null then

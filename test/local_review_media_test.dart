@@ -282,6 +282,58 @@ void main() {
     },
   );
 
+  test('same-id incarnation replacement retires private media', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final first = work()..ensureIncarnationId();
+    expect(await store.save([first]), isTrue);
+    final before = await store.readLocalReviewMedia(
+      first,
+      0,
+      'offline',
+      () => true,
+    );
+    expect(
+      await store.saveEntry(
+        first,
+        previous: first,
+        media: LocalReviewMediaChange(
+          owner: 'offline',
+          episode: 0,
+          expectedToken: null,
+          action: LocalReviewMediaAction.replace,
+          draft: gif,
+          current: () => true,
+          expectedIncarnation: before.incarnation,
+          expectedReviewHash: before.reviewHash,
+        ),
+      ),
+      isTrue,
+    );
+    final replacement = work()..ensureIncarnationId();
+    expect(replacement.incarnationId, isNot(first.incarnationId));
+    expect(await store.save([replacement]), isTrue);
+    await expectLater(
+      store.readLocalReviewMedia(first, 0, 'offline', () => true),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      (await store.readLocalReviewMedia(
+        replacement,
+        0,
+        'offline',
+        () => true,
+      )).media,
+      isNull,
+    );
+    expect(await store.db.query('local_review_media'), hasLength(1));
+  });
+
   testWidgets('account revision removes attachment preview and action', (
     tester,
   ) async {
