@@ -256,6 +256,8 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
               );
               if (!confirmed ||
                   !mounted ||
+                  !_foreground ||
+                  !_routeCurrent ||
                   !_ownerCurrent ||
                   widget.workIdentity != identity ||
                   widget.request != request) {
@@ -267,6 +269,8 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                 confirmed: true,
               );
               if (mounted &&
+                  _foreground &&
+                  _routeCurrent &&
                   _ownerCurrent &&
                   widget.workIdentity == identity &&
                   widget.request == request &&

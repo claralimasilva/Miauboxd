@@ -113,6 +113,67 @@ void main() {
     owner.dispose();
   });
 
+  for (final covered in [false, true]) {
+    testWidgets('confirmação antiga não abre Miauyomi (covered=$covered)', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final owner = ValueNotifier<int>(0);
+      final nested = GlobalKey<NavigatorState>();
+      final launches = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == miauyomiPresenceMethod) return 'unique';
+        launches.add(call);
+        return 'dispatched';
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Navigator(
+            key: nested,
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                body: MiauyomiHandoffButton(
+                  request: title,
+                  workIdentity: 'saved',
+                  channel: channel,
+                  accountRevision: owner,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(miauyomiOpenButtonLabel));
+      await tester.pumpAndSettle();
+      final confirm = find.widgetWithText(FilledButton, 'Abrir');
+      expect(confirm, findsOneWidget);
+      if (covered) {
+        // The confirmation belongs to the root navigator. Cover its originating
+        // details route in the nested navigator before accepting it.
+        unawaited(
+          nested.currentState!.push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('Outra tela')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      } else {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+      }
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(launches, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      owner.dispose();
+    });
+  }
+
   test('sem rota nativa não simula busca', () async {
     expect(await launchMiauyomi(channel, title, confirmed: true), isFalse);
   });
