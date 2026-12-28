@@ -36,7 +36,10 @@ typedef SaveOwnReview = Future<bool> Function(
 );
 
 typedef SaveLocalReviewEvaluation = Future<bool> Function(
-  BuildContext context, String text, bool isPrivate, double? rating,
+  BuildContext context,
+  String text,
+  bool isPrivate,
+  double? rating,
   LocalReviewMediaChange media,
 );
 
@@ -341,7 +344,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   SocialAttachmentDraft? _localDraft;
   bool _localDirty = false;
   late bool _localReady = !_localSupported;
-  bool get _localSupported => widget.localMediaScope != null && widget.onSaveLocalMedia != null;
+  bool get _localSupported =>
+      widget.localMediaScope != null && widget.onSaveLocalMedia != null;
   int? _draftAccountRevision;
   int? _draftPermissionRevision;
 
@@ -384,7 +388,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       _lastSavedBody != _ownReview.text.trim() ||
       _lastSavedPrivacy != _privateReview ||
       _lastSavedRating != _rating ||
-      _draftMedia != null || _localDirty;
+      _draftMedia != null ||
+      _localDirty;
   bool get _validReviewDraft =>
       _ownReview.text.trim().isNotEmpty ||
       (widget.onSaveEvaluation != null && _draftMedia == null);
@@ -403,16 +408,22 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _localReady = true;
       });
     } catch (_) {
-      if (mounted) setState(() {
-        _localReady = false;
-        _reviewFeedback = 'Não foi possível acessar o anexo local. Reabra a resenha.';
-      });
+      if (mounted)
+        setState(() {
+          _localReady = false;
+          _reviewFeedback =
+              'Não foi possível acessar o anexo local. Reabra a resenha.';
+        });
     }
   }
 
   Future<void> _recoverLocalMedia() async {
     final scope = widget.localMediaScope;
-    if (scope == null || !scope.current() || scope.retired == null || scope.recover == null) return;
+    if (scope == null ||
+        !scope.current() ||
+        scope.retired == null ||
+        scope.recover == null)
+      return;
     try {
       final rows = await scope.retired!();
       if (!mounted || !scope.current()) return;
@@ -422,23 +433,27 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           revision: MiauCloud.localAccountRevision,
           current: scope.current,
           builder: () => AlertDialog(
-          title: const Text('Anexos privados desvinculados'),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (rows.isEmpty) const Text('Nenhum anexo local para recuperar.'),
-              for (final (index, row) in rows.indexed)
-                ListTile(
-                  title: Text('Anexo ${index + 1} · ${row.mime}'),
-                  subtitle: Text('${(row.bytes / 1024).ceil()} KiB'),
-                  onTap: () => Navigator.pop(context, row.token),
-                ),
+            title: const Text('Anexos privados desvinculados'),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (rows.isEmpty)
+                  const Text('Nenhum anexo local para recuperar.'),
+                for (final (index, row) in rows.indexed)
+                  ListTile(
+                    title: Text('Anexo ${index + 1} · ${row.mime}'),
+                    subtitle: Text('${(row.bytes / 1024).ceil()} KiB'),
+                    onTap: () => Navigator.pop(context, row.token),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
+              ),
             ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          ],
           ),
         ),
       );
@@ -451,28 +466,43 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           revision: MiauCloud.localAccountRevision,
           current: scope.current,
           builder: () => AlertDialog(
-          title: const Text('Usar este anexo só neste aparelho?'),
-          scrollable: true,
-          content: SocialMediaImage(draft: draft, preview: true),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Usar anexo local')),
-          ],
+            title: const Text('Usar este anexo só neste aparelho?'),
+            scrollable: true,
+            content: SocialMediaImage(draft: draft, preview: true),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Usar anexo local'),
+              ),
+            ],
           ),
         ),
       );
       if (confirmed == true && mounted && scope.current()) {
-        setState(() { _localDraft = draft; _localDirty = true; });
+        setState(() {
+          _localDraft = draft;
+          _localDirty = true;
+        });
       }
     } catch (_) {
-      if (mounted) setState(() => _reviewFeedback = 'Não foi possível recuperar o anexo local.');
+      if (mounted)
+        setState(
+          () => _reviewFeedback = 'Não foi possível recuperar o anexo local.',
+        );
     }
   }
 
   LocalReviewMediaChange? _localChange({bool remove = false}) {
     final scope = widget.localMediaScope;
-    if (!_localSupported || !_localReady || scope == null ||
-        (_localMedia == null && !_localDirty)) return null;
+    if (!_localSupported ||
+        !_localReady ||
+        scope == null ||
+        (_localMedia == null && !_localDirty))
+      return null;
     final snapshot = _localSnapshot!;
     return LocalReviewMediaChange(
       owner: scope.owner,
@@ -509,21 +539,31 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   Future<bool> _confirmKeepLocal(bool nextPrivate) async {
     if (nextPrivate || _localDraft == null) return true;
     return await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Manter anexo apenas neste aparelho?'),
-        content: const Text('Só o texto da resenha ficará público. Sua imagem ou GIF privado não será enviado.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Manter anexo local')),
-        ],
-      ),
-    ) ?? false;
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Manter anexo apenas neste aparelho?'),
+            content: const Text(
+              'Só o texto da resenha ficará público. Sua imagem ou GIF privado não será enviado.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Manter anexo local'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   Future<void> _saveOwnReview() async {
     final save = widget.onSaveReview;
-    if (save == null || !_localReady ||
+    if (save == null ||
+        !_localReady ||
         _savingReview ||
         !_reviewChanged ||
         !_validReviewDraft) {
@@ -556,7 +596,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       final saveEvaluation = widget.onSaveEvaluation;
       final localChange = _localChange();
       final saved = localChange != null
-          ? await widget.onSaveLocalMedia!(context, body, _privateReview, _rating, localChange)
+          ? await widget.onSaveLocalMedia!(
+              context,
+              body,
+              _privateReview,
+              _rating,
+              localChange,
+            )
           : saveEvaluation != null && _rating != null
           ? await saveEvaluation(context, body, _privateReview, _rating!)
           : await save(context, body, _privateReview);
@@ -570,7 +616,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         return;
       }
       if (!mounted) return;
-      if (localChange != null) await _readLocalMedia(_savedReviewSnapshot(body));
+      if (localChange != null)
+        await _readLocalMedia(_savedReviewSnapshot(body));
       if (!mounted) return;
       widget.cache.clear();
       _lastSavedBody = body;
@@ -701,17 +748,24 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       final saveEvaluation = widget.onSaveEvaluation;
       final localChange = _localChange(remove: true);
       deleted = localChange != null
-          ? await widget.onSaveLocalMedia!(context, '', _privateReview, _rating, localChange)
+          ? await widget.onSaveLocalMedia!(
+              context,
+              '',
+              _privateReview,
+              _rating,
+              localChange,
+            )
           : saveEvaluation != null && _rating != null
           ? await saveEvaluation(context, '', _privateReview, _rating!)
           : await save(context, '', _privateReview);
       if (!mounted) return;
       if (deleted) {
-        if (_localMedia != null && mounted) setState(() {
-          _localMedia = null;
-          _localDraft = null;
-          _localDirty = false;
-        });
+        if (_localMedia != null && mounted)
+          setState(() {
+            _localMedia = null;
+            _localDraft = null;
+            _localDirty = false;
+          });
         widget.cache.clear();
         if (!_privateReview && _user != null) await _load(flush: true);
       }
@@ -788,7 +842,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 
   Widget _saveReviewButton() => FilledButton(
     onPressed:
-        _savingReview || !_localReady ||
+        _savingReview ||
+            !_localReady ||
             !_reviewChanged ||
             (_draftMedia != null && (_privateReview || _busy)) ||
             !_validReviewDraft
@@ -899,20 +954,26 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         nextPrivate: value,
                         legacyText: _previousReview,
                       ) &&
-                      mounted && await _confirmKeepLocal(value) && mounted) {
+                      mounted &&
+                      await _confirmKeepLocal(value) &&
+                      mounted) {
                     setState(() => _privateReview = value);
                   }
                 },
         ),
         const SizedBox(width: 6),
-        if (_localSupported && _localReady &&
+        if (_localSupported &&
+            _localReady &&
             widget.localMediaScope?.current() == true &&
             (_privateReview || _localDraft != null))
           SocialMediaClip(
             value: _localDraft,
             enabled: !_savingReview,
             onChanged: (value) {
-              if (!mounted || _savingReview || widget.localMediaScope?.current() != true) return;
+              if (!mounted ||
+                  _savingReview ||
+                  widget.localMediaScope?.current() != true)
+                return;
               setState(() {
                 _localDraft = value;
                 _localDirty = true;
@@ -946,10 +1007,17 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     if (!widget.allowReviewAttachments && !_localSupported)
       const Text('Salve a ficha do episódio antes de anexar arquivos.'),
     if (_privateReview && !_localSupported)
-      const Text('Anexo privado indisponível nesta ficha ou neste dispositivo.'),
-    if (_privateReview && _localSupported && _localReady && widget.localMediaScope?.retired != null)
-      TextButton(onPressed: _savingReview ? null : _recoverLocalMedia,
-        child: const Text('Recuperar anexo local desvinculado')),
+      const Text(
+        'Anexo privado indisponível nesta ficha ou neste dispositivo.',
+      ),
+    if (_privateReview &&
+        _localSupported &&
+        _localReady &&
+        widget.localMediaScope?.retired != null)
+      TextButton(
+        onPressed: _savingReview ? null : _recoverLocalMedia,
+        child: const Text('Recuperar anexo local desvinculado'),
+      ),
     if (_reviewFeedback != null) Text(_reviewFeedback!),
   ];
 
@@ -1263,61 +1331,66 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       else if (_error != null && _user != null)
                         const Text('Nota geral indisponível'),
                       const SizedBox(height: 8),
-                      Text('Resenhas', style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        'Resenhas',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                     ],
                   ),
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                          onRefresh: _refreshReviews,
-                          child: SingleChildScrollView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            controller: _commentScroll,
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (_busy && !_hasData)
-                                  const LinearProgressIndicator(),
-                                if (_error != null) ...[
-                                  Text(_error!),
-                                  TextButton(
-                                    onPressed: _busy ? null : () => _load(),
-                                    child: const Text('Tentar novamente'),
-                                  ),
-                                ],
-                                if (_hasData && _rows.isEmpty && !_busy)
-                                  const Text('Ainda não há resenhas.'),
-                                for (final review in _rows)
-                                  if (_user != null)
-                                    _ReviewTile(
-                                      key: ValueKey(review.id),
-                                      review: review,
-                                      user: _user!,
-                                      verified: !_busy,
-                                      service: _posts,
-                                      actions: _reviewActions,
-                                      interaction: _interactions[review.id],
-                                      media: _media,
-                                      attachment: _attachments[review.id],
-                                      target: _reviewTarget(review.author),
-                                      onAttachmentRemoved: () {
-                                        if (mounted) {
-                                          setState(() => _attachments.remove(review.id));
-                                        }
-                                      },
-                                    ),
-                                if (_more)
-                                  TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _load(append: true),
-                                    child: const Text('Carregar mais'),
-                                  ),
-                              ],
+                    onRefresh: _refreshReviews,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      controller: _commentScroll,
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_busy && !_hasData)
+                            const LinearProgressIndicator(),
+                          if (_error != null) ...[
+                            Text(_error!),
+                            TextButton(
+                              onPressed: _busy ? null : () => _load(),
+                              child: const Text('Tentar novamente'),
                             ),
-                          ),
-                        ),
+                          ],
+                          if (_hasData && _rows.isEmpty && !_busy)
+                            const Text('Ainda não há resenhas.'),
+                          for (final review in _rows)
+                            if (_user != null)
+                              _ReviewTile(
+                                key: ValueKey(review.id),
+                                review: review,
+                                user: _user!,
+                                verified: !_busy,
+                                service: _posts,
+                                actions: _reviewActions,
+                                interaction: _interactions[review.id],
+                                media: _media,
+                                attachment: _attachments[review.id],
+                                target: _reviewTarget(review.author),
+                                onAttachmentRemoved: () {
+                                  if (mounted) {
+                                    setState(
+                                      () => _attachments.remove(review.id),
+                                    );
+                                  }
+                                },
+                              ),
+                          if (_more)
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _load(append: true),
+                              child: const Text('Carregar mais'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1583,8 +1656,12 @@ class ReviewVisibilityButton extends StatelessWidget {
 
 /// Keep account-bound content off screen after the account revision changes.
 class LocalReviewAccountGuard extends StatelessWidget {
-  const LocalReviewAccountGuard({super.key, required this.revision,
-    required this.current, required this.builder});
+  const LocalReviewAccountGuard({
+    super.key,
+    required this.revision,
+    required this.current,
+    required this.builder,
+  });
   final ValueListenable<int> revision;
   final bool Function() current;
   final Widget Function() builder;
@@ -1597,8 +1674,10 @@ class LocalReviewAccountGuard extends StatelessWidget {
         : AlertDialog(
             content: const Text('Conta alterada. Reabra a resenha.'),
             actions: [
-              TextButton(onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Fechar')),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Fechar'),
+              ),
             ],
           ),
   );

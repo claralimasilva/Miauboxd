@@ -327,7 +327,8 @@ class SocialNotifications {
       final digest = row['digest'] is Map
           ? WeeklyDigestNotice.fromJson(row['digest'] as Map)
           : null;
-      final visibleUnread = digest?.seen == false ||
+      final visibleUnread =
+          digest?.seen == false ||
           (row['unread'] == true && await unread(user));
       return SocialInboxStatus(
         socialEnabled: row['social_enabled'] == true,
@@ -436,15 +437,18 @@ class SocialNotifications {
     if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Notificações inválidas.');
     }
-    return rows.map((row) => SocialNotice.fromJson(row as Map))
-        .where((notice) => notice.post == null).toList();
+    return rows
+        .map((row) => SocialNotice.fromJson(row as Map))
+        .where((notice) => notice.post == null)
+        .toList();
   }
 
   /// Check a bounded pushed notice or coalesced five-minute like bucket
   /// against the current visible, non-publication inbox before navigation.
   Future<bool> visiblePushEvent(String user, String event) async {
-    final notice = RegExp(r'^notice:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$')
-        .firstMatch(event);
+    final notice = RegExp(
+      r'^notice:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$',
+    ).firstMatch(event);
     final like = RegExp(r'^like:([0-9]{1,9})$').firstMatch(event);
     if (notice == null && like == null) return false;
     final filter = <String, String>{
@@ -462,7 +466,8 @@ class SocialNotifications {
       );
       final end = start.add(const Duration(minutes: 5));
       filter['kind'] = 'eq.3';
-      filter['and'] = '(created_at.gte.${start.toIso8601String()},created_at.lt.${end.toIso8601String()})';
+      filter['and'] =
+          '(created_at.gte.${start.toIso8601String()},created_at.lt.${end.toIso8601String()})';
     }
     final rows = await _request(table, user, query: filter);
     return rows is List && rows.length == 1;

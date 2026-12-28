@@ -178,7 +178,12 @@ class EntryDialog extends StatefulWidget {
   final ValueChanged<LocalReadingAttachment>? onNewFanficAttachment;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
-  final Future<bool> Function(MediaEntry previous, MediaEntry next, LocalReviewMediaChange media)? onSavePosterMedia;
+  final Future<bool> Function(
+    MediaEntry previous,
+    MediaEntry next,
+    LocalReviewMediaChange media,
+  )?
+  onSavePosterMedia;
   final LocalReviewMediaScope? localMediaScope;
   final Future<void> Function(MediaEntry previous, MediaEntry next)?
   onManualStatusSaved;
@@ -724,7 +729,10 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Future<bool> _savePosterChange(MediaEntry next, {LocalReviewMediaChange? media}) async {
+  Future<bool> _savePosterChange(
+    MediaEntry next, {
+    LocalReviewMediaChange? media,
+  }) async {
     final previous = currentEntry;
     final save = widget.onSavePosterAction;
     if (previous == null || save == null || _adding) return false;
@@ -732,7 +740,8 @@ class _EntryDialogState extends State<EntryDialog> {
     try {
       final saved = media == null
           ? await save(previous, next)
-          : await (widget.onSavePosterMedia?.call(previous, next, media) ?? Future.value(false));
+          : await (widget.onSavePosterMedia?.call(previous, next, media) ??
+                Future.value(false));
       if (!mounted) return false;
       if (!saved) {
         _showFeedback('Não foi possível salvar a alteração.', error: true);
@@ -768,15 +777,21 @@ class _EntryDialogState extends State<EntryDialog> {
         onSyncReview: widget.onMissingCommunityWork,
         onSaveReview: _saveOwnReview,
         localMediaScope: widget.localMediaScope,
-        onSaveLocalMedia: widget.onSavePosterMedia == null ? null :
-          (dialogContext, text, isPrivate, nextRating, media) async {
-            if (!mounted) return false;
-            final previousRating = rating;
-            if (nextRating != null) setState(() => rating = nextRating);
-            final saved = await _saveOwnReview(dialogContext, text, isPrivate, media: media);
-            if (!saved && mounted) setState(() => rating = previousRating);
-            return saved;
-          },
+        onSaveLocalMedia: widget.onSavePosterMedia == null
+            ? null
+            : (dialogContext, text, isPrivate, nextRating, media) async {
+                if (!mounted) return false;
+                final previousRating = rating;
+                if (nextRating != null) setState(() => rating = nextRating);
+                final saved = await _saveOwnReview(
+                  dialogContext,
+                  text,
+                  isPrivate,
+                  media: media,
+                );
+                if (!saved && mounted) setState(() => rating = previousRating);
+                return saved;
+              },
         onSaveEvaluation: (dialogContext, text, isPrivate, nextRating) async {
           if (!mounted) return false;
           final previousRating = rating;

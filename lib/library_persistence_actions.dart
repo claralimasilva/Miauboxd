@@ -507,7 +507,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     bool replaceLocalMedia = false,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
-    final ok = await repository.save(next, replaceLocalMedia: replaceLocalMedia);
+    final ok = await repository.save(
+      next,
+      replaceLocalMedia: replaceLocalMedia,
+    );
     if (ok) {
       try {
         await SocialLocalVersion.record(view.prefs, next);
@@ -550,7 +553,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     return ok;
   }
 
-  Future<bool> writeEntry(int index, MediaEntry next, {LocalReviewMediaChange? media}) async {
+  Future<bool> writeEntry(
+    int index,
+    MediaEntry next, {
+    LocalReviewMediaChange? media,
+  }) async {
     if (index < 0 || index >= items.length || items[index].id != next.id) {
       return false;
     }
@@ -776,7 +783,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<bool> saveSteamLibrary(List<MediaEntry> next, {bool replaceLocalMedia = false}) async {
+  Future<bool> saveSteamLibrary(
+    List<MediaEntry> next, {
+    bool replaceLocalMedia = false,
+  }) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
     try {

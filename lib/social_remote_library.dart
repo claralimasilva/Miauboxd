@@ -828,7 +828,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
-          if (row.eventType != 'post' && !_events.any((e) => e.feedKey == row.feedKey)) {
+          if (row.eventType != 'post' &&
+              !_events.any((e) => e.feedKey == row.feedKey)) {
             _events.add(row);
           }
         }

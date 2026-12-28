@@ -359,7 +359,9 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
           ? await storage.read(key: 'tmdb') ?? ''
           : '';
       return await loadEpisodes(
-        Catalog(client), widget.entry, tmdb: key,
+        Catalog(client),
+        widget.entry,
+        tmdb: key,
       ).timeout(const Duration(seconds: 25));
     } finally {
       client.close();
@@ -391,8 +393,10 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
               );
             }
             final rows = snapshot.data ?? const <EpisodeRow>[];
-            final confirmed = rows.where((row) =>
-                row.hasChapterIdentity && row.season > 0 && row.number > 0);
+            final confirmed = rows.where(
+              (row) =>
+                  row.hasChapterIdentity && row.season > 0 && row.number > 0,
+            );
             final groups = <int, List<EpisodeRow>>{};
             for (final row in confirmed) {
               (groups[row.season] ??= []).add(row);
@@ -439,7 +443,8 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
                             spacing: 4,
                             runSpacing: 4,
                             children: [
-                              for (final row in group) _ratingCell(context, row),
+                              for (final row in group)
+                                _ratingCell(context, row),
                             ],
                           ),
                         ],
@@ -458,9 +463,12 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
     final rating = row.externalRating;
     final colors = Theme.of(context).colorScheme;
     final background = episodeRatingColor(colors, rating);
-    final foreground = ThemeData.estimateBrightnessForColor(background) ==
-            Brightness.dark ? Colors.white : Colors.black;
-    final label = 'Temporada ${row.season}, episódio ${row.number}: '
+    final foreground =
+        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    final label =
+        'Temporada ${row.season}, episódio ${row.number}: '
         '${rating?.description ?? 'Sem nota'}';
     void showRating() {
       showDialog<void>(
@@ -477,6 +485,7 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
         ),
       );
     }
+
     return Semantics(
       button: true,
       label: label,
@@ -500,7 +509,10 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
                   Text('E${row.number}', style: TextStyle(color: foreground)),
                   Text(
                     rating?.score == null ? '—' : rating!.shortLabel,
-                    style: TextStyle(color: foreground, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: foreground,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ],
               ),
@@ -700,22 +712,25 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           backgroundClient?.close();
         }
         if (generation != ApiCacheClient.episodeGeneration) return null;
-        final merged = checked(EpisodeInfo(
-          info?.label ??
-              (entry.kind == MediaKind.anime
-                  ? 'Episódio $number'
-                  : 'T${row.season} · E${row.number}'),
-          preferredTitle(
-            cleanEpisodeTitle(info?.title),
-            cleanEpisodeTitle(row.title),
+        final merged = checked(
+          EpisodeInfo(
+            info?.label ??
+                (entry.kind == MediaKind.anime
+                    ? 'Episódio $number'
+                    : 'T${row.season} · E${row.number}'),
+            preferredTitle(
+              cleanEpisodeTitle(info?.title),
+              cleanEpisodeTitle(row.title),
+            ),
+            preferredTitle(info?.synopsis, row.synopsis),
+            minutes: info?.minutes ?? row.minutes,
+            image: preferredTitle(info?.image, row.image),
+            synopsisSource: info?.synopsisSource ?? '',
+            externalRating: info?.externalRating,
           ),
-          preferredTitle(info?.synopsis, row.synopsis),
-          minutes: info?.minutes ?? row.minutes,
-          image: preferredTitle(info?.image, row.image),
-          synopsisSource: info?.synopsisSource ?? '',
-          externalRating: info?.externalRating,
-        ));
-        final mismatchedLabel = confirmedRow != null &&
+        );
+        final mismatchedLabel =
+            confirmedRow != null &&
             supportsEpisodeRatingHeatmap(entry) &&
             (!confirmedRow.hasChapterIdentity ||
                 merged.label != 'T${row.season} · E${row.number}');

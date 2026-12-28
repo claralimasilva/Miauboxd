@@ -126,7 +126,9 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
           try {
             final rows = await load(widget.user, focus, people);
             if (_available && revision == SocialConnections.revision) {
-              setState(() => _contributions = rows.where((row) => row.review).toList());
+              setState(
+                () => _contributions = rows.where((row) => row.review).toList(),
+              );
             }
           } catch (_) {
             // Progress remains usable when a contribution lookup fails.
@@ -173,10 +175,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       },
       itemBuilder: (_) => [
         for (final item in choices)
-          PopupMenuItem(
-            value: item,
-            child: const Text('Abrir resenha'),
-          ),
+          PopupMenuItem(value: item, child: const Text('Abrir resenha')),
       ],
     );
   }

@@ -187,8 +187,17 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
         onMissingCommunityWork: syncCommunityWork,
         reviewAttachmentsEnabled: true,
         localMediaScope: localReviewMediaScope(),
-        onLocalMediaReaction: (number, rating, review, emotion, privateReview, media) =>
-            saveEpisodeReaction(item.id, number, rating, review, emotion, privateReview, media: media),
+        onLocalMediaReaction:
+            (number, rating, review, emotion, privateReview, media) =>
+                saveEpisodeReaction(
+                  item.id,
+                  number,
+                  rating,
+                  review,
+                  emotion,
+                  privateReview,
+                  media: media,
+                ),
         readCurrent: () => readEpisodeEntry(item.id),
         restoreSnapshot: restoreEpisodeEntry,
         onOpenDetails: () => manageEpisodes(item),

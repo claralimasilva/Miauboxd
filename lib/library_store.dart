@@ -126,7 +126,10 @@ class LibraryStore {
   }
 
   /// Capture mutable entries before queuing. Only changed rows are written.
-  Future<bool> save(List<MediaEntry> entries, {bool replaceLocalMedia = false}) async {
+  Future<bool> save(
+    List<MediaEntry> entries, {
+    bool replaceLocalMedia = false,
+  }) async {
     final rows = [for (var i = 0; i < entries.length; i++) _row(entries[i], i)];
     final next = {
       for (final row in rows)
@@ -171,7 +174,9 @@ class LibraryStore {
           for (final row in rows) {
             final id = row['id'] as String;
             if (_saved[id] != null && _saved[id]!.payload != row['payload']) {
-              final entry = MediaEntry.fromJson(jsonDecode(row['payload'] as String) as Map<String, dynamic>);
+              final entry = MediaEntry.fromJson(
+                jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+              );
               await LocalReviewMediaTable.invalidateChanged(txn, entry);
               await LocalReviewMediaTable.retireEditorSnapshot(txn, id);
             }
@@ -191,7 +196,10 @@ class LibraryStore {
   }
 
   /// Update a known existing entry without encoding unrelated works.
-  Future<bool> saveEntry(MediaEntry entry, {LocalReviewMediaChange? media}) async {
+  Future<bool> saveEntry(
+    MediaEntry entry, {
+    LocalReviewMediaChange? media,
+  }) async {
     final id = entry.id;
     final payload = jsonEncode(entry.toJson());
     final kind = entry.kind.name;
@@ -203,7 +211,8 @@ class LibraryStore {
       if (old == null) throw StateError('Unknown library entry');
       if (old.payload == payload && media == null) return;
       await db.transaction((txn) async {
-        if (media != null && !media.current()) throw StateError('Conta alterada.');
+        if (media != null && !media.current())
+          throw StateError('Conta alterada.');
         final count = await txn.update(
           'library',
           {
@@ -223,15 +232,25 @@ class LibraryStore {
           oldPayload: old.payload,
         );
         await batch.commit(noResult: true);
-        final previous = MediaEntry.fromJson(jsonDecode(old.payload) as Map<String, dynamic>);
-        final next = MediaEntry.fromJson(jsonDecode(payload) as Map<String, dynamic>);
-        if (media != null) await LocalReviewMediaTable.apply(txn, previous, next, media);
-        await LocalReviewMediaTable.invalidateChanged(txn, next,
-          exceptEpisode: media?.episode, exceptOwner: media?.owner);
+        final previous = MediaEntry.fromJson(
+          jsonDecode(old.payload) as Map<String, dynamic>,
+        );
+        final next = MediaEntry.fromJson(
+          jsonDecode(payload) as Map<String, dynamic>,
+        );
+        if (media != null)
+          await LocalReviewMediaTable.apply(txn, previous, next, media);
+        await LocalReviewMediaTable.invalidateChanged(
+          txn,
+          next,
+          exceptEpisode: media?.episode,
+          exceptOwner: media?.owner,
+        );
         if (old.payload != payload) {
           await LocalReviewMediaTable.retireEditorSnapshot(txn, id);
         }
-        if (media != null && !media.current()) throw StateError('Conta alterada.');
+        if (media != null && !media.current())
+          throw StateError('Conta alterada.');
       });
       _saved[id] = (position: old.position, payload: payload);
       _revision++;
@@ -246,19 +265,25 @@ class LibraryStore {
   }
 
   Future<LocalReviewMediaSnapshot> readLocalReviewMedia(
-    MediaEntry entry, int episode, String owner, bool Function() current,
+    MediaEntry entry,
+    int episode,
+    String owner,
+    bool Function() current,
   ) {
     final task = _tail.then((_) async {
       if (!current()) throw StateError('Conta alterada.');
       if (!_loaded) await _readRows();
       final stored = _saved[entry.id];
       if (stored == null) throw StateError('Resenha indisponível.');
-      final actual = MediaEntry.fromJson(jsonDecode(stored.payload) as Map<String, dynamic>);
+      final actual = MediaEntry.fromJson(
+        jsonDecode(stored.payload) as Map<String, dynamic>,
+      );
       if (!LocalReviewMediaTable.matchesReview(actual, entry, episode)) {
         throw StateError('Resenha alterada.');
       }
-      final result = await db.transaction((txn) =>
-        LocalReviewMediaTable.snapshot(txn, actual, episode, owner));
+      final result = await db.transaction(
+        (txn) => LocalReviewMediaTable.snapshot(txn, actual, episode, owner),
+      );
       if (!current()) throw StateError('Conta alterada.');
       return result;
     });
@@ -267,7 +292,8 @@ class LibraryStore {
   }
 
   Future<List<({String token, String mime, int bytes})>> retiredLocalMedia(
-    String owner, bool Function() current,
+    String owner,
+    bool Function() current,
   ) {
     final task = _tail.then((_) async {
       if (!current()) throw StateError('Conta alterada.');
@@ -280,7 +306,9 @@ class LibraryStore {
   }
 
   Future<SocialAttachmentDraft?> recoverLocalMedia(
-    String owner, String token, bool Function() current,
+    String owner,
+    String token,
+    bool Function() current,
   ) {
     final task = _tail.then((_) async {
       if (!current()) throw StateError('Conta alterada.');

@@ -140,7 +140,8 @@ class EpisodeCache {
       synopsisSource: info.synopsis.isNotEmpty
           ? info.synopsisSource
           : old?.synopsisSource ?? '',
-      externalRating: info.externalRating ??
+      externalRating:
+          info.externalRating ??
           (old?.label == info.label ? old?.externalRating : null),
     );
     final payload = jsonEncode({
@@ -310,7 +311,8 @@ Future<EpisodeInfo?> fetchEpisode(
       cleanEpisodeTitle(row['name']),
       cleanText(row['summary']),
       minutes: row['runtime'] as int?,
-      externalRating: entry.id.startsWith('tvmaze:') &&
+      externalRating:
+          entry.id.startsWith('tvmaze:') &&
               (row['season'] is int && (row['season'] as int) > 0) &&
               (row['number'] is int && (row['number'] as int) > 0)
           ? EpisodeExternalRating.tvmaze(row)
@@ -403,7 +405,8 @@ Future<EpisodeInfo?> fetchEpisode(
         synopsis,
         minutes: minutes,
         image: image,
-        externalRating: entry.id.startsWith('tmdb:tv:') &&
+        externalRating:
+            entry.id.startsWith('tmdb:tv:') &&
                 row['season_number'] == index &&
                 row['episode_number'] == remaining
             ? EpisodeExternalRating.tmdb(row)
@@ -442,7 +445,9 @@ Future<EpisodeInfo?> fetchEpisode(
     // The existing IMDb mapping and exact season/episode label check above
     // confirm the fallback synopsis, but the rating remains TVmaze's.
     return EpisodeInfo(
-      alternate.label, alternate.title, alternate.synopsis,
+      alternate.label,
+      alternate.title,
+      alternate.synopsis,
       minutes: alternate.minutes,
       image: alternate.image,
       synopsisSource: alternate.synopsisSource,
@@ -815,8 +820,15 @@ Future<void> openEpisodeDetails(
   Future<bool> Function(String)? onMissingCommunityWork,
   bool reviewAttachmentsEnabled = false,
   LocalReviewMediaScope? localMediaScope,
-  Future<bool> Function(int episode, double rating, String review, String emotion,
-      bool privateReview, LocalReviewMediaChange media)? onLocalMediaReaction,
+  Future<bool> Function(
+    int episode,
+    double rating,
+    String review,
+    String emotion,
+    bool privateReview,
+    LocalReviewMediaChange media,
+  )?
+  onLocalMediaReaction,
   Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
@@ -911,7 +923,15 @@ class EpisodeDetailsCard extends StatefulWidget {
   final EpisodeUndoSession? undo;
   final bool reviewAttachmentsEnabled;
   final LocalReviewMediaScope? localMediaScope;
-  final Future<bool> Function(int, double, String, String, bool, LocalReviewMediaChange)? onLocalMediaReaction;
+  final Future<bool> Function(
+    int,
+    double,
+    String,
+    String,
+    bool,
+    LocalReviewMediaChange,
+  )?
+  onLocalMediaReaction;
   final Future<bool> Function(String)? onMissingCommunityWork;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
@@ -1120,18 +1140,29 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           : null,
       allowReviewAttachments: widget.reviewAttachmentsEnabled,
       localMediaScope: widget.localMediaScope,
-      onSaveLocalMedia: widget.onLocalMediaReaction == null ? null :
-        (_, text, isPrivate, _, media) async {
-          if (!mounted || busy || !watched || number != target) return false;
-          final previousText = review.text;
-          final previousPrivacy = privateReview;
-          setState(() { review.text = text; privateReview = isPrivate; _updateReactionDirty(); });
-          final saved = await saveReaction(media: media);
-          if (!saved && mounted && number == target) {
-            setState(() { review.text = previousText; privateReview = previousPrivacy; _updateReactionDirty(); });
-          }
-          return saved;
-        },      onSaveReview: (_, text, isPrivate) async {
+      onSaveLocalMedia: widget.onLocalMediaReaction == null
+          ? null
+          : (_, text, isPrivate, _, media) async {
+              if (!mounted || busy || !watched || number != target)
+                return false;
+              final previousText = review.text;
+              final previousPrivacy = privateReview;
+              setState(() {
+                review.text = text;
+                privateReview = isPrivate;
+                _updateReactionDirty();
+              });
+              final saved = await saveReaction(media: media);
+              if (!saved && mounted && number == target) {
+                setState(() {
+                  review.text = previousText;
+                  privateReview = previousPrivacy;
+                  _updateReactionDirty();
+                });
+              }
+              return saved;
+            },
+      onSaveReview: (_, text, isPrivate) async {
         if (!mounted || busy || !watched || number != target) return false;
         final previousText = review.text;
         final previousPrivacy = privateReview;
@@ -1169,7 +1200,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   );
 
   Future<bool> saveReaction({LocalReviewMediaChange? media}) async {
-    if ((!dirty && media == null) || !watched || widget.onReaction == null) return media == null;
+    if ((!dirty && media == null) || !watched || widget.onReaction == null)
+      return media == null;
     if (busy) return false;
     setState(() {
       busy = true;
@@ -1177,8 +1209,22 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     });
     try {
       final ok = media == null
-          ? await widget.onReaction!(number, rating, review.text.trim(), emotion, privateReview)
-          : await (widget.onLocalMediaReaction?.call(number, rating, review.text.trim(), emotion, privateReview, media) ?? Future.value(false));
+          ? await widget.onReaction!(
+              number,
+              rating,
+              review.text.trim(),
+              emotion,
+              privateReview,
+            )
+          : await (widget.onLocalMediaReaction?.call(
+                  number,
+                  rating,
+                  review.text.trim(),
+                  emotion,
+                  privateReview,
+                  media,
+                ) ??
+                Future.value(false));
       if (mounted) {
         setState(() {
           dirty = !ok;
@@ -1485,7 +1531,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             entry.id.startsWith('tvmaze:'))
                           if (episode?.externalRating != null ||
                               snapshot.connectionState == ConnectionState.done)
-                            EpisodeExternalRatingLine(rating: episode?.externalRating),
+                            EpisodeExternalRatingLine(
+                              rating: episode?.externalRating,
+                            ),
                         if (episode?.minutes != null)
                           Text('Duração: ${episode!.minutes} min'),
                         const SizedBox(height: 12),

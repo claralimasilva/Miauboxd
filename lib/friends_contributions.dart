@@ -88,8 +88,10 @@ class FriendsContributions {
       if (row is! Map) continue;
       final id = row['id'];
       final author = row['user_id'];
-      if (id is String && _uuid.hasMatch(id) &&
-          author is String && ids.contains(author)) {
+      if (id is String &&
+          _uuid.hasMatch(id) &&
+          author is String &&
+          ids.contains(author)) {
         found.putIfAbsent(author, () => (id: id, author: author, review: true));
       }
     }
@@ -103,7 +105,8 @@ class FriendsContributions {
     FriendsContribution target,
   ) async {
     final catalog = friendsWorkCatalogId(work);
-    if (catalog == null || !target.review ||
+    if (catalog == null ||
+        !target.review ||
         !_uuid.hasMatch(target.id) ||
         !_uuid.hasMatch(target.author)) {
       return;

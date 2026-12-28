@@ -802,8 +802,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       final notice = destination['notice'];
       if (notice is Map) {
         final event = notice['event'];
-        if (notice['owner'] != cloud.userId || event is! String ||
-            !await SocialNotifications(cloud).visiblePushEvent(cloud.userId!, event)) {
+        if (notice['owner'] != cloud.userId ||
+            event is! String ||
+            !await SocialNotifications(cloud)
+                .visiblePushEvent(cloud.userId!, event)) {
           return;
         }
         if (!mounted) return;
@@ -1059,12 +1061,16 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (store == null || isWebRuntime) return null;
     final owner = view.prefs.getString(cloudLocalOwnerKey) ?? 'offline';
     final revision = MiauCloud.localAccountRevision.value;
-    bool current() => mounted &&
+    bool current() =>
+        mounted &&
         revision == MiauCloud.localAccountRevision.value &&
         owner == (view.prefs.getString(cloudLocalOwnerKey) ?? 'offline') &&
         (route?.call() ?? true);
-    return LocalReviewMediaScope(owner, current,
-      (entry, episode) => store.readLocalReviewMedia(entry, episode, owner, current),
+    return LocalReviewMediaScope(
+      owner,
+      current,
+      (entry, episode) =>
+          store.readLocalReviewMedia(entry, episode, owner, current),
       retired: () => store.retiredLocalMedia(owner, current),
       recover: (token) => store.recoverLocalMedia(owner, token, current),
     );
@@ -1587,20 +1593,41 @@ class _LibraryScreenState extends State<LibraryScreen>
         onManualStatusSaved: (previous, next) =>
             offerSavedBookStatusCleanup(previous, next, ownerAtOpen),
         onNewFanficAttachment: (file) => newFanficFile = file,
-        localMediaScope: localReviewMediaScope(route: () => routeOpen && ownerAtOpen == MiauCloud.localAccountRevision.value),
-        onSavePosterMedia: widget.store == null || isWebRuntime ? null : (previous, next, media) async {
-          if (!mounted || !routeOpen || savingProgress || !media.current() ||
-              ownerAtOpen != MiauCloud.localAccountRevision.value) return false;
-          final index = items.indexWhere((item) => item.id == previous.id);
-          if (index < 0 || encodeLibrary([items[index]]) != encodeLibrary([previous])) return false;
-          final saved = await persistOpenedEntry(index, next, media: media);
-          if (saved && mounted) {
-            savedEntry = items.where((item) => item.id == next.id).firstOrNull;
-            final current = savedEntry;
-            deletionSnapshot = current == null ? null : encodeLibrary([current]);
-          }
-          return saved;
-        },
+        localMediaScope: localReviewMediaScope(
+          route: () =>
+              routeOpen && ownerAtOpen == MiauCloud.localAccountRevision.value,
+        ),
+        onSavePosterMedia: widget.store == null || isWebRuntime
+            ? null
+            : (previous, next, media) async {
+                if (!mounted ||
+                    !routeOpen ||
+                    savingProgress ||
+                    !media.current() ||
+                    ownerAtOpen != MiauCloud.localAccountRevision.value)
+                  return false;
+                final index = items.indexWhere(
+                  (item) => item.id == previous.id,
+                );
+                if (index < 0 ||
+                    encodeLibrary([items[index]]) != encodeLibrary([previous]))
+                  return false;
+                final saved = await persistOpenedEntry(
+                  index,
+                  next,
+                  media: media,
+                );
+                if (saved && mounted) {
+                  savedEntry = items
+                      .where((item) => item.id == next.id)
+                      .firstOrNull;
+                  final current = savedEntry;
+                  deletionSnapshot = current == null
+                      ? null
+                      : encodeLibrary([current]);
+                }
+                return saved;
+              },
         onSavePosterAction: (previous, next) async {
           if (!mounted ||
               !routeOpen ||

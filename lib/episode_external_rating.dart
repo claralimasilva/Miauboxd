@@ -36,13 +36,12 @@ class EpisodeExternalRating {
   static EpisodeExternalRating? fromJson(Object? raw) {
     if (raw is! Map) return null;
     if (raw['source'] == 'TMDB') {
-      return tmdb({
-        'vote_average': raw['score'],
-        'vote_count': raw['votes'],
-      });
+      return tmdb({'vote_average': raw['score'], 'vote_count': raw['votes']});
     }
     if (raw['source'] == 'TVmaze (CC BY-SA)') {
-      return tvmaze({'rating': {'average': raw['score']}});
+      return tvmaze({
+        'rating': {'average': raw['score']},
+      });
     }
     return null;
   }
@@ -65,7 +64,11 @@ class EpisodeExternalRating {
 Color episodeRatingColor(ColorScheme colors, EpisodeExternalRating? rating) {
   final score = rating?.score;
   if (score == null) return colors.surfaceContainerHighest;
-  return Color.lerp(colors.errorContainer, colors.primaryContainer, score / 10)!;
+  return Color.lerp(
+    colors.errorContainer,
+    colors.primaryContainer,
+    score / 10,
+  )!;
 }
 
 class EpisodeExternalRatingLine extends StatelessWidget {

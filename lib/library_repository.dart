@@ -16,7 +16,10 @@ class LibraryRepository {
       snapshot ??
       decodeLibrary(prefs.getString(LibraryStore.legacyKey) ?? '[]');
 
-  Future<bool> save(List<MediaEntry> entries, {bool replaceLocalMedia = false}) =>
+  Future<bool> save(
+    List<MediaEntry> entries, {
+    bool replaceLocalMedia = false,
+  }) =>
       store?.save(entries, replaceLocalMedia: replaceLocalMedia) ??
       prefs.setString(LibraryStore.legacyKey, encodeLibrary(entries));
 

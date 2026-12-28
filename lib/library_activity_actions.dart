@@ -207,6 +207,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
       }
       return jsonEncode(data);
     }
+
     final snapshot = activitySnapshot(item);
     final startingIndex = items.indexWhere((entry) => entry.id == item.id);
     if (startingIndex < 0 ||
@@ -350,8 +351,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
               try {
                 if (await writeEntry(position, previous)) {
                   final undoPosition = exactPosition(afterCommit);
-                  if (undoPosition < 0 &&
-                      exactPosition(beforeCommit) < 0) {
+                  if (undoPosition < 0 && exactPosition(beforeCommit) < 0) {
                     return;
                   }
                   if (undoPosition >= 0) {
@@ -391,9 +391,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
         context,
         next,
         episode: number,
-        onSyncReview: (user) => sameAccount()
-            ? syncCommunityWork(user)
-            : Future.value(false),
+        onSyncReview: (user) =>
+            sameAccount() ? syncCommunityWork(user) : Future.value(false),
         onSaveReview: (_, text, isPrivate) async {
           if (!mounted || savingProgress) return false;
           final position = exactPosition(afterCommit);

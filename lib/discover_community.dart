@@ -229,7 +229,9 @@ class _DiscoverCommunityState extends State<DiscoverCommunity> {
         final target = append ? current! : (_pages[kind] = _Page());
         final known = {for (final event in target.events) event.feedKey};
         target.events.addAll(
-          page.events.where((event) => event.eventType != 'post' && known.add(event.feedKey)),
+          page.events.where(
+            (event) => event.eventType != 'post' && known.add(event.feedKey),
+          ),
         );
         target.next = page.next;
       });
@@ -577,9 +579,7 @@ class _CommunityCard extends StatelessWidget {
                 child: TextButton(
                   onPressed: onReview,
                   child: Text(
-                    spoiler
-                        ? 'Ler · possível spoiler'
-                        : 'Ler resenha',
+                    spoiler ? 'Ler · possível spoiler' : 'Ler resenha',
                   ),
                 ),
               ),
