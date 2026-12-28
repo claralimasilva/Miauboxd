@@ -13,11 +13,13 @@ class MiauyomiChapterRead extends ActivityRecord {
     required this.chapterKey,
     required String label,
     required DateTime recordedAt,
+    this.chapterNumber,
   }) : super(recordedAt, null, label);
 
   final String ownerId;
   final String linkId;
   final String chapterKey;
+  final double? chapterNumber;
 }
 
 /// In-memory display of chapter receipts for one confirmed work link.
@@ -90,6 +92,8 @@ class MiauyomiChapterHistory extends ChangeNotifier {
         !_chapterKey.hasMatch(read.chapterKey) ||
         read.label.trim().isEmpty ||
         read.label.runes.length > 160 ||
+        (read.chapterNumber != null &&
+            (!read.chapterNumber!.isFinite || read.chapterNumber! < 0)) ||
         _reads.containsKey(read.chapterKey)) {
       return;
     }
@@ -115,10 +119,31 @@ class MiauyomiChapterHistory extends ChangeNotifier {
   }
 }
 
+double? _chapterNumber(Object? value) {
+  if (value == null) return null;
+  if (value is! num || !value.isFinite || value < 0) {
+    throw const FormatException('Número de capítulo inválido.');
+  }
+  return value.toDouble();
+}
+
+/// Explicit receipt high-water mark, independent of manual book/page progress.
+class MiauyomiMonitorProgress {
+  const MiauyomiMonitorProgress(this.maxChapterNumber, this.latestChapterLabel);
+
+  final double? maxChapterNumber;
+  final String? latestChapterLabel;
+}
+
 class MiauyomiHistoryResult {
-  MiauyomiHistoryResult(this.history, this.truncated);
+  MiauyomiHistoryResult(
+    this.history,
+    this.truncated, [
+    this.progress = const MiauyomiMonitorProgress(null, null),
+  ]);
   final MiauyomiChapterHistory history;
   final bool truncated;
+  final MiauyomiMonitorProgress progress;
 
   static MiauyomiHistoryResult parse(
     Object? payload, {
@@ -170,8 +195,31 @@ class MiauyomiHistoryResult {
           chapterKey: key,
           label: label,
           recordedAt: date,
+          chapterNumber: _chapterNumber(item['chapter_number']),
         ),
       );
+    }
+    // The max comes from ALL accepted receipts, not the 100 visible rows.
+    // Older servers omit progress; never infer a number from a label.
+    final rawProgress = payload['progress'];
+    final latest = reads.isEmpty ? null : reads.first.label;
+    double? maximum;
+    if (rawProgress != null) {
+      if (rawProgress is! Map ||
+          !rawProgress.containsKey('max_chapter_number') ||
+          !rawProgress.containsKey('latest_chapter_label')) {
+        throw malformed;
+      }
+      final maxNumber = _chapterNumber(rawProgress['max_chapter_number']);
+      if (rawProgress['latest_chapter_label'] != latest ||
+          (reads.isEmpty && maxNumber != null) ||
+          reads.any((read) {
+            final number = read.chapterNumber;
+            return number != null && (maxNumber == null || number > maxNumber);
+          })) {
+        throw malformed;
+      }
+      maximum = maxNumber;
     }
     final history = MiauyomiChapterHistory(
       ownerId: ownerId,
@@ -181,7 +229,11 @@ class MiauyomiHistoryResult {
     for (final read in reads) {
       history.receive(read);
     }
-    return MiauyomiHistoryResult(history, payload['truncated'] as bool);
+    return MiauyomiHistoryResult(
+      history,
+      payload['truncated'] as bool,
+      MiauyomiMonitorProgress(maximum, latest),
+    );
   }
 }
 
@@ -293,6 +345,7 @@ class MiauyomiDiaryPage {
             chapterKey: key,
             label: label,
             recordedAt: at,
+            chapterNumber: _chapterNumber(row['chapter_number']),
           ),
         ),
       );

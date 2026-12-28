@@ -95,6 +95,60 @@ void main() {
     },
   );
 
+  test('numeric monitor progress is independent of labels and manual data', () {
+    final entry = work(incarnation);
+    final before = encodeLibrary([entry]);
+    final legacy = MiauyomiHistoryResult.parse(
+      response(),
+      ownerId: owner,
+      entry: entry,
+    );
+    addTearDown(legacy.history.dispose);
+    expect(legacy.progress.maxChapterNumber, isNull);
+    expect(legacy.progress.latestChapterLabel, 'Capítulo 12');
+    final withNumber = {
+      ...response(),
+      'chapters': [
+        {...chapter, 'chapter_number': 7.25},
+      ],
+      'progress': {
+        'max_chapter_number': 12.5,
+        'latest_chapter_label': chapter['chapter_label'],
+      },
+    };
+    final parsed = MiauyomiHistoryResult.parse(
+      withNumber,
+      ownerId: owner,
+      entry: entry,
+    );
+    addTearDown(parsed.history.dispose);
+    expect(parsed.progress.maxChapterNumber, 12.5);
+    expect(
+      parsed.history
+          .forWork([entry], activeOwner: owner, id: entry.id)
+          .single
+          .chapterNumber,
+      7.25,
+    );
+    expect(encodeLibrary([entry]), before);
+    for (final bad in [-1, double.nan, double.infinity, '12.5', 2]) {
+      expect(
+        () => MiauyomiHistoryResult.parse(
+          {
+            ...withNumber,
+            'progress': {
+              'max_chapter_number': bad,
+              'latest_chapter_label': chapter['chapter_label'],
+            },
+          },
+          ownerId: owner,
+          entry: entry,
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('monitor status requires an opaque, well-formed revision', () {
     final status = MiauyomiMonitoringStatus.parse({
       'state': 'disabled',

@@ -25,10 +25,18 @@ Os recibos antigos de seleção e os vínculos históricos são preservados no
 banco. O Miauboxd continua mostrando ao titular até 100 capítulos da mesma
 geração da ficha, deduplicados por chave, também após revogar ou vincular de
 novo. A data corresponde ao registro no servidor. Em outra geração, edição
-ou conta, a consulta de histórico exige a identidade correspondente. A ficha,
-o progresso manual, o leitor e o Diário geral usam seus fluxos existentes.
+ou conta, a consulta de histórico exige a identidade correspondente. O recibo aceita opcionalmente `p_chapter_number` (double precision finito,
+não negativo, podendo ser fracionário); valores desconhecidos ficam nulos.
+O primeiro recibo mantém data, rótulo e número em tentativas seguintes.
+O resumo da ficha mostra o maior número aceito na geração atual da obra e
+o último rótulo registrado, mesmo quando o maior número está fora dos 100
+recibos visíveis. O Diário continua apresentando somente recibos existentes.
+O endpoint `read_link_v1` retorna também `max_chapter_number` nulo ou numérico
+para o vínculo ativo, separado da contagem limitada de recibos.
+Não se deduz número pelo rótulo, nem se marcam lacunas como lidas.
+O progresso manual, o leitor e seu histórico continuam independentes.
 
-O painel Flutter usa `MiauCloud` e carrega apenas ao abrir a seção da ficha.
+O painel Flutter usa `MiauCloud` e carrega ao abrir a ficha da obra; expandir a seção ou atualizar permite uma nova consulta individual.
 As alterações exigem confirmação e o status vem do servidor. Tanto
 `MIAUYOMI_CHAPTER_HISTORY_ENABLED` quanto o gate do writer começam desativados.
 O workflow existente de writer testa o conjunto em PG17/PostgREST descartável.

@@ -136,7 +136,7 @@ def verify():
         assert code == 200 and isinstance(link,str), (code, link)
         return link
     def unaltered_chapters():
-        return sql('select row_to_json(r) from miauboxd_private.miauyomi_chapter_reads r order by link_id')
+        return sql('select row_to_json(r) from miauboxd_private.miauyomi_chapter_reads r order by link_id,chapter_key')
 
     def target(payload):
         return next(x for x in payload['library']['entries'] if x['id'] == TARGET)
@@ -232,20 +232,39 @@ def verify():
     assert generation() == original_generation
     link = confirm(token, work)
     chapter = {'p_link_id': link, 'p_chapter_key': 'b' * 64, 'p_chapter_label': 'Capítulo 1'}
-    assert call('POST', base.CHAPTER, yomi, chapter) == (200, True)
-    assert call('POST', base.CHAPTER, yomi, chapter) == (200, True)
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_chapter_number=12.5)) == (200, True)
+    immutable = unaltered_chapters()
+    assert json.loads(immutable)['chapter_number'] == 12.5
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_chapter_number=400,
+                                                  p_chapter_label='Changed')) == (200, True)
+    assert unaltered_chapters() == immutable
+    for invalid in (-1, 'NaN', 'Infinity', '-Infinity'):
+        assert call('POST', base.CHAPTER, yomi,
+                    dict(chapter, p_chapter_key='e' * 64, p_chapter_number=invalid))[0] == 400
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_chapter_key='c' * 64,
+                    p_chapter_label='Older chapter', p_chapter_number=7.25)) == (200, True)
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_chapter_key='d' * 64,
+                    p_chapter_label='Capítulo 999')) == (200, True)
     first_read = unaltered_chapters()
-    assert json.loads(first_read)['chapter_label'] == 'Capítulo 1'
     code, history = call('POST', history_route, boxd, history_request)
     assert code == 200 and history['link_id'] == link and not history['truncated']
-    assert len(history['chapters']) == 1 and history['chapters'][0]['chapter_key'] == 'b' * 64
-    assert history['chapters'][0]['chapter_label'] == 'Capítulo 1'
+    assert len(history['chapters']) == 3
+    rows = {r['chapter_key']: r for r in history['chapters']}
+    assert rows['b' * 64]['chapter_label'] == 'Capítulo 1'
+    assert rows['b' * 64]['chapter_number'] == 12.5
+    assert rows['c' * 64]['chapter_number'] == 7.25
+    assert rows['d' * 64]['chapter_number'] is None
+    assert history['progress'] == {'max_chapter_number': 12.5, 'latest_chapter_label': 'Capítulo 999'}
+    code, projection = receipt.read_link(yomi, link)
+    assert code == 200 and projection['max_chapter_number'] == 12.5
+    assert projection['linked_chapter_reads'] == 3
     code, diary = call('POST', diary_route, boxd, {})
-    assert code == 200 and diary['next_cursor'] is None and len(diary['chapters']) == 1
-    row = diary['chapters'][0]
+    assert code == 200 and diary['next_cursor'] is None and len(diary['chapters']) == 3
+    row = next(r for r in diary['chapters'] if r['chapter_key'] == 'b' * 64)
     assert row['record_id'] == TARGET and row['incarnation_id'] == INCARNATION
     assert row['chapter_key'] == 'b' * 64 and row['chapter_label'] == 'Capítulo 1'
-    assert set(row) == {'record_id','incarnation_id','edition_signature','link_id','chapter_key','chapter_label','recorded_at'}
+    assert row['chapter_number'] == 12.5
+    assert set(row) == {'record_id','incarnation_id','edition_signature','link_id','chapter_key','chapter_label','chapter_number','recorded_at'}
     base.denied(call('POST', diary_route, yomi, {}))
     assert call('POST', diary_route, other_boxd, {})[1]['chapters'] == []
     base.denied(call('POST', history_route, yomi, history_request))
@@ -475,6 +494,7 @@ def verify():
 
     # Existing retired receipts must not revive on the replacement.
     assert call('POST', diary_route, boxd, {})[1]['chapters'] == []
+    assert call('POST', history_route, boxd, history_payload(target(replacement))) == (200, None)
     # Exercise paging in the disposable DB only with a new confirmed link.
     assert monitor(target(replacement), True) == (200, 'pending')
     paging_work = '6' * 64
@@ -526,6 +546,19 @@ def verify():
     assert len({r['chapter_key'] for r in page1['chapters'] + page2['chapters']}) == 51
     assert page2['chapters'][0]['chapter_label'] == 'Capítulo 1'
     assert call('POST', diary_route, boxd, {'p_cursor':{'invalid':True}})[0] == 400
+
+    # The highest confirmed chapter can fall outside the 100 displayed rows.
+    sql("insert into miauboxd_private.miauyomi_chapter_reads "
+        "(user_id,link_id,chapter_key,chapter_label,chapter_number,recorded_at) select "
+        + literal(owner) + "," + literal(duplicate_link) +
+        ",lpad(to_hex(i),64,'0'),'Receipt '||i,"
+        "case when i=1001 then 250.5 else null end,"
+        "clock_timestamp()-case when i=1001 then interval '2 days' else interval '0' end "
+        "from generate_series(1001,1101) i")
+    code, history = call('POST', history_route, boxd, history_payload(target(replacement)))
+    assert code == 200 and history['truncated'] and len(history['chapters']) == 100
+    assert history['progress']['max_chapter_number'] == 250.5
+    assert all(r['chapter_number'] is None for r in history['chapters'])
 
     truncate = subprocess.run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-c',
         'truncate ' + BOOKS], capture_output=True,text=True,timeout=10)

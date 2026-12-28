@@ -101,7 +101,7 @@ Future<Object?> _callMonitor({
   }
 }
 
-/// Read only on explicit expansion, never from an app-wide scan.
+/// Read only for a work opened by its owner, never from an app-wide scan.
 Future<MiauyomiHistoryResult?> fetchMiauyomiHistory({
   required MediaEntry entry,
   required String ownerId,
@@ -168,12 +168,19 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
 class _MiauyomiChapterHistoryPanelState
     extends State<MiauyomiChapterHistoryPanel> {
   int _epoch = 0;
-  bool _open = false;
   bool _busy = false;
   bool _failed = false;
   MiauyomiMonitoringStatus? _monitoring;
   bool _conflict = false;
   MiauyomiHistoryResult? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
+  }
 
   @override
   void dispose() {
@@ -183,21 +190,12 @@ class _MiauyomiChapterHistoryPanelState
   }
 
   void _changed(bool open) {
-    _epoch++;
-    setState(() {
-      _open = open;
-      _result?.history.dispose();
-      _result = null;
-      _monitoring = null;
-      _failed = false;
-      _conflict = false;
-      _busy = false;
-    });
-    if (open) _refresh();
+    // Keep the last verified summary when the drawer is collapsed.
+    if (open && !_busy) _refresh();
   }
 
   Future<void> _refresh({bool? enabled, String? expectedRevision}) async {
-    if (_busy || !_open || !widget.current()) return;
+    if (_busy || !widget.current()) return;
     if (enabled != null && expectedRevision == null) return;
     final epoch = ++_epoch;
     bool current() => mounted && epoch == _epoch && widget.current();
@@ -301,9 +299,22 @@ class _MiauyomiChapterHistoryPanelState
           ) ??
           const <MiauyomiChapterRead>[];
       final monitoring = _monitoring?.state;
+      final progress = chapters.isEmpty ? null : result?.progress;
+      final maximum = progress?.maxChapterNumber;
+      final latest = progress?.latestChapterLabel;
+      final maximumLabel = maximum == null
+          ? 'Número não informado'
+          : 'Maior capítulo registrado: ${maximum.toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')}';
       return ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: const Text('Monitoramento pelo Miauyomi'),
+        subtitle: progress == null
+            ? null
+            : Text(
+                'Progresso no Miauyomi: $maximumLabel · Último: $latest',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
         onExpansionChanged: _changed,
         children: [
           if (_busy) const LinearProgressIndicator(),
@@ -345,6 +356,19 @@ class _MiauyomiChapterHistoryPanelState
           if (result != null && chapters.isEmpty)
             const ListTile(
               title: Text('Nenhum capítulo registrado nesta obra.'),
+            ),
+          if (progress != null)
+            ListTile(
+              title: const Text('Progresso no Miauyomi'),
+              subtitle: Text(
+                '$maximumLabel\nÚltimo registro: $latest\n'
+                'Apenas capítulos recebidos. Não altera o progresso manual.',
+              ),
+              trailing: IconButton(
+                tooltip: 'Atualizar monitoramento',
+                onPressed: _busy ? null : () => _refresh(),
+                icon: const Icon(Icons.refresh),
+              ),
             ),
           for (final chapter in chapters)
             ListTile(
