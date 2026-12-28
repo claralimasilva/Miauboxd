@@ -268,7 +268,8 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                 request,
                 confirmed: true,
               );
-              if (mounted &&
+              if (context.mounted &&
+                  mounted &&
                   _foreground &&
                   _routeCurrent &&
                   _ownerCurrent &&
