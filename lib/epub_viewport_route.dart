@@ -242,7 +242,8 @@ class EpubViewportLegacyBridge {
   final String? location;
   final String? revision;
   final EpubAnchor initial;
-  final Future<bool> Function(String? location, String? revision)? markerCurrent;
+  final Future<bool> Function(String? location, String? revision)?
+  markerCurrent;
   final String? Function(EpubAnchor) locationFor;
   final Future<String?> Function(
     String location,
@@ -308,7 +309,8 @@ Future<bool> openEpubViewport(
       : bridge.initial;
   final lease = memory.claimSyncLease();
   Future<bool> markerCurrent() async =>
-      memory.hasSyncLease(lease) && await confirmed() &&
+      memory.hasSyncLease(lease) &&
+      await confirmed() &&
       (await bridge?.markerCurrent?.call(legacy, markerRevision) ?? false) &&
       memory.hasSyncLease(lease);
   KoSyncViewportDecision? sync;
@@ -323,20 +325,27 @@ Future<bool> openEpubViewport(
     final checkpoint = await memory.takeSyncCheckpoint();
     if (koSync != null && bridge?.markerCurrent != null) {
       sync = await startKoSyncViewport(
-        access: koSync, local: local, location: legacy,
-        revision: markerRevision, checkpoint: checkpoint,
+        access: koSync,
+        local: local,
+        location: legacy,
+        revision: markerRevision,
+        checkpoint: checkpoint,
         visible: (anchor) =>
-            book.goMessage(anchor) != null && bridge?.locationFor(anchor) != null,
+            book.goMessage(anchor) != null &&
+            bridge?.locationFor(anchor) != null,
         markerCurrent: markerCurrent,
       );
       initial = sync.initial;
       syncNotice = sync.notice;
     }
   } catch (_) {
-    syncNotice = koSync == null ? null :
-        'KOSync indisponível. Posição local preservada.';
+    syncNotice = koSync == null
+        ? null
+        : 'KOSync indisponível. Posição local preservada.';
   }
-  if (!context.mounted || !await confirmed() || !context.mounted ||
+  if (!context.mounted ||
+      !await confirmed() ||
+      !context.mounted ||
       (bridge?.markerCurrent != null && !await markerCurrent())) {
     memory.releaseSyncLease(lease);
     return true;
@@ -378,26 +387,30 @@ Future<bool> openEpubViewport(
           book: book,
           initial: initial,
           initialNotice: openingNotice,
-        choices: memory.choices,
-        onPlace: bridge == null ? places.save : (anchor) {
-          if (!initialObserved && !sawNavigation && anchor == initial) {
-            initialObserved = true;
-            if (sync?.canSend == true && initial != local) {
-              unawaited(places.save(anchor));
-            }
-          }
-        },
-        onNavigation: bridge == null ? null : (anchor) {
-          sawNavigation = true;
-          lastNavigation = anchor;
-          unawaited(places.save(anchor));
-        },
-        volumeKeysAvailable: androidControls,
-        fullscreenAvailable: androidControls,
-        onChoices: choices.save,
-        changes: Listenable.merge([changes, refused]),
-        current: confirmed,
-        viewForTesting: viewForTesting,
+          choices: memory.choices,
+          onPlace: bridge == null
+              ? places.save
+              : (anchor) {
+                  if (!initialObserved && !sawNavigation && anchor == initial) {
+                    initialObserved = true;
+                    if (sync?.canSend == true && initial != local) {
+                      unawaited(places.save(anchor));
+                    }
+                  }
+                },
+          onNavigation: bridge == null
+              ? null
+              : (anchor) {
+                  sawNavigation = true;
+                  lastNavigation = anchor;
+                  unawaited(places.save(anchor));
+                },
+          volumeKeysAvailable: androidControls,
+          fullscreenAvailable: androidControls,
+          onChoices: choices.save,
+          changes: Listenable.merge([changes, refused]),
+          current: confirmed,
+          viewForTesting: viewForTesting,
         ),
       ),
     );
@@ -407,14 +420,20 @@ Future<bool> openEpubViewport(
     if ((!placeSaved || !choicesSaved) && context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('Não foi possível salvar todas as alterações do leitor.'),
+          content: Text(
+            'Não foi possível salvar todas as alterações do leitor.',
+          ),
         ),
       );
     }
     final accepted = sync;
     final remote = accepted?.remote;
-    if (koSync != null && accepted?.canSend == true && remote != null &&
-        shown != false && placeSaved && await markerCurrent()) {
+    if (koSync != null &&
+        accepted?.canSend == true &&
+        remote != null &&
+        shown != false &&
+        placeSaved &&
+        await markerCurrent()) {
       var checkpointRemote = remote;
       final nav = lastNavigation;
       EpubAnchor? cleanAnchor;
@@ -425,10 +444,15 @@ Future<bool> openEpubViewport(
         final at = message?['at'] as Map?;
         if (at != null) {
           final result = await finishKoSyncViewport(
-            access: koSync, opening: remote, anchor: nav,
+            access: koSync,
+            opening: remote,
+            anchor: nav,
             fraction: book.fractionAt(
-              nav.chapter, nav.paragraph, at['offset'] as int,
-            ), markerCurrent: markerCurrent,
+              nav.chapter,
+              nav.paragraph,
+              at['offset'] as int,
+            ),
+            markerCurrent: markerCurrent,
             sessionActive: () => memory.hasSyncLease(lease) && !refused.value,
           );
           syncNotice = result.notice ?? syncNotice;
@@ -437,20 +461,29 @@ Future<bool> openEpubViewport(
             cleanAnchor = nav;
           }
         }
-      } else if (!sawNavigation && initialObserved &&
+      } else if (!sawNavigation &&
+          initialObserved &&
           (initial == local || savedAnchor == initial)) {
         cleanAnchor = initial;
       }
       final location = legacy;
       final revision = markerRevision;
-      if (cleanAnchor != null && location != null && revision != null &&
+      if (cleanAnchor != null &&
+          location != null &&
+          revision != null &&
           checkpointRemote.status == KoSyncPreviewStatus.found &&
-          await markerCurrent() && await koSync.current()) {
-        await memory.saveSyncCheckpoint(KoSyncViewportCheckpoint(
-          token: koSync.token, document: koSync.document,
-          location: location, revision: revision,
-          anchor: cleanAnchor, remote: checkpointRemote,
-        ));
+          await markerCurrent() &&
+          await koSync.current()) {
+        await memory.saveSyncCheckpoint(
+          KoSyncViewportCheckpoint(
+            token: koSync.token,
+            document: koSync.document,
+            location: location,
+            revision: revision,
+            anchor: cleanAnchor,
+            remote: checkpointRemote,
+          ),
+        );
       }
     }
   } catch (_) {
@@ -464,9 +497,8 @@ Future<bool> openEpubViewport(
   }
   final notice = syncNotice;
   if (notice != null && context.mounted && await current() && context.mounted) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(notice)),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(notice)));
   }
   return shown ?? true;
 }

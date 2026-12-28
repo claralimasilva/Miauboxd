@@ -138,9 +138,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     if (notice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(notice)),
-        );
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(notice)));
       });
     }
     if (widget.volumeKeysAvailable || widget.fullscreenAvailable) {

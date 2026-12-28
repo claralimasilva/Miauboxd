@@ -996,10 +996,16 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (_) async => null);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     late BuildContext context;
-    await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
-      context = c;
-      return const Scaffold(body: Text('Ficha'));
-    })));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const Scaffold(body: Text('Ficha'));
+          },
+        ),
+      ),
+    );
     final changes = ValueNotifier(0);
     addTearDown(changes.dispose);
     const initial = (chapter: 0, paragraph: 0, offset: 0);
@@ -1008,8 +1014,10 @@ void main() {
     String pointer(EpubAnchor anchor) =>
         '/body/DocFragment/body/p/text().${anchor.offset}';
     KoSyncPreview remote = (
-      status: KoSyncPreviewStatus.found, pointer: pointer(remoteAnchor),
-      fraction: .1, updatedAt: DateTime.utc(2026, 1, 1),
+      status: KoSyncPreviewStatus.found,
+      pointer: pointer(remoteAnchor),
+      fraction: .1,
+      updatedAt: DateTime.utc(2026, 1, 1),
     );
     var reads = 0, sends = 0, writes = 0;
     String? location;
@@ -1020,9 +1028,15 @@ void main() {
       token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       document: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       current: () async => true,
-      fetch: () async { reads++; return remote; },
+      fetch: () async {
+        reads++;
+        return remote;
+      },
       resolve: (value) async => value == pointer(remoteAnchor)
-          ? remoteAnchor : value == pointer(navigated) ? navigated : null,
+          ? remoteAnchor
+          : value == pointer(navigated)
+          ? navigated
+          : null,
       encode: (anchor) async => pointer(anchor),
       send: (value, fraction, stillCurrent, active) async {
         expect(await stillCurrent(), isTrue);
@@ -1030,24 +1044,33 @@ void main() {
         expect(memory.matchingPlace(location, revision), navigated);
         expect(value, pointer(navigated));
         sends++;
-        remote = (status: KoSyncPreviewStatus.found, pointer: value,
-            fraction: fraction, updatedAt: DateTime.utc(2026, 1, 2));
+        remote = (
+          status: KoSyncPreviewStatus.found,
+          pointer: value,
+          fraction: fraction,
+          updatedAt: DateTime.utc(2026, 1, 2),
+        );
         return KoSyncPushStatus.sent;
       },
     );
     bool? shown;
     Future<void> until(bool Function() done) async {
       for (var i = 0; i < 100 && !done(); i++) {
-        await tester.runAsync(() =>
-            Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
         await tester.pump();
       }
       expect(done(), isTrue);
     }
+
     Future<void> open() async {
       shown = null;
       final bridge = EpubViewportLegacyBridge(
-        book: parsed, location: location, revision: revision, initial: initial,
+        book: parsed,
+        location: location,
+        revision: revision,
+        initial: initial,
         locationFor: (_) => 'epub-v1:0',
         markerCurrent: (expected, stamp) async =>
             expected == location && stamp == revision,
@@ -1060,32 +1083,57 @@ void main() {
         },
       );
       await tester.runAsync(() async {
-        unawaited(openEpubViewport(context, title: 'Livro', bytes: bytes,
-          scope: 'sync-fixture', current: () async => true, changes: changes,
-          bridge: bridge, koSync: access,
-          viewForTesting: (done) => _View(() => done(55)),
-        ).then((value) => shown = value));
+        unawaited(
+          openEpubViewport(
+            context,
+            title: 'Livro',
+            bytes: bytes,
+            scope: 'sync-fixture',
+            current: () async => true,
+            changes: changes,
+            bridge: bridge,
+            koSync: access,
+            viewForTesting: (done) => _View(() => done(55)),
+          ).then((value) => shown = value),
+        );
       });
       await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
       await tester.pumpAndSettle();
     }
+
     Future<void> reply(Map<String, Object?> message) async {
-      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-        MethodCall('message', jsonEncode(message))), (_) {});
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          MethodCall('message', jsonEncode(message)),
+        ),
+        (_) {},
+      );
       await tester.pumpAndSettle();
     }
+
     Future<void> place(int offset, {bool navigation = false}) => reply({
-      'type': 'place', 'seq': 0, 'chapter': 0, 'block': 0, 'offset': offset,
-      'mode': 'pages', 'page': 0, 'pages': 1, 'navigation': navigation,
+      'type': 'place',
+      'seq': 0,
+      'chapter': 0,
+      'block': 0,
+      'offset': offset,
+      'mode': 'pages',
+      'page': 0,
+      'pages': 1,
+      'navigation': navigation,
     });
     Future<void> close() async {
       Navigator.of(tester.element(find.byType(EpubViewportPage))).pop(true);
       await tester.pumpAndSettle();
       await until(() => shown != null);
     }
+
     await open();
-    expect(tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
-        remoteAnchor);
+    expect(
+      tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
+      remoteAnchor,
+    );
     await reply({'type': 'ready', 'fonts': <String>[]});
     await place(1);
     await until(() => memory.matchingPlace(location, revision) == remoteAnchor);
@@ -1097,8 +1145,10 @@ void main() {
     expect(reads, 3);
     expect(writes, 2);
     await open();
-    expect(tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
-        navigated);
+    expect(
+      tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
+      navigated,
+    );
     await reply({'type': 'ready', 'fonts': <String>[]});
     await place(4);
     await close();

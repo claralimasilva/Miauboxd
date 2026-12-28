@@ -551,14 +551,21 @@ CREATE TABLE local_book_covers (
   /// Read the same local marker identity used by viewport CAS without
   /// re-reading the attachment bytes. Used only to fence sync decisions.
   Future<bool> matchesViewportLocation(
-    String bookId, String attachmentToken, String? location, String? revision,
+    String bookId,
+    String attachmentToken,
+    String? location,
+    String? revision,
   ) async {
     final id = _key(bookId);
     return (await _open()).transaction((txn) async {
       if (await _revision(txn, id) != revision) return false;
-      final rows = await txn.query('epub_documents',
-        columns: ['id'], where: 'id = ? AND attachment_token = ? AND location IS ?',
-        whereArgs: [id, attachmentToken, location], limit: 1);
+      final rows = await txn.query(
+        'epub_documents',
+        columns: ['id'],
+        where: 'id = ? AND attachment_token = ? AND location IS ?',
+        whereArgs: [id, attachmentToken, location],
+        limit: 1,
+      );
       return rows.length == 1;
     });
   }
