@@ -482,15 +482,49 @@ def verify():
     sql("insert into miauboxd_private.miauyomi_chapter_reads "
         "(user_id,link_id,chapter_key,chapter_label,recorded_at) select "
         + literal(owner) + "," + literal(paging_link) +
-        ",lpad(to_hex(i),64,'0'),'Capítulo '||i,clock_timestamp()-interval '1 hour' "
+        ",lpad(to_hex(i),64,'0'),'Capítulo '||i,clock_timestamp()-interval '1 hour'+i*interval '1 second' "
         "from generate_series(1,51) i")
-    code, page1 = call('POST', diary_route, boxd, {})
-    assert code == 200 and len(page1['chapters']) == 50 and page1['next_cursor']
+    # A second same-edition grant is permitted; a duplicate chapter must
+    # project only once, even if the new writer statement was queued before
+    # the first page. The delayed fixture uses the real default under the
+    # same owner advisory lock, leaving the 51st old receipt visible.
+    assert monitor(target(replacement), False) == (200, 'disabled')
+    assert monitor(target(replacement), True) == (200, 'pending')
+    duplicate_link = confirm(issue('7' * 64), '7' * 64)
+    assert duplicate_link != paging_link
+    assert sql("select column_default from information_schema.columns "
+               "where table_schema='miauboxd_private' and "
+               "table_name='miauyomi_chapter_reads' and column_name='recorded_at'") == 'clock_timestamp()'
+    delayed = (
+        "/* miauyomi_diary_delayed_page */ with delayed as materialized "
+        "(select pg_sleep(4)), owner_lock as materialized "
+        "(select pg_advisory_xact_lock(hashtextextended(" + literal(owner) +
+        "::text,2587396104)) from delayed) "
+        "insert into miauboxd_private.miauyomi_chapter_reads "
+        "(user_id,link_id,chapter_key,chapter_label) select "
+        + literal(owner) + "," + literal(duplicate_link) +
+        ",lpad(to_hex(1),64,'0'),'Capítulo 1 repetido' from owner_lock "
+        "returning recorded_at"
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        queued = pool.submit(sql, delayed)
+        deadline = time.monotonic() + 6
+        while sql("select count(*) from pg_stat_activity where pid<>pg_backend_pid() "
+                  "and query like '%miauyomi_diary_delayed_page%' and wait_event='PgSleep'") == '0':
+            assert not queued.done() and time.monotonic() < deadline
+            time.sleep(.05)
+        code, page1 = call('POST', diary_route, boxd, {})
+        assert code == 200 and len(page1['chapters']) == 50 and page1['next_cursor']
+        assert not queued.done(), 'Fixture insert did not overlap snapshot'
+        inserted_at = queued.result(timeout=10)
+    assert sql("select " + literal(inserted_at) + "::timestamptz>"
+               + literal(page1['as_of']) + "::timestamptz") == 't'
     # A newly accepted receipt after as_of must not enter the next page.
-    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=paging_link))[0] == 200
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=duplicate_link))[0] == 200
     code, page2 = call('POST', diary_route, boxd, {'p_cursor':page1['next_cursor']})
     assert code == 200 and len(page2['chapters']) == 1 and page2['next_cursor'] is None
     assert len({r['chapter_key'] for r in page1['chapters'] + page2['chapters']}) == 51
+    assert page2['chapters'][0]['chapter_label'] == 'Capítulo 1'
     assert call('POST', diary_route, boxd, {'p_cursor':{'invalid':True}})[0] == 400
 
     truncate = subprocess.run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-c',

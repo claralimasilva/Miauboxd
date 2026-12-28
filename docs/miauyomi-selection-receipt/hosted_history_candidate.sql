@@ -280,6 +280,12 @@ alter function public.miauboxd_miauyomi_history_v1(text,text,jsonb) owner to mia
 revoke create on schema public from miauboxd_miauyomi_projection_reader;
 revoke all on function public.miauboxd_miauyomi_history_v1(text,text,jsonb) from public,anon,service_role;
 grant execute on function public.miauboxd_miauyomi_history_v1(text,text,jsonb) to authenticated;
+-- Receipt timestamps reflect insertion after the owner writer lock. A queued
+-- statement can have started before the Diary snapshot; its newly inserted
+-- receipt must not slip into a later page. Existing timestamps are untouched.
+alter table miauboxd_private.miauyomi_chapter_reads
+ alter column recorded_at set default clock_timestamp();
+
 -- Owner-only paginated timeline. No library-document lookup or other app route.
 create index miauyomi_diary_order on miauboxd_private.miauyomi_chapter_reads
  (user_id, recorded_at desc, chapter_key, link_id);
