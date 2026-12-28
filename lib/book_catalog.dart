@@ -1289,8 +1289,11 @@ class BookCatalog {
         }),
       );
       final rows = _list(data?['items']);
-      if (rows.isEmpty || rows.length > 8 || data?['totalItems'] != rows.length)
+      if (rows.isEmpty ||
+          rows.length > 8 ||
+          data?['totalItems'] != rows.length) {
         return const [];
+      }
       final matches = <BookEdition>[];
       for (final row in rows) {
         final item = _map(row);

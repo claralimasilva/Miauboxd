@@ -176,8 +176,9 @@ bool supportsSimilarWorks(MediaEntry entry) {
   if (works.length > 1 ||
       google.length > 1 ||
       isbns.length > 1 ||
-      (works.isEmpty && google.isEmpty && isbns.isEmpty))
+      (works.isEmpty && google.isEmpty && isbns.isEmpty)) {
     return null;
+  }
   return (
     openWork: works.firstOrNull,
     googleVolume: google.firstOrNull,

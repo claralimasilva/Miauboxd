@@ -618,8 +618,9 @@ class ExternalReviews {
           if (candidates.length != 1 ||
               (google == null &&
                   (raw['totalItems'] is! int ||
-                      (raw['totalItems'] as int) > rows.length)))
+                      (raw['totalItems'] as int) > rows.length))) {
             return;
+          }
           final volume = candidates.keys.single;
           final info = candidates.values.single['volumeInfo'] as Map;
           final url = Uri.https('books.google.com', '/books', {
