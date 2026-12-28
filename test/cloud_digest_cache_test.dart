@@ -34,6 +34,7 @@ MediaEntry work(String id, {MediaKind kind = MediaKind.film}) => MediaEntry(
 
 /// Every value of a work that can change without replacing the object.
 final edits = <String, void Function(MediaEntry)>{
+  'incarnationId': (e) => e.ensureIncarnationId(),
   'status': (e) => e.status = MediaStatus.dropped,
   'total': (e) => e.total++,
   'progress': (e) => e.progress++,
@@ -153,6 +154,27 @@ void main() {
         expect(CloudDigestCache.calculations, before, reason: 'sem mudança');
       }
     }
+  });
+
+  test('persisting an incarnation invalidates the cached legacy digest', () {
+    final entry = work('a');
+    final before = read([entry]);
+    expect(entry.toJson(), isNot(contains(incarnationIdKey)));
+    final count = CloudDigestCache.calculations;
+
+    entry.ensureIncarnationId();
+    final identity = entry.incarnationId;
+    expect(identity, isNotNull);
+    expect(entry.toJson()[incarnationIdKey], identity);
+    final after = read([entry]);
+    expect(after, fresh([entry]));
+    expect(after, isNot(before));
+    expect(CloudDigestCache.calculations, count + 1);
+
+    entry.ensureIncarnationId();
+    expect(entry.incarnationId, identity);
+    expect(read([entry]), after);
+    expect(CloudDigestCache.calculations, count + 1);
   });
 
   test('every mutable field of a work is covered', () {

@@ -57,6 +57,37 @@ void main() {
     },
   );
 
+  test(
+    'legacy post unread does not create a badge or consume list pages',
+    () async {
+      var unreadCalls = 0;
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('miauboxd_inbox_status')) {
+          return http.Response(
+            '{"social_enabled":true,"unread":true,"digest":null}',
+            200,
+          );
+        }
+        expect(request.url.queryParameters['post_id'], 'is.null');
+        if (request.url.queryParameters['seen'] == 'eq.false') unreadCalls++;
+        return http.Response('[]', 200);
+      });
+      addTearDown(client.close);
+      final service = SocialNotifications(MiauCloud(client));
+      expect((await service.inboxStatus('owner')).unread, isFalse);
+      expect(unreadCalls, 1);
+      expect(await service.list('owner', offset: 20), isEmpty);
+      expect(
+        await service.visiblePushEvent(
+          'owner',
+          'notice:00000000-0000-4000-8000-000000000001',
+        ),
+        isFalse,
+      );
+      expect(await service.visiblePushEvent('owner', 'like:123456'), isFalse);
+    },
+  );
+
   test('weekly opt-out and read use account scoped RPCs', () async {
     final calls = <String>[];
     final client = MockClient((request) async {

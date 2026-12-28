@@ -179,7 +179,10 @@ void main() {
             onFocus: (_) {},
             loadContributions: (user, work, members) async {
               expect(members, {'me', 'peer'});
-              return [note];
+              return [
+                note,
+                (id: 'legacy-post', author: note.author, review: false),
+              ];
             },
             openContribution: (context, work, item) async {
               opened = item;

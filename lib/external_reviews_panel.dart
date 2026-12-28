@@ -1,10 +1,82 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'external_reviews.dart';
 import 'library.dart';
 import 'loading_skeleton.dart';
+
+/// Public external sources are independent from the signed-in social feed.
+class ExternalCritiquesPage extends StatefulWidget {
+  const ExternalCritiquesPage({
+    super.key,
+    required this.work,
+    this.clientFactory,
+  });
+
+  final MediaEntry work;
+  final http.Client Function()? clientFactory;
+
+  @override
+  State<ExternalCritiquesPage> createState() => _ExternalCritiquesPageState();
+}
+
+class _ExternalCritiquesPageState extends State<ExternalCritiquesPage> {
+  late final _client = widget.clientFactory?.call() ?? http.Client();
+  late final _service = ExternalReviews(_client);
+  final _panelKey = GlobalKey<ExternalReviewsPanelState>();
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Avaliações da crítica'),
+      actions: [
+        IconButton(
+          tooltip: 'Atualizar fontes externas',
+          onPressed: () async {
+            await _panelKey.currentState?.refresh();
+          },
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Text(
+                  widget.work.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Expanded(
+                child: ExternalReviewsPanel(
+                  key: _panelKey,
+                  work: widget.work,
+                  episode: 0,
+                  service: _service,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class ExternalReviewsPanel extends StatefulWidget {
   const ExternalReviewsPanel({
@@ -133,27 +205,39 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
                 child: SkeletonBlock(height: 64, radius: 12),
               ),
           ] else ...[
-            if (critics.isNotEmpty || professional.isNotEmpty) ...[
-              Text('Crítica especializada', style: theme.textTheme.titleMedium),
-              const Text(
-                'Notas externas, independentes das avaliações Miauboxd.',
+            Text('Crítica especializada', style: theme.textTheme.titleMedium),
+            const Text(
+              'Notas e resenhas profissionais identificadas pelas fontes. '
+              'A classificação é informada pelo provedor.',
+            ),
+            if (critics.isEmpty && professional.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Nenhuma avaliação profissional disponível.'),
               ),
-              for (final row in critics) _rating(row),
-              if (professional.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Resenhas profissionais',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const Text('A leitura na fonte original pode conter spoilers.'),
-                for (final link in professional) _reviewLink(link),
-              ],
-              const SizedBox(height: 16),
-            ],
-            if (audience.isNotEmpty || links.any((row) => row.individual)) ...[
-              Text('Comunidade externa', style: theme.textTheme.titleMedium),
-              for (final row in audience) _rating(row),
+            for (final row in critics) _rating(row),
+            if (professional.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Resenhas profissionais',
+                style: theme.textTheme.titleMedium,
+              ),
               const Text('A leitura na fonte original pode conter spoilers.'),
+              for (final link in professional) _reviewLink(link),
+            ],
+            const SizedBox(height: 16),
+            Text('Comunidades externas', style: theme.textTheme.titleMedium),
+            if (audience.isEmpty && links.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Nenhuma avaliação externa disponível.'),
+              ),
+            for (final row in audience) _rating(row),
+            if (links.isNotEmpty) ...[
+              const Text(
+                'Links das fontes; não confirmam a existência de resenhas. '
+                'A leitura pode conter spoilers.',
+              ),
               for (final link in links) _reviewLink(link),
             ],
             if (data?.failed == true)
@@ -164,7 +248,8 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
           if (_busy && data != null) const LinearProgressIndicator(),
           const SizedBox(height: 12),
           Text(
-            'Fontes: TMDB, OMDb, RAWG, IGDB e AniList, quando disponíveis. Notas nas escalas originais.',
+            'Fontes identificadas, notas nas escalas originais. '
+            'Letterboxd e Goodreads ainda não têm notas integradas.',
             style: theme.textTheme.bodySmall,
           ),
         ],

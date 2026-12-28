@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'mal_catalog_api.dart';
 
@@ -14,11 +15,17 @@ enum MediaKind { series, film, anime, game, book }
 
 enum MediaStatus { planned, active, completed, paused, dropped, notGame }
 
+const incarnationIdKey = 'incarnation_id';
+final _incarnationIdPattern = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+);
+
 class MediaEntry {
   MediaEntry({
     required this.id,
     required this.title,
     required this.kind,
+    String? incarnationId,
     this.synopsis = '',
     this.status = MediaStatus.planned,
     this.total = 0,
@@ -64,7 +71,12 @@ class MediaEntry {
     Map<String, double>? subRatings,
     Map<String, String>? subReviews,
     Map<String, String>? subEmotions,
-  }) : _bookPercent =
+  }) : _incarnationId =
+           incarnationId != null &&
+               _incarnationIdPattern.hasMatch(incarnationId)
+           ? incarnationId
+           : null,
+       _bookPercent =
            bookPercent != null && bookPercent >= 0 && bookPercent <= 100
            ? bookPercent
            : null,
@@ -85,6 +97,35 @@ class MediaEntry {
        );
 
   final String id;
+  String? _incarnationId;
+  String? get incarnationId => _incarnationId;
+
+  /// An edit may omit its identity, but may not replace the existing one.
+  bool preserveIncarnationForEdit(String? existing) {
+    if (_incarnationId != null && _incarnationId != existing) return false;
+    _incarnationId = existing;
+    return true;
+  }
+
+  /// Assign at a local write, never while decoding a backup or catalog row.
+  void ensureIncarnationId() {
+    if (_incarnationId != null) return;
+    final random = Random.secure();
+    final bytes = List.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    _incarnationId = [
+      hex.substring(0, 8),
+      hex.substring(8, 12),
+      hex.substring(12, 16),
+      hex.substring(16, 20),
+      hex.substring(20),
+    ].join('-');
+  }
+
   final String title;
   final MediaKind kind;
   final String synopsis;

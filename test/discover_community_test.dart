@@ -111,9 +111,9 @@ void main() {
     await tester.pumpWidget(_app(server));
     await tester.pumpAndSettle();
     expect(find.textContaining('Escreveu uma resenha'), findsOneWidget);
-    expect(find.textContaining('Fez uma publicação'), findsOneWidget);
+    expect(find.textContaining('Fez uma publicação'), findsNothing);
     expect(find.textContaining('Avaliou'), findsOneWidget);
-    expect(find.text('Ler · possível spoiler'), findsNWidgets(2));
+    expect(find.text('Ler · possível spoiler'), findsOneWidget);
     expect(find.text('Carregar mais'), findsNothing);
     expect(server.bodies.single, {
       'page_limit': 20,
@@ -258,7 +258,7 @@ void main() {
     await tester.pumpWidget(_app(server));
     await tester.pumpAndSettle();
     expect(find.text('Obra 1'), findsNothing);
-    expect(find.textContaining('Ainda não há publicações'), findsOneWidget);
+    expect(find.textContaining('Ainda não há avaliações'), findsOneWidget);
   });
 
   testWidgets('a review asks about spoilers and leaves the list when removed', (

@@ -40,7 +40,7 @@ Future<ComicChapterPageSource?> pickLocalComicChapterSource({
   }
 
   if (!stillCurrent()) return null;
-  final picked = await (picker ?? _pickComicChapterFile)();
+  final picked = await (picker ?? pickComicChapterFile)();
   if (picked == null || !stillCurrent()) return null;
   final stream = picked.readStream;
   if (stream == null) {
@@ -90,7 +90,7 @@ Future<ComicChapterPageSource?> pickLocalComicChapterSource({
   }
 }
 
-Future<PickedComicChapterFile?> _pickComicChapterFile() async {
+Future<PickedComicChapterFile?> pickComicChapterFile() async {
   final result = await FilePicker.platform.pickFiles(
     type: FileType.custom,
     allowedExtensions: const ['zip', 'cbz'],

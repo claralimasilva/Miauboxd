@@ -349,7 +349,15 @@ void main() {
           expect(labelRect.bottom, lessThanOrEqualTo(prevRect.top));
         }
         expectButtonGap(tester, find.text('Detalhes da obra'), count: 2);
-        expectButtonGap(tester, find.text('Salvar avaliação'), count: 2);
+        expect(find.text('Salvar avaliação'), findsNothing);
+        expect(find.byTooltip('Visibilidade: pública'), findsNothing);
+        expect(find.byTooltip('Visibilidade: privada'), findsNothing);
+        final remove = find.widgetWithText(TextButton, 'Remover nota');
+        expect(remove, findsOneWidget);
+        expect(
+          find.ancestor(of: remove, matching: find.byType(Center)),
+          findsWidgets,
+        );
         expect(tester.takeException(), isNull);
       });
 

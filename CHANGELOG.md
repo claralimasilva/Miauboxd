@@ -1,10 +1,14 @@
 # Próxima versão
 
-- Preparação do leitor de quadrinhos: validação local de capítulos em ZIP ou CBZ com páginas JPEG, PNG ou WebP estáticas. A importação ainda não está disponível na interface.
+- Na ficha de **Quadrinhos**, importe um ZIP ou CBZ por capítulo e reabra a leitura no mesmo dispositivo. O leitor salva a posição e oferece leitura por página ou rolagem vertical, com zoom.
 
-- Adiciona a tela local de leitura de capítulos de **Quadrinhos** com modo por páginas ajustadas à tela e rolagem contínua vertical opcional, zoom, carregamento sob demanda com descarte de páginas distantes, marcador local de posição e aviso claro para páginas inválidas sem concluir o capítulo automaticamente em falha.
+- Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra. Os capítulos já registrados continuam no histórico.
+
+- No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.
 
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
+
+- Uma obra recriada ganha uma nova identidade no backup, mesmo quando tem a mesma ficha. Uma cópia antiga sem essa identidade não comprova um vínculo anterior do Miauyomi.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
 

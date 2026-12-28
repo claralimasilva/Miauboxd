@@ -1,41 +1,37 @@
-# Piloto local: importar um capítulo ZIP/CBZ e entregar ao leitor
+# Capítulos locais de quadrinhos
 
-Este candidato integra os arquivos exatos de #247 e #248 a partir de
-a0f6bc03, sem alterar a interface de detalhes nem habilitar rota de produção.
+Na ficha de uma obra salva em **Quadrinhos**, use **Importar capítulo**,
+identifique o capítulo e escolha um ZIP ou CBZ. **Ler capítulos** reabre o
+capítulo no mesmo dispositivo e retoma a última página ou posição de rolagem.
+O menu do capítulo permite substituir o arquivo após confirmação. A substituição
+bem-sucedida começa com uma nova posição de leitura.
 
-- `pickLocalComicChapterSource` abre o seletor de arquivo para um ZIP/CBZ
-  escolhido explicitamente (sem dados pré-carregados nem acesso por caminho).
-  Exige os identificadores locais opacos de titular, obra, edição e capítulo,
-  além de um predicado do contexto atual, e revalida antes/depois do seletor,
-  durante o stream e após a validação. A decodificação nativa já em execução
-  não é interrompida; o resultado obsoleto é descartado.
-- Cada seleção aceita cria um token aleatório de 192 bits. Nem título, nem
-  nome do arquivo, nem hash de conteúdo viram identidade de anexo. O token
-  é efêmero: este piloto não promete recuperar a posição após reiniciar.
-- As imagens validadas mantêm a ordem natural, dimensões verificadas e views
-  de bytes imutáveis. O adaptador só empresta os bytes da página solicitada:
-  não relê o ZIP, não infla ou decodifica outra vez. O leitor revalida
-  dimensões/tipo e decodifica o próprio conjunto ativo limitado.
-- O importador admite até 256 páginas; o leitor só aceita 250. O adaptador
-  rejeita 251–256, sem truncar. O arquivo original é limitado a 48 MiB, os
-  bytes raster codificados retidos a 64 MiB; cada página ≤12 MiB e 12 MP,
-  total declarado ≤256 MP. O cache do leitor acrescenta até 24 MiB
-  codificados, 48 MiB decodificados e 5 páginas, com alvo de 4 MP por
-  decodificação. Buffers temporários e memória nativa do codec são adicionais;
-  não confundir esses tetos de dados residentes com o pico total do processo.
-- Não há criação de obra, vinculação, gravação em histórico, progresso remoto,
-  S3, backup ou persistência de capítulos e marcadores. A conclusão continua
-  explícita na tela isolada; não há callback de conclusão para fora do leitor.
+O importador de #248 valida todo o arquivo antes de salvar. O adaptador rejeita
+capítulos acima de 250 páginas, preservando os limites de tamanho e dimensões
+do importador e a ordenação natural. O arquivo escolhido fica na origem.
 
-Os testes sintéticos exercitam seleção por stream válido, ordem, identidade,
-bytes imutáveis, invalidação de escopo, cancelamento, limite de páginas e
-leitor real com avanço/conclusão. O seletor nativo é injetável nesses testes;
-a integração física no aparelho ainda não foi feita.
+O banco privado `miauboxd_comic_local.db` usa o mesmo caminho de armazenamento
+dos anexos EPUB, com arquivo SQLite próprio. No Android, fica em `no_backup`.
+Cada manifesto pertence ao proprietário da biblioteca, ao ID e à encarnação da
+obra, à edição e ao capítulo local. Para um registro legado, o primeiro uso
+atribui uma identidade local à linha persistida. Cada substituição recebe um
+novo token. Manifesto e páginas são gravados em uma única transação.
 
-Próxima etapa, separada: armazenamento local privado de anexo com identidade
-estável e escrita transacional de manifesto/páginas, leitura de páginas
-limitada, exclusão e substituição por token e titular, e fechamento imediato
-do leitor/cache quando o contexto da conta ou a edição mudar. Só depois
-integrar ao fluxo de escolha de capítulo na ficha, com armazenamento e
-marcador duráveis, teste físico e rollback sem perda de dados. Não exibir um
-botão funcional de importação antes disso.
+A reabertura consulta os metadados e carrega os bytes das páginas conforme a
+janela do leitor. Cada página fica em partes de até 128 KiB para respeitar o
+CursorWindow do Android. O leitor invalida a janela em memória quando muda a
+conta, a obra, a edição ou o token do anexo. Uma nova encarnação da obra começa
+com a lista de capítulos vazia. As páginas ficam no banco privado do aparelho.
+A conclusão no leitor é um estado da tela. O marcador local grava apenas a
+posição do anexo.
+
+## Teste em aparelho
+
+1. No Android, parta de uma instalação com biblioteca existente. Abra uma
+   ficha de Quadrinhos, cancele o seletor, depois importe um CBZ sintético
+   com páginas 2 e 10. Confira a ordem, zoom e rolagem.
+2. Feche o app, reabra a ficha e confirme a retomada da página. Substitua o
+   arquivo e confirme que a leitura começa na primeira página.
+3. Troque de conta e volte à ficha. Exclua e recrie a mesma obra e confira que
+   ela começa sem o capítulo antigo. Repita no PWA para validar o seletor e a
+   persistência do SQLite no navegador.

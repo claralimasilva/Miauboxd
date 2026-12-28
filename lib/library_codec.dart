@@ -2,6 +2,7 @@ part of 'library.dart';
 
 Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
   'id': entry.id,
+  incarnationIdKey: ?entry.incarnationId,
   'title': entry.title,
   'kind': entry.kind.name,
   'synopsis': entry.synopsis,
@@ -63,6 +64,10 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
 
 MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
   id: json['id'] as String,
+  incarnationId: switch (json[incarnationIdKey]) {
+    final String id => id,
+    _ => null,
+  },
   title: json['title'] as String,
   kind: MediaKind.values.byName(json['kind'] as String),
   synopsis: json['synopsis'] as String,

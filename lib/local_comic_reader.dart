@@ -264,9 +264,11 @@ class ComicPageMemoryCache extends ChangeNotifier {
   int _activeCenter = 0;
   int? _running;
   bool _disposed = false;
+  bool _revoked = false;
 
   bool _wanted(int index) =>
       !_disposed &&
+      !_revoked &&
       source.identity == _identity &&
       source.pageCount == descriptors.length &&
       (index - _activeCenter).abs() <= prefetchRadius;
@@ -484,9 +486,9 @@ class ComicPageMemoryCache extends ChangeNotifier {
     });
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
+  /// Drop the active window immediately and discard any decode in flight.
+  void invalidate() {
+    _revoked = true;
     for (final key in _entries.keys.toList()) {
       _removeEntry(key);
     }
@@ -494,6 +496,12 @@ class ComicPageMemoryCache extends ChangeNotifier {
       if (!request.isCompleted) request.complete();
     }
     _pending.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    invalidate();
     super.dispose();
   }
 }
@@ -510,6 +518,7 @@ class ComicChapterReadingPage extends StatefulWidget {
     this.prefetchRadius = 1,
     this.maxCachedBytes = 24 * 1024 * 1024,
     this.cache,
+    this.onMarkerFlushed,
   });
 
   final ComicChapterPageSource source;
@@ -522,6 +531,7 @@ class ComicChapterReadingPage extends StatefulWidget {
 
   /// Optional externally owned cache (useful for diagnostics/tests).
   final ComicPageMemoryCache? cache;
+  final VoidCallback? onMarkerFlushed;
 
   @override
   State<ComicChapterReadingPage> createState() =>
@@ -1035,7 +1045,13 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   @override
   void dispose() {
     _markerTimer?.cancel();
-    unawaited(_persistMarker());
+    final markerFlushed = widget.onMarkerFlushed;
+    unawaited(
+      _persistMarker()
+          .then((_) => _saveChain)
+          .catchError((Object _) {})
+          .whenComplete(() => markerFlushed?.call()),
+    );
     _lifecycle.dispose();
     _pageController?.dispose();
     _scrollController?.removeListener(_handleVerticalScroll);
