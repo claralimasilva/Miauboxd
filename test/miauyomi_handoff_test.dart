@@ -45,7 +45,12 @@ void main() {
     );
     expect(calls.single.method, miauyomiPresenceMethod);
     expect(calls.single.arguments, {'kind': 'title', 'value': title.value});
-    for (final unavailable in [null, true, 'not_found', {'result': 'unique'}]) {
+    for (final unavailable in [
+      null,
+      true,
+      'not_found',
+      {'result': 'unique'},
+    ]) {
       response = unavailable;
       expect(
         await queryMiauyomiPresence(channel, title),

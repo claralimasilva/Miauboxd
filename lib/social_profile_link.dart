@@ -45,9 +45,10 @@ List<MediaEntry> exactMangaHandoffTitleMatches(
       .where(
         (entry) =>
             isDiscoverComic(entry) &&
-            [entry.title, ...entry.comicCatalogTitles].any(
-              (value) => value.trim().toLowerCase() == title,
-            ),
+            [
+              entry.title,
+              ...entry.comicCatalogTitles,
+            ].any((value) => value.trim().toLowerCase() == title),
       )
       .toList();
 }

@@ -132,26 +132,24 @@ void main() {
       );
       Future<MediaEntry> noFetch(MediaEntry _) async =>
           fail('Title navigation must not query a catalog');
-      final result = await resolveMangaWorkLink(
-        request,
-        [saved, novel, sequel],
-        noFetch,
-      );
+      final result = await resolveMangaWorkLink(request, [
+        saved,
+        novel,
+        sequel,
+      ], noFetch);
       expect(result.existing, [saved]);
       expect(result.candidate, isNull);
       expect(saved.progress, 8);
-      final ambiguous = await resolveMangaWorkLink(
-        request,
-        [saved, alias],
-        noFetch,
-      );
+      final ambiguous = await resolveMangaWorkLink(request, [
+        saved,
+        alias,
+      ], noFetch);
       expect(ambiguous.existing, [saved, alias]);
       expect(ambiguous.candidate, isNull);
-      final unavailable = await resolveMangaWorkLink(
-        request,
-        [novel, sequel],
-        noFetch,
-      );
+      final unavailable = await resolveMangaWorkLink(request, [
+        novel,
+        sequel,
+      ], noFetch);
       expect(unavailable.existing, isEmpty);
       expect(unavailable.candidate, isNull);
     },
