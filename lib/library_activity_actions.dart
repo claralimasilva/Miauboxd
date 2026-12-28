@@ -429,8 +429,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
         pendingReview = expected;
         rebuild(() => savingProgress = true);
         try {
-          if (!await writeEntry(position, savedEntry, media: media))
+          if (!await writeEntry(position, savedEntry, media: media)) {
             return false;
+          }
           final oldPosition = exactPosition(reviewExpected);
           if (oldPosition < 0 && exactPosition(expected) < 0) return false;
           if (oldPosition >= 0) {
