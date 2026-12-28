@@ -126,7 +126,9 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
           try {
             final rows = await load(widget.user, focus, people);
             if (_available && revision == SocialConnections.revision) {
-              setState(() => _contributions = rows);
+              setState(
+                () => _contributions = rows.where((row) => row.review).toList(),
+              );
             }
           } catch (_) {
             // Progress remains usable when a contribution lookup fails.
@@ -148,15 +150,13 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       return null;
     }
     final choices = _contributions
-        .where((row) => row.author == memberId)
+        .where((row) => row.review && row.author == memberId)
         .toList();
     if (choices.isEmpty) return null;
     if (choices.length == 1) {
       final item = choices.single;
       return IconButton(
-        tooltip: item.review
-            ? 'Abrir resenha'
-            : 'Abrir publicação ou comentário',
+        tooltip: 'Abrir resenha',
         icon: const Icon(Icons.arrow_outward_rounded),
         onPressed: () {
           if (_available && _permissionRevision == SocialConnections.revision) {
@@ -166,7 +166,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       );
     }
     return PopupMenuButton<FriendsContribution>(
-      tooltip: 'Abrir resenha ou comentário',
+      tooltip: 'Abrir resenha',
       icon: const Icon(Icons.arrow_outward_rounded),
       onSelected: (item) {
         if (_available && _permissionRevision == SocialConnections.revision) {
@@ -175,12 +175,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       },
       itemBuilder: (_) => [
         for (final item in choices)
-          PopupMenuItem(
-            value: item,
-            child: Text(
-              item.review ? 'Abrir resenha' : 'Abrir publicação ou comentário',
-            ),
-          ),
+          PopupMenuItem(value: item, child: const Text('Abrir resenha')),
       ],
     );
   }

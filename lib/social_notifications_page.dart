@@ -15,8 +15,6 @@ import 'social_notifications.dart';
 import 'social_profile_view.dart';
 import 'social_remote_library.dart';
 import 'social_review_thread.dart';
-import 'community_posts.dart';
-import 'community_reply_page.dart';
 import 'release_inbox.dart';
 import 'friends_work.dart';
 import 'friends_work_auto_sync.dart';
@@ -1739,7 +1737,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final section = selectUnreadInboxSection(
       notices: [
         for (final row in _rows)
-          if (!row.seen) row.at,
+          if (row.post == null && !row.seen) row.at,
         if (queue != null)
           for (final kind in BookCoverNoticeKind.values)
             if (queue.isNoticeVisible(kind) && queue.noticeAt(kind) != null)
@@ -2237,7 +2235,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _open(SocialNotice row) async {
-    if (!_routeStillCurrent) return;
+    if (!_routeStillCurrent || row.post != null) return;
     _selectOnOpen = false;
     if (_busy) return;
     setState(() => _busy = true);
@@ -2288,32 +2286,6 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           ),
         );
         if (!_routeStillCurrent || allowed != true) return;
-        if (row.post != null) {
-          if (!await _service.visible(_user, row)) {
-            throw const CloudFailure('A publicação não está mais disponível.');
-          }
-          if (!_routeStillCurrent) return;
-          final posts = CommunityPosts(MiauCloud(_client));
-          final post = await posts.readById(row.post!, user: _user);
-          if (!_routeStillCurrent) return;
-          if (post == null) {
-            throw const CloudFailure('A publicação não está mais disponível.');
-          }
-          await _markRead(row);
-          if (!mounted || !_routeStillCurrent) return;
-          revalidate = true;
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => CommunityRepliesPage(
-                post: post,
-                service: posts,
-                user: _user,
-                showPost: true,
-              ),
-            ),
-          );
-          return;
-        }
         final target = await _service.target(_user, row);
         if (!_routeStillCurrent) return;
         if (target == null) {
@@ -2856,7 +2828,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     if (digest != null) {
       friends.add((at: digest.at, order: seq++, widget: _digestRow(digest)));
     }
-    for (final row in _rows) {
+    for (final row in _rows.where((row) => row.post == null)) {
       (row.kind <= 2 ? friends : other).add((
         at: row.at,
         order: seq++,
@@ -3244,7 +3216,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 subtitle: Text('Ative para receber novas interações.'),
               ),
             if (_enabled == true &&
-                _rows.isEmpty &&
+                _rows.every((row) => row.post != null) &&
                 _friendRequests.isEmpty &&
                 _digest == null &&
                 !(widget.coverReviews?.hasVisibleNotices ?? false) &&

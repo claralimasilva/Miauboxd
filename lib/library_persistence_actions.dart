@@ -416,6 +416,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         evaluateRewards: false,
         reconcileRewards: false,
         scheduleBackup: false,
+        replaceLocalMedia: true,
       )) {
         return false;
       }
@@ -503,9 +504,13 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     bool evaluateRewards = true,
     bool reconcileRewards = true,
     bool scheduleBackup = true,
+    bool replaceLocalMedia = false,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
-    final ok = await repository.save(next);
+    final ok = await repository.save(
+      next,
+      replaceLocalMedia: replaceLocalMedia,
+    );
     if (ok) {
       try {
         await SocialLocalVersion.record(view.prefs, next);
@@ -548,7 +553,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     return ok;
   }
 
-  Future<bool> writeEntry(int index, MediaEntry next) async {
+  Future<bool> writeEntry(
+    int index,
+    MediaEntry next, {
+    LocalReviewMediaChange? media,
+  }) async {
     if (index < 0 || index >= items.length || items[index].id != next.id) {
       return false;
     }
@@ -557,7 +566,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final revision = MiauCloud.localAccountRevision.value;
     final updated = [...items]..[index] = next;
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
-    final ok = await repository.saveEntry(items, index, next);
+    final ok = await repository.saveEntry(items, index, next, media: media);
     if (ok) {
       if (mounted) {
         _friendsWorkAuto.enqueue(
@@ -774,11 +783,14 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
+  Future<bool> saveSteamLibrary(
+    List<MediaEntry> next, {
+    bool replaceLocalMedia = false,
+  }) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
     try {
-      final ok = await writeLibrary(next);
+      final ok = await writeLibrary(next, replaceLocalMedia: replaceLocalMedia);
       if (ok && mounted) {
         rebuild(() {
           items.clear();
