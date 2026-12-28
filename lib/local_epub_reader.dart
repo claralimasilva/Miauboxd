@@ -625,7 +625,7 @@ class EpubShelf {
             // Failure to read settings must not prevent local reading.
           }
         }
-        if (!context.mounted || !await unchanged()) return null;
+        if (!await unchanged() || !context.mounted) return null;
         final bridge = EpubViewportLegacyBridge(
           book: epub,
           location: saved.location,
