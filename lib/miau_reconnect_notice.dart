@@ -1,5 +1,6 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -217,9 +218,9 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
         ),
         if (_busy) ...[
           const SizedBox(height: 4),
-          const Semantics(
+          Semantics(
             liveRegion: true,
-            child: Text('Reconectando sua conta…'),
+            child: const Text('Reconectando sua conta…'),
           ),
           const LinearProgressIndicator(minHeight: 2),
         ],

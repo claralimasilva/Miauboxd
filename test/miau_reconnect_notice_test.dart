@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,12 +14,12 @@ import 'package:miauboxd/miau_reconnect_notice.dart';
 
 class _DelayedAccountCloud extends MiauCloud {
   _DelayedAccountCloud(
-    http.Client client, {
-    required FlutterSecureStorage secure,
-    required MiauOAuthClient oauth,
+    super.client, {
+    required super.secure,
+    required super.oauth,
     required this.started,
     required this.release,
-  }) : super(client, secure: secure, oauth: oauth);
+  });
 
   final Completer<void> started;
   final Completer<void> release;
