@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -28,6 +30,87 @@ void main() {
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
     messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  test('consulta de presença só aceita o resultado autorizado', () async {
+    final calls = <MethodCall>[];
+    Object? response = 'unique';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return response;
+    });
+    expect(
+      await queryMiauyomiPresence(channel, title),
+      MiauyomiPresence.unique,
+    );
+    expect(calls.single.method, miauyomiPresenceMethod);
+    expect(calls.single.arguments, {'kind': 'title', 'value': title.value});
+    for (final unavailable in [null, true, 'not_found', {'result': 'unique'}]) {
+      response = unavailable;
+      expect(
+        await queryMiauyomiPresence(channel, title),
+        MiauyomiPresence.unavailable,
+      );
+    }
+    response = 'absent_or_ambiguous';
+    expect(
+      await queryMiauyomiPresence(channel, id),
+      MiauyomiPresence.absentOrAmbiguous,
+    );
+    final count = calls.length;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(
+      await queryMiauyomiPresence(channel, title),
+      MiauyomiPresence.unavailable,
+    );
+    expect(calls, hasLength(count));
+  });
+
+  testWidgets('prova atrasada não muda outra ficha ou outra conta', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final owner = ValueNotifier<int>(0);
+    final requests = <Completer<Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) {
+      expect(call.method, miauyomiPresenceMethod);
+      final answer = Completer<Object?>();
+      requests.add(answer);
+      return answer.future;
+    });
+    Widget screen(MiauyomiHandoff request, String identity) => MaterialApp(
+      home: Scaffold(
+        body: MiauyomiHandoffButton(
+          request: request,
+          workIdentity: identity,
+          channel: channel,
+          accountRevision: owner,
+        ),
+      ),
+    );
+    await tester.pumpWidget(screen(title, 'old'));
+    await tester.pump();
+    expect(requests, hasLength(1));
+    expect(find.text(miauyomiButtonLabel), findsOneWidget);
+    await tester.pumpWidget(screen(id, 'new'));
+    await tester.pump();
+    expect(requests, hasLength(2));
+    requests.first.complete('unique');
+    await tester.pump();
+    expect(find.text(miauyomiOpenButtonLabel), findsNothing);
+    requests.last.complete('unique');
+    await tester.pump();
+    expect(find.text(miauyomiOpenButtonLabel), findsOneWidget);
+    await tester.pumpWidget(screen(id, 'new'));
+    await tester.pump();
+    expect(requests, hasLength(2));
+    owner.value++;
+    await tester.pump();
+    expect(find.text(miauyomiButtonLabel), findsOneWidget);
+    expect(find.text(miauyomiOpenButtonLabel), findsNothing);
+    expect(requests, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    owner.dispose();
   });
 
   test('sem rota nativa não simula busca', () async {

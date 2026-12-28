@@ -68,5 +68,28 @@ public final class TrustHarness {
         self.assertIn('cp android-res/java/MiauyomiReceiverTrust.java', bootstrap)
 
 
+
+    def test_presence_uses_only_verified_fixed_authority(self):
+        native = (ROOT / "android-res/kotlin/MiauyomiSearchHandoff.kt").read_text()
+        activity = (ROOT / "android-res/kotlin/MainActivity.kt").read_text()
+        provider = native.split("private fun verifiedPresenceProvider", 1)[1].split(
+            "// Keep this request in Miauyomi's task.", 1
+        )[0]
+        self.assertIn('if (receiverStatus(pm) != "trusted") return null', provider)
+        self.assertIn('target.packageName != PACKAGE', provider)
+        self.assertIn('target.authority != PRESENCE_AUTHORITY', provider)
+        self.assertIn('resolveContentProvider(PRESENCE_AUTHORITY, 0)', provider)
+        self.assertIn('acquireUnstableContentProviderClient(uri)', provider)
+        self.assertEqual(provider.count('verifiedPresenceProvider(pm) != trusted'), 2)
+        self.assertIn('client.call("presence", null, Bundle().apply', provider)
+        self.assertIn('response.keySet() != setOf("result")', provider)
+        self.assertIn('client.release()', provider)
+        self.assertIn('main.postDelayed(timeout, 2500L)', provider)
+        self.assertIn('"checkMiauyomiPresence" -> MiauyomiSearchHandoff.queryPresence(', activity)
+        self.assertIn('SynchronousQueue<Runnable>()', native)
+        self.assertIn('app.clarals.mangaswipe.miauboxd-presence.v1', native)
+        self.assertNotIn('startActivity', provider)
+
+
 if __name__ == "__main__":
     unittest.main()

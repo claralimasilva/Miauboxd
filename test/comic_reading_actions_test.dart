@@ -14,6 +14,24 @@ void main() {
     ) async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('com.clara.miauboxd/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final presenceCalls = <MethodCall>[];
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'checkMiauyomiPresence') {
+          presenceCalls.add(call);
+          return width == 360 ? 'unique' : 'absent_or_ambiguous';
+        }
+        if (call.method == 'openMiauyomi') {
+          calls.add(call);
+          return 'update_required';
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.binding.setSurfaceSize(Size(width, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -39,6 +57,15 @@ void main() {
       final attach = find.text('Anexar ebook');
       expect(group, findsOneWidget);
       expect(search, findsOneWidget);
+      expect(presenceCalls, hasLength(1));
+      expect(presenceCalls.single.arguments, {
+        'kind': 'title',
+        'value': 'Quadrinho de teste',
+      });
+      expect(
+        find.text(width == 360 ? 'Abrir no Miauyomi' : 'Procurar no Miauyomi'),
+        findsOneWidget,
+      );
       expect(attach, findsOneWidget);
       expect(find.descendant(of: group, matching: search), findsOneWidget);
       expect(find.descendant(of: group, matching: attach), findsOneWidget);
@@ -55,22 +82,13 @@ void main() {
       expect(tester.takeException(), isNull);
       if (width == 360) {
         // Exercise the relocated action, not just its position in the tree.
-        const channel = MethodChannel('com.clara.miauboxd/app');
-        final messenger =
-            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-        final calls = <MethodCall>[];
-        messenger.setMockMethodCallHandler(channel, (call) async {
-          if (call.method != 'openMiauyomi') return null;
-          calls.add(call);
-          return 'update_required';
-        });
-        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        expect(presenceCalls, hasLength(1));
         await tester.ensureVisible(search);
         await tester.tap(search);
         await tester.pumpAndSettle();
         expect(calls, isEmpty);
         expect(find.textContaining('Quadrinho de teste'), findsWidgets);
-        await tester.tap(find.text('Procurar'));
+        await tester.tap(find.text('Abrir'));
         await tester.pumpAndSettle();
         expect(calls.single.arguments, {
           'action': 'search',

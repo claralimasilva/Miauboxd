@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -16,6 +18,8 @@ typedef MiauyomiHandoff = ({MiauyomiSearchKind kind, String value});
 
 const miauyomiHandoffMethod = 'openMiauyomi';
 const miauyomiButtonLabel = 'Procurar no Miauyomi';
+const miauyomiOpenButtonLabel = 'Abrir no Miauyomi';
+const miauyomiPresenceMethod = 'checkMiauyomiPresence';
 
 bool get miauyomiAndroidAvailable =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -44,8 +48,9 @@ MiauyomiHandoff? miauyomiHandoffFor(MediaEntry entry) {
 
 Future<bool> confirmMiauyomiSearch(
   BuildContext context,
-  MiauyomiHandoff request,
-) async {
+  MiauyomiHandoff request, {
+  bool knownPresent = false,
+}) async {
   if (!miauyomiAndroidAvailable || !_validHandoff(request)) return false;
   final label = request.kind == MiauyomiSearchKind.id
       ? 'o ID público'
@@ -54,11 +59,14 @@ Future<bool> confirmMiauyomiSearch(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text(miauyomiButtonLabel),
+      title: Text(knownPresent ? miauyomiOpenButtonLabel : miauyomiButtonLabel),
       content: SingleChildScrollView(
         child: Text(
-          'Enviar $label “$value” para pesquisar na biblioteca local do Miauyomi? '
-          'Nenhum vínculo ou progresso será alterado.',
+          knownPresent
+              ? 'Abrir $label “$value” no Miauyomi? A biblioteca será conferida novamente. '
+                    'Nenhum vínculo ou progresso será alterado.'
+              : 'Enviar $label “$value” para pesquisar na biblioteca local do Miauyomi? '
+                    'Nenhum vínculo ou progresso será alterado.',
         ),
       ),
       actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
@@ -69,12 +77,207 @@ Future<bool> confirmMiauyomiSearch(
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Procurar'),
+          child: Text(knownPresent ? 'Abrir' : 'Procurar'),
         ),
       ],
     ),
   );
   return confirmed == true;
+}
+
+enum MiauyomiPresence { unique, absentOrAmbiguous, unavailable }
+
+Future<MiauyomiPresence> queryMiauyomiPresence(
+  MethodChannel channel,
+  MiauyomiHandoff request,
+) async {
+  if (!miauyomiAndroidAvailable || !_validHandoff(request)) {
+    return MiauyomiPresence.unavailable;
+  }
+  try {
+    final result = await channel
+        .invokeMethod<Object?>(miauyomiPresenceMethod, {
+          'kind': request.kind.name,
+          'value': request.value,
+        })
+        .timeout(const Duration(seconds: 3));
+    return switch (result) {
+      'unique' => MiauyomiPresence.unique,
+      'absent_or_ambiguous' => MiauyomiPresence.absentOrAmbiguous,
+      _ => MiauyomiPresence.unavailable,
+    };
+  } on MissingPluginException {
+    return MiauyomiPresence.unavailable;
+  } on PlatformException {
+    return MiauyomiPresence.unavailable;
+  } on TimeoutException {
+    return MiauyomiPresence.unavailable;
+  }
+}
+
+/// One selected details route; the proof never follows a different entry or
+/// account. Recheck on entry change/resume, not on rebuild or by polling.
+class MiauyomiHandoffButton extends StatefulWidget {
+  const MiauyomiHandoffButton({
+    super.key,
+    required this.request,
+    required this.channel,
+    required this.workIdentity,
+    required this.accountRevision,
+  });
+
+  final MiauyomiHandoff request;
+  final MethodChannel channel;
+  final Object workIdentity;
+  final ValueListenable<int> accountRevision;
+
+  @override
+  State<MiauyomiHandoffButton> createState() => _MiauyomiHandoffButtonState();
+}
+
+class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
+    with WidgetsBindingObserver {
+  late final int _owner;
+  MiauyomiPresence _presence = MiauyomiPresence.unavailable;
+  bool _scheduled = false;
+  int _generation = 0;
+  bool _foreground = true;
+  bool _ownerInvalidated = false;
+
+  bool get _ownerCurrent =>
+      !_ownerInvalidated && widget.accountRevision.value == _owner;
+  bool get _routeCurrent => ModalRoute.of(context)?.isCurrent == true;
+
+  @override
+  void initState() {
+    super.initState();
+    _owner = widget.accountRevision.value;
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    widget.accountRevision.addListener(_ownerChanged);
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant MiauyomiHandoffButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.accountRevision != widget.accountRevision) {
+      oldWidget.accountRevision.removeListener(_ownerChanged);
+      widget.accountRevision.addListener(_ownerChanged);
+      _ownerInvalidated = true;
+      _invalidate();
+      return;
+    }
+    if (oldWidget.workIdentity != widget.workIdentity ||
+        oldWidget.request != widget.request ||
+        oldWidget.channel != widget.channel) {
+      _invalidate();
+      _schedule();
+    }
+  }
+
+  void _invalidate() {
+    _generation++;
+    _presence = MiauyomiPresence.unavailable;
+  }
+
+  void _ownerChanged() {
+    if (mounted) {
+      setState(() {
+        _ownerInvalidated = true;
+        _invalidate();
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    setState(() {
+      _foreground = foreground;
+      _invalidate();
+    });
+    if (foreground) _schedule();
+  }
+
+  void _schedule() {
+    if (_scheduled || !_foreground || !_ownerCurrent) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (mounted && _foreground && _ownerCurrent && _routeCurrent) {
+        unawaited(_refresh());
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _refresh() async {
+    final generation = ++_generation;
+    final request = widget.request;
+    final result = await queryMiauyomiPresence(widget.channel, request);
+    if (!mounted ||
+        generation != _generation ||
+        !_foreground ||
+        !_ownerCurrent ||
+        !_routeCurrent ||
+        request != widget.request) {
+      return;
+    }
+    setState(() => _presence = result);
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    widget.accountRevision.removeListener(_ownerChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final present =
+        _presence == MiauyomiPresence.unique && _foreground && _ownerCurrent;
+    return OutlinedButton.icon(
+      key: const ValueKey('miauyomi-handoff'),
+      onPressed: !_ownerCurrent
+          ? null
+          : () async {
+              final request = widget.request;
+              final identity = widget.workIdentity;
+              final confirmed = await confirmMiauyomiSearch(
+                context,
+                request,
+                knownPresent: present,
+              );
+              if (!confirmed ||
+                  !mounted ||
+                  !_ownerCurrent ||
+                  widget.workIdentity != identity ||
+                  widget.request != request) {
+                return;
+              }
+              final result = await dispatchMiauyomi(
+                widget.channel,
+                request,
+                confirmed: true,
+              );
+              if (mounted &&
+                  _ownerCurrent &&
+                  widget.workIdentity == identity &&
+                  widget.request == request &&
+                  result != MiauyomiDispatchResult.dispatched) {
+                await showMiauyomiDispatchFailure(context, result);
+              }
+            },
+      icon: const Icon(Icons.menu_book_rounded),
+      label: Text(present ? miauyomiOpenButtonLabel : miauyomiButtonLabel),
+    );
+  }
 }
 
 /// Native dispatch acceptance is not a remote result or a linked work.
