@@ -60,7 +60,7 @@ class _ReviewMediaFixture implements SocialMediaAccess {
 
 void main() {
   testWidgets(
-    'community tabs load posts lazily and keep draft without refetching',
+    'community ratings show only reviews, even for an episode',
     (tester) async {
       FlutterSecureStorage.setMockInitialValues({
         MiauCloud.sessionKey: jsonEncode({
@@ -83,6 +83,7 @@ void main() {
                 kind: MediaKind.anime,
                 externalIds: const ['anilist:987654321'],
               ),
+              episode: 2,
               alreadyWatched: true,
               clientFactory: () => MockClient((request) async {
                 if (request.url.host == 'graphql.anilist.co') {
@@ -124,19 +125,11 @@ void main() {
       expect(posts, 0);
       expect(external, 0);
       expect(find.text('Críticos'), findsNothing);
-      await tester.tap(find.text('Publicações'));
-      await tester.pumpAndSettle();
-      expect(posts, 1);
-      await tester.enterText(
-        find.byType(TextField).hitTestable(),
-        'Meu rascunho',
-      );
-      await tester.tap(find.text('Resenhas'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Publicações'));
-      await tester.pumpAndSettle();
-      expect(find.text('Meu rascunho').hitTestable(), findsOneWidget);
-      expect(posts, 1);
+      expect(find.text('Resenhas'), findsOneWidget);
+      expect(find.text('Publicações'), findsNothing);
+      expect(find.text('Comentários'), findsNothing);
+      expect(find.text('Ainda não há resenhas.'), findsOneWidget);
+      expect(posts, 0);
       expect(summaries, 1);
       expect(comments, 1);
       expect(external, 0);
@@ -145,7 +138,7 @@ void main() {
     },
   );
 
-  testWidgets('publications are reachable even if review summary fails', (
+  testWidgets('a review failure stays on reviews without loading publications', (
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({
@@ -183,13 +176,10 @@ void main() {
     await tester.tap(find.text('Avaliações da comunidade'));
     await tester.pumpAndSettle();
     expect(find.text('Nota geral indisponível'), findsOneWidget);
-    await tester.tap(find.text('Publicações'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Ainda não há publicações.').hitTestable(),
-      findsOneWidget,
-    );
-    expect(posts, 1);
+    expect(find.text('Publicações'), findsNothing);
+    expect(find.text('Comentários'), findsNothing);
+    expect(find.text('Tentar novamente'), findsOneWidget);
+    expect(posts, 0);
   });
 
   testWidgets('community does not open when saving evaluation fails', (

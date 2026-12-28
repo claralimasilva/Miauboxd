@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'catalog_screen.dart';
 import 'cloud_backup.dart';
-import 'community_posts.dart';
-import 'community_reply_page.dart';
 import 'library.dart';
 import 'rating_stars.dart';
 import 'social_avatar.dart';
@@ -231,7 +229,7 @@ class _DiscoverCommunityState extends State<DiscoverCommunity> {
         final target = append ? current! : (_pages[kind] = _Page());
         final known = {for (final event in target.events) event.feedKey};
         target.events.addAll(
-          page.events.where((event) => known.add(event.feedKey)),
+          page.events.where((event) => event.eventType != 'post' && known.add(event.feedKey)),
         );
         target.next = page.next;
       });
@@ -303,24 +301,6 @@ class _DiscoverCommunityState extends State<DiscoverCommunity> {
       );
       return;
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CommunityRepliesPage(
-          post: CommunityPost(
-            id: review.id,
-            author: review.owner,
-            username: review.username,
-            name: review.username,
-            avatar: review.avatar,
-            body: review.body!,
-            createdAt: review.at,
-          ),
-          service: CommunityPosts(_cloud),
-          user: user,
-          showPost: true,
-        ),
-      ),
-    );
   }
 
   Future<void> _openWork(SocialActivity event) => _guard((user) async {
@@ -456,14 +436,14 @@ class _DiscoverCommunityState extends State<DiscoverCommunity> {
               ),
             );
           }
-          if (events.isEmpty) {
+          if (events.isEmpty && page?.next == null) {
             return _busy || page == null
                 ? const SizedBox.shrink()
                 : _message(
                     Icons.forum_outlined,
                     _kind == null
-                        ? 'Ainda não há publicações públicas da comunidade.'
-                        : 'Ainda não há publicações públicas em ${_kindLabel(_kind!).toLowerCase()}.',
+                        ? 'Ainda não há avaliações públicas da comunidade.'
+                        : 'Ainda não há avaliações públicas em ${_kindLabel(_kind!).toLowerCase()}.',
                   );
           }
           return page?.next == null
@@ -508,7 +488,6 @@ class _CommunityCard extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final action = switch (event.eventType) {
-      'post' => event.episode == null ? 'Fez uma publicação' : 'Comentou',
       'review' => 'Escreveu uma resenha',
       'started' => 'Começou',
       'completed' => switch (event.work.kind) {
@@ -600,8 +579,6 @@ class _CommunityCard extends StatelessWidget {
                   child: Text(
                     spoiler
                         ? 'Ler · possível spoiler'
-                        : event.eventType == 'post'
-                        ? 'Ler publicação'
                         : 'Ler resenha',
                   ),
                 ),

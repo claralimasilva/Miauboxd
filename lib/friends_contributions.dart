@@ -4,9 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'cloud_backup.dart';
-import 'community_posts.dart';
 import 'community_posts_panel.dart' show CommunitySpoilerContent;
-import 'community_reply_page.dart';
 import 'friends_work.dart';
 import 'integration_http.dart';
 import 'social_connections.dart';
@@ -78,37 +76,21 @@ class FriendsContributions {
       'kind': 'eq.${work.kind.index}',
       'limit': '60',
     };
-    final responses = await Future.wait([
-      _read(user, 'miauboxd_social_reviews', {
-        ...shared,
-        'select': 'id,user_id',
-        'user_id': membersFilter,
-        'review': 'neq.',
-        'order': 'episode.asc,id.asc',
-      }).onError((_, _) => const []),
-      _read(user, 'miauboxd_community_posts', {
-        ...shared,
-        'select': 'id,author_id',
-        'author_id': membersFilter,
-        'order': 'created_at.desc,id.desc',
-      }).onError((_, _) => const []),
-    ]);
-    final found = <(String, bool), FriendsContribution>{};
-    for (var index = 0; index < responses.length; index++) {
-      final review = index == 0;
-      for (final row in responses[index]) {
-        if (row is! Map) continue;
-        final id = row['id'];
-        final author = row[review ? 'user_id' : 'author_id'];
-        if (id is String &&
-            _uuid.hasMatch(id) &&
-            author is String &&
-            ids.contains(author)) {
-          found.putIfAbsent((
-            author,
-            review,
-          ), () => (id: id, author: author, review: review));
-        }
+    final rows = await _read(user, 'miauboxd_social_reviews', {
+      ...shared,
+      'select': 'id,user_id',
+      'user_id': membersFilter,
+      'review': 'neq.',
+      'order': 'episode.asc,id.asc',
+    }).onError((_, _) => const []);
+    final found = <String, FriendsContribution>{};
+    for (final row in rows) {
+      if (row is! Map) continue;
+      final id = row['id'];
+      final author = row['user_id'];
+      if (id is String && _uuid.hasMatch(id) &&
+          author is String && ids.contains(author)) {
+        found.putIfAbsent(author, () => (id: id, author: author, review: true));
       }
     }
     return found.values.toList(growable: false);
@@ -121,7 +103,7 @@ class FriendsContributions {
     FriendsContribution target,
   ) async {
     final catalog = friendsWorkCatalogId(work);
-    if (catalog == null ||
+    if (catalog == null || !target.review ||
         !_uuid.hasMatch(target.id) ||
         !_uuid.hasMatch(target.author)) {
       return;
@@ -158,23 +140,6 @@ class FriendsContributions {
                 child: const Text('Fechar'),
               ),
             ],
-          ),
-        );
-      } else {
-        final service = CommunityPosts(cloud);
-        final post = await service.readById(target.id, user: user);
-        if (post == null || post.author != target.author) {
-          throw const CloudFailure('Publicação indisponível.');
-        }
-        if (!context.mounted) return;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => CommunityRepliesPage(
-              post: post,
-              service: service,
-              user: user,
-              showPost: true,
-            ),
           ),
         );
       }

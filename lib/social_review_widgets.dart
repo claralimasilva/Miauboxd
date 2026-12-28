@@ -10,7 +10,7 @@ import 'community_posts.dart';
 import 'community_inline_actions.dart';
 import 'miau_spacing.dart';
 import 'social_review_interactions.dart';
-import 'community_posts_panel.dart';
+import 'community_posts_panel.dart' show CommunitySpoilerContent;
 import 'library.dart';
 import 'rating_stars.dart';
 import 'social_avatar.dart';
@@ -91,38 +91,6 @@ Future<void> openCommunityReviewComposer(
       ),
     );
   }
-}
-
-/// Opens the comments tab carrying a single explicit send intent. The caller
-/// retains its draft and UUID until the server confirms the write.
-Future<void> openEpisodeComments(
-  BuildContext context,
-  MediaEntry entry, {
-  required int episode,
-  required String text,
-  required String id,
-  required VoidCallback onConfirmed,
-  Future<bool> Function(String user)? onMissingWork,
-}) async {
-  final catalog = socialCatalogId(entry);
-  if (catalog.isEmpty || episode <= 0 || !entry.episodic) return;
-  await Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => _CommunityReviewsDialog(
-        work: entry,
-        kind: entry.kind,
-        workTitle: entry.title,
-        workKey: socialWorkKey(entry),
-        catalog: catalog,
-        episode: episode,
-        cache: _CommunityReviewCache(),
-        onMissingWork: onMissingWork,
-        initialComment: text,
-        initialCommentId: id,
-        onCommentConfirmed: onConfirmed,
-      ),
-    ),
-  );
 }
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
@@ -225,7 +193,6 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
               episode: widget.episode,
               cache: _cache,
               clientFactory: widget.clientFactory,
-              beforePublish: widget.beforePublish,
               onMissingWork: widget.onMissingWork,
             ),
           ),
@@ -315,7 +282,6 @@ class _CommunityReviewsDialog extends StatefulWidget {
     required this.episode,
     required this.cache,
     this.clientFactory,
-    this.beforePublish,
     this.onMissingWork,
     this.onSaveReview,
     this.onSaveEvaluation,
@@ -323,13 +289,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
     this.allowReviewAttachments = true,
     this.mediaAccess,
     this.focusReview = false,
-    this.initialComment = '',
-    this.initialCommentId,
-    this.onCommentConfirmed,
   });
-  final String initialComment;
-  final String? initialCommentId;
-  final VoidCallback? onCommentConfirmed;
   final SaveOwnReview? onSaveReview;
   final SaveOwnEvaluation? onSaveEvaluation;
   final double? initialRating;
@@ -338,7 +298,6 @@ class _CommunityReviewsDialog extends StatefulWidget {
   final bool focusReview;
   final MediaEntry work;
   final _CommunityReviewCache cache;
-  final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
   final http.Client Function()? clientFactory;
   final MediaKind kind;
@@ -351,15 +310,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
       _CommunityReviewsDialogState();
 }
 
-class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
-    with SingleTickerProviderStateMixin {
-  late final _tabAnimation = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 240),
-    value: 1,
-  );
-  double _slideDirection = 1;
-  static const _visualTabOrder = [0, 2, 1];
+class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _service = SocialReviews(_cloud);
@@ -387,17 +338,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   double? _average;
   int _count = 0;
   bool _hasData = false;
-  late int _tab = widget.initialComment.isNotEmpty ? 2 : 0;
-  bool get _hasEpisodeComments => widget.episode > 0 && widget.work.episodic;
-  late bool _commentsVisited = widget.initialComment.isNotEmpty;
-  bool _initialCommentConsumed = false;
-  final _episodeCommentScroll = ScrollController();
-  var _commentsKey = GlobalKey<CommunityPostsPanelState>();
-  bool _postsVisited = false, _switching = false;
-  int _permissionRevision = SocialConnections.revision;
   final _commentScroll = ScrollController();
-  final _postScroll = ScrollController();
-  var _postsKey = GlobalKey<CommunityPostsPanelState>();
   DateTime? _lastManualRefresh;
   late final _ownReview = TextEditingController(
     text: widget.episode == 0
@@ -816,7 +757,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
   ];
 
   Future<void> _refreshReviews() async {
-    if (_busy || _switching || _tab != 0) return;
+    if (_busy) return;
     final now = DateTime.now();
     final last = _lastManualRefresh;
     if (last != null && now.difference(last) < const Duration(seconds: 15)) {
@@ -824,75 +765,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
     }
     _lastManualRefresh = now;
     await _load();
-  }
-
-  Future<void> _refreshPosts() async {
-    if (_switching || _tab != 1) return;
-    await _postsKey.currentState?.refresh();
-  }
-
-  Future<void> _refreshComments() async {
-    if (_switching || _tab != 2) return;
-    await _commentsKey.currentState?.refresh();
-  }
-
-  Future<void> _selectTab(int tab) async {
-    if (_tab == tab || _switching || _user == null) return;
-    _switching = true;
-    FocusScope.of(context).unfocus();
-    try {
-      await _cloud.requireAccount(expectedUser: _user!);
-      if (!mounted) return;
-      final changed = _permissionRevision != SocialConnections.revision;
-      _slideDirection =
-          _visualTabOrder.indexOf(tab) > _visualTabOrder.indexOf(_tab) ? 1 : -1;
-      setState(() {
-        _tab = tab;
-        if (changed) {
-          _permissionRevision = SocialConnections.revision;
-          _postsKey = GlobalKey<CommunityPostsPanelState>();
-          _commentsKey = GlobalKey<CommunityPostsPanelState>();
-          _commentsVisited = false;
-          widget.cache.clear();
-          _rows.clear();
-          _interactions.clear();
-          _hasData = false;
-          _average = null;
-          _count = 0;
-          _more = false;
-          _nextCursor = null;
-          _postsVisited = false;
-        }
-        if (tab == 1) _postsVisited = true;
-        if (tab == 2) _commentsVisited = true;
-      });
-      if (!MediaQuery.disableAnimationsOf(context)) {
-        _tabAnimation.forward(from: 0);
-      }
-      if (!_busy && (changed || (tab == 0 && !_hasData))) {
-        await _load(sessionOnly: tab != 0);
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _user = null;
-          _tab = 0;
-          _rows.clear();
-          _interactions.clear();
-          _hasData = false;
-          _average = null;
-          _count = 0;
-          _more = false;
-          _postsVisited = false;
-          _commentsVisited = false;
-          _commentsKey = GlobalKey<CommunityPostsPanelState>();
-          widget.cache.clear();
-          _error = 'A conta mudou. Reabra as avaliações.';
-        });
-      }
-    } finally {
-      _switching = false;
-    }
   }
 
   void _apply(SocialReviewPageData data, {bool append = false}) {
@@ -913,17 +785,14 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
     super.initState();
     _load(
       flush: widget.onMissingWork != null && !widget.focusReview,
-      sessionOnly: widget.focusReview || _tab == 2,
+      sessionOnly: widget.focusReview,
     );
   }
 
   @override
   void dispose() {
-    _tabAnimation.dispose();
     _ownReview.dispose();
     _commentScroll.dispose();
-    _postScroll.dispose();
-    _episodeCommentScroll.dispose();
     _client.close();
     super.dispose();
   }
@@ -953,7 +822,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
       if (_user == null) {
         setState(() {
           _user = user;
-          _permissionRevision = SocialConnections.revision;
         });
       }
       if (sessionOnly) return;
@@ -1032,10 +900,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         );
       }
       setState(() {
-        if (_permissionRevision != revision) {
-          _postsKey = GlobalKey<CommunityPostsPanelState>();
-        }
-        _permissionRevision = revision;
         _apply(data, append: append);
         _interactions.addAll(counts);
         if (!append) _attachments.clear();
@@ -1060,10 +924,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         setState(() {
           if (!verified) {
             _user = null;
-            _tab = 0;
-            _postsVisited = false;
-            _commentsVisited = false;
-            _commentsKey = GlobalKey<CommunityPostsPanelState>();
           }
           _hasData = false;
           _rows.clear();
@@ -1152,19 +1012,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         ),
         actions: [
           IconButton(
-            tooltip: switch (_tab) {
-              0 => 'Atualizar avaliações',
-              1 => 'Atualizar publicações',
-              3 => 'Atualizar comentários',
-              _ => 'Atualizar críticas',
-            },
-            onPressed: _busy || _switching
-                ? null
-                : _tab == 0
-                ? _refreshReviews
-                : _tab == 1
-                ? _refreshPosts
-                : _refreshComments,
+            tooltip: 'Atualizar avaliações',
+            onPressed: _busy ? null : _refreshReviews,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -1203,179 +1052,62 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                         ]
                       else if (_error != null && _user != null)
                         const Text('Nota geral indisponível'),
-                      if (_user != null) ...[
-                        const SizedBox(height: 8),
-                        _CommunityTabs(
-                          selected: _tab,
-                          onSelect: _selectTab,
-                          showComments: _hasEpisodeComments,
-                        ),
-                      ],
+                      const SizedBox(height: 8),
+                      Text('Resenhas', style: Theme.of(context).textTheme.titleSmall),
                     ],
                   ),
                 ),
                 Expanded(
-                  child: ClipRect(
-                    child: AnimatedBuilder(
-                      animation: _tabAnimation,
-                      builder: (context, child) => FractionalTranslation(
-                        translation: Offset(
-                          _slideDirection *
-                              (1 -
-                                  Curves.easeOutCubic.transform(
-                                    _tabAnimation.value,
-                                  )) *
-                              .32,
-                          0,
+                  child: RefreshIndicator(
+                          onRefresh: _refreshReviews,
+                          child: SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            controller: _commentScroll,
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_busy && !_hasData)
+                                  const LinearProgressIndicator(),
+                                if (_error != null) ...[
+                                  Text(_error!),
+                                  TextButton(
+                                    onPressed: _busy ? null : () => _load(),
+                                    child: const Text('Tentar novamente'),
+                                  ),
+                                ],
+                                if (_hasData && _rows.isEmpty && !_busy)
+                                  const Text('Ainda não há resenhas.'),
+                                for (final review in _rows)
+                                  if (_user != null)
+                                    _ReviewTile(
+                                      key: ValueKey(review.id),
+                                      review: review,
+                                      user: _user!,
+                                      verified: !_busy,
+                                      service: _posts,
+                                      actions: _reviewActions,
+                                      interaction: _interactions[review.id],
+                                      media: _media,
+                                      attachment: _attachments[review.id],
+                                      target: _reviewTarget(review.author),
+                                      onAttachmentRemoved: () {
+                                        if (mounted) {
+                                          setState(() => _attachments.remove(review.id));
+                                        }
+                                      },
+                                    ),
+                                if (_more)
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _load(append: true),
+                                    child: const Text('Carregar mais'),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
-                        child: child,
-                      ),
-                      child: IndexedStack(
-                        index: _tab,
-                        children: [
-                          ExcludeFocus(
-                            excluding: _tab != 0,
-                            child: RefreshIndicator(
-                              onRefresh: _refreshReviews,
-                              child: SingleChildScrollView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                controller: _commentScroll,
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  16,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (_busy && !_hasData)
-                                      const LinearProgressIndicator(),
-                                    if (_error != null) ...[
-                                      Text(_error!),
-                                      TextButton(
-                                        onPressed: _busy ? null : () => _load(),
-                                        child: const Text('Tentar novamente'),
-                                      ),
-                                    ],
-                                    if (_hasData && _rows.isEmpty && !_busy)
-                                      const Text('Ainda não há resenhas.'),
-                                    for (final review in _rows)
-                                      if (_user != null)
-                                        _ReviewTile(
-                                          key: ValueKey(review.id),
-                                          review: review,
-                                          user: _user!,
-                                          verified: !_busy,
-                                          service: _posts,
-                                          actions: _reviewActions,
-                                          interaction: _interactions[review.id],
-                                          media: _media,
-                                          attachment: _attachments[review.id],
-                                          target: _reviewTarget(review.author),
-                                          onAttachmentRemoved: () {
-                                            if (mounted) {
-                                              setState(
-                                                () => _attachments.remove(
-                                                  review.id,
-                                                ),
-                                              );
-                                            }
-                                          },
-                                        ),
-                                    if (_more)
-                                      TextButton(
-                                        onPressed: _busy
-                                            ? null
-                                            : () => _load(append: true),
-                                        child: const Text('Carregar mais'),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          ExcludeFocus(
-                            excluding: _tab != 1,
-                            child: RefreshIndicator(
-                              onRefresh: _refreshPosts,
-                              child: SingleChildScrollView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                controller: _postScroll,
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  16,
-                                ),
-                                child: _user != null && _postsVisited
-                                    ? CommunityPostsPanel(
-                                        key: _postsKey,
-                                        externalRefresh: true,
-                                        service: _posts,
-                                        user: _user!,
-                                        kind: widget.kind,
-                                        catalog: widget.catalog,
-                                        episode: widget.episode,
-                                        workKey: widget.workKey,
-                                        showHeading: false,
-                                        beforePublish: widget.beforePublish,
-                                        onMissingWork: widget.onMissingWork,
-                                        socialMedia: _media,
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ),
-                          ),
-                          ExcludeFocus(
-                            excluding: _tab != 2,
-                            child: RefreshIndicator(
-                              onRefresh: _refreshComments,
-                              child: SingleChildScrollView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                controller: _episodeCommentScroll,
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  16,
-                                ),
-                                child:
-                                    _user != null &&
-                                        _commentsVisited &&
-                                        _hasEpisodeComments
-                                    ? CommunityPostsPanel(
-                                        key: _commentsKey,
-                                        externalRefresh: true,
-                                        showHeading: false,
-                                        service: _posts,
-                                        user: _user!,
-                                        kind: widget.kind,
-                                        catalog: widget.catalog,
-                                        episode: widget.episode,
-                                        workKey: widget.workKey,
-                                        episodeComments: true,
-                                        initialDraft: _initialCommentConsumed
-                                            ? ''
-                                            : widget.initialComment,
-                                        initialId: _initialCommentConsumed
-                                            ? null
-                                            : widget.initialCommentId,
-                                        onMissingWork: widget.onMissingWork,
-                                        onConfirmed: () {
-                                          _initialCommentConsumed = true;
-                                          widget.onCommentConfirmed?.call();
-                                        },
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -1390,77 +1122,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
             onPressed: () => Navigator.pop(context),
             child: const Text('Fechar'),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CommunityTabs extends StatelessWidget {
-  const _CommunityTabs({
-    required this.selected,
-    required this.onSelect,
-    required this.showComments,
-  });
-  final bool showComments;
-  final int selected;
-  final Future<void> Function(int) onSelect;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerHighest,
-      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            for (final (i, label) in [
-              (0, 'Resenhas'),
-              if (showComments) (2, 'Comentários'),
-              (1, 'Publicações'),
-            ]) ...[
-              if (i != 0)
-                VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: colors.outlineVariant,
-                ),
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: selected == i,
-                  child: InkWell(
-                    onTap: () => onSelect(i),
-                    child: Ink(
-                      color: selected == i
-                          ? colors.primaryContainer
-                          : colors.surfaceContainerHighest,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 12,
-                        horizontal: 6,
-                      ),
-                      child: Center(
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: selected == i
-                                    ? colors.onPrimaryContainer
-                                    : colors.onSurface,
-                                fontWeight: selected == i
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
         ),
       ),
     );
