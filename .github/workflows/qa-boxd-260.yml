@@ -1,0 +1,199 @@
+name: Isolated Miauboxd QA 260
+on:
+  push:
+    branches: ['qa/boxd-260-offline-daa3495']
+permissions:
+  contents: read
+concurrency:
+  group: qa-boxd-260-offline-daa3495
+  cancel-in-progress: false
+jobs:
+  offline-apk:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Confirm exact approved source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = daa3495ea0c6dc523ffb25276aadff32b07f4f2a
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qa-boxd-260.yml
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Generate isolated Android project
+        run: |
+          set -euo pipefail
+          unset MIAU_OAUTH_ANDROID_REDIRECT MIAU_FIREBASE_ANDROID_CONFIG
+          bash scripts/bootstrap-android.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+          android = 'http://schemas.android.com/apk/res/android'
+          tools = 'http://schemas.android.com/tools'
+          ET.register_namespace('android', android)
+          ET.register_namespace('tools', tools)
+          A = '{' + android + '}'
+          T = '{' + tools + '}'
+          gradle = Path('android/app/build.gradle.kts')
+          text, n = re.subn(r'applicationId\s*=\s*"com\.clara\.miauboxd"', 'applicationId = "com.clara.miauboxd.qa260"', gradle.read_text())
+          assert n == 1
+          assert re.search(r'namespace\s*=\s*"com\.clara\.miauboxd"', text)
+          gradle.write_text(text)
+          blocked = {'android.permission.INTERNET', 'android.permission.REQUEST_INSTALL_PACKAGES'}
+          manifests = sorted(Path('android/app/src').glob('*/AndroidManifest.xml'))
+          assert Path('android/app/src/debug/AndroidManifest.xml') in manifests
+          for path in manifests:
+              tree = ET.parse(path)
+              root = tree.getroot()
+              for perm in list(root):
+                  if perm.tag.startswith('uses-permission') and perm.get(A+'name') in blocked:
+                      root.remove(perm)
+              # The debug overlay also blocks permissions added by dependencies.
+              if path.parent.name == 'debug':
+                  for name in sorted(blocked):
+                      ET.SubElement(root, 'uses-permission', {A+'name':name, T+'node':'remove'})
+              if path.parent.name == 'main':
+                  app = root.find('application')
+                  assert app is not None
+                  app.set(A+'label', 'Miauboxd QA 260')
+                  app.set(A+'allowBackup', 'false')
+                  app.set(A+'fullBackupContent', 'false')
+                  for component in app:
+                      name = component.get(A+'name', '')
+                      if component.tag in {'activity','service','receiver','provider'} and name.startswith('.'):
+                          component.set(A+'name', 'com.clara.miauboxd' + name)
+                      if component.tag == 'activity' and name == '.MainActivity':
+                          for intent in list(component.findall('intent-filter')):
+                              if not any(x.get(A+'name') == 'android.intent.action.MAIN' for x in intent.findall('action')):
+                                  component.remove(intent)
+              tree.write(path, encoding='utf-8', xml_declaration=True)
+          assert not Path('android/app/src/main/res/values/miau_firebase.xml').exists()
+          PY
+      - name: Seed synthetic local library and existing cache
+        run: |
+          cat > lib/qa260_main.dart <<'DART'
+          import 'dart:convert';
+          import 'package:flutter/widgets.dart';
+          import 'package:shared_preferences/shared_preferences.dart';
+          import 'cache_store.dart';
+          import 'database_bootstrap.dart';
+          import 'library.dart';
+          import 'library_store.dart';
+          import 'main.dart' as app;
+
+          // QA entry point only. No provider request, credential or real data.
+          Future<void> main() async {
+            WidgetsFlutterBinding.ensureInitialized();
+            initializeDatabaseBackend();
+            final prefs = await SharedPreferences.getInstance();
+            final library = await LibraryStore.open(prefs);
+            const id = 'tvmaze:999999999';
+            if (prefs.getBool('qa260_fixture_loaded') != true) {
+              final existing = await library.read();
+              if (existing.isEmpty) {
+                final test = MediaEntry(
+                  id: id,
+                  title: 'QA 260 • Série fictícia',
+                  synopsis: 'Dados sintéticos para validar as notas e o Diário.',
+                  source: 'TVmaze',
+                  kind: MediaKind.series,
+                  status: MediaStatus.active,
+                  total: 6,
+                  progress: 1,
+                );
+                if (!await library.save([test])) {
+                  throw StateError('QA fixture not saved');
+                }
+              }
+              await prefs.setBool('qa260_fixture_loaded', true);
+            }
+            final hasFixture = (await library.read()).any((entry) => entry.id == id);
+            await library.close();
+            final cache = await CacheStore.initialize(prefs);
+            if (hasFixture) {
+              if (cache == null) throw StateError('QA cache unavailable');
+              Map<String, Object?> row(int season, int number, double? score) => {
+                'season': season, 'number': number,
+                'name': 'Episódio fictício $season.$number',
+                'summary': 'Sinopse sintética, sem conteúdo externo.',
+                'runtime': 40,
+                'rating': {'average': score},
+              };
+              final uri = Uri.https('api.tvmaze.com', '/shows/999999999/episodes');
+              final cacheKey = 'api_episode_v1:GET:' + uri.replace(queryParameters: <String, List<String>>{}).toString() + ':';
+              await cache.write(cacheKey, jsonEncode({
+                'time': DateTime.now().millisecondsSinceEpoch,
+                'status': 200,
+                'body': jsonEncode([
+                  row(1, 1, 8.7), row(1, 2, null), row(1, 3, 5.4),
+                  row(2, 1, 9.2), row(2, 2, 7.1), row(2, 3, null),
+                ]),
+              }), limit: 5000);
+            }
+            await app.main();
+          }
+          DART
+          # The approved tracked files must remain byte-for-byte unchanged.
+          git diff --exit-code
+      - name: Build debug-signed, offline-only QA APK
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build apk --debug --target=lib/qa260_main.dart --dart-define=MIAU_EPUB_VIEWPORT_READER=true --dart-define=MIAU_EPUB_ANDROID_FONT_PILOT=true --dart-define=MIAU_OAUTH_ENABLED=false --dart-define=MIAU_AWARDS_ENABLED=false --dart-define=MIAU_SHARED_CATALOG_ENABLED=false --dart-define=MIAU_PRICE_ALERTS_ENABLED=false --dart-define=MIAU_SOCIAL_MEDIA_ENABLED=false --dart-define=MIAU_SOCIAL_GIPHY_ENABLED=false --dart-define=MIAUYOMI_CHAPTER_HISTORY_ENABLED=false
+          git diff --exit-code
+      - name: Verify distinct package, manifest and debug certificate
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -name aapt -print | sort -V | tail -1 | xargs dirname)"
+          test -x "$build_tools/aapt"
+          mkdir -p "$RUNNER_TEMP/qa260"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/qa260/badging.txt"
+          "$build_tools/aapt" dump permissions "$apk" > "$RUNNER_TEMP/qa260/permissions.txt"
+          "$build_tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/qa260/manifest.txt"
+          grep -F "package: name='com.clara.miauboxd.qa260'" "$RUNNER_TEMP/qa260/badging.txt"
+          grep -F "application-label:'Miauboxd QA 260'" "$RUNNER_TEMP/qa260/badging.txt"
+          if grep -E 'android\.permission\.(INTERNET|REQUEST_INSTALL_PACKAGES)' "$RUNNER_TEMP/qa260/permissions.txt"; then exit 1; fi
+          if grep -F 'android:scheme' "$RUNNER_TEMP/qa260/manifest.txt" | grep -E 'miauboxd|miau-conta'; then exit 1; fi
+          if grep -F 'android:authorities' "$RUNNER_TEMP/qa260/manifest.txt" | grep -F 'com.clara.miauboxd.' | grep -vF 'com.clara.miauboxd.qa260.'; then exit 1; fi
+          "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/qa260/signature.txt"
+          grep -F 'CN=Android Debug' "$RUNNER_TEMP/qa260/signature.txt"
+          python3 scripts/verify-notification-audio.py "$apk"
+          cp "$apk" "$RUNNER_TEMP/qa260/miauboxd-qa260.apk"
+          cd "$RUNNER_TEMP/qa260"
+          sha256sum miauboxd-qa260.apk > miauboxd-qa260.apk.sha256
+          cat > LEIA-ME.txt <<'TEXT'
+          MIAUBOXD QA 260 — versão isolada, sem internet e com dados fictícios.
+          Fonte aprovada: daa3495ea0c6dc523ffb25276aadff32b07f4f2a.
+          APK debug, identificador com.clara.miauboxd.qa260, não substitui o oficial.
+          Entre sem conta. Abra QA 260 • Série fictícia: Notas dos episódios.
+          A série contém seis episódios, duas temporadas e notas sintéticas
+          (inclusive Sem nota). Teste a marcação e avaliação pelo Início e
+          anexos locais de avaliação com arquivo de teste não confidencial.
+          Teste também os controles e a navegação das telas de comunidade.
+          Serviço remoto e publicação de avaliações não funcionam nesta QA:
+          nenhum acesso a conta, catálogo, sincronização ou servidor real.
+          Não informe credenciais e não restaure seu backup pessoal.
+          Para remover os dados de QA, desinstale apenas Miauboxd QA 260.
+          TEXT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miauboxd-qa260-offline
+          path: ${{ runner.temp }}/qa260/
+          retention-days: 7
+          if-no-files-found: error
