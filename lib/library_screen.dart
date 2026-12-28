@@ -1069,9 +1069,11 @@ class _LibraryScreenState extends State<LibraryScreen>
     final revision = MiauCloud.localAccountRevision.value;
     final epoch = ++_miauyomiDiaryEpoch;
     final cursor = refresh ? null : _miauyomiDiaryCursor;
-    bool current() => mounted && epoch == _miauyomiDiaryEpoch &&
-      revision == MiauCloud.localAccountRevision.value &&
-      owner == view.prefs.getString(cloudLocalOwnerKey);
+    bool current() =>
+        mounted &&
+        epoch == _miauyomiDiaryEpoch &&
+        revision == MiauCloud.localAccountRevision.value &&
+        owner == view.prefs.getString(cloudLocalOwnerKey);
     setState(() {
       _miauyomiDiaryBusy = true;
       _miauyomiDiaryFailed = false;
@@ -1082,12 +1084,17 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
     });
     try {
-      final page = await fetchMiauyomiDiary(ownerId: owner, current: current, cursor: cursor);
+      final page = await fetchMiauyomiDiary(
+        ownerId: owner,
+        current: current,
+        cursor: cursor,
+      );
       if (!current()) return;
       setState(() {
         for (final receipt in page.receipts) {
-          _miauyomiDiary.putIfAbsent(receipt.recordId, () => {})
-            .putIfAbsent(receipt.read.chapterKey, () => receipt);
+          _miauyomiDiary
+              .putIfAbsent(receipt.recordId, () => {})
+              .putIfAbsent(receipt.read.chapterKey, () => receipt);
         }
         _miauyomiDiaryCursor = page.cursor;
         _miauyomiDiaryLoaded = true;
@@ -1102,7 +1109,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   Iterable<MiauyomiChapterRead> _miauyomiDiaryReads(MediaEntry entry) {
     final owner = view.prefs.getString(cloudLocalOwnerKey);
     return (_miauyomiDiary[entry.id]?.values ?? const <MiauyomiDiaryReceipt>[])
-      .where((receipt) => receipt.matches(entry, owner)).map((receipt) => receipt.read);
+        .where((receipt) => receipt.matches(entry, owner))
+        .map((receipt) => receipt.read);
   }
 
   late final repository = LibraryRepository(widget.prefs, store: widget.store);

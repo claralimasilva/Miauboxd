@@ -73,13 +73,17 @@ Future<Object?> _callMonitor({
         .post(
           Uri.parse('$cloudUrl/rest/v1/rpc/$route'),
           headers: headers,
-          body: jsonEncode(entry == null ? {'p_cursor': cursor} : {
-            'p_record_id': entry.id,
-            'p_incarnation_id': entry.incarnationId,
-            'p_identity': MiauyomiChapterHistory.identity(entry),
-            'p_enabled': ?enabled,
-            'p_expected_revision': ?expectedRevision,
-          }),
+          body: jsonEncode(
+            entry == null
+                ? {'p_cursor': cursor}
+                : {
+                    'p_record_id': entry.id,
+                    'p_incarnation_id': entry.incarnationId,
+                    'p_identity': MiauyomiChapterHistory.identity(entry),
+                    'p_enabled': ?enabled,
+                    'p_expected_revision': ?expectedRevision,
+                  },
+          ),
         );
     await cloud.requireAccount(expectedUser: ownerId);
     if (!current() ||
@@ -137,8 +141,10 @@ Future<MiauyomiDiaryPage> fetchMiauyomiDiary({
   Map<String, Object?>? cursor,
 }) async {
   final payload = await _callMonitor(
-    route: 'miauboxd_miauyomi_diary_v1', ownerId: ownerId,
-    current: current, cursor: cursor,
+    route: 'miauboxd_miauyomi_diary_v1',
+    ownerId: ownerId,
+    current: current,
+    cursor: cursor,
   );
   return MiauyomiDiaryPage.parse(payload, ownerId);
 }

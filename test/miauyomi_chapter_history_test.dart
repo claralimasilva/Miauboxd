@@ -137,27 +137,54 @@ void main() {
   });
 
   test('Diary signature matches PostgreSQL JSONB Unicode fixture, not compact JSON', () {
-    final entry = MediaEntry(id: 'local-comic', incarnationId: incarnation,
-      kind: MediaKind.book, title: 'Mangá "猫"', platforms: const ['Mangá', 'HQ']);
-    const canonical = '["local-comic", "30000000-0000-4000-8000-000000000042", "book", "Mangá \\"猫\\"", "", "", "", "", "", [], "", null, ["Mangá", "HQ"]]';
+    final entry = MediaEntry(
+      id: 'local-comic',
+      incarnationId: incarnation,
+      kind: MediaKind.book,
+      title: 'Mangá "猫"',
+      platforms: const ['Mangá', 'HQ'],
+    );
+    const canonical =
+        '["local-comic", "30000000-0000-4000-8000-000000000042", "book", "Mangá \\"猫\\"", "", "", "", "", "", [], "", null, ["Mangá", "HQ"]]';
     final expected = sha256.convert(utf8.encode(canonical)).toString();
     expect(miauyomiDiaryEditionSignature(entry), expected);
-    expect(expected, isNot(sha256.convert(utf8.encode(jsonEncode(MiauyomiChapterHistory.identity(entry)))).toString()));
+    expect(
+      expected,
+      isNot(
+        sha256
+            .convert(
+              utf8.encode(jsonEncode(MiauyomiChapterHistory.identity(entry))),
+            )
+            .toString(),
+      ),
+    );
     final payload = {
-      'as_of': '2026-12-26T12:00:00Z', 'next_cursor': null,
+      'as_of': '2026-12-26T12:00:00Z',
+      'next_cursor': null,
       'chapters': [
-        {...chapter, 'record_id': entry.id, 'incarnation_id': incarnation,
-          'edition_signature': expected, 'link_id': link},
+        {
+          ...chapter,
+          'record_id': entry.id,
+          'incarnation_id': incarnation,
+          'edition_signature': expected,
+          'link_id': link,
+        },
       ],
     };
     final page = MiauyomiDiaryPage.parse(payload, owner);
     expect(page.receipts.single.matches(entry, owner), isTrue);
     expect(page.receipts.single.matches(entry, 'other-owner'), isFalse);
     expect(page.receipts.single.matches(work(incarnation), owner), isFalse);
-    expect(() => MiauyomiDiaryPage.parse({...payload,'next_cursor': {}}, owner), throwsFormatException);
+    expect(
+      () => MiauyomiDiaryPage.parse({...payload, 'next_cursor': {}}, owner),
+      throwsFormatException,
+    );
   });
 
   test('Diary transport stays disabled', () async {
-    await expectLater(fetchMiauyomiDiary(ownerId: owner, current: () => true), throwsStateError);
+    await expectLater(
+      fetchMiauyomiDiary(ownerId: owner, current: () => true),
+      throwsStateError,
+    );
   });
 }

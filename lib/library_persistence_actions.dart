@@ -525,8 +525,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         }
         _miauyomiDiary.removeWhere((id, receipts) {
           final entries = matches[id];
-          return entries == null || entries.length != 1 ||
-            receipts.values.any((receipt) => !receipt.matches(entries.single, owner));
+          return entries == null ||
+              entries.length != 1 ||
+              receipts.values.any(
+                (receipt) => !receipt.matches(entries.single, owner),
+              );
         });
         if (_miauyomiDiaryBusy) {
           _miauyomiDiaryEpoch++;
@@ -586,7 +589,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
-      if (MiauyomiChapterHistory.editionIdentity(before) != MiauyomiChapterHistory.editionIdentity(next)) {
+      if (MiauyomiChapterHistory.editionIdentity(before) !=
+          MiauyomiChapterHistory.editionIdentity(next)) {
         _miauyomiDiary.remove(next.id);
         if (_miauyomiDiaryBusy) {
           _miauyomiDiaryEpoch++;
