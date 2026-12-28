@@ -67,6 +67,8 @@ def install_writer():
     before = sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)")
     subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-f',
         str(HERE / 'hosted_writer_candidate.sql')], check=True, timeout=30)
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-f',
+        str(HERE / 'hosted_history_candidate.sql')], check=True, timeout=30)
     assert sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)") == before
     assert sql("select enabled from miauboxd_private.miauyomi_generation_gate") == 'f'
     assert sql("""select has_table_privilege('authenticated','miauboxd_private.miauyomi_generation_gate','UPDATE')
@@ -150,6 +152,12 @@ def verify():
                      'Monitor edition generation unproven')
     # Valid incarnation is now present, but the candidate installed OFF.
     disabled_work = '2' * 64
+    history_route = '/rpc/miauboxd_miauyomi_history_v1'
+    def history_payload(entry):
+        return {'p_record_id': entry['id'], 'p_incarnation_id': entry['incarnation_id'],
+                'p_identity': [entry.get(k) for k in ["id","incarnation_id","kind","title","bookAuthor","source","bookPublisher","bookLanguage","releaseYear","externalIds","bookIsbn","bookFanfic","platforms"]]}
+    history_request = history_payload(target(original))
+    assert call('POST', history_route, boxd, history_request)[0] == 409
     disabled_token = issue(disabled_work)
     receipt.rejected(receipt.confirm(yomi, disabled_token, disabled_work),
                      'Monitor edition generation unproven')
@@ -181,6 +189,16 @@ def verify():
     assert call('POST', base.CHAPTER, yomi, chapter) == (200, True)
     first_read = unaltered_chapters()
     assert json.loads(first_read)['chapter_label'] == 'Capítulo 1'
+    code, history = call('POST', history_route, boxd, history_request)
+    assert code == 200 and history['link_id'] == link and not history['truncated']
+    assert len(history['chapters']) == 1 and history['chapters'][0]['chapter_key'] == 'b' * 64
+    assert history['chapters'][0]['chapter_label'] == 'Capítulo 1'
+    base.denied(call('POST', history_route, yomi, history_request))
+    assert call('POST', history_route, other_boxd, history_request)[0] in (403,409)
+    wrong = copy.deepcopy(history_request)
+    wrong['p_identity'][3] = 'Different unsynchronized edition'
+    assert call('POST', history_route, boxd, wrong)[0] == 409
+
 
     # An unauthorized app cannot call the writer; an unrelated owner cannot
     # use the receipt, and stale backup CAS does not mutate the ledger.

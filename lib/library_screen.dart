@@ -1517,6 +1517,31 @@ class _LibraryScreenState extends State<LibraryScreen>
         prefs: widget.prefs,
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
+        miauyomiChapters: miauyomiHistoryEnabled &&
+                saved != null &&
+                MiauyomiChapterHistory.supports(saved)
+            ? (() {
+                final work = saved;
+                final owner = widget.prefs.getString(cloudLocalOwnerKey);
+                if (owner == null) return null;
+                final identity = MiauyomiChapterHistory.editionIdentity(work);
+                return MiauyomiChapterHistoryPanel(
+                  key: ValueKey((work.id, work.incarnationId, identity)),
+                  entry: work,
+                  ownerId: owner,
+                  current: () {
+                    if (!mounted || !routeOpen ||
+                        ownerAtOpen != MiauCloud.localAccountRevision.value ||
+                        widget.prefs.getString(cloudLocalOwnerKey) != owner) {
+                      return false;
+                    }
+                    final matches = items.where((item) => item.id == work.id).take(2).toList();
+                    return matches.length == 1 &&
+                        MiauyomiChapterHistory.editionIdentity(matches.single) == identity;
+                  },
+                );
+              })()
+            : null,
         onDelete: () => deleteRequested = true,
         nominationEdition: _awardEdition,
         onNominate: _nominateWork,
