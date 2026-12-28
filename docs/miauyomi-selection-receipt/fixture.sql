@@ -4,3 +4,6 @@
 \ir ../miauyomi-monitor-candidate/candidate.sql
 \ir candidate.sql
 \ir projection.sql
+\if :{?MIAU_HOSTED_FIXTURE}
+reset role;
+\endif

@@ -3,6 +3,7 @@
 -- maintenance window; activation gate stays OFF. Existing v60 trigger/body
 -- must match the read-only hosted inventory. CI exercises this exact file.
 begin;
+set local createrole_self_grant = 'set,inherit';
 
 create table miauboxd_private.miauyomi_work_generation (
   user_id uuid not null,
@@ -20,7 +21,7 @@ grant select on miauboxd_private.miauyomi_work_generation
 create policy generation_own on miauboxd_private.miauyomi_work_generation
  for select to miauboxd_match_reader, miauboxd_miauyomi_progress_writer,
    miauboxd_miauyomi_projection_reader
- using (user_id = (select auth.uid()));
+ using (user_id = (select miauboxd_private.monitor_uid()));
 
 -- The shared parent table is not a monitor table. The only parent trigger
 -- is a row-level DELETE of an actual Miauboxd backup. Other apps do not
@@ -143,8 +144,8 @@ create trigger miauyomi_generation_books_no_truncate
 -- Install the real repository v60 writer body separately, with a dedicated
 -- no-login, no-bypass role. Direct sidecar mutation by clients is denied.
 create role miauboxd_books_monitor_writer nologin noinherit nobypassrls;
-grant usage on schema auth, miau_oauth_private, miauboxd_private to miauboxd_books_monitor_writer;
-grant execute on function auth.uid(),auth.jwt(),miau_oauth_private.app_allowed(text),
+grant usage on schema miau_oauth_private, miauboxd_private to miauboxd_books_monitor_writer;
+grant execute on function miauboxd_private.monitor_uid(),miauboxd_private.monitor_jwt(),miau_oauth_private.app_allowed(text),
   miauboxd_private.books_client(), miauboxd_private.split_backup_documents(jsonb)
   to miauboxd_books_monitor_writer;
 revoke insert,update,delete,truncate on miauboxd_private.backup_books
@@ -152,13 +153,13 @@ revoke insert,update,delete,truncate on miauboxd_private.backup_books
 grant select,insert,update,delete on miauboxd_private.backup_books to miauboxd_books_monitor_writer;
 create policy monitor_writer_books on miauboxd_private.backup_books
  for all to miauboxd_books_monitor_writer
- using (user_id = (select auth.uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'))
- with check (user_id = (select auth.uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'));
+ using (user_id = (select miauboxd_private.monitor_uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'))
+ with check (user_id = (select miauboxd_private.monitor_uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'));
 grant select,insert,update on public.miau_backups to miauboxd_books_monitor_writer;
 create policy monitor_writer_parent on public.miau_backups
  for all to miauboxd_books_monitor_writer
- using (user_id = (select auth.uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'))
- with check (user_id = (select auth.uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'));
+ using (user_id = (select miauboxd_private.monitor_uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'))
+ with check (user_id = (select miauboxd_private.monitor_uid()) and app_id='miauboxd' and miau_oauth_private.app_allowed('miauboxd'));
 
 -- Preserve the genuine existing revision trigger; never install the fixture
 -- trigger on hosted databases. Abort on a missing/wrong-shaped v60 writer.
@@ -167,6 +168,7 @@ declare
   body text;
   guard constant text := 'if owner_id is null or not coalesce(miauboxd_private.books_client(), false) then';
   cas_anchor constant text := 'if expected_revision < 0';
+  uid_anchor constant text := 'owner_id uuid := auth.uid();';
   proc_id regprocedure := 'public.miauboxd_books_backup_upload(jsonb,bigint)'::regprocedure;
 begin
   if not exists (select 1 from pg_trigger t
@@ -178,6 +180,7 @@ begin
   body := pg_get_functiondef(proc_id);
   if (length(body)-length(replace(body,guard,''))) <> length(guard)
      or (length(body)-length(replace(body,cas_anchor,''))) <> length(cas_anchor)
+     or (length(body)-length(replace(body,uid_anchor,''))) <> length(uid_anchor)
   then raise exception 'Unexpected v60 writer body; stop for review'; end if;
   body := replace(body, guard, 'if owner_id is null or not coalesce(miauboxd_private.books_client(), false)'
       || ' or miau_oauth_private.app_allowed(''miauboxd'') is not true'
@@ -186,6 +189,8 @@ begin
   body := replace(body, cas_anchor,
       'perform pg_advisory_xact_lock(hashtextextended(owner_id::text, 2587396104)); '
       || cas_anchor);
+  body := replace(body, uid_anchor,
+    'owner_id uuid := miauboxd_private.monitor_uid();');
   execute body;
 end
 $patch$;

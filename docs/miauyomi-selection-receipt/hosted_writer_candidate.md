@@ -23,8 +23,15 @@ alteração foi executado. O inventário confirmou:
 1. Revalidar metadados com `hosted_preflight.sql`, confirmar revisão e
    inventário dos writers administrativos e da restauração real. Qualquer
    diferença exige revisão, não uma tentativa de adaptar automaticamente.
-2. Revisar o SQL e os privilégios no projeto gerenciado: candidato do #221,
-   contrato do #238, `candidate.sql` (#240) e `projection.sql`, nessa ordem.
+2. Revisar o SQL e os privilégios no projeto gerenciado: primeiro
+   `../miauyomi-monitor-candidate/auth_bridge.sql`, depois o candidato #221,
+   contrato #238, `candidate.sql` (#240) e `projection.sql`, nessa ordem.
+   O postgres hospedado tem USAGE no schema auth, sem grant option. O prelude
+   cria dois wrappers privados, somente de leitura das claims já verificadas,
+   com owner postgres e execute apenas para roles dedicadas. Nenhum grant é
+   feito no schema auth. PG17 precisa do SET LOCAL createrole_self_grant para
+   transferir ownership e permitir os patches posteriores pelo administrador.
+   O workflow usa um role CREATEROLE sem superuser e um dono Auth separado.
    Suas transações preservam o hook atual e o consentimento inicia OFF.
    Não mesclar alterações de OAuth de outros apps nem conceder acesso ao
    backup ao Miauyomi.
@@ -49,6 +56,12 @@ alteração foi executado. O inventário confirmou:
    A prova foi adaptada para executar este SQL no workflow existente, sem um
    CI adicional. Só um administrador autorizado, após comprovação e autorização
    explícitas, pode ativar o gate. Não há comando de ativação neste arquivo.
+
+A implantação OFF precisa ser uma única transação integral, retirando apenas
+os BEGIN/COMMIT externos dos arquivos revisados e mantendo a ordem. Não
+executar os estágios isoladamente em produção; qualquer falha deve reverter
+todo o pacote, antes de expor novas rotas. O fixture executa os estágios
+individuais em banco descartável.
 
 ## Limites antes de liberar
 

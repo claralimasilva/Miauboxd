@@ -148,4 +148,8 @@ $fn$;
 revoke all on function public.miauboxd_books_backup_fetch() from public, anon, service_role;
 grant execute on function public.miauboxd_books_backup_fetch() to authenticated;
 
+\if :{?MIAU_HOSTED_FIXTURE}
+\ir ../miauyomi-selection-receipt/hosted_role_fixture.sql
+\endif
+\ir ../miauyomi-monitor-candidate/auth_bridge.sql
 \ir candidate.sql
