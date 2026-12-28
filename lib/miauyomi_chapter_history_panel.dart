@@ -237,6 +237,7 @@ class _MiauyomiChapterHistoryPanelState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        actionsOverflowButtonSpacing: 8,
         title: Text(
           enabled ? 'Ativar monitoramento?' : 'Desativar monitoramento?',
         ),
