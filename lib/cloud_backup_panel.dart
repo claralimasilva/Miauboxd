@@ -19,6 +19,24 @@ import 'web_push_devices.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+/// A delayed local-only snapshot may update the account display, never an
+/// action in flight or a newer account view.
+class MiauAccountViewRefresh {
+  int _generation = 0;
+
+  void invalidate() => _generation++;
+
+  Future<void> run({
+    required Future<Map<String, dynamic>?> Function() readSnapshot,
+    required bool Function() canApply,
+    required void Function(Map<String, dynamic>?) apply,
+  }) async {
+    final generation = ++_generation;
+    final snapshot = await readSnapshot();
+    if (generation == _generation && canApply()) apply(snapshot);
+  }
+}
+
 class CloudBackupPanel extends StatefulWidget {
   const CloudBackupPanel({
     super.key,
@@ -44,6 +62,8 @@ class CloudBackupPanel extends StatefulWidget {
 class _CloudBackupPanelState extends State<CloudBackupPanel> {
   final client = http.Client();
   late final cloud = MiauCloud(client);
+  final _sessionRefresh = MiauAccountViewRefresh();
+  bool _loadingSession = false;
   bool busy = false;
   bool sessionReady = false;
   bool automatic = false;
@@ -58,22 +78,41 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   void _accountChanged() {
-    if (!busy) unawaited(_refreshLocalSession());
+    _sessionRefresh.invalidate();
+    if (!busy && !_loadingSession && sessionReady) {
+      unawaited(_refreshLocalSession());
+    }
   }
 
   Future<void> _refreshLocalSession() async {
     final revision = MiauCloud.localAccountRevision.value;
+    // Use a separate MiauCloud for this local read. readSession() resets its
+    // instance field before awaiting secure storage.
     try {
-      await cloud.readSession();
-      if (mounted && !busy && revision == MiauCloud.localAccountRevision.value) {
-        setState(() {});
-      }
+      final snapshot = MiauCloud(client, secure: cloud.secure, oauth: cloud.oauth);
+      await _sessionRefresh.run(
+        readSnapshot: () async {
+          await snapshot.readSession();
+          return snapshot.session;
+        },
+        canApply: () =>
+            mounted &&
+            !busy &&
+            !_loadingSession &&
+            sessionReady &&
+            revision == MiauCloud.localAccountRevision.value,
+        apply: (session) => setState(() => cloud.session = session),
+      );
     } catch (_) {
       // A later explicit account check remains available.
     }
   }
 
   Future<void> loadSession() async {
+    if (_loadingSession) return;
+    _loadingSession = true;
+    final revisionAtStart = MiauCloud.localAccountRevision.value;
+    _sessionRefresh.invalidate();
     // Reading the persisted session must not be skipped while a backup is running.
     if (mounted) {
       setState(() {
@@ -147,11 +186,17 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               message = 'Não foi possível verificar a conta. Tente novamente.',
         );
       }
+    } finally {
+      _loadingSession = false;
+      if (mounted && revisionAtStart != MiauCloud.localAccountRevision.value) {
+        _accountChanged();
+      }
     }
   }
 
   @override
   void dispose() {
+    _sessionRefresh.invalidate();
     MiauCloud.localAccountRevision.removeListener(_accountChanged);
     client.close();
     super.dispose();
@@ -166,6 +211,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       );
       return;
     }
+    final revisionAtStart = MiauCloud.localAccountRevision.value;
+    _sessionRefresh.invalidate();
     cloudOperationBusy = true;
     setState(() {
       busy = true;
@@ -180,7 +227,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       if (mounted) setState(() => message = AppFailure.describe(error));
     } finally {
       cloudOperationBusy = false;
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (revisionAtStart != MiauCloud.localAccountRevision.value) {
+          _accountChanged();
+        }
+      }
     }
   }
 
@@ -193,6 +245,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       );
       return;
     }
+    final revisionAtStart = MiauCloud.localAccountRevision.value;
+    _sessionRefresh.invalidate();
     setState(() {
       busy = true;
       message = '';
@@ -215,7 +269,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     } catch (error) {
       if (mounted) setState(() => message = AppFailure.describe(error));
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (revisionAtStart != MiauCloud.localAccountRevision.value) {
+          _accountChanged();
+        }
+      }
     }
   }
 
@@ -265,6 +324,18 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   Future<void> reconnectAccount() async {
     if (!await showMiauReconnectDialog(context, cloud) || !mounted) return;
+    final owner = cloud.userId;
+    final verifiedRevision = MiauCloud.localAccountRevision.value;
+    if (owner == null) {
+      throw const CloudFailure('A conta atual mudou. Tente novamente.');
+    }
+    await cloud.requireAccount(expectedUser: owner);
+    if (!mounted) return;
+    if (verifiedRevision != MiauCloud.localAccountRevision.value ||
+        cloud.oauth == null ||
+        cloud.session?['oauth_client_id'] != cloud.oauth!.clientId) {
+      throw const CloudFailure('A conta atual mudou. Tente novamente.');
+    }
     setState(
       () => message = 'Conta Miau reconectada. Sua biblioteca foi preservada.',
     );

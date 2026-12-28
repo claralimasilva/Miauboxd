@@ -138,6 +138,7 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
     });
     final client = http.Client();
     var connected = false;
+    int? verifiedRevision;
     try {
       final cloud = _cloud(client);
       await cloud.readSession();
@@ -160,8 +161,10 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
         }
         return;
       }
+      verifiedRevision = MiauCloud.localAccountRevision.value;
       await cloud.requireAccount(expectedUser: owner);
-      if (cloud.oauth == null ||
+      if (verifiedRevision != MiauCloud.localAccountRevision.value ||
+          cloud.oauth == null ||
           cloud.session?['oauth_client_id'] != cloud.oauth!.clientId) {
         throw const CloudFailure('Não foi possível confirmar a reconexão.');
       }
@@ -184,7 +187,9 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
       cloudOperationBusy = false;
       if (mounted) setState(() => _busy = false);
     }
-    if (connected && mounted) {
+    if (connected &&
+        mounted &&
+        verifiedRevision == MiauCloud.localAccountRevision.value) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
           content: Text('Conta Miau reconectada. Sua biblioteca foi preservada.'),

@@ -61,11 +61,14 @@ Future<bool> showMiauReconnectDialog(
     ),
   );
   if (ok != true) return false;
+  final verifiedRevision = MiauCloud.localAccountRevision.value;
   await cloud.requireAccount(expectedUser: user);
-  if (cloud.session?['oauth_client_id'] != cloud.oauth?.clientId) {
+  if (verifiedRevision != MiauCloud.localAccountRevision.value ||
+      cloud.oauth == null ||
+      cloud.session?['oauth_client_id'] != cloud.oauth!.clientId) {
     throw const CloudFailure('Não foi possível confirmar a reconexão.');
   }
-  return true;
+  return context.mounted;
 }
 
 class _MiauAuthDialogState extends State<MiauAuthDialog>

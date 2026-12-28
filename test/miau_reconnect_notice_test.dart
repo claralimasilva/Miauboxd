@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,8 +7,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/cloud_backup_panel.dart';
 import 'package:miauboxd/miau_oauth_client.dart';
 import 'package:miauboxd/miau_reconnect_notice.dart';
+
+class _DelayedAccountCloud extends MiauCloud {
+  _DelayedAccountCloud(
+    http.Client client, {
+    required FlutterSecureStorage secure,
+    required MiauOAuthClient oauth,
+    required this.started,
+    required this.release,
+  }) : super(client, secure: secure, oauth: oauth);
+
+  final Completer<void> started;
+  final Completer<void> release;
+  bool pauseNextRequire = false;
+
+  @override
+  Future<String> requireAccount({String? expectedUser}) async {
+    if (pauseNextRequire) {
+      pauseNextRequire = false;
+      started.complete();
+      await release.future;
+    }
+    return super.requireAccount(expectedUser: expectedUser);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,6 +104,66 @@ void main() {
   setUp(() {
     cloudOperationBusy = false;
     FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  test('delayed local display snapshot cannot overwrite a completed action', () async {
+    final gate = MiauAccountViewRefresh();
+    final delayed = Completer<Map<String, dynamic>?>();
+    final fresh = {'session': 'verified-oauth'};
+    var actionView = <String, dynamic>{'session': 'legacy'};
+    var applied = 0;
+    final pending = gate.run(
+      readSnapshot: () => delayed.future,
+      canApply: () => true,
+      apply: (snapshot) {
+        applied++;
+        actionView = snapshot!;
+      },
+    );
+    // A new action invalidates the delayed read even if it completes before
+    // the old secure-storage reply and the display is idle again.
+    gate.invalidate();
+    actionView = fresh;
+    delayed.complete({'session': 'stale-legacy'});
+    await pending;
+    expect(actionView, fresh);
+    expect(applied, 0);
+
+    final snapshot = {'session': 'latest-oauth'};
+    await gate.run(
+      readSnapshot: () async => snapshot,
+      canApply: () => true,
+      apply: (result) {
+        applied++;
+        actionView = result!;
+      },
+    );
+    expect(actionView, snapshot);
+    expect(applied, 1);
+  });
+
+  test('newer snapshot and busy guard reject late or ineligible refreshes', () async {
+    final gate = MiauAccountViewRefresh();
+    final delayed = Completer<Map<String, dynamic>?>();
+    final values = <String>[];
+    final pending = gate.run(
+      readSnapshot: () => delayed.future,
+      canApply: () => true,
+      apply: (snapshot) => values.add(snapshot!['session'] as String),
+    );
+    await gate.run(
+      readSnapshot: () async => {'session': 'new'},
+      canApply: () => true,
+      apply: (snapshot) => values.add(snapshot!['session'] as String),
+    );
+    delayed.complete({'session': 'old'});
+    await pending;
+    await gate.run(
+      readSnapshot: () async => {'session': 'busy'},
+      canApply: () => false,
+      apply: (snapshot) => values.add(snapshot!['session'] as String),
+    );
+    expect(values, ['new']);
   });
 
   testWidgets('notice is inline, no automatic login, and Depois lasts one app session', (
@@ -222,5 +308,72 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(noticeKey), findsNothing);
+  }, variant: android);
+
+  testWidgets('account revision change during final verification does not report success', (
+    tester,
+  ) async {
+    await secure.write(key: MiauCloud.sessionKey, value: session());
+    final started = Completer<void>();
+    final release = Completer<void>();
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    final transport = MockClient((request) async {
+      expect(request.url.path, startsWith('/auth/v1/oauth/'));
+      return request.method == 'POST'
+          ? http.Response(jsonEncode({
+              'access_token': 'new-access',
+              'refresh_token': 'new-refresh',
+              'expires_in': 3600,
+              'token_type': 'bearer',
+            }), 200)
+          : http.Response(jsonEncode({
+              'sub': 'user-1',
+              'email': 'test@example.com',
+              'email_verified': true,
+            }), 200);
+    });
+    addTearDown(transport.close);
+    MiauCloud create(http.Client _) => _DelayedAccountCloud(
+      transport,
+      secure: secure,
+      oauth: MiauOAuthClient(
+        transport,
+        clientId: 'notice-client',
+        redirectUri: callback,
+        projectUrl: Uri.parse(cloudUrl),
+        publishableKey: cloudKey,
+      ),
+      started: started,
+      release: release,
+    );
+    var connected = 0;
+    await tester.pumpWidget(screen(
+      MiauReconnectNoticeSession(),
+      create: create,
+      onConnected: () => connected++,
+      reconnect: (_, existing) async {
+        final start = await existing.beginOAuth(reconnectUser: 'user-1');
+        final ok = await existing.completeOAuth(callback.replace(queryParameters: {
+          'code': 'fixture-code',
+          'state': start.queryParameters['state']!,
+        }));
+        (existing as _DelayedAccountCloud).pauseNextRequire = true;
+        return ok;
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reconectar'));
+    for (var i = 0; i < 8 && !started.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+    expect(started.isCompleted, isTrue);
+    MiauCloud.localAccountRevision.value++;
+    release.complete();
+    await tester.pumpAndSettle();
+    expect(connected, 0);
+    expect(find.textContaining('Conta Miau reconectada'), findsNothing);
+    expect(cloudOperationBusy, isFalse);
   }, variant: android);
 }
