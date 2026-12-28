@@ -61,6 +61,81 @@ void main() {
     );
   });
   test(
+    'recommendation distinguishes preference evidence from provider order',
+    () {
+      MediaEntry series(String id, String genre, {double rating = 0}) =>
+          MediaEntry(
+            id: id,
+            title: id,
+            kind: MediaKind.series,
+            rating: rating,
+            genres: [genre],
+          );
+      final generic = series('generic', 'Drama');
+      final match = series('match', 'Terror');
+      final known = series('known', 'Terror', rating: 5);
+      final memo = DiscoverModelMemo();
+      final noEvidence = recommendDiscoverResult(
+        [generic, match],
+        [],
+        adaptive: false,
+      );
+      expect(noEvidence.entries, [generic, match]);
+      expect(noEvidence.personalized, isFalse);
+      final sameKindOnly = recommendDiscoverResult(
+        [generic, match],
+        [series('unmatched', 'Comédia', rating: 5)],
+        adaptive: false,
+      );
+      expect(sameKindOnly.entries, [generic, match]);
+      expect(sameKindOnly.personalized, isFalse);
+      final withEvidence = recommendDiscoverResult(
+        [generic, known, match],
+        [known],
+        memo: memo,
+      );
+      expect(withEvidence.entries, [match, generic]);
+      expect(withEvidence.personalized, isTrue);
+      final changedLibrary = recommendDiscoverResult(
+        [generic, match],
+        [series('new-known', 'Drama', rating: 5)],
+        memo: memo,
+      );
+      expect(changedLibrary.entries, [generic, match]);
+      expect(changedLibrary.personalized, isTrue);
+    },
+  );
+
+  test('near-tied recommendation scores preserve provider order', () {
+    MediaEntry series(String id, String genre, {double rating = 0}) =>
+        MediaEntry(
+          id: id,
+          title: id,
+          kind: MediaKind.series,
+          rating: rating,
+          genres: [genre],
+        );
+    final lower = series('lower', 'Drama');
+    final higher = series('higher', 'Terror');
+    final known = [
+      series('known-drama', 'Drama', rating: 4.0),
+      series('known-terror', 'Terror', rating: 4.0000000001),
+    ];
+    for (final candidates in [
+      [lower, higher],
+      [higher, lower],
+    ]) {
+      final result = recommendDiscoverResult(
+        candidates,
+        known,
+        adaptive: false,
+      );
+      expect(result.personalized, isFalse);
+      expect(result.entries, candidates);
+    }
+  });
+
+  test(
     'subscription filter excludes purchases and accepts provider aliases',
     () {
       expect(

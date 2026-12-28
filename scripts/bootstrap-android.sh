@@ -163,6 +163,11 @@ if 'android:roundIcon=' not in text:
     text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"')
 if 'android.permission.INTERNET' not in text:
     text = text.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+# Limit visibility to the official package needed for an explicit search Intent.
+if 'android:name="app.clarals.mangaswipe"' not in text:
+    if '</queries>' not in text:
+        text = text.replace('</manifest>', '    <queries></queries>\n</manifest>', 1)
+    text = text.replace('</queries>', '    <package android:name="app.clarals.mangaswipe" />\n    </queries>', 1)
 path.write_text(text)
 PY
 
@@ -172,6 +177,8 @@ printf '%s\n' '<resources xmlns:tools="http://schemas.android.com/tools" tools:k
 
 # Install native services into generated Android project.
 cp android-res/kotlin/*.kt android/app/src/main/kotlin/com/clara/miauboxd/
+mkdir -p android/app/src/main/java/com/clara/miauboxd
+cp android-res/java/MiauyomiReceiverTrust.java android/app/src/main/java/com/clara/miauboxd/
 python3 - <<'PY'
 from pathlib import Path
 path = Path('android/app/src/main/AndroidManifest.xml')

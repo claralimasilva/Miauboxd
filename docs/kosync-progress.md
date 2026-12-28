@@ -16,6 +16,8 @@ A navegação salva o trecho local (epub-v1) como no índice. Ela não conclui
 o livro nem publica uma atividade. Ao reabrir, o marcador local guarda o
 trecho, sem guardar a rolagem interna.
 
+As instruções acima são do **Leitor anterior (KOSync)**.
+
 ## Compatibilidade
 
 O leitor mapeia o DocFragment para a ocorrência do capítulo na ordem do EPUB,
@@ -28,7 +30,7 @@ Nesses casos o percentual continua disponível. A consulta automática não
 bloqueia a leitura offline. Ela ignora resultados tardios se a pessoa já
 trocou de trecho, conta ou anexo.
 
-## Enviar a posição
+## Enviar a posição no leitor anterior
 
 No menu **A (Aparência da leitura)**, toque em **Enviar posição ao KOSync**.
 Confira o início do trecho atual e a posição no servidor, depois confirme.
@@ -54,43 +56,33 @@ O identificador amostrado serve para interoperabilidade, não comprova a
 igualdade integral dos arquivos. O fluxo não atende a PDF ou HTML avulso.
 
 
-## Optional local automatic resume pilot
+## Novo leitor EPUB Android: sincronização automática opcional
 
-The local switch defaults OFF, scoped to the current KOSync settings owner,
-server and account. Enabling it creates a random epoch; disabling, removing
-or changing the connection invalidates previously recorded checkpoints. No
-credentials, epoch or checkpoint are exported.
+Nos ajustes da conexão KOSync, **Sincronizar leitura automaticamente** está
+desativado por padrão. Ao ativar, o novo leitor EPUB no Android consulta o
+marcador autenticado uma vez ao abrir. Um marcador estrutural inequívoco
+pode ser retomado sem perguntar, inclusive atrás da porcentagem local, se
+não houver uma posição local ou se a posição local corresponder ao último
+checkpoint confirmado. Uma posição local exatamente igual também é válida.
+Um marcador mais antigo, empate de timestamps com conteúdo divergente,
+identidade incompatível, alterações locais não confirmadas ou ausência de
+rede preservam a posição local. A interface informa conflito em uma mensagem
+breve e não usa porcentagem como posição exata.
 
-Only native EPUB section starts are eligible. The reader still persists
-`epub-v1:<section>`, not an in-section vertical offset. It does not claim
-exact rendering of an interior KOReader pointer, PDF, isolated renderer or
-font-preview mode. A fresh authenticated GET and a validated structural
-anchor are required. First use with no local position may automatically move;
-an existing local position without a clean checkpoint, a divergent marker
-at equal server timestamp, an older marker or any invalid response requires
-the existing explicit prompt (or preserves position if unavailable).
+A posição continua salva no aparelho em âncora de parágrafo/rune e marcador
+legado com revisão local. O checkpoint de sincronização é local, vinculado
+ao anexo e à autorização da conexão; não é exportado. É consumido ao abrir,
+evitando retomar automaticamente diante de uma sessão interrompida.
+Ao fechar depois de uma navegação estabilizada e salva, o leitor compara
+uma consulta nova ao marcador recebido na abertura. Se mudou, não envia.
+Se não mudou, pode fazer **um** PUT exato; confirma o resultado por GET,
+inclusive após uma resposta incerta. Não envia durante viradas de página,
+não repete um PUT automaticamente e não acumula fila offline. Apenas abrir,
+alterar aparência ou fechar sem navegar não envia.
 
-After an exact native start is agreed or a manual send is read back, a clean
-checkpoint can be kept only on orderly exit without intervening navigation,
-vertical scroll, preview/session changes or save failure. A local atomic
-lease consumes the checkpoint on open; another reader, attachment replacement,
-owner switch or crash invalidates it. Reopening without local changes can
-resume a newer server-accepted marker even when its percentage is lower.
-The KOSync document identifier remains the existing sampled file hash, not
-a cryptographic proof of identical EPUB bytes across devices; use the same EPUB.
-
-Server timestamps are receipt time, not the time a device was actually read.
-Standard KOReader sync server `update_progress` does auth then unconditional
-Redis HSET, writing `os.time()`. No compare-and-swap, revision or idempotency
-exists in that protocol (upstream syncs_controller.lua). Automatic exit PUT
-therefore remains disabled, as in the previous safety contract. An immediate
-GET compared against a baseline before a PUT, with no offline replay/retry,
-would reduce stale writes but does not eliminate another writer between
-GET and PUT. The safe next step is a compatible server extension with atomic
-conditional revision/update and idempotency, plus tests on two isolated
-devices and explicit owner opt-in. No change to stock server, no remote write
-on close, and no new real endpoint in this pilot.
-
-The owner settings writer is serialized across dialog/reader instances. A mutation invalidates pending resume decisions before secure-storage I/O, with a final synchronous guard before navigation. Stale leased writers cannot modify a newer reader's local checkpoint. This is deliberately not the normal Android font-preview/paginated reader path; that requires a persistent exact anchor shared by the real renderer and page/scroll position before safe automatic resume is possible.
-
-The in-process opaque book generation also invalidates synchronous navigation eligibility before any competing lease claim, unleased location write, attachment replacement or removal reaches SQLite. The preview generation, active renderer and owner/consent guards are checked again after async decision and before native jump or frame reveal.
+O servidor KOSync padrão registra a hora de recebimento, não o momento em
+que um aparelho leu offline. O PUT é incondicional: outra gravação pode
+acontecer entre a consulta e o envio, e segundos iguais não ordenam duas
+gravações. O recurso é uma sincronização sequencial online de melhor esforço,
+não uma garantia de concorrência atômica. Use a mesma cópia do EPUB nos
+dois aparelhos. Os fluxos manuais do leitor anterior não mudam.

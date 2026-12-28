@@ -33,12 +33,14 @@ class LocalEpubDocument {
     required this.filename,
     this.location,
     this.attachmentToken = '',
+    this.markerRevision,
   });
 
   final Uint8List bytes;
   final String filename;
   final String? location;
   final String attachmentToken;
+  final String? markerRevision;
 }
 
 /// A device-local attachment database, deliberately separate from LibraryStore.
@@ -57,17 +59,6 @@ class LocalEpubStore {
   final String? _databasePath;
   Future<Database>? _opening;
 
-  // In-memory guard closes the event-loop gap between an awaited SQLite
-  // check and the corresponding navigation. Keyed by opaque scoped book ID:
-  // replacement of an attachment invalidates its predecessor as well.
-  static final _koSyncLeaseGenerations = <String, Object>{};
-
-  Object _invalidateKoSyncLease(String id) =>
-      _koSyncLeaseGenerations[id] = Object();
-
-  bool koSyncLeaseGenerationCurrent(String bookId, Object generation) =>
-      identical(_koSyncLeaseGenerations[_key(bookId)], generation);
-
   Future<Database> _open() {
     return _opening ??= _connect().catchError((Object e, StackTrace st) {
       _opening = null;
@@ -81,7 +72,7 @@ class LocalEpubStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 7,
+        version: 6,
         onUpgrade: (database, oldVersion, _) async {
           if (oldVersion < 2) {
             await database.execute(
@@ -103,19 +94,31 @@ class LocalEpubStore {
             );
             await database.execute(_attachmentIdentityTrigger);
           }
-          if (oldVersion < 7) {
-            await database.execute(
-              'ALTER TABLE epub_documents ADD COLUMN kosync_baseline TEXT',
-            );
-            await database.execute(
-              'ALTER TABLE epub_documents ADD COLUMN kosync_reader_lease TEXT',
-            );
-          }
           if (oldVersion < 3) {
             await database.execute(
               'ALTER TABLE epub_documents ADD COLUMN chosen_cover BLOB',
             );
           }
+        },
+        // Additive local metadata, deliberately no version bump: older
+        // readers can still open v6 and every location write fires the trigger.
+        onOpen: (database) async {
+          await database.transaction((txn) async {
+            await txn.execute('''
+CREATE TABLE IF NOT EXISTS epub_marker_revisions (
+  id TEXT PRIMARY KEY NOT NULL REFERENCES epub_documents(id) ON DELETE CASCADE,
+  revision TEXT NOT NULL
+)
+''');
+            await txn.execute('''
+CREATE TRIGGER IF NOT EXISTS epub_location_revision_update
+AFTER UPDATE OF location ON epub_documents
+BEGIN
+  INSERT OR REPLACE INTO epub_marker_revisions(id, revision)
+  VALUES (NEW.id, lower(hex(randomblob(24))));
+END
+''');
+          });
         },
         onConfigure: (database) async {
           await database.execute('PRAGMA foreign_keys = ON');
@@ -131,9 +134,7 @@ CREATE TABLE epub_documents (
   location TEXT,
   numbered_pages INTEGER,
   chosen_cover BLOB,
-  attachment_token TEXT NOT NULL DEFAULT '',
-  kosync_baseline TEXT,
-  kosync_reader_lease TEXT
+  attachment_token TEXT NOT NULL DEFAULT ''
 )
 ''');
           await database.execute(_attachmentIdentityTrigger);
@@ -419,6 +420,7 @@ CREATE TABLE local_book_covers (
         filename: filename,
         location: row['location'] as String?,
         attachmentToken: row['attachment_token'] as String,
+        markerRevision: await _revision(txn, id),
       );
     });
   }
@@ -470,7 +472,6 @@ CREATE TABLE local_book_covers (
     final attachmentToken = base64UrlEncode(
       List<int>.generate(24, (_) => random.nextInt(256)),
     );
-    _invalidateKoSyncLease(id);
     await (await _open()).transaction((txn) async {
       final total = await txn.rawQuery(
         'SELECT COALESCE(SUM(byte_count + COALESCE(length(chosen_cover), 0)), 0) AS total '
@@ -513,105 +514,83 @@ CREATE TABLE local_book_covers (
     String bookId,
     String location, {
     String? expectedAttachmentToken,
-    String? koSyncReaderLease,
+    bool compareLocation = false,
+    String? expectedLocation,
   }) async {
     final id = _key(bookId);
     if (utf8.encode(location).length > maxLocationBytes) {
       throw ArgumentError('Posição de leitura grande demais.');
     }
-    // Any non-leased write can supersede a reader's checkpoint.
-    if (koSyncReaderLease == null) _invalidateKoSyncLease(id);
-    final updated = await (await _open()).rawUpdate(
-      'UPDATE epub_documents SET location = ?, kosync_baseline = NULL, '
-      'kosync_reader_lease = CASE WHEN kosync_reader_lease = ? '
-      'THEN kosync_reader_lease ELSE NULL END WHERE id = ?'
-      '${expectedAttachmentToken == null ? '' : ' AND attachment_token = ?'}'
-      '${koSyncReaderLease == null ? '' : ' AND kosync_reader_lease = ?'}',
-      [
-        location,
-        koSyncReaderLease,
+    final updated = await (await _open()).update(
+      'epub_documents',
+      {'location': location},
+      where: [
+        'id = ?',
+        if (expectedAttachmentToken != null) 'attachment_token = ?',
+        if (compareLocation) 'location IS ?',
+      ].join(' AND '),
+      whereArgs: [
         id,
         ?expectedAttachmentToken,
-        ?koSyncReaderLease,
+        if (compareLocation) expectedLocation,
       ],
     );
     return updated == 1;
   }
 
-  /// Consume the clean checkpoint and claim a reader atomically.
-  Future<({String lease, String? baseline, Object generation})?>
-  beginKoSyncReader(
-    String bookId,
-    String attachmentToken,
-    String? expectedLocation,
+  static Future<String?> _revision(DatabaseExecutor db, String id) async {
+    final rows = await db.query(
+      'epub_marker_revisions',
+      columns: ['revision'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return rows.singleOrNull?['revision'] as String?;
+  }
+
+  /// Read the same local marker identity used by viewport CAS without
+  /// re-reading the attachment bytes. Used only to fence sync decisions.
+  Future<bool> matchesViewportLocation(
+    String bookId, String attachmentToken, String? location, String? revision,
   ) async {
     final id = _key(bookId);
-    final generation = _invalidateKoSyncLease(id);
-    final random = Random.secure();
-    final lease = base64UrlEncode(
-      List.generate(24, (_) => random.nextInt(256)),
-    );
     return (await _open()).transaction((txn) async {
-      final rows = await txn.query(
-        'epub_documents',
-        columns: ['kosync_baseline'],
-        where: 'id = ? AND attachment_token = ? AND location IS ?',
-        whereArgs: [id, attachmentToken, expectedLocation],
-      );
-      final row = rows.singleOrNull;
-      if (row == null) return null;
-      final count = await txn.update(
-        'epub_documents',
-        {'kosync_baseline': null, 'kosync_reader_lease': lease},
-        where: 'id = ? AND attachment_token = ? AND location IS ?',
-        whereArgs: [id, attachmentToken, expectedLocation],
-      );
-      return count == 1
-          ? (
-              lease: lease,
-              baseline: row['kosync_baseline'] as String?,
-              generation: generation,
-            )
-          : null;
+      if (await _revision(txn, id) != revision) return false;
+      final rows = await txn.query('epub_documents',
+        columns: ['id'], where: 'id = ? AND attachment_token = ? AND location IS ?',
+        whereArgs: [id, attachmentToken, location], limit: 1);
+      return rows.length == 1;
     });
   }
 
-  Future<bool> koSyncReaderCurrent(
+  /// Atomic comparison and rotation of the local marker revision, even for
+  /// same-chunk writes or A→B→A through the legacy reader.
+  Future<String?> updateViewportLocation(
     String bookId,
-    String attachmentToken,
-    String lease,
-  ) async => (await (await _open()).query(
-    'epub_documents',
-    columns: ['id'],
-    where: 'id = ? AND attachment_token = ? AND kosync_reader_lease = ?',
-    whereArgs: [_key(bookId), attachmentToken, lease],
-  )).isNotEmpty;
-
-  Future<bool> finishKoSyncReader(
-    String bookId,
-    String attachmentToken,
-    String lease, {
-    String? cleanLocation,
-    String? cleanBaseline,
+    String location, {
+    required String attachmentToken,
+    required String? expectedLocation,
+    required String? expectedRevision,
   }) async {
-    if (cleanBaseline != null &&
-        (cleanLocation == null || utf8.encode(cleanBaseline).length > 4096)) {
-      return false;
+    final id = _key(bookId);
+    if (utf8.encode(location).length > maxLocationBytes) {
+      throw ArgumentError('Posição de leitura grande demais.');
     }
-    final count = await (await _open()).update(
-      'epub_documents',
-      {'kosync_baseline': cleanBaseline, 'kosync_reader_lease': null},
-      where:
-          'id = ? AND attachment_token = ? AND kosync_reader_lease = ?'
-          '${cleanBaseline == null ? '' : ' AND location = ?'}',
-      whereArgs: [
-        _key(bookId),
-        attachmentToken,
-        lease,
-        if (cleanBaseline != null) cleanLocation,
-      ],
-    );
-    return count == 1;
+    return (await _open()).transaction((txn) async {
+      if (await _revision(txn, id) != expectedRevision) return null;
+      final updated = await txn.update(
+        'epub_documents',
+        {'location': location},
+        where: 'id = ? AND attachment_token = ? AND location IS ?',
+        whereArgs: [id, attachmentToken, expectedLocation],
+      );
+      if (updated != 1) return null;
+      final revision = await _revision(txn, id);
+      if (revision == null || revision == expectedRevision) {
+        throw StateError('Revisão local não renovada.');
+      }
+      return revision;
+    });
   }
 
   /// Compare-and-delete inside a transaction. A file replaced after the
@@ -622,7 +601,6 @@ CREATE TABLE local_book_covers (
     required Future<bool> Function() current,
   }) async {
     final id = _key(bookId);
-    _invalidateKoSyncLease(id);
     try {
       return await (await _open()).transaction((txn) async {
         if (!await current()) return false;
@@ -641,7 +619,6 @@ CREATE TABLE local_book_covers (
 
   Future<void> delete(String bookId) async {
     final id = _key(bookId);
-    _invalidateKoSyncLease(id);
     await (await _open()).delete(
       'epub_documents',
       where: 'id = ?',
