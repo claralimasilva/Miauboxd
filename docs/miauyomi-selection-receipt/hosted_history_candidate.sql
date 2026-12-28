@@ -300,27 +300,7 @@ begin
    if jsonb_typeof(p_cursor) is distinct from 'object' or octet_length(p_cursor::text)>2048
      or not (p_cursor ?& array['as_of','recorded_at','record_id','chapter_key'])
      or length(p_cursor->>'record_id') not between 1 and 256
-     or p_cursor->>'chapter_key' !~ '^[0-9a-f]{64} := pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure);
- anchor constant text := 'if auth.jwt()->>''client_id'' is null then return; end if;';
- route constant text := $routes$
- -- MIAUBOXD_MIAUYOMI_HISTORY_CANDIDATE_V1
- if route in ('/rpc/miauboxd_miauyomi_history_v1','/rpc/miauboxd_miauyomi_work_consent_v1','/rpc/miauboxd_miauyomi_diary_v1') then
-   if auth.uid() is not null and auth.jwt()->>'role'='authenticated'
-      and auth.jwt()->>'client_id' is not null
-      and current_setting('request.method',true)='POST'
-      and miau_oauth_private.app_allowed('miauboxd') then return; end if;
-   raise insufficient_privilege using message='Monitor permission denied';
- end if;
- $routes$;
-begin
- if strpos(body,'MIAUBOXD_MIAUYOMI_HISTORY_CANDIDATE_V1')>0 or
-   (length(body)-length(replace(body,anchor,'')))<>length(anchor)
- then raise exception 'Unexpected OAuth guard; review manually'; end if;
- execute replace(body,anchor,route||anchor);
-end
-$guard$;
-commit;
-
+     or p_cursor->>'chapter_key' !~ '^[0-9a-f]{64}$'
    then raise invalid_parameter_value; end if;
    as_of := (p_cursor->>'as_of')::timestamptz;
    before_at := (p_cursor->>'recorded_at')::timestamptz;
@@ -378,7 +358,7 @@ declare body text := pg_get_functiondef('miau_oauth_private.pre_request()'::regp
  anchor constant text := 'if auth.jwt()->>''client_id'' is null then return; end if;';
  route constant text := $routes$
  -- MIAUBOXD_MIAUYOMI_HISTORY_CANDIDATE_V1
- if route in ('/rpc/miauboxd_miauyomi_history_v1','/rpc/miauboxd_miauyomi_work_consent_v1') then
+ if route in ('/rpc/miauboxd_miauyomi_history_v1','/rpc/miauboxd_miauyomi_work_consent_v1','/rpc/miauboxd_miauyomi_diary_v1') then
    if auth.uid() is not null and auth.jwt()->>'role'='authenticated'
       and auth.jwt()->>'client_id' is not null
       and current_setting('request.method',true)='POST'
