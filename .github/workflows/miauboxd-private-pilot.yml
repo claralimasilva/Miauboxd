@@ -6,17 +6,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: miauboxd-private-monitor-pilot-179
+  group: miauboxd-private-monitor-pilot-180
   cancel-in-progress: false
 jobs:
   encrypted-pilot:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_number == 1 && github.run_attempt == 1
+    if: github.repository == 'claralimasilva/Miauboxd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_number == 1 && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      PILOT_SOURCE: 693a3f15699b7e61c8de909c4cdf8207ad166b29
+      PILOT_SOURCE: 0533238782ebd55dd67c4d5ba9db919bd3ec6379
       PILOT_PARENT: 0533238782ebd55dd67c4d5ba9db919bd3ec6379
-      OFFICIAL_SHA256: d20eba15edaaf7f32b73ed68830db16c84e0c9c26ff26ca78f91d69ec4f17d04
+      OFFICIAL_SHA256: e0776a6701459b7fe92373dabb712bedc221f82af08a6b1c7e9e9e0c1c0d4486
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +27,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "${GITHUB_REPOSITORY,,}" == claralimasilva/miauboxd ]]
           [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
           [[ "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ATTEMPT" == 1 ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
@@ -51,7 +52,7 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir "$RUNNER_TEMP/pilot-official"
-          gh release download v1.0.179 --repo "$GITHUB_REPOSITORY" --pattern miauboxd.apk --dir "$RUNNER_TEMP/pilot-official"
+          gh release download v1.0.180 --repo "$GITHUB_REPOSITORY" --pattern miauboxd.apk --dir "$RUNNER_TEMP/pilot-official"
           printf '%s  %s\n' "$OFFICIAL_SHA256" "$RUNNER_TEMP/pilot-official/miauboxd.apk" | sha256sum --check -
       - uses: subosito/flutter-action@v2
         with:
@@ -113,7 +114,7 @@ jobs:
             --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" \
             --dart-define="MIAU_PRICE_ALERTS_ENABLED=$MIAU_PRICE_ALERTS_ENABLED" \
             --dart-define=MIAUYOMI_CHAPTER_HISTORY_ENABLED=true \
-            --build-name 1.0.179 --build-number 179
+            --build-name 1.0.180 --build-number 180
       - name: Verify package, version, certificate and audio
         shell: bash
         run: |
@@ -127,7 +128,7 @@ jobs:
           for path in "$apk" "$official"; do
             test -s "$path"
             "$aapt" dump badging "$path" > "$RUNNER_TEMP/pilot-badging"
-            sed -n '1p' "$RUNNER_TEMP/pilot-badging" | grep -Eq "^package: name='com\.clara\.miauboxd' versionCode='179' versionName='1\.0\.179'([[:space:]]|$)"
+            sed -n '1p' "$RUNNER_TEMP/pilot-badging" | grep -Eq "^package: name='com\.clara\.miauboxd' versionCode='180' versionName='1\.0\.180'([[:space:]]|$)"
           done
           "$verifier" verify --print-certs "$official" > "$RUNNER_TEMP/pilot-official-certs"
           "$verifier" verify --print-certs "$apk" > "$RUNNER_TEMP/pilot-built-certs"
@@ -136,7 +137,7 @@ jobs:
           [[ "${#official_digests[@]}" == 1 && "${#built_digests[@]}" == 1 ]]
           [[ "${official_digests[0]}" =~ ^[a-fA-F0-9]{64}$ && "${built_digests[0],,}" == "${official_digests[0],,}" ]]
           python3 scripts/verify-notification-audio.py "$apk"
-          echo 'Official package, version 1.0.179/179 and signing certificate match.'
+          echo 'Official package, version 1.0.180/180 and signing certificate match.'
       - name: Encrypt APK to approved public recipient only
         shell: bash
         run: |
