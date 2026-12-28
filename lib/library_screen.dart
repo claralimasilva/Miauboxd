@@ -799,6 +799,15 @@ class _LibraryScreenState extends State<LibraryScreen>
       final cloud = MiauCloud(client);
       await cloud.readSession();
       if (!mounted || cloud.userId == null) return;
+      final notice = destination['notice'];
+      if (notice is Map) {
+        final event = notice['event'];
+        if (notice['owner'] != cloud.userId || event is! String ||
+            !await SocialNotifications(cloud).visiblePushEvent(cloud.userId!, event)) {
+          return;
+        }
+        if (!mounted) return;
+      }
       final friendsFeed = destination['friends'] == true;
       // A notification from a previously signed-in account must not open
       // another user's activity feed, even after a cold start.

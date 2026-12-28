@@ -86,7 +86,7 @@ class SocialNotice {
     0 => 'solicitou seguir você',
     1 => 'começou a seguir você',
     2 => 'aceitou sua solicitação',
-    3 => 'curtiu sua publicação ou resposta',
+    3 => 'curtiu sua resenha ou resposta',
     4 => 'respondeu a você',
     5 => 'mencionou você',
     _ => 'interagiu com você',
@@ -324,13 +324,16 @@ class SocialNotifications {
         body: {'p_offset': DateTime.now().timeZoneOffset.inMinutes},
       );
       if (row is! Map) throw const CloudFailure('Perfil indisponível.');
+      final digest = row['digest'] is Map
+          ? WeeklyDigestNotice.fromJson(row['digest'] as Map)
+          : null;
+      final visibleUnread = digest?.seen == false ||
+          (row['unread'] == true && await unread(user));
       return SocialInboxStatus(
         socialEnabled: row['social_enabled'] == true,
-        unread: row['unread'] == true,
+        unread: visibleUnread,
         weeklyEnabled: row['weekly_enabled'] == true,
-        digest: row['digest'] is Map
-            ? WeeklyDigestNotice.fromJson(row['digest'] as Map)
-            : null,
+        digest: digest,
       );
     } on CloudFailure catch (error) {
       if (error.code != '404') rethrow;
@@ -410,6 +413,7 @@ class SocialNotifications {
         'select': 'id',
         'recipient': 'eq.$user',
         'seen': 'eq.false',
+        'post_id': 'is.null',
         'limit': '1',
       },
     );
@@ -423,6 +427,7 @@ class SocialNotifications {
       query: {
         'select': 'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar,photo_png)',
         'recipient': 'eq.$user',
+        'post_id': 'is.null',
         'order': 'created_at.desc,id.desc',
         'limit': '$pageSize',
         'offset': '$offset',
@@ -431,7 +436,36 @@ class SocialNotifications {
     if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Notificações inválidas.');
     }
-    return rows.map((row) => SocialNotice.fromJson(row as Map)).toList();
+    return rows.map((row) => SocialNotice.fromJson(row as Map))
+        .where((notice) => notice.post == null).toList();
+  }
+
+  /// Check a bounded pushed notice or coalesced five-minute like bucket
+  /// against the current visible, non-publication inbox before navigation.
+  Future<bool> visiblePushEvent(String user, String event) async {
+    final notice = RegExp(r'^notice:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$')
+        .firstMatch(event);
+    final like = RegExp(r'^like:([0-9]{1,9})$').firstMatch(event);
+    if (notice == null && like == null) return false;
+    final filter = <String, String>{
+      'select': 'id',
+      'recipient': 'eq.$user',
+      'post_id': 'is.null',
+      'limit': '1',
+    };
+    if (notice != null) {
+      filter['id'] = 'eq.${notice.group(1)}';
+    } else {
+      final start = DateTime.fromMillisecondsSinceEpoch(
+        int.parse(like!.group(1)!) * 300000,
+        isUtc: true,
+      );
+      final end = start.add(const Duration(minutes: 5));
+      filter['kind'] = 'eq.3';
+      filter['and'] = '(created_at.gte.${start.toIso8601String()},created_at.lt.${end.toIso8601String()})';
+    }
+    final rows = await _request(table, user, query: filter);
+    return rows is List && rows.length == 1;
   }
 
   Future<void> mark(String user, String id) async {
@@ -454,6 +488,7 @@ class SocialNotifications {
   }
 
   Future<bool> visible(String user, SocialNotice notice) async {
+    if (notice.post != null) return false;
     final rows = await _request(
       table,
       user,
@@ -461,6 +496,7 @@ class SocialNotifications {
         'select': 'id',
         'recipient': 'eq.$user',
         'id': 'eq.${notice.id}',
+        'post_id': 'is.null',
         'limit': '1',
       },
     );
@@ -468,6 +504,7 @@ class SocialNotifications {
   }
 
   Future<SocialNoticeTarget?> target(String user, SocialNotice notice) async {
+    if (notice.post != null) return null;
     final visible = await _request(
       table,
       user,
@@ -475,6 +512,7 @@ class SocialNotifications {
         'select': 'id',
         'recipient': 'eq.$user',
         'id': 'eq.${notice.id}',
+        'post_id': 'is.null',
         'limit': '1',
       },
     );

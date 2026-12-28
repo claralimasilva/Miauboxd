@@ -173,6 +173,7 @@ class MainActivity : FlutterActivity() {
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
     private var pendingSocialInbox = false
+    private var pendingSocialNotice: Map<String, String>? = null
     private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
     private var pendingFriendsFeed = false
@@ -335,6 +336,7 @@ class MainActivity : FlutterActivity() {
         captureCsvShare(intent)
         setIntent(intent)
         if (intent.action == SocialPush.OPEN || intent.action == SocialPush.FRIEND_ACTION) {
+            pendingSocialNotice = SocialPush.socialNoticeTarget(this, intent)
             pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
             if (intent.action == SocialPush.FRIEND_ACTION) intent.data = null
             pendingSocialInbox = true
@@ -456,6 +458,7 @@ class MainActivity : FlutterActivity() {
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
         pendingReadingWidgetEntry = intent?.getStringExtra("readingWidgetEntryId")
         pendingSocialInbox = intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION
+        pendingSocialNotice = SocialPush.socialNoticeTarget(this, intent)
         pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
         if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
@@ -553,6 +556,7 @@ class MainActivity : FlutterActivity() {
                         "consumeSocialDestination" -> {
                             val destination = if (!pendingSocialInbox) null else mapOf(
                                 "weekly" to pendingSocialFeed,
+                                "notice" to pendingSocialNotice,
                                 "friends" to pendingFriendsFeed,
                                 "owner" to pendingFriendsFeedOwner,
                                 "promotions" to pendingPricePromotions,
@@ -560,6 +564,7 @@ class MainActivity : FlutterActivity() {
                                 "juntos" to pendingJuntos,
                             )
                             pendingSocialInbox = false
+                            pendingSocialNotice = null
                             pendingSocialFeed = false
                             pendingFriendsFeed = false
                             pendingFriendsFeedOwner = null
@@ -568,6 +573,9 @@ class MainActivity : FlutterActivity() {
                             pendingJuntos = null
                             if (intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION) intent?.action = null
                             intent?.removeExtra("socialFeed")
+                            intent?.removeExtra("socialNoticeEvent")
+                            intent?.removeExtra("socialNoticeOwner")
+                            intent?.removeExtra("socialNoticeDevice")
                             intent?.removeExtra("friendsFeed")
                             intent?.removeExtra("friendsFeedOwner")
                             intent?.removeExtra("friendsFeedDevice")
