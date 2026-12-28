@@ -1942,8 +1942,13 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
-                  if (currentEntry?.id == widget.entry?.id &&
-                      currentEntry?.incarnationId == widget.entry?.incarnationId)
+                  if (currentEntry != null &&
+                      widget.entry != null &&
+                      currentEntry!.id == widget.entry!.id &&
+                      currentEntry!.incarnationId ==
+                          widget.entry!.incarnationId &&
+                      MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
+                          MiauyomiChapterHistory.editionIdentity(widget.entry!))
                     ?widget.miauyomiChapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),

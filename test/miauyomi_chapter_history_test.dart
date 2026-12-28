@@ -31,28 +31,76 @@ void main() {
     'truncated': false,
     'chapters': [chapter],
   };
-  test('real receipt response is bounded and only presented for exact incarnation', () {
-    final entry = work(incarnation);
-    final before = encodeLibrary([entry]);
-    final parsed = MiauyomiHistoryResult.parse(response(), ownerId: owner, entry: entry);
-    addTearDown(parsed.history.dispose);
-    expect(parsed.history.forWork([entry], activeOwner: owner, id: entry.id).single.label,
-        'Capítulo 12');
-    expect(parsed.history.forWork([work('30000000-0000-4000-8000-000000000043')],
-        activeOwner: owner, id: entry.id), isEmpty);
-    expect(parsed.history.forWork([entry], activeOwner: null, id: entry.id), isEmpty);
-    expect(encodeLibrary([entry]), before);
-    expect(() => MiauyomiHistoryResult.parse({...response(), 'incarnation_id': 'wrong'},
-        ownerId: owner, entry: entry), throwsFormatException);
-    expect(() => MiauyomiHistoryResult.parse({...response(), 'chapters': [chapter, chapter]},
-        ownerId: owner, entry: entry), throwsFormatException);
-    expect(() => MiauyomiHistoryResult.parse({...response(), 'chapters': List.filled(101, chapter)},
-        ownerId: owner, entry: entry), throwsFormatException);
-  });
+  test(
+    'real receipt response is bounded and only presented for exact incarnation',
+    () {
+      final entry = work(incarnation);
+      final before = encodeLibrary([entry]);
+      final parsed = MiauyomiHistoryResult.parse(
+        response(),
+        ownerId: owner,
+        entry: entry,
+      );
+      addTearDown(parsed.history.dispose);
+      expect(
+        parsed.history
+            .forWork([entry], activeOwner: owner, id: entry.id)
+            .single
+            .label,
+        'Capítulo 12',
+      );
+      expect(
+        parsed.history.forWork(
+          [work('30000000-0000-4000-8000-000000000043')],
+          activeOwner: owner,
+          id: entry.id,
+        ),
+        isEmpty,
+      );
+      expect(
+        parsed.history.forWork([entry], activeOwner: null, id: entry.id),
+        isEmpty,
+      );
+      expect(encodeLibrary([entry]), before);
+      expect(
+        () => MiauyomiHistoryResult.parse(
+          {...response(), 'incarnation_id': 'wrong'},
+          ownerId: owner,
+          entry: entry,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => MiauyomiHistoryResult.parse(
+          {
+            ...response(),
+            'chapters': [chapter, chapter],
+          },
+          ownerId: owner,
+          entry: entry,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => MiauyomiHistoryResult.parse(
+          {...response(), 'chapters': List.filled(101, chapter)},
+          ownerId: owner,
+          entry: entry,
+        ),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('feature is off by default and never reaches transport', () async {
     expect(miauyomiHistoryEnabled, isFalse);
-    await expectLater(fetchMiauyomiHistory(entry: work(incarnation),
-        ownerId: owner, current: () => true), throwsStateError);
+    await expectLater(
+      fetchMiauyomiHistory(
+        entry: work(incarnation),
+        ownerId: owner,
+        current: () => true,
+      ),
+      throwsStateError,
+    );
   });
 }

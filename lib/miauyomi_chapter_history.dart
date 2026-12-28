@@ -80,7 +80,8 @@ class MiauyomiChapterHistory extends ChangeNotifier {
       entry.incarnationId != null &&
       entry.kind == MediaKind.book &&
       !entry.isFanfic &&
-      (_aliases(entry).isNotEmpty || entry.platforms.any(_comicFormats.contains));
+      (_aliases(entry).isNotEmpty ||
+          entry.platforms.any(_comicFormats.contains));
 
   void receive(MiauyomiChapterRead read) {
     if (read.ownerId != ownerId ||
@@ -118,7 +119,8 @@ class MiauyomiHistoryResult {
   final MiauyomiChapterHistory history;
   final bool truncated;
 
-  static MiauyomiHistoryResult parse(Object? payload, {
+  static MiauyomiHistoryResult parse(
+    Object? payload, {
     required String ownerId,
     required MediaEntry entry,
   }) {
@@ -133,7 +135,9 @@ class MiauyomiHistoryResult {
       throw malformed;
     }
     final link = payload['link_id'] as String;
-    if (!RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$').hasMatch(link)) {
+    if (!RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    ).hasMatch(link)) {
       throw malformed;
     }
     final chapters = payload['chapters'] as List;
@@ -154,14 +158,25 @@ class MiauyomiHistoryResult {
           !seen.add(key) ||
           label.trim().isEmpty ||
           label.runes.length > 160 ||
-          date == null || !date.isUtc) {
+          date == null ||
+          !date.isUtc) {
         throw malformed;
       }
-      reads.add(MiauyomiChapterRead(ownerId: ownerId, linkId: link,
-          chapterKey: key, label: label, recordedAt: date));
+      reads.add(
+        MiauyomiChapterRead(
+          ownerId: ownerId,
+          linkId: link,
+          chapterKey: key,
+          label: label,
+          recordedAt: date,
+        ),
+      );
     }
-    final history = MiauyomiChapterHistory(ownerId: ownerId, linkId: link,
-        confirmedEdition: entry);
+    final history = MiauyomiChapterHistory(
+      ownerId: ownerId,
+      linkId: link,
+      confirmedEdition: entry,
+    );
     for (final read in reads) {
       history.receive(read);
     }
