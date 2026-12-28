@@ -68,15 +68,15 @@ grant select, update (link_id) on miauboxd_private.miauyomi_selection_receipts
   to miauboxd_miauyomi_progress_writer;
 create policy miauyomi_selection_receipts_own on miauboxd_private.miauyomi_selection_receipts
   for all to miauboxd_match_reader, miauboxd_miauyomi_progress_writer
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+  using (user_id = (select miauboxd_private.monitor_uid()))
+  with check (user_id = (select miauboxd_private.monitor_uid()));
 
 grant select on miauboxd_private.miauyomi_progress_consent to miauboxd_match_reader;
 create policy miauyomi_progress_consent_lookup on miauboxd_private.miauyomi_progress_consent
-  for select to miauboxd_match_reader using (user_id = (select auth.uid()));
+  for select to miauboxd_match_reader using (user_id = (select miauboxd_private.monitor_uid()));
 grant select on miauboxd_private.miauyomi_match_consent to miauboxd_miauyomi_progress_writer;
 create policy miauyomi_match_consent_confirm on miauboxd_private.miauyomi_match_consent
-  for select to miauboxd_miauyomi_progress_writer using (user_id = (select auth.uid()));
+  for select to miauboxd_miauyomi_progress_writer using (user_id = (select miauboxd_private.monitor_uid()));
 
 grant execute on function miauboxd_private.lock_miauyomi_progress(text,text),
   miauboxd_private.require_miauyomi_progress(uuid),
@@ -179,7 +179,7 @@ begin
         receipt_hash, user_id, client_id, session_id, work_key, record_id,
         edition_hash, generation, match_epoch, progress_epoch, expires_at)
       values (sha256(convert_to(token, 'UTF8')), owner_id,
-        auth.jwt()->>'client_id', auth.jwt()->>'session_id', p_work_key,
+        miauboxd_private.monitor_jwt()->>'client_id', miauboxd_private.monitor_jwt()->>'session_id', p_work_key,
         candidate.record_id, target.edition_hash,
         miauboxd_private.miauyomi_edition_generation(owner_id, candidate.record_id),
         current_match_epoch, current_progress_epoch, receipt_expires_at);
@@ -219,8 +219,8 @@ begin
   where r.user_id = owner_id
     and r.receipt_hash = sha256(convert_to(p_receipt, 'UTF8'));
   if not found
-     or receipt.client_id is distinct from auth.jwt()->>'client_id'
-     or receipt.session_id is distinct from auth.jwt()->>'session_id'
+     or receipt.client_id is distinct from miauboxd_private.monitor_jwt()->>'client_id'
+     or receipt.session_id is distinct from miauboxd_private.monitor_jwt()->>'session_id'
      or receipt.work_key is distinct from p_work_key
      or receipt.expires_at <= clock_timestamp()
      or receipt.match_epoch is distinct from (select c.epoch from miauboxd_private.miauyomi_match_consent c where c.user_id = owner_id and c.enabled)

@@ -19,35 +19,35 @@ grant select on miauboxd_private.miauyomi_work_consent
  to miauboxd_match_reader, miauboxd_miauyomi_progress_writer, miauboxd_miauyomi_projection_reader;
 create policy work_consent_read on miauboxd_private.miauyomi_work_consent
  for select to miauboxd_match_reader, miauboxd_miauyomi_progress_writer, miauboxd_miauyomi_projection_reader
- using (user_id = (select auth.uid()));
+ using (user_id = (select miauboxd_private.monitor_uid()));
 grant select, insert, update on miauboxd_private.miauyomi_work_consent
  to miauboxd_miauyomi_consent_writer;
 create policy work_consent_own on miauboxd_private.miauyomi_work_consent
  for all to miauboxd_miauyomi_consent_writer
- using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+ using (user_id = (select miauboxd_private.monitor_uid())) with check (user_id = (select miauboxd_private.monitor_uid()));
 
 grant select on miauboxd_private.miauyomi_work_generation,
  miauboxd_private.miauyomi_generation_gate to miauboxd_miauyomi_consent_writer;
 create policy consent_writer_generation_own on miauboxd_private.miauyomi_work_generation
- for select to miauboxd_miauyomi_consent_writer using (user_id = (select auth.uid()));
+ for select to miauboxd_miauyomi_consent_writer using (user_id = (select miauboxd_private.monitor_uid()));
 create policy consent_writer_gate_read on miauboxd_private.miauyomi_generation_gate
  for select to miauboxd_miauyomi_consent_writer using (true);
 grant select (user_id, app_id, entries) on miauboxd_private.backup_books
  to miauboxd_miauyomi_consent_writer;
 create policy work_consent_books_own on miauboxd_private.backup_books
  for select to miauboxd_miauyomi_consent_writer
- using (user_id = (select auth.uid()) and app_id = 'miauboxd');
+ using (user_id = (select miauboxd_private.monitor_uid()) and app_id = 'miauboxd');
 grant execute on function miauboxd_private.miauyomi_progress_target(uuid,text)
  to miauboxd_miauyomi_consent_writer;
 grant select, insert, update (enabled) on miauboxd_private.miauyomi_match_consent
  to miauboxd_miauyomi_consent_writer;
 create policy work_consent_account_match on miauboxd_private.miauyomi_match_consent
  for all to miauboxd_miauyomi_consent_writer
- using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+ using (user_id = (select miauboxd_private.monitor_uid())) with check (user_id = (select miauboxd_private.monitor_uid()));
 grant select (user_id, link_id, record_id, generation, match_epoch, progress_epoch)
  on miauboxd_private.miauyomi_work_links to miauboxd_miauyomi_consent_writer;
 create policy work_consent_link_read on miauboxd_private.miauyomi_work_links
- for select to miauboxd_miauyomi_consent_writer using (user_id = (select auth.uid()));
+ for select to miauboxd_miauyomi_consent_writer using (user_id = (select miauboxd_private.monitor_uid()));
 
 -- The writer's generation still identifies the saved edition. The effective
 -- generation used by receipts and links also identifies this grant.
@@ -212,7 +212,7 @@ begin
  body := pg_get_functiondef(proc);
  anchor := 'where jsonb_typeof(e->''id'')=''string''';
  replacement := anchor || '
-        and miauboxd_private.miauyomi_edition_generation(auth.uid(),e->>''id'') is not null';
+        and miauboxd_private.miauyomi_edition_generation(miauboxd_private.monitor_uid(),e->>''id'') is not null';
  if (length(body)-length(replace(body,anchor,'')))<>length(anchor) then
    raise exception 'Unexpected monitor lookup definition';
  end if;

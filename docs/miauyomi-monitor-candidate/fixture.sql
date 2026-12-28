@@ -113,6 +113,7 @@ set entries = entries || jsonb_build_array(
    'id','mal:manga:778','kind','book','title',jsonb_build_object('bad','title'))))
 where user_id='00000000-0000-4000-8000-000000000001';
 
+\ir auth_bridge.sql
 \ir candidate.sql
 
 -- Roles, grants and RLS are part of the contract, not just SQL output checks.

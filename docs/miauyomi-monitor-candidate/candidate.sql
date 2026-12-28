@@ -1,6 +1,9 @@
 -- CANDIDATE ONLY: disposable PG17, not an automatic/hosted migration.
 -- Requires the existing OAuth registry/guard and the v60 books sidecar.
 begin;
+-- PG17 role ownership transfer and later patches need the creator's member
+-- options. Only the creating administrator receives SET/INHERIT.
+set local createrole_self_grant = 'set,inherit';
 create role miauboxd_match_reader nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
 create role miauboxd_match_consent_writer nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
 
@@ -12,9 +15,9 @@ create table miauboxd_private.miauyomi_match_consent (
 alter table miauboxd_private.miauyomi_match_consent enable row level security;
 revoke all on miauboxd_private.miauyomi_match_consent from public, anon, authenticated, service_role;
 
-grant usage on schema auth, miau_oauth_private, miauboxd_private to
+grant usage on schema miau_oauth_private, miauboxd_private to
   miauboxd_match_reader, miauboxd_match_consent_writer;
-grant execute on function auth.uid(), auth.jwt(),
+grant execute on function miauboxd_private.monitor_uid(), miauboxd_private.monitor_jwt(),
   miau_oauth_private.app_allowed(text) to
   miauboxd_match_reader, miauboxd_match_consent_writer;
 
@@ -25,24 +28,24 @@ grant select (user_id, app_id, entries) on miauboxd_private.backup_books
   to miauboxd_match_reader;
 create policy miauyomi_match_read_own on miauboxd_private.backup_books
   for select to miauboxd_match_reader
-  using (user_id = auth.uid() and app_id = 'miauboxd'
-    and auth.jwt()->>'client_id' is not null
+  using (user_id = miauboxd_private.monitor_uid() and app_id = 'miauboxd'
+    and miauboxd_private.monitor_jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauyomi')
     and exists (select 1 from miauboxd_private.miauyomi_match_consent c
-      where c.user_id=auth.uid() and c.enabled));
+      where c.user_id=miauboxd_private.monitor_uid() and c.enabled));
 grant select on miauboxd_private.miauyomi_match_consent to miauboxd_match_reader;
 create policy miauyomi_match_consent_read on miauboxd_private.miauyomi_match_consent
   for select to miauboxd_match_reader
-  using (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
+  using (user_id = miauboxd_private.monitor_uid() and miauboxd_private.monitor_jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauyomi'));
 
 grant select, insert, update on miauboxd_private.miauyomi_match_consent
   to miauboxd_match_consent_writer;
 create policy miauyomi_match_consent_writer on miauboxd_private.miauyomi_match_consent
   for all to miauboxd_match_consent_writer
-  using (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
+  using (user_id = miauboxd_private.monitor_uid() and miauboxd_private.monitor_jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauboxd'))
-  with check (user_id = auth.uid() and auth.jwt()->>'client_id' is not null
+  with check (user_id = miauboxd_private.monitor_uid() and miauboxd_private.monitor_jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauboxd'));
 
 -- One durable quota row per verified owner, shared by all registered Miauyomi
@@ -60,9 +63,9 @@ revoke all on miauboxd_private.miauyomi_match_quota from public, anon, authentic
 grant select, insert, update on miauboxd_private.miauyomi_match_quota to miauboxd_match_reader;
 create policy miauyomi_match_quota_own on miauboxd_private.miauyomi_match_quota
   for all to miauboxd_match_reader
-  using (user_id=auth.uid() and auth.jwt()->>'client_id' is not null
+  using (user_id=miauboxd_private.monitor_uid() and miauboxd_private.monitor_jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauyomi'))
-  with check (user_id=auth.uid() and auth.jwt()->>'client_id' is not null
+  with check (user_id=miauboxd_private.monitor_uid() and miauboxd_private.monitor_jwt()->>'client_id' is not null
     and miau_oauth_private.app_allowed('miauyomi'));
 
 -- Explicit per-owner application consent; not inferred from an OAuth email
@@ -71,7 +74,7 @@ create function public.miauboxd_miauyomi_match_consent_v1(p_enabled boolean)
 returns boolean language plpgsql volatile security definer set search_path = ''
 as $fn$
 begin
-  if auth.uid() is null or auth.jwt()->>'client_id' is null
+  if miauboxd_private.monitor_uid() is null or miauboxd_private.monitor_jwt()->>'client_id' is null
      or coalesce(miau_oauth_private.app_allowed('miauboxd'), false) is not true
      or current_setting('request.path', true) is distinct from '/rpc/miauboxd_miauyomi_match_consent_v1'
      or current_setting('request.method', true) is distinct from 'POST' then
@@ -79,7 +82,7 @@ begin
   end if;
   if p_enabled is null then raise invalid_parameter_value; end if;
   insert into miauboxd_private.miauyomi_match_consent(user_id, enabled)
-  values (auth.uid(), p_enabled)
+  values (miauboxd_private.monitor_uid(), p_enabled)
   on conflict (user_id) do update set enabled=excluded.enabled, changed_at=now();
   return p_enabled;
 end
@@ -116,7 +119,7 @@ declare
   wanted_source text := nullif(btrim(p_source), '');
   identity_pattern constant text := '^(anilist:manga|mal:manga|kitsu:manga):[1-9][0-9]{0,11}$';
 begin
-  if auth.uid() is null or auth.jwt()->>'client_id' is null
+  if miauboxd_private.monitor_uid() is null or miauboxd_private.monitor_jwt()->>'client_id' is null
      or coalesce(miau_oauth_private.app_allowed('miauyomi'), false) is not true
      or current_setting('request.path', true) is distinct from '/rpc/miauboxd_miauyomi_match_v1'
      or current_setting('request.method', true) is distinct from 'POST' then
@@ -124,7 +127,7 @@ begin
   end if;
   if not exists (
     select 1 from miauboxd_private.miauyomi_match_consent c
-    where c.user_id=auth.uid() and c.enabled
+    where c.user_id=miauboxd_private.monitor_uid() and c.enabled
   ) then raise insufficient_privilege using message = 'Monitor consent required'; end if;
   if p_limit is null or p_limit not between 1 and 5
      or cardinality(ids) > 1 or coalesce(array_ndims(ids),1) <> 1
@@ -142,7 +145,7 @@ begin
   -- requests on the same row; rejected requests do not alter quota.
   insert into miauboxd_private.miauyomi_match_quota as q
     (user_id, minute_start, minute_count, day_start, day_count)
-  values (auth.uid(), date_trunc('minute',request_time,'UTC'), 1,
+  values (miauboxd_private.monitor_uid(), date_trunc('minute',request_time,'UTC'), 1,
     date_trunc('day',request_time,'UTC'), 1)
   on conflict (user_id) do update set
     minute_start=greatest(q.minute_start,excluded.minute_start),
@@ -156,7 +159,7 @@ begin
   end if;
   -- Exact indexed owner/app lookup; no access to the general snapshot.
   select b.entries into docs from miauboxd_private.backup_books b
-  where b.user_id=auth.uid() and b.app_id='miauboxd';
+  where b.user_id=miauboxd_private.monitor_uid() and b.app_id='miauboxd';
   if not found then return; end if;
   -- Existing v60 upload caps the parent snapshot at 10 MiB. Refuse oversized
   -- or malformed sidecars, don't guess/recover their contents.

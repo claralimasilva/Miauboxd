@@ -1,11 +1,14 @@
 -- Candidate only, outside migrations and offline production. Requires the
 -- selection receipt candidate and its proof of edition generation.
 begin;
+-- PG17 role ownership transfer and later patches need the creator's member
+-- options. Only the creating administrator receives SET/INHERIT.
+set local createrole_self_grant = 'set,inherit';
 
 create role miauboxd_miauyomi_projection_reader nologin noinherit nobypassrls;
-grant usage on schema auth, miau_oauth_private, miauboxd_private
+grant usage on schema miau_oauth_private, miauboxd_private
   to miauboxd_miauyomi_projection_reader;
-grant execute on function auth.uid(), auth.jwt(), miau_oauth_private.app_allowed(text),
+grant execute on function miauboxd_private.monitor_uid(), miauboxd_private.monitor_jwt(), miau_oauth_private.app_allowed(text),
   miauboxd_private.lock_miauyomi_progress(text,text),
   miauboxd_private.require_miauyomi_progress(uuid),
   miauboxd_private.miauyomi_progress_target(uuid,text),
@@ -23,15 +26,15 @@ grant select (user_id, link_id) on miauboxd_private.miauyomi_chapter_reads
 
 create policy miauyomi_projection_books on miauboxd_private.backup_books
   for select to miauboxd_miauyomi_projection_reader
-  using (user_id = (select auth.uid()) and app_id = 'miauboxd');
+  using (user_id = (select miauboxd_private.monitor_uid()) and app_id = 'miauboxd');
 create policy miauyomi_projection_match_consent on miauboxd_private.miauyomi_match_consent
-  for select to miauboxd_miauyomi_projection_reader using (user_id = (select auth.uid()));
+  for select to miauboxd_miauyomi_projection_reader using (user_id = (select miauboxd_private.monitor_uid()));
 create policy miauyomi_projection_progress_consent on miauboxd_private.miauyomi_progress_consent
-  for select to miauboxd_miauyomi_projection_reader using (user_id = (select auth.uid()));
+  for select to miauboxd_miauyomi_projection_reader using (user_id = (select miauboxd_private.monitor_uid()));
 create policy miauyomi_projection_links on miauboxd_private.miauyomi_work_links
-  for select to miauboxd_miauyomi_projection_reader using (user_id = (select auth.uid()));
+  for select to miauboxd_miauyomi_projection_reader using (user_id = (select miauboxd_private.monitor_uid()));
 create policy miauyomi_projection_reads on miauboxd_private.miauyomi_chapter_reads
-  for select to miauboxd_miauyomi_projection_reader using (user_id = (select auth.uid()));
+  for select to miauboxd_miauyomi_projection_reader using (user_id = (select miauboxd_private.monitor_uid()));
 
 -- No search, list, pagination, raw sidecar, labels or account identifiers.
 -- The one opaque link ID must already be confirmed. Return only one object.

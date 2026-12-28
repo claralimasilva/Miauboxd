@@ -41,5 +41,5 @@ jobs:
           PGPASSWORD: fixture-only
           PGDATABASE: chapter_fixture
         run: |
-          psql -X -v ON_ERROR_STOP=1 -f fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -v MIAU_HOSTED_FIXTURE=1 -f fixture.sql
           python3 test_writer_generation.py

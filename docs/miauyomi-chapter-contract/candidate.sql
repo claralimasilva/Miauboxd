@@ -1,5 +1,8 @@
 -- Candidate only. Apply to the disposable fixture, outside the migration chain.
 begin;
+-- PG17 role ownership transfer and later patches need the creator's member
+-- options. Only the creating administrator receives SET/INHERIT.
+set local createrole_self_grant = 'set,inherit';
 
 create role miauboxd_miauyomi_progress_writer nologin noinherit nobypassrls;
 create role miauboxd_miauyomi_consent_writer nologin noinherit nobypassrls;
@@ -35,39 +38,39 @@ revoke all on miauboxd_private.miauyomi_progress_consent,
   miauboxd_private.miauyomi_work_links, miauboxd_private.miauyomi_chapter_reads
   from public, anon, authenticated, service_role;
 
-grant usage on schema auth, miau_oauth_private, miauboxd_private to
+grant usage on schema miau_oauth_private, miauboxd_private to
   miauboxd_miauyomi_progress_writer, miauboxd_miauyomi_consent_writer;
-grant execute on function auth.uid(), auth.jwt(), miau_oauth_private.app_allowed(text)
+grant execute on function miauboxd_private.monitor_uid(), miauboxd_private.monitor_jwt(), miau_oauth_private.app_allowed(text)
   to miauboxd_miauyomi_progress_writer, miauboxd_miauyomi_consent_writer;
 
 grant select, insert, update (enabled) on miauboxd_private.miauyomi_progress_consent
   to miauboxd_miauyomi_consent_writer;
 create policy miauyomi_progress_consent_manage on miauboxd_private.miauyomi_progress_consent
   for all to miauboxd_miauyomi_consent_writer
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+  using (user_id = (select miauboxd_private.monitor_uid()))
+  with check (user_id = (select miauboxd_private.monitor_uid()));
 
 grant select on miauboxd_private.miauyomi_progress_consent
   to miauboxd_miauyomi_progress_writer;
 create policy miauyomi_progress_consent_read on miauboxd_private.miauyomi_progress_consent
-  for select to miauboxd_miauyomi_progress_writer using (user_id = (select auth.uid()));
+  for select to miauboxd_miauyomi_progress_writer using (user_id = (select miauboxd_private.monitor_uid()));
 
 grant select (user_id, app_id, entries) on miauboxd_private.backup_books
   to miauboxd_miauyomi_progress_writer;
 create policy miauyomi_progress_books_read on miauboxd_private.backup_books
   for select to miauboxd_miauyomi_progress_writer
-  using (user_id = (select auth.uid()) and app_id = 'miauboxd');
+  using (user_id = (select miauboxd_private.monitor_uid()) and app_id = 'miauboxd');
 
 grant select, insert on miauboxd_private.miauyomi_work_links
   to miauboxd_miauyomi_progress_writer;
 create policy miauyomi_progress_links_own on miauboxd_private.miauyomi_work_links
   for all to miauboxd_miauyomi_progress_writer
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+  using (user_id = (select miauboxd_private.monitor_uid()))
+  with check (user_id = (select miauboxd_private.monitor_uid()));
 
 grant insert on miauboxd_private.miauyomi_chapter_reads to miauboxd_miauyomi_progress_writer;
 create policy miauyomi_progress_reads_insert on miauboxd_private.miauyomi_chapter_reads
-  for insert to miauboxd_miauyomi_progress_writer with check (user_id = (select auth.uid()));
+  for insert to miauboxd_miauyomi_progress_writer with check (user_id = (select miauboxd_private.monitor_uid()));
 
 -- All mutations take the same transaction lock for the verified account.
 -- At READ COMMITTED, SQL after the lock sees a revocation that committed first.
@@ -75,10 +78,10 @@ create function miauboxd_private.lock_miauyomi_progress(app text, rpc text)
 returns uuid language plpgsql volatile security invoker set search_path = ''
 as $fn$
 declare
-  owner_id uuid := auth.uid();
+  owner_id uuid := miauboxd_private.monitor_uid();
 begin
-  if owner_id is null or auth.jwt()->>'role' is distinct from 'authenticated'
-     or auth.jwt()->>'client_id' is null
+  if owner_id is null or miauboxd_private.monitor_jwt()->>'role' is distinct from 'authenticated'
+     or miauboxd_private.monitor_jwt()->>'client_id' is null
      or current_setting('request.path', true) is distinct from ('/rpc/' || rpc)
      or current_setting('request.method', true) is distinct from 'POST'
      or miau_oauth_private.app_allowed(app) is not true then

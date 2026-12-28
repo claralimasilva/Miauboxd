@@ -46,7 +46,7 @@ def install_writer():
     upload = exact_function('public.miauboxd_books_backup_upload')
     # Reconstruct the observed hosted pre-migration schema only in this
     # fixture. The candidate itself preserves the genuine revision trigger.
-    sql('begin;\n' + split + '\n' + guard + '\n' + upload + """
+    sql('begin;\nset local role fixture_host_postgres;\n' + split + '\n' + guard + '\n' + upload + """
       grant execute on function miauboxd_private.split_backup_documents(jsonb) to authenticated;
       alter table public.miau_backups add column updated_at timestamptz not null default now();
       create function public.miau_backup_revision()
@@ -66,10 +66,25 @@ def install_writer():
     """)
     # Exercise the actual proposed SQL, not another generation substitute.
     before = sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)")
-    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-f',
-        str(HERE / 'hosted_writer_candidate.sql')], check=True, timeout=30)
-    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-f',
-        str(HERE / 'hosted_history_candidate.sql')], check=True, timeout=30)
+    for candidate in ('hosted_writer_candidate.sql', 'hosted_history_candidate.sql'):
+        subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+            '-c','set role fixture_host_postgres','-f',str(HERE / candidate)],
+            check=True, timeout=30)
+    # The restricted roles cannot use the Auth schema directly or borrow
+    # authenticated membership. Only the migration owner has the bridges.
+    assert sql("""select count(*) from pg_roles r
+      where r.rolname in ('miauboxd_match_reader','miauboxd_match_consent_writer',
+        'miauboxd_miauyomi_progress_writer','miauboxd_miauyomi_consent_writer',
+        'miauboxd_miauyomi_projection_reader','miauboxd_books_monitor_writer')
+      and not r.rolsuper and not r.rolbypassrls and not r.rolcanlogin
+      and not has_schema_privilege(r.oid,'auth','USAGE')
+      and not pg_has_role(r.rolname,'authenticated','MEMBER')
+      and has_function_privilege(r.oid,'miauboxd_private.monitor_uid()','EXECUTE')
+      and has_function_privilege(r.oid,'miauboxd_private.monitor_jwt()','EXECUTE')""") == '6'
+    assert sql("""select count(*) from pg_roles r
+      where r.rolname in ('anon','authenticated','service_role')
+      and (has_function_privilege(r.oid,'miauboxd_private.monitor_uid()','EXECUTE')
+        or has_function_privilege(r.oid,'miauboxd_private.monitor_jwt()','EXECUTE'))""") == '0'
     assert sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)") == before
     assert sql("select enabled from miauboxd_private.miauyomi_generation_gate") == 'f'
     assert sql("""select has_table_privilege('authenticated','miauboxd_private.miauyomi_generation_gate','UPDATE')
