@@ -1248,6 +1248,27 @@ class BookCatalog {
     };
   }
 
+  /// Only the public ratings/volume routes. _json rejects redirects and
+  /// uses the same transport, timeouts and provider policies as book details.
+  Future<Map<String, dynamic>?> publicRatingData(Uri uri) {
+    final work = uri.host == 'openlibrary.org' &&
+        RegExp(r'^/works/OL[0-9]{1,12}W/ratings\.json$').hasMatch(uri.path) &&
+        !uri.hasQuery;
+    final volume = uri.host == 'www.googleapis.com' &&
+        RegExp(r'^/books/v1/volumes/[A-Za-z0-9_-]{1,40}$').hasMatch(uri.path) &&
+        !uri.hasQuery;
+    final isbn = uri.host == 'www.googleapis.com' &&
+        uri.path == '/books/v1/volumes' &&
+        uri.queryParameters.length == 2 &&
+        uri.queryParameters['maxResults'] == '8' &&
+        RegExp(r'^isbn:97[89][0-9]{10}$').hasMatch(uri.queryParameters['q'] ?? '');
+    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
+        uri.hasFragment || uri.port != 443 || !(work || volume || isbn)) {
+      return Future.value(null);
+    }
+    return _json(uri);
+  }
+
   Future<BookEdition?> details(String id, String isbn) async {
     final exact = _isbn(isbn.isEmpty ? id : isbn);
     final workId = _workKey(id.replaceFirst('openlibrary:', ''));
@@ -1342,6 +1363,7 @@ class BookCatalog {
               title: _text(row?['title']),
               provider: 'Open Library',
               workKey: work,
+              subjects: _list(row?['subjects']).whereType<String>().toList(),
               description: cleanCatalogSynopsis(
                 description is Map ? description['value'] : description,
               ),
@@ -1367,7 +1389,7 @@ class BookCatalog {
       title: first.title,
       provider: first.provider,
       isbn: first.isbn,
-      author: first.author,
+      author: first.author.isEmpty ? second.author : first.author,
       publisher: first.publisher,
       language: first.language,
       sourceUrl: first.sourceUrl,
@@ -1381,6 +1403,7 @@ class BookCatalog {
           ? second.description
           : first.description,
       pageCount: first.pageCount ?? second.pageCount,
+      subjects: {...first.subjects, ...second.subjects}.toList(),
     );
   }
 
@@ -1949,6 +1972,8 @@ class BookCatalog {
         ? uri.replace(scheme: 'https').toString()
         : '';
   }
+
+  static String normalizedIsbn(String input) => _isbn(input);
 
   static String _isbn(String input) {
     final value = input
