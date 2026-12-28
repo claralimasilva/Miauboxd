@@ -5,6 +5,7 @@ the disposable harness reconstructs the observed pre-migration revision trigger.
 """
 from concurrent.futures import ThreadPoolExecutor
 import copy
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -145,6 +146,12 @@ def verify():
     assert 'incarnation_id' not in target(legacy)
     consent_route = '/rpc/miauboxd_miauyomi_work_consent_v1'
     history_route = '/rpc/miauboxd_miauyomi_history_v1'
+    diary_route = '/rpc/miauboxd_miauyomi_diary_v1'
+    identity_fixture = ['local-comic', INCARNATION, 'book', 'Mangá "猫"', '', '', '', '', '', [], '', None, ['Mangá', 'HQ']]
+    canonical = json.dumps(identity_fixture, ensure_ascii=False)
+    compact = json.dumps(identity_fixture, ensure_ascii=False, separators=(',', ':'))
+    digest = hashlib.sha256(canonical.encode()).hexdigest()
+    assert sql("select encode(sha256(convert_to(" + literal(compact) + "::jsonb::text,'UTF8')),'hex')") == digest
 
     def history_payload(entry):
         keys = ('id', 'incarnation_id', 'kind', 'title', 'bookAuthor', 'source',
@@ -188,6 +195,7 @@ def verify():
     assert fetch() == (rev, original)
     history_request = history_payload(target(original))
     assert call('POST', history_route, boxd, history_request)[0] == 409
+    assert call('POST', diary_route, boxd, {})[0] == 409
     assert monitor(target(original), True)[0] == 409
     expect_no_match('2' * 64)
     # Only the disposable fixture can enable the deployment gate.
@@ -232,6 +240,14 @@ def verify():
     assert code == 200 and history['link_id'] == link and not history['truncated']
     assert len(history['chapters']) == 1 and history['chapters'][0]['chapter_key'] == 'b' * 64
     assert history['chapters'][0]['chapter_label'] == 'Capítulo 1'
+    code, diary = call('POST', diary_route, boxd, {})
+    assert code == 200 and diary['next_cursor'] is None and len(diary['chapters']) == 1
+    row = diary['chapters'][0]
+    assert row['record_id'] == TARGET and row['incarnation_id'] == INCARNATION
+    assert row['chapter_key'] == 'b' * 64 and row['chapter_label'] == 'Capítulo 1'
+    assert set(row) == {'record_id','incarnation_id','edition_signature','link_id','chapter_key','chapter_label','recorded_at'}
+    base.denied(call('POST', diary_route, yomi, {}))
+    assert call('POST', diary_route, other_boxd, {})[1]['chapters'] == []
     base.denied(call('POST', history_route, yomi, history_request))
     assert call('POST', history_route, other_boxd, history_request)[0] in (403,409)
     wrong = copy.deepcopy(history_request)
@@ -280,6 +296,7 @@ def verify():
     assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
     assert receipt.read_link(yomi, link)[0] == 409
     assert call('POST', history_route, boxd, history_request) == (200, history)
+    assert call('POST', diary_route, boxd, {})[1]['chapters'] == diary['chapters']
     assert fetch() == (next_rev, progress)
     assert unaltered_chapters() == first_read
     _, before_reconsent = monitor_raw(target(progress))
@@ -455,6 +472,26 @@ def verify():
         sql('select row_to_json(c) from miauboxd_private.miauyomi_match_consent c order by user_id'),
         sql('select row_to_json(c) from miauboxd_private.miauyomi_progress_consent c order by user_id'),
     )
+
+    # Existing retired receipts must not revive on the replacement.
+    assert call('POST', diary_route, boxd, {})[1]['chapters'] == []
+    # Exercise paging in the disposable DB only with a new confirmed link.
+    assert monitor(target(replacement), True) == (200, 'pending')
+    paging_work = '6' * 64
+    paging_link = confirm(issue(paging_work), paging_work)
+    sql("insert into miauboxd_private.miauyomi_chapter_reads "
+        "(user_id,link_id,chapter_key,chapter_label,recorded_at) select "
+        + literal(owner) + "," + literal(paging_link) +
+        ",lpad(to_hex(i),64,'0'),'Capítulo '||i,clock_timestamp()-interval '1 hour' "
+        "from generate_series(1,51) i")
+    code, page1 = call('POST', diary_route, boxd, {})
+    assert code == 200 and len(page1['chapters']) == 50 and page1['next_cursor']
+    # A newly accepted receipt after as_of must not enter the next page.
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=paging_link))[0] == 200
+    code, page2 = call('POST', diary_route, boxd, {'p_cursor':page1['next_cursor']})
+    assert code == 200 and len(page2['chapters']) == 1 and page2['next_cursor'] is None
+    assert len({r['chapter_key'] for r in page1['chapters'] + page2['chapters']}) == 51
+    assert call('POST', diary_route, boxd, {'p_cursor':{'invalid':True}})[0] == 400
 
     truncate = subprocess.run(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-c',
         'truncate ' + BOOKS], capture_output=True,text=True,timeout=10)

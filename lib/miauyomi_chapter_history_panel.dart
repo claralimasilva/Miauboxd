@@ -42,9 +42,10 @@ class MiauyomiConsentConflict implements Exception {
 
 Future<Object?> _callMonitor({
   required String route,
-  required MediaEntry entry,
+  MediaEntry? entry,
   required String ownerId,
   required bool Function() current,
+  Map<String, Object?>? cursor,
   bool? enabled,
   String? expectedRevision,
 }) async {
@@ -72,7 +73,7 @@ Future<Object?> _callMonitor({
         .post(
           Uri.parse('$cloudUrl/rest/v1/rpc/$route'),
           headers: headers,
-          body: jsonEncode({
+          body: jsonEncode(entry == null ? {'p_cursor': cursor} : {
             'p_record_id': entry.id,
             'p_incarnation_id': entry.incarnationId,
             'p_identity': MiauyomiChapterHistory.identity(entry),
@@ -130,18 +131,28 @@ Future<MiauyomiMonitoringStatus> updateMiauyomiMonitoring({
   return MiauyomiMonitoringStatus.parse(payload);
 }
 
+Future<MiauyomiDiaryPage> fetchMiauyomiDiary({
+  required String ownerId,
+  required bool Function() current,
+  Map<String, Object?>? cursor,
+}) async {
+  final payload = await _callMonitor(
+    route: 'miauboxd_miauyomi_diary_v1', ownerId: ownerId,
+    current: current, cursor: cursor,
+  );
+  return MiauyomiDiaryPage.parse(payload, ownerId);
+}
+
 class MiauyomiChapterHistoryPanel extends StatefulWidget {
   const MiauyomiChapterHistoryPanel({
     super.key,
     required this.entry,
     required this.ownerId,
     required this.current,
-    this.onHistory,
   });
   final MediaEntry entry;
   final String ownerId;
   final bool Function() current;
-  final ValueChanged<MiauyomiHistoryResult?>? onHistory;
 
   @override
   State<MiauyomiChapterHistoryPanel> createState() =>
@@ -209,7 +220,6 @@ class _MiauyomiChapterHistoryPanelState
         result?.history.dispose();
         return;
       }
-      widget.onHistory?.call(result);
       setState(() {
         _result?.history.dispose();
         _result = result;

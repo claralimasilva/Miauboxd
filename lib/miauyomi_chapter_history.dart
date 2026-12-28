@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'library.dart';
@@ -184,53 +185,89 @@ class MiauyomiHistoryResult {
   }
 }
 
-/// In-session copies of explicitly consulted, validated per-work receipts.
-/// No network, serialization, library-wide lookup, or inferred completions.
-class MiauyomiDiaryHistory {
-  static const _maxWorks = 20;
-  int _generation = 0;
-  int get generation => _generation;
-  final _works = <String, ({
-    String owner,
-    int accountRevision,
-    String edition,
-    List<MiauyomiChapterRead> reads,
-  })>{};
-
-  void remember(
-    MediaEntry entry,
-    MiauyomiHistoryResult? result, {
-    required String owner,
-    required int accountRevision,
-  }) {
-    _works.remove(entry.id);
-    if (result == null) return;
-    final reads = result.history.forWork([entry], activeOwner: owner, id: entry.id);
-    if (reads.isEmpty) return;
-    if (_works.length >= _maxWorks) _works.remove(_works.keys.first);
-    _works[entry.id] = (
-      owner: owner, accountRevision: accountRevision,
-      edition: MiauyomiChapterHistory.editionIdentity(entry),
-      reads: List.unmodifiable(reads),
-    );
-  }
-
-  List<MiauyomiChapterRead> forWork(
-    MediaEntry entry, {
-    required String? owner,
-    required int accountRevision,
-  }) {
-    final saved = _works[entry.id];
-    if (saved == null || owner != saved.owner ||
-        saved.accountRevision != accountRevision ||
-        saved.edition != MiauyomiChapterHistory.editionIdentity(entry)) {
-      return const [];
+/// The saved writer hashes PostgreSQL JSONB's textual scalar/array format.
+/// Reject maps, doubles and any unsupported shapes rather than guessing.
+String? miauyomiDiaryEditionSignature(MediaEntry entry) {
+  String encode(Object? value) {
+    if (value is List) return '[${value.map(encode).join(', ')}]';
+    if (value == null || value is bool || value is String || value is int) {
+      return jsonEncode(value);
     }
-    return saved.reads;
+    throw const FormatException('Unsupported identity');
   }
+  try {
+    return sha256.convert(utf8.encode(encode(MiauyomiChapterHistory.identity(entry)))).toString();
+  } on FormatException {
+    return null;
+  }
+}
 
-  void clear() {
-    _generation++;
-    _works.clear();
+class MiauyomiDiaryReceipt {
+  const MiauyomiDiaryReceipt(this.recordId, this.incarnation, this.signature, this.read);
+  final String recordId;
+  final String incarnation;
+  final String signature;
+  final MiauyomiChapterRead read;
+
+  bool matches(MediaEntry entry, String? owner) =>
+      owner == read.ownerId && entry.id == recordId &&
+      entry.incarnationId == incarnation && MiauyomiChapterHistory.supports(entry) &&
+      miauyomiDiaryEditionSignature(entry) == signature;
+}
+
+class MiauyomiDiaryPage {
+  const MiauyomiDiaryPage(this.receipts, this.cursor);
+  final List<MiauyomiDiaryReceipt> receipts;
+  final Map<String, Object?>? cursor;
+  static final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+  static final _hash = RegExp(r'^[0-9a-f]{64}$');
+
+  static MiauyomiDiaryPage parse(Object? payload, String owner) {
+    const malformed = FormatException('Histórico do Diário inválido.');
+    if (payload is! Map || payload['chapters'] is! List || payload['as_of'] is! String ||
+        !payload.containsKey('next_cursor')) throw malformed;
+    final asOf = DateTime.tryParse(payload['as_of'] as String);
+    if (asOf == null || !asOf.isUtc) throw malformed;
+    final rows = payload['chapters'] as List;
+    if (rows.length > 50) throw malformed;
+    final receipts = <MiauyomiDiaryReceipt>[];
+    final seen = <(String, String)>{};
+    for (final row in rows) {
+      if (row is! Map) throw malformed;
+      final record = row['record_id'];
+      final incarnation = row['incarnation_id'];
+      final signature = row['edition_signature'];
+      final link = row['link_id'];
+      final key = row['chapter_key'];
+      final label = row['chapter_label'];
+      final date = row['recorded_at'];
+      if (record is! String || record.isEmpty || record.runes.length > 256 ||
+          incarnation is! String || !_uuid.hasMatch(incarnation) ||
+          signature is! String || !_hash.hasMatch(signature) ||
+          link is! String || !_uuid.hasMatch(link) ||
+          key is! String || !_hash.hasMatch(key) || !seen.add((record,key)) ||
+          label is! String || label.trim().isEmpty || label.runes.length > 160 ||
+          date is! String) throw malformed;
+      final at = DateTime.tryParse(date);
+      if (at == null || !at.isUtc || at.isAfter(asOf) ||
+          (receipts.isNotEmpty && at.isAfter(receipts.last.read.at))) throw malformed;
+      receipts.add(MiauyomiDiaryReceipt(record, incarnation, signature,
+        MiauyomiChapterRead(ownerId: owner, linkId: link, chapterKey: key,
+          label: label, recordedAt: at)));
+    }
+    final rawCursor = payload['next_cursor'];
+    Map<String, Object?>? cursor;
+    if (rawCursor != null) {
+      if (rawCursor is! Map || rows.length != 50 ||
+          rawCursor['as_of'] != payload['as_of'] ||
+          rawCursor['recorded_at'] != rows.last['recorded_at'] ||
+          rawCursor['record_id'] != receipts.last.recordId ||
+          rawCursor['chapter_key'] != receipts.last.read.chapterKey) throw malformed;
+      cursor = {
+        'as_of': rawCursor['as_of'], 'recorded_at': rawCursor['recorded_at'],
+        'record_id': rawCursor['record_id'], 'chapter_key': rawCursor['chapter_key'],
+      };
+    }
+    return MiauyomiDiaryPage(List.unmodifiable(receipts), cursor);
   }
 }

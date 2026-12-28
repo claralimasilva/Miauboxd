@@ -280,6 +280,99 @@ alter function public.miauboxd_miauyomi_history_v1(text,text,jsonb) owner to mia
 revoke create on schema public from miauboxd_miauyomi_projection_reader;
 revoke all on function public.miauboxd_miauyomi_history_v1(text,text,jsonb) from public,anon,service_role;
 grant execute on function public.miauboxd_miauyomi_history_v1(text,text,jsonb) to authenticated;
+-- Owner-only paginated timeline. No library-document lookup or other app route.
+create index miauyomi_diary_order on miauboxd_private.miauyomi_chapter_reads
+ (user_id, recorded_at desc, chapter_key, link_id);
+create function public.miauboxd_miauyomi_diary_v1(p_cursor jsonb default null)
+returns jsonb language plpgsql volatile security definer set search_path = ''
+as $fn$
+declare
+ owner_id uuid := miauboxd_private.lock_miauyomi_progress('miauboxd','miauboxd_miauyomi_diary_v1');
+ as_of timestamptz := clock_timestamp();
+ before_at timestamptz;
+ before_record text;
+ before_key text;
+ result jsonb;
+begin
+ if not exists (select 1 from miauboxd_private.miauyomi_generation_gate d where d.singleton and d.enabled) then
+   raise sqlstate 'PT409' using message='Monitor unavailable'; end if;
+ if p_cursor is not null then
+   if jsonb_typeof(p_cursor) is distinct from 'object' or octet_length(p_cursor::text)>2048
+     or not (p_cursor ?& array['as_of','recorded_at','record_id','chapter_key'])
+     or length(p_cursor->>'record_id') not between 1 and 256
+     or p_cursor->>'chapter_key' !~ '^[0-9a-f]{64} := pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure);
+ anchor constant text := 'if auth.jwt()->>''client_id'' is null then return; end if;';
+ route constant text := $routes$
+ -- MIAUBOXD_MIAUYOMI_HISTORY_CANDIDATE_V1
+ if route in ('/rpc/miauboxd_miauyomi_history_v1','/rpc/miauboxd_miauyomi_work_consent_v1','/rpc/miauboxd_miauyomi_diary_v1') then
+   if auth.uid() is not null and auth.jwt()->>'role'='authenticated'
+      and auth.jwt()->>'client_id' is not null
+      and current_setting('request.method',true)='POST'
+      and miau_oauth_private.app_allowed('miauboxd') then return; end if;
+   raise insufficient_privilege using message='Monitor permission denied';
+ end if;
+ $routes$;
+begin
+ if strpos(body,'MIAUBOXD_MIAUYOMI_HISTORY_CANDIDATE_V1')>0 or
+   (length(body)-length(replace(body,anchor,'')))<>length(anchor)
+ then raise exception 'Unexpected OAuth guard; review manually'; end if;
+ execute replace(body,anchor,route||anchor);
+end
+$guard$;
+commit;
+
+   then raise invalid_parameter_value; end if;
+   as_of := (p_cursor->>'as_of')::timestamptz;
+   before_at := (p_cursor->>'recorded_at')::timestamptz;
+   before_record := p_cursor->>'record_id';
+   before_key := p_cursor->>'chapter_key';
+   if as_of is null or before_at is null or before_record is null or before_key is null
+     or not isfinite(as_of) or not isfinite(before_at)
+     or as_of>clock_timestamp() or before_at>as_of then raise invalid_parameter_value; end if;
+ end if;
+ with bounded as materialized (
+   select l.record_id,g.incarnation_id,encode(g.edition_signature,'hex') as edition_signature,
+          r.link_id,r.chapter_key,r.chapter_label,r.recorded_at
+   from miauboxd_private.miauyomi_chapter_reads r
+   join miauboxd_private.miauyomi_work_links l using (user_id,link_id)
+   join miauboxd_private.miauyomi_work_generation g using (user_id,record_id)
+   where r.user_id=owner_id
+     and g.edition_signature is not null and g.incarnation_id is not null
+     and split_part(l.generation,':',1)=g.generation::text
+     and r.recorded_at<=as_of
+     and (before_at is null or r.recorded_at<before_at
+       or (r.recorded_at=before_at and
+         (l.record_id collate "C",r.chapter_key)>(before_record collate "C",before_key)))
+     and not exists (
+       select 1 from miauboxd_private.miauyomi_chapter_reads newer
+       join miauboxd_private.miauyomi_work_links nl using(user_id,link_id)
+       where newer.user_id=owner_id and nl.record_id=l.record_id
+         and split_part(nl.generation,':',1)=g.generation::text
+         and newer.chapter_key=r.chapter_key and newer.recorded_at<=as_of
+         and (newer.recorded_at>r.recorded_at
+           or (newer.recorded_at=r.recorded_at and newer.link_id<r.link_id))
+     )
+   order by r.recorded_at desc,l.record_id collate "C",r.chapter_key limit 51
+ ), visible as (
+   select * from bounded order by recorded_at desc,record_id collate "C",chapter_key limit 50
+ ), last_row as (
+   select * from visible order by recorded_at,record_id collate "C" desc,chapter_key desc limit 1
+ )
+ select jsonb_build_object('as_of',as_of,
+   'chapters',coalesce((select jsonb_agg(to_jsonb(v) order by recorded_at desc,record_id collate "C",chapter_key) from visible v),'[]'::jsonb),
+   'next_cursor',case when (select count(*) from bounded)>50 then
+     (select jsonb_build_object('as_of',as_of,'recorded_at',recorded_at,'record_id',record_id,'chapter_key',chapter_key) from last_row)
+   else null end)
+ into result;
+ return result;
+end
+$fn$;
+grant usage,create on schema public to miauboxd_miauyomi_projection_reader;
+alter function public.miauboxd_miauyomi_diary_v1(jsonb) owner to miauboxd_miauyomi_projection_reader;
+revoke create on schema public from miauboxd_miauyomi_projection_reader;
+revoke all on function public.miauboxd_miauyomi_diary_v1(jsonb) from public,anon,service_role;
+grant execute on function public.miauboxd_miauyomi_diary_v1(jsonb) to authenticated;
+
 do $guard$
 declare body text := pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure);
  anchor constant text := 'if auth.jwt()->>''client_id'' is null then return; end if;';

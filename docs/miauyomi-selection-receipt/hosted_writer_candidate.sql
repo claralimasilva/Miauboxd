@@ -9,6 +9,7 @@ create table miauboxd_private.miauyomi_work_generation (
   record_id text not null,
   generation bigint not null check (generation > 0),
   edition_signature bytea,
+  incarnation_id text,
   primary key (user_id, record_id)
 );
 alter table miauboxd_private.miauyomi_work_generation enable row level security;
@@ -50,7 +51,7 @@ begin
   -- Missing IDs become retained tombstones; an absent->present transition
   -- increments rather than resetting. Duplicate/malformed IDs are fail closed.
   update miauboxd_private.miauyomi_work_generation g
-  set edition_signature = null, generation = g.generation + 1
+  set edition_signature = null, incarnation_id = null, generation = g.generation + 1
   where g.user_id = owner_id and g.edition_signature is not null
     and not exists (
       select 1 from jsonb_array_elements(entries) x
@@ -78,14 +79,16 @@ begin
         entry->'source', entry->'bookPublisher', entry->'bookLanguage',
         entry->'releaseYear', entry->'externalIds', entry->'bookIsbn',
         entry->'bookFanfic', entry->'platforms'
-      )::text,'UTF8')) end as sig
+      )::text,'UTF8')) end as sig,
+      entry->>'incarnation_id' as incarnation_id
     from groups
   )
   insert into miauboxd_private.miauyomi_work_generation as g
-    (user_id, record_id, generation, edition_signature)
-  select owner_id, record_id, 1, sig from signatures
+    (user_id, record_id, generation, edition_signature, incarnation_id)
+  select owner_id, record_id, 1, sig, case when sig is not null then incarnation_id end from signatures
   on conflict (user_id, record_id) do update
-    set generation = g.generation + 1, edition_signature = excluded.edition_signature
+    set generation = g.generation + 1, edition_signature = excluded.edition_signature,
+      incarnation_id = excluded.incarnation_id
     where g.edition_signature is distinct from excluded.edition_signature;
 end
 $fn$;

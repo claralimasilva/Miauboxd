@@ -512,7 +512,28 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       assignIncarnations: assignIncarnations,
     );
     if (ok) {
-      _clearMiauyomiDiary();
+      if (!assignIncarnations) {
+        _clearMiauyomiDiary();
+      } else if (_miauyomiDiary.isNotEmpty || _miauyomiDiaryBusy) {
+        final owner = view.prefs.getString(cloudLocalOwnerKey);
+        final cachedIds = _miauyomiDiary.keys.toSet();
+        final matches = <String, List<MediaEntry>>{};
+        for (final entry in next) {
+          if (cachedIds.contains(entry.id)) {
+            matches.putIfAbsent(entry.id, () => []).add(entry);
+          }
+        }
+        _miauyomiDiary.removeWhere((id, receipts) {
+          final entries = matches[id];
+          return entries == null || entries.length != 1 ||
+            receipts.values.any((receipt) => !receipt.matches(entries.single, owner));
+        });
+        if (_miauyomiDiaryBusy) {
+          _miauyomiDiaryEpoch++;
+          _miauyomiDiaryBusy = false;
+          _miauyomiDiaryFailed = true;
+        }
+      }
       try {
         await SocialLocalVersion.record(view.prefs, next);
       } catch (_) {
@@ -565,6 +586,14 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
+      if (MiauyomiChapterHistory.editionIdentity(before) != MiauyomiChapterHistory.editionIdentity(next)) {
+        _miauyomiDiary.remove(next.id);
+        if (_miauyomiDiaryBusy) {
+          _miauyomiDiaryEpoch++;
+          _miauyomiDiaryBusy = false;
+          _miauyomiDiaryFailed = true;
+        }
+      }
       if (mounted) {
         _friendsWorkAuto.enqueue(
           owner: owner,

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/miauyomi_chapter_history.dart';
@@ -133,25 +136,28 @@ void main() {
     );
   });
 
-  test('Diary caches only explicit owner-scoped receipt reads for this session', () {
-    final entry = work(incarnation);
-    final before = encodeLibrary([entry]);
-    final history = MiauyomiDiaryHistory();
-    final parsed = MiauyomiHistoryResult.parse(response(), ownerId: owner, entry: entry);
-    expect(history.forWork(entry, owner: owner, accountRevision: 1), isEmpty);
-    history.remember(entry, parsed, owner: owner, accountRevision: 1);
-    history.remember(entry, parsed, owner: owner, accountRevision: 1);
-    parsed.history.dispose();
-    expect(history.forWork(entry, owner: owner, accountRevision: 1).single.label, 'Capítulo 12');
-    expect(history.forWork(entry, owner: owner, accountRevision: 2), isEmpty);
-    expect(history.forWork(entry, owner: 'other', accountRevision: 1), isEmpty);
-    expect(history.forWork(work('30000000-0000-4000-8000-000000000043'),
-      owner: owner, accountRevision: 1), isEmpty);
-    expect(encodeLibrary([entry]), before);
-    expect(entry.history.single.label, 'Leitura manual');
-    final generation = history.generation;
-    history.clear();
-    expect(history.generation, generation + 1);
-    expect(history.forWork(entry, owner: owner, accountRevision: 1), isEmpty);
+  test('Diary signature matches PostgreSQL JSONB Unicode fixture, not compact JSON', () {
+    final entry = MediaEntry(id: 'local-comic', incarnationId: incarnation,
+      kind: MediaKind.book, title: 'Mangá "猫"', platforms: const ['Mangá', 'HQ']);
+    const canonical = '["local-comic", "30000000-0000-4000-8000-000000000042", "book", "Mangá \\"猫\\"", "", "", "", "", "", [], "", null, ["Mangá", "HQ"]]';
+    final expected = sha256.convert(utf8.encode(canonical)).toString();
+    expect(miauyomiDiaryEditionSignature(entry), expected);
+    expect(expected, isNot(sha256.convert(utf8.encode(jsonEncode(MiauyomiChapterHistory.identity(entry)))).toString()));
+    final payload = {
+      'as_of': '2026-12-26T12:00:00Z', 'next_cursor': null,
+      'chapters': [
+        {...chapter, 'record_id': entry.id, 'incarnation_id': incarnation,
+          'edition_signature': expected, 'link_id': link},
+      ],
+    };
+    final page = MiauyomiDiaryPage.parse(payload, owner);
+    expect(page.receipts.single.matches(entry, owner), isTrue);
+    expect(page.receipts.single.matches(entry, 'other-owner'), isFalse);
+    expect(page.receipts.single.matches(work(incarnation), owner), isFalse);
+    expect(() => MiauyomiDiaryPage.parse({...payload,'next_cursor': {}}, owner), throwsFormatException);
+  });
+
+  test('Diary transport stays disabled', () async {
+    await expectLater(fetchMiauyomiDiary(ownerId: owner, current: () => true), throwsStateError);
   });
 }

@@ -1045,11 +1045,64 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
-  final _miauyomiDiary = MiauyomiDiaryHistory();
+  final _miauyomiDiary = <String, Map<String, MiauyomiDiaryReceipt>>{};
+  Map<String, Object?>? _miauyomiDiaryCursor;
+  int _miauyomiDiaryEpoch = 0;
+  bool _miauyomiDiaryBusy = false;
+  bool _miauyomiDiaryLoaded = false;
+  bool _miauyomiDiaryFailed = false;
 
   void _clearMiauyomiDiary() {
+    _miauyomiDiaryEpoch++;
     _miauyomiDiary.clear();
+    _miauyomiDiaryCursor = null;
+    _miauyomiDiaryBusy = false;
+    _miauyomiDiaryLoaded = false;
+    _miauyomiDiaryFailed = false;
     if (mounted) setState(() {});
+  }
+
+  Future<void> _loadMiauyomiDiary({required bool refresh}) async {
+    if (!miauyomiHistoryEnabled || _miauyomiDiaryBusy) return;
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    if (owner == null || (!refresh && _miauyomiDiaryCursor == null)) return;
+    final revision = MiauCloud.localAccountRevision.value;
+    final epoch = ++_miauyomiDiaryEpoch;
+    final cursor = refresh ? null : _miauyomiDiaryCursor;
+    bool current() => mounted && epoch == _miauyomiDiaryEpoch &&
+      revision == MiauCloud.localAccountRevision.value &&
+      owner == view.prefs.getString(cloudLocalOwnerKey);
+    setState(() {
+      _miauyomiDiaryBusy = true;
+      _miauyomiDiaryFailed = false;
+      if (refresh) {
+        _miauyomiDiary.clear();
+        _miauyomiDiaryCursor = null;
+        _miauyomiDiaryLoaded = false;
+      }
+    });
+    try {
+      final page = await fetchMiauyomiDiary(ownerId: owner, current: current, cursor: cursor);
+      if (!current()) return;
+      setState(() {
+        for (final receipt in page.receipts) {
+          _miauyomiDiary.putIfAbsent(receipt.recordId, () => {})
+            .putIfAbsent(receipt.read.chapterKey, () => receipt);
+        }
+        _miauyomiDiaryCursor = page.cursor;
+        _miauyomiDiaryLoaded = true;
+      });
+    } catch (_) {
+      if (current()) setState(() => _miauyomiDiaryFailed = true);
+    } finally {
+      if (current()) setState(() => _miauyomiDiaryBusy = false);
+    }
+  }
+
+  Iterable<MiauyomiChapterRead> _miauyomiDiaryReads(MediaEntry entry) {
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    return (_miauyomiDiary[entry.id]?.values ?? const <MiauyomiDiaryReceipt>[])
+      .where((receipt) => receipt.matches(entry, owner)).map((receipt) => receipt.read);
   }
 
   late final repository = LibraryRepository(widget.prefs, store: widget.store);
@@ -1244,6 +1297,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void dispose() {
     MiauCloud.localAccountRevision.removeListener(_clearMiauyomiDiary);
+    _miauyomiDiaryEpoch++;
     _miauyomiDiary.clear();
     unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
@@ -1536,17 +1590,10 @@ class _LibraryScreenState extends State<LibraryScreen>
                 final owner = widget.prefs.getString(cloudLocalOwnerKey);
                 if (owner == null) return null;
                 final identity = MiauyomiChapterHistory.editionIdentity(work);
-                final diaryGeneration = _miauyomiDiary.generation;
                 return MiauyomiChapterHistoryPanel(
                   key: ValueKey((work.id, work.incarnationId, identity)),
                   entry: work,
                   ownerId: owner,
-                  onHistory: (result) {
-                    if (!mounted || diaryGeneration != _miauyomiDiary.generation ||
-                        ownerAtOpen != MiauCloud.localAccountRevision.value) return;
-                    setState(() => _miauyomiDiary.remember(work, result,
-                      owner: owner, accountRevision: ownerAtOpen));
-                  },
                   current: () {
                     if (!mounted ||
                         !routeOpen ||
