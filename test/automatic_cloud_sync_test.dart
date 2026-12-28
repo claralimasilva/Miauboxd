@@ -233,10 +233,7 @@ void main() {
       );
       expect(uploads, 0);
       expect(prefs.getInt(cloudRevisionKey(uid)), 7);
-      expect(
-        prefs.getString(cloudStatusKey),
-        contains('feche a ficha'),
-      );
+      expect(prefs.getString(cloudStatusKey), contains('feche a ficha'));
       await automaticCloudBackup(
         local,
         prefs,

@@ -293,14 +293,12 @@ extension _LibraryPages on _LibraryScreenState {
         splitReadingKinds &&
         (favorites
             ? favoriteCategory == 'Livros'
-            : selectedKinds.contains(MediaKind.book) &&
-                  !comicsSelected);
+            : selectedKinds.contains(MediaKind.book) && !comicsSelected);
     final wishlistComicsOnly =
         splitReadingKinds &&
         (favorites
             ? favoriteCategory == 'Quadrinhos'
-            : comicsSelected &&
-                  !selectedKinds.contains(MediaKind.book));
+            : comicsSelected && !selectedKinds.contains(MediaKind.book));
     final wishlistCategoryCount =
         selectedKinds.length +
         (splitReadingKinds && !favorites && comicsSelected ? 1 : 0);
@@ -693,7 +691,8 @@ extension _LibraryPages on _LibraryScreenState {
                         0: 'Todas as obras',
                         for (final value in homeKinds)
                           value.index + 1: kinds[value.index],
-                        if (splitReadingKinds) comicsSearchCategory: 'Quadrinhos',
+                        if (splitReadingKinds)
+                          comicsSearchCategory: 'Quadrinhos',
                         if (wishlistCategoryCount > 1)
                           -1: '$wishlistCategoryCount categorias',
                       },
@@ -1534,7 +1533,8 @@ extension _LibraryPages on _LibraryScreenState {
               .where((item) => item.kind == category)
               .toList();
           if (categorySource.isEmpty) continue;
-          final separateComics = splitReadingKinds && category == MediaKind.book;
+          final separateComics =
+              splitReadingKinds && category == MediaKind.book;
           final sections =
               <(String, String, List<MediaEntry>, List<MediaEntry>)>[
                 if (separateComics) ...[
@@ -1578,7 +1578,8 @@ extension _LibraryPages on _LibraryScreenState {
             if (source.isEmpty) continue;
             final comics = key == '$tab:works:comics';
             final sectionId = comics ? 'comics' : category.name;
-            final collapsed = tab == 0 &&
+            final collapsed =
+                tab == 0 &&
                 (comics
                     ? view.prefs.getBool(homeComicsCollapsedKey) == true
                     : homeCollapsed.contains(category));
@@ -1638,7 +1639,9 @@ extension _LibraryPages on _LibraryScreenState {
                             value: order,
                             onChanged: (value) async {
                               final saved = await view.prefs.setString(
-                                comics ? homeComicsOrderKey : homeOrderKey(category),
+                                comics
+                                    ? homeComicsOrderKey
+                                    : homeOrderKey(category),
                                 value.name,
                               );
                               if (!mounted) return;

@@ -257,7 +257,9 @@ HomeOrder readHomeOrder(
   MediaKind kind, {
   bool comics = false,
 }) {
-  final value = prefs.getString(comics ? homeComicsOrderKey : homeOrderKey(kind));
+  final value = prefs.getString(
+    comics ? homeComicsOrderKey : homeOrderKey(kind),
+  );
   // Filmes e Livros reaproveitam os dois sentidos da sequência da biblioteca.
   // O enum já existe na Lista; as preferências de cada seção são independentes.
   if ((kind == MediaKind.film || kind == MediaKind.book) &&

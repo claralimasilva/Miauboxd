@@ -177,48 +177,50 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'Home separates planned comics from textual books',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 1400));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final prefs = await setupPrefs([
-        MediaEntry(
-          id: 'anilist:manga:101',
-          title: 'Comic',
-          kind: MediaKind.book,
-          status: MediaStatus.planned,
-          platforms: ['Manhwa'],
-        ),
-        MediaEntry(
-          id: 'book:active',
-          title: 'Active book',
-          kind: MediaKind.book,
-          status: MediaStatus.active,
-        ),
-        MediaEntry(
-          id: 'book:planned',
-          title: 'Planned book',
-          kind: MediaKind.book,
-          status: MediaStatus.planned,
-        ),
-      ]);
-      await tester.pumpWidget(MiauboxdApp(prefs: prefs));
-      await tester.pumpAndSettle();
-      expect(find.text('Início (2)'), findsOneWidget);
-      final comics = find.byKey(const ValueKey('home-collapse-comics'));
-      final books = find.byKey(const ValueKey('home-collapse-book'));
-      expect(comics, findsOneWidget);
-      expect(books, findsOneWidget);
-      expect(tester.widget<HomeSectionCollapseButton>(comics).title, 'Quadrinhos');
-      expect(tester.widget<HomeSectionCollapseButton>(comics).count, 1);
-      expect(tester.widget<HomeSectionCollapseButton>(books).count, 1);
-      await tester.tap(comics);
-      await tester.pumpAndSettle();
-      expect(tester.widget<HomeSectionCollapseButton>(comics).collapsed, isTrue);
-      expect(tester.widget<HomeSectionCollapseButton>(books).collapsed, isFalse);
-    },
-  );
+  testWidgets('Home separates planned comics from textual books', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = await setupPrefs([
+      MediaEntry(
+        id: 'anilist:manga:101',
+        title: 'Comic',
+        kind: MediaKind.book,
+        status: MediaStatus.planned,
+        platforms: ['Manhwa'],
+      ),
+      MediaEntry(
+        id: 'book:active',
+        title: 'Active book',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
+      ),
+      MediaEntry(
+        id: 'book:planned',
+        title: 'Planned book',
+        kind: MediaKind.book,
+        status: MediaStatus.planned,
+      ),
+    ]);
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    expect(find.text('Início (2)'), findsOneWidget);
+    final comics = find.byKey(const ValueKey('home-collapse-comics'));
+    final books = find.byKey(const ValueKey('home-collapse-book'));
+    expect(comics, findsOneWidget);
+    expect(books, findsOneWidget);
+    expect(
+      tester.widget<HomeSectionCollapseButton>(comics).title,
+      'Quadrinhos',
+    );
+    expect(tester.widget<HomeSectionCollapseButton>(comics).count, 1);
+    expect(tester.widget<HomeSectionCollapseButton>(books).count, 1);
+    await tester.tap(comics);
+    await tester.pumpAndSettle();
+    expect(tester.widget<HomeSectionCollapseButton>(comics).collapsed, isTrue);
+    expect(tester.widget<HomeSectionCollapseButton>(books).collapsed, isFalse);
+  });
 
   testWidgets(
     'Lista separates Quadrinhos and subtypes from textual Livros and preserves ambiguous works and ordering',
