@@ -33,6 +33,21 @@ void main() {
     );
   });
 
+  test('deleted and recreated record cannot replace a selected local row', () {
+    const oldId = 'a1234567-1234-4123-8123-123456789abc';
+    const newId = 'b1234567-1234-4123-8123-123456789abc';
+    MediaEntry record(String incarnation) => MediaEntry(
+      id: 'mal:manga:42',
+      kind: MediaKind.book,
+      title: 'Fog Land',
+      platforms: ['Manhwa'],
+      incarnationId: incarnation,
+    );
+    final selected = record(oldId);
+    expect(currentMangaHandoffLocal([record(newId)], selected), isNull);
+    expect(currentMangaHandoffLocal([selected], selected), same(selected));
+  });
+
   testWidgets('ambiguous local rows survive remote dedup and choose exact ID', (
     tester,
   ) async {

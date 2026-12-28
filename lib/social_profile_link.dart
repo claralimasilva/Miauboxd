@@ -29,6 +29,29 @@ String profileShareMessage(String username) =>
 bool isMangaWorkLinkId(String id) =>
     RegExp(r'^(mal|anilist|kitsu):manga:[1-9][0-9]{0,8}$').hasMatch(id);
 
+/// A title-only handoff is a navigation hint, not an identity/link grant.
+/// Compare exact local titles (including known catalog aliases), preserving
+/// punctuation and accents so different editions are not silently merged.
+List<MediaEntry> exactMangaHandoffTitleMatches(
+  MediaEntry requested,
+  Iterable<MediaEntry> library,
+) {
+  if (requested.kind != MediaKind.book || requested.id != 'miauyomi:lookup') {
+    return const [];
+  }
+  final title = requested.title.trim().toLowerCase();
+  if (title.isEmpty) return const [];
+  return library
+      .where(
+        (entry) =>
+            isDiscoverComic(entry) &&
+            [entry.title, ...entry.comicCatalogTitles].any(
+              (value) => value.trim().toLowerCase() == title,
+            ),
+      )
+      .toList();
+}
+
 /// A missing or incompatible source response must never create a remote
 /// match. Only a confirmed catalog identity and comic format can be added.
 Future<({List<MediaEntry> existing, MediaEntry? candidate})>
@@ -38,6 +61,12 @@ resolveMangaWorkLink(
   Future<MediaEntry> Function(MediaEntry) fetch,
 ) async {
   final empty = (existing: <MediaEntry>[], candidate: null as MediaEntry?);
+  if (requested.kind == MediaKind.book && requested.id == 'miauyomi:lookup') {
+    return (
+      existing: exactMangaHandoffTitleMatches(requested, library),
+      candidate: null,
+    );
+  }
   if (requested.kind != MediaKind.book || !isMangaWorkLinkId(requested.id)) {
     return empty;
   }

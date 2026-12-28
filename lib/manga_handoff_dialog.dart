@@ -19,6 +19,7 @@ MediaEntry? currentMangaHandoffLocal(
     return null;
   }
   final current = matches.single;
+  if (current.incarnationId != selected.incarnationId) return null;
   final identities = catalogIdentifiers(selected);
   if (identities.isNotEmpty) {
     return catalogIdentifiers(current).intersection(identities).isNotEmpty

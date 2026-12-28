@@ -726,16 +726,19 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!active()) return;
       // Re-read the current library after the public lookup.
       final identity = resolved.candidate ?? work;
-      var matches = items
-          .where(
-            (entry) =>
-                sameCatalogWork(entry, identity) ||
-                resolved.existing.any(
-                  (known) =>
-                      entry.id == known.id && sameCatalogWork(entry, known),
-                ),
-          )
-          .toList();
+      var matches = exactMangaHandoffTitleMatches(work, items);
+      if (work.id != 'miauyomi:lookup') {
+        matches = items
+            .where(
+              (entry) =>
+                  sameCatalogWork(entry, identity) ||
+                  resolved.existing.any(
+                    (known) =>
+                        entry.id == known.id && sameCatalogWork(entry, known),
+                  ),
+            )
+            .toList();
+      }
       if (matches.length == 1) {
         final current = currentMangaHandoffLocal(items, matches.single);
         if (active() && current != null) await edit(current);
