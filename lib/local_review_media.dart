@@ -14,6 +14,8 @@ class LocalReviewMediaChange {
     required this.owner,
     required this.episode,
     required this.expectedToken,
+    required this.expectedIncarnation,
+    required this.expectedReviewHash,
     required this.action,
     required this.current,
     this.draft,
@@ -21,6 +23,8 @@ class LocalReviewMediaChange {
   final String owner;
   final int episode;
   final String? expectedToken;
+  final String expectedIncarnation;
+  final String expectedReviewHash;
   final LocalReviewMediaAction action;
   final bool Function() current;
   final SocialAttachmentDraft? draft;
@@ -32,7 +36,14 @@ class LocalReviewMedia {
   final SocialAttachmentDraft draft;
 }
 
-typedef ReadLocalReviewMedia = Future<LocalReviewMedia?> Function(
+class LocalReviewMediaSnapshot {
+  const LocalReviewMediaSnapshot(this.incarnation, this.reviewHash, this.media);
+  final String incarnation;
+  final String reviewHash;
+  final LocalReviewMedia? media;
+}
+
+typedef ReadLocalReviewMedia = Future<LocalReviewMediaSnapshot> Function(
   MediaEntry entry, int episode,
 );
 
@@ -51,6 +62,11 @@ class LocalReviewMediaTable {
   static const _chunk = 128 * 1024;
 
   static Future<void> create(DatabaseExecutor db) async {
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS local_review_incarnations (
+ entry_id TEXT PRIMARY KEY NOT NULL REFERENCES library(id) ON DELETE CASCADE,
+ token TEXT NOT NULL UNIQUE
+)''');
     await db.execute('''
 CREATE TABLE IF NOT EXISTS local_review_media (
  token TEXT PRIMARY KEY NOT NULL, owner TEXT NOT NULL,
@@ -97,6 +113,7 @@ CREATE TABLE IF NOT EXISTS local_review_bindings (
   static Future<void> invalidateAll(DatabaseExecutor db) async {
     // Retire links, not bytes: a same-ID restoration cannot resurrect local media.
     await db.delete('local_review_bindings');
+    await db.delete('local_review_incarnations');
   }
 
   static Future<void> invalidateChanged(
@@ -117,6 +134,20 @@ CREATE TABLE IF NOT EXISTS local_review_bindings (
           whereArgs: [next.id, episode, owner]);
       }
     }
+  }
+
+  // A changed work invalidates open editors; existing attachment bindings remain.
+  static Future<void> retireEditorSnapshot(DatabaseExecutor db, String entryId) async {
+    await db.delete('local_review_incarnations', where: 'entry_id=?', whereArgs: [entryId]);
+  }
+
+  static Future<LocalReviewMediaSnapshot> snapshot(
+    DatabaseExecutor db, MediaEntry entry, int episode, String owner,
+  ) async {
+    await db.rawInsert('INSERT OR IGNORE INTO local_review_incarnations(entry_id,token) VALUES (?,lower(hex(randomblob(16))))', [entry.id]);
+    final incarnation = await db.query('local_review_incarnations', columns: ['token'], where: 'entry_id=?', whereArgs: [entry.id]);
+    return LocalReviewMediaSnapshot(incarnation.single['token'] as String,
+      _hash(entry, episode), await read(db, entry, episode, owner));
   }
 
   static Future<LocalReviewMedia?> read(
@@ -189,6 +220,11 @@ WHERE m.owner=? AND m.token=? AND NOT EXISTS (
     if (!change.current() || change.episode < 0 || previous.id != next.id ||
         change.owner.isEmpty || change.owner.length > 200) {
       throw StateError('Conta ou resenha alterada.');
+    }
+    final incarnation = await db.query('local_review_incarnations', columns: ['token'], where: 'entry_id=?', whereArgs: [next.id]);
+    if (incarnation.singleOrNull?['token'] != change.expectedIncarnation ||
+        _hash(previous, change.episode) != change.expectedReviewHash) {
+      throw StateError('A resenha ou biblioteca foi substituída.');
     }
     final args = [next.id, change.episode, change.owner];
     const where = 'entry_id=? AND episode=? AND owner=?';

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -334,6 +336,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       (socialMediaEnabled ? SocialMediaClient(_cloud) : null);
   final _attachments = <String, SocialMediaRef>{};
   SocialAttachmentDraft? _draftMedia;
+  LocalReviewMediaSnapshot? _localSnapshot;
   LocalReviewMedia? _localMedia;
   SocialAttachmentDraft? _localDraft;
   bool _localDirty = false;
@@ -393,8 +396,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       final stored = await scope.read(snapshot ?? widget.work, widget.episode);
       if (!mounted || !scope.current()) return;
       setState(() {
-        _localMedia = stored;
-        _localDraft = stored?.draft;
+        _localSnapshot = stored;
+        _localMedia = stored.media;
+        _localDraft = stored.media?.draft;
         _localDirty = false;
         _localReady = true;
       });
@@ -414,7 +418,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       if (!mounted || !scope.current()) return;
       final selected = await showDialog<String>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => LocalReviewAccountGuard(
+          revision: MiauCloud.localAccountRevision,
+          current: scope.current,
+          builder: () => AlertDialog(
           title: const Text('Anexos privados desvinculados'),
           scrollable: true,
           content: Column(
@@ -432,6 +439,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
           ],
+          ),
         ),
       );
       if (selected == null || !mounted || !scope.current()) return;
@@ -439,7 +447,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       if (draft == null || !mounted || !scope.current()) return;
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => LocalReviewAccountGuard(
+          revision: MiauCloud.localAccountRevision,
+          current: scope.current,
+          builder: () => AlertDialog(
           title: const Text('Usar este anexo só neste aparelho?'),
           scrollable: true,
           content: SocialMediaImage(draft: draft, preview: true),
@@ -447,6 +458,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Usar anexo local')),
           ],
+          ),
         ),
       );
       if (confirmed == true && mounted && scope.current()) {
@@ -461,10 +473,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     final scope = widget.localMediaScope;
     if (!_localSupported || !_localReady || scope == null ||
         (_localMedia == null && !_localDirty)) return null;
+    final snapshot = _localSnapshot!;
     return LocalReviewMediaChange(
       owner: scope.owner,
       episode: widget.episode,
       expectedToken: _localMedia?.token,
+      expectedIncarnation: snapshot.incarnation,
+      expectedReviewHash: snapshot.reviewHash,
       action: remove || (_localDirty && _localDraft == null)
           ? LocalReviewMediaAction.remove
           : _localDirty
@@ -1160,6 +1175,18 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final scope = widget.localMediaScope;
+    if (scope != null) {
+      return LocalReviewAccountGuard(
+        revision: MiauCloud.localAccountRevision,
+        current: scope.current,
+        builder: () => _buildReview(context),
+      );
+    }
+    return _buildReview(context);
+  }
+
+  Widget _buildReview(BuildContext context) {
     if (widget.focusReview) {
       return PopScope(
         canPop: !_savingReview && !_reviewChanged,
@@ -1551,5 +1578,28 @@ class ReviewVisibilityButton extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// Keep account-bound content off screen after the account revision changes.
+class LocalReviewAccountGuard extends StatelessWidget {
+  const LocalReviewAccountGuard({super.key, required this.revision,
+    required this.current, required this.builder});
+  final ValueListenable<int> revision;
+  final bool Function() current;
+  final Widget Function() builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: revision,
+    builder: (context, _, child) => current()
+        ? builder()
+        : AlertDialog(
+            content: const Text('Conta alterada. Reabra a resenha.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Fechar')),
+            ],
+          ),
   );
 }
