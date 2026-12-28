@@ -1540,7 +1540,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     runSpacing: MiauSpacing.buttonGap,
                     children: [primary, _miauyomiButton(miauyomiHandoff)],
                   ),
-                if (monitor != null) monitor,
+                ?monitor,
               ],
             ),
           )
