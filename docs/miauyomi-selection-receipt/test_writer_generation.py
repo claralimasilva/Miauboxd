@@ -1,7 +1,7 @@
-"""Proof-only writer + generation regression, synthetic PG17/PostgREST.
+"""Hosted-shaped writer candidate regression, synthetic PG17/PostgREST.
 
 The real v60 RPC bodies are extracted from versioned SQL at checkout. Only
-the disposable harness installs narrowed privileges and a test CAS trigger.
+the disposable harness reconstructs the observed pre-migration revision trigger.
 """
 from concurrent.futures import ThreadPoolExecutor
 import copy
@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1] / 'supabase' / 'sql' / 'batch_60_books_backup_compat.sql'
 UPLOAD = '/rpc/miauboxd_books_backup_upload'
 FETCH = '/rpc/miauboxd_books_backup_fetch'
-G = 'miauboxd_private.miauyomi_work_generation_proof'
+G = 'miauboxd_private.miauyomi_work_generation'
 BOOKS = 'miauboxd_private.backup_books'
 PARENT = 'public.miau_backups'
 TARGET = 'mal:manga:42'
@@ -43,30 +43,44 @@ def install_writer():
     split = exact_function('miauboxd_private.split_backup_documents')
     guard = exact_function('miauboxd_private.guard_legacy_backup')
     upload = exact_function('public.miauboxd_books_backup_upload')
-    # Narrowly adapt the real v60 invoker body to run with a dedicated
-    # table-scoped role and fail closed if invoked outside its intended path.
-    old = 'language plpgsql security invoker set search_path'
-    assert upload.count(old) == 1
-    upload = upload.replace(old, 'language plpgsql security definer set search_path')
-    anchor = 'if owner_id is null or not coalesce(miauboxd_private.books_client(), false) then'
-    assert upload.count(anchor) == 1
-    upload = upload.replace(anchor, """if owner_id is null or not coalesce(miauboxd_private.books_client(), false)
-      or miau_oauth_private.app_allowed('miauboxd') is not true
-      or current_setting('request.path', true) is distinct from '/rpc/miauboxd_books_backup_upload'
-      or current_setting('request.method', true) is distinct from 'POST' then""")
+    # Reconstruct the observed hosted pre-migration schema only in this
+    # fixture. The candidate itself preserves the genuine revision trigger.
     sql('begin;\n' + split + '\n' + guard + '\n' + upload + """
-      revoke all on function miauboxd_private.split_backup_documents(jsonb) from public, anon, authenticated, service_role;
-      grant execute on function miauboxd_private.split_backup_documents(jsonb) to miauboxd_books_writer_proof;
-      revoke all on function miauboxd_private.guard_legacy_backup() from public, anon, authenticated, service_role;
-      create trigger generation_test_no_inline_books before insert or update of payload on public.miau_backups
+      grant execute on function miauboxd_private.split_backup_documents(jsonb) to authenticated;
+      alter table public.miau_backups add column updated_at timestamptz not null default now();
+      create function public.miau_backup_revision()
+      returns trigger language plpgsql set search_path = '' as $function$ begin
+       if tg_op = 'INSERT' then new.revision := 1; else new.revision := old.revision + 1; end if;
+       new.updated_at := now(); return new;
+      end; $function$;
+      create trigger miau_backup_revision before insert or update on public.miau_backups
+        for each row execute function public.miau_backup_revision();
+      create trigger miauboxd_legacy_backup_no_inline_books before insert or update of payload on public.miau_backups
         for each row execute function miauboxd_private.guard_legacy_backup();
-      grant usage,create on schema public to miauboxd_books_writer_proof;
-      alter function public.miauboxd_books_backup_upload(jsonb,bigint) owner to miauboxd_books_writer_proof;
-      revoke create on schema public from miauboxd_books_writer_proof;
-      revoke all on function public.miauboxd_books_backup_upload(jsonb,bigint) from public, anon, service_role;
+      grant delete on public.miau_backups to authenticated;
+      create policy legacy_delete on public.miau_backups for delete to authenticated
+        using (user_id = (select auth.uid()) and miau_oauth_private.app_allowed(app_id));
       grant execute on function public.miauboxd_books_backup_upload(jsonb,bigint) to authenticated;
       commit;
     """)
+    # Exercise the actual proposed SQL, not another generation substitute.
+    before = sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)")
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-f',
+        str(HERE / 'hosted_writer_candidate.sql')], check=True, timeout=30)
+    assert sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)") == before
+    assert sql("select enabled from miauboxd_private.miauyomi_generation_gate") == 'f'
+    assert sql("""select has_table_privilege('authenticated','miauboxd_private.miauyomi_generation_gate','UPDATE')
+      or has_table_privilege('service_role','miauboxd_private.miauyomi_generation_gate','UPDATE')""") == 'f'
+    # Auth-less maintenance for a different app still works, and cannot
+    # mutate the monitor ledger. This is not a production restore proof.
+    before_ledger = sql("select count(*) from " + G)
+    user = literal(base.owner(1))
+    sql("insert into public.miau_backups(user_id,app_id,payload) values (" + user
+        + ",'miau-unrelated','{}'::jsonb); update public.miau_backups set payload='{\"new\":true}'"
+        + " where user_id=" + user + " and app_id='miau-unrelated'; "
+        + "delete from public.miau_backups where user_id=" + user + " and app_id='miau-unrelated';")
+    assert sql("select count(*) from " + G) == before_ledger
+    assert sql("select count(*) from public.miau_backups where app_id='miau-unrelated'") == '0'
 
 
 def verify():
@@ -134,6 +148,15 @@ def verify():
     assert fetch() == (rev, original)
     receipt.rejected(receipt.confirm(yomi, legacy_token, legacy_work),
                      'Monitor edition generation unproven')
+    # Valid incarnation is now present, but the candidate installed OFF.
+    disabled_work = '2' * 64
+    disabled_token = issue(disabled_work)
+    receipt.rejected(receipt.confirm(yomi, disabled_token, disabled_work),
+                     'Monitor edition generation unproven')
+    # Only the disposable fixture enables it, after testing the actual RPC.
+    sql('update miauboxd_private.miauyomi_generation_gate set enabled=true')
+    receipt.rejected(receipt.confirm(yomi, disabled_token, disabled_work),
+                     'Monitor edition generation unproven')
     original_generation = generation()
     other_before = sql('select entries::text from ' + BOOKS + ' where user_id=' + literal(base.owner(2)))
 
@@ -168,9 +191,9 @@ def verify():
     assert sql("""select has_table_privilege('authenticated','miauboxd_private.backup_books','UPDATE')
       or has_table_privilege('authenticated','miauboxd_private.backup_books','INSERT')
       or has_table_privilege('authenticated','miauboxd_private.backup_books','DELETE')
-      or has_table_privilege('authenticated','miauboxd_private.miauyomi_work_generation_proof','SELECT')
-      or pg_has_role('authenticated','miauboxd_books_writer_proof','MEMBER')
-      or has_schema_privilege('miauboxd_books_writer_proof','public','CREATE')""") == 'f'
+      or has_table_privilege('authenticated','miauboxd_private.miauyomi_work_generation','SELECT')
+      or pg_has_role('authenticated','miauboxd_books_monitor_writer','MEMBER')
+      or has_schema_privilege('miauboxd_books_monitor_writer','public','CREATE')""") == 'f'
 
     # An exact delete/recreate across real writer commits: content is identical
     # but the old generation/token/link cannot become current again.

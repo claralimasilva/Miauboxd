@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test synthetic auth, real v60 writer body and per-work generation
+      - name: Test proposed hosted-shaped writer migration and existing regression
         working-directory: docs/miauyomi-selection-receipt
         env:
           PGHOST: 127.0.0.1
@@ -42,5 +42,4 @@ jobs:
           PGDATABASE: chapter_fixture
         run: |
           psql -X -v ON_ERROR_STOP=1 -f fixture.sql
-          psql -X -v ON_ERROR_STOP=1 -f writer_generation_proof.sql
           python3 test_writer_generation.py
