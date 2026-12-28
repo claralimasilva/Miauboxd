@@ -1251,19 +1251,26 @@ class BookCatalog {
   /// Only the public ratings/volume routes. _json rejects redirects and
   /// uses the same transport, timeouts and provider policies as book details.
   Future<Map<String, dynamic>?> publicRatingData(Uri uri) {
-    final work = uri.host == 'openlibrary.org' &&
+    final work =
+        uri.host == 'openlibrary.org' &&
         RegExp(r'^/works/OL[0-9]{1,12}W/ratings\.json$').hasMatch(uri.path) &&
         !uri.hasQuery;
-    final volume = uri.host == 'www.googleapis.com' &&
+    final volume =
+        uri.host == 'www.googleapis.com' &&
         RegExp(r'^/books/v1/volumes/[A-Za-z0-9_-]{1,40}$').hasMatch(uri.path) &&
         !uri.hasQuery;
-    final isbn = uri.host == 'www.googleapis.com' &&
+    final isbn =
+        uri.host == 'www.googleapis.com' &&
         uri.path == '/books/v1/volumes' &&
         uri.queryParameters.length == 2 &&
         uri.queryParameters['maxResults'] == '8' &&
-        RegExp(r'^isbn:97[89][0-9]{10}$').hasMatch(uri.queryParameters['q'] ?? '');
-    if (uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
-        uri.hasFragment || uri.port != 443 || !(work || volume || isbn)) {
+        RegExp(r'^isbn:97[89][0-9]{10}$')
+            .hasMatch(uri.queryParameters['q'] ?? '');
+    if (uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.port != 443 ||
+        !(work || volume || isbn)) {
       return Future.value(null);
     }
     return _json(uri);
@@ -1282,8 +1289,8 @@ class BookCatalog {
         }),
       );
       final rows = _list(data?['items']);
-      if (rows.isEmpty || rows.length > 8 ||
-          data?['totalItems'] != rows.length) return const [];
+      if (rows.isEmpty || rows.length > 8 || data?['totalItems'] != rows.length)
+        return const [];
       final matches = <BookEdition>[];
       for (final row in rows) {
         final item = _map(row);
@@ -1291,8 +1298,11 @@ class BookCatalog {
         if (!RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(id)) return const [];
         final info = _map(item?['volumeInfo']);
         final isbns = {
-          for (final identifier in _list(info?['industryIdentifiers']).whereType<Map>())
-            if (identifier['type'] == 'ISBN_13' || identifier['type'] == 'ISBN_10')
+          for (final identifier in _list(
+            info?['industryIdentifiers'],
+          ).whereType<Map>())
+            if (identifier['type'] == 'ISBN_13' ||
+                identifier['type'] == 'ISBN_10')
               _isbn(_text(identifier['identifier'])),
         }..remove('');
         if (!isbns.contains(isbn)) continue;

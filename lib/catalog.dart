@@ -173,8 +173,11 @@ bool supportsSimilarWorks(MediaEntry entry) {
     for (final id in catalogIdentifiers(entry))
       if (id.startsWith('isbn:')) id.substring(5),
   };
-  if (works.length > 1 || google.length > 1 || isbns.length > 1 ||
-      (works.isEmpty && google.isEmpty && isbns.isEmpty)) return null;
+  if (works.length > 1 ||
+      google.length > 1 ||
+      isbns.length > 1 ||
+      (works.isEmpty && google.isEmpty && isbns.isEmpty))
+    return null;
   return (
     openWork: works.firstOrNull,
     googleVolume: google.firstOrNull,
@@ -681,19 +684,21 @@ class Catalog {
       final identity = publicBookIdentity(entry);
       if (identity == null) return const [];
       var comparison = entry;
-      if (similarBookSubjects(entry).isEmpty && entry.bookAuthor.trim().isEmpty) {
+      if (similarBookSubjects(entry).isEmpty &&
+          entry.bookAuthor.trim().isEmpty) {
         final id = identity.openWork != null
             ? 'openlibrary:${identity.openWork}'
             : identity.googleVolume != null
-                ? 'google:${identity.googleVolume}'
-                : 'isbn:${identity.isbn}';
-        final detail = await _books(() =>
-          identity.openWork == null && identity.googleVolume == null
+            ? 'google:${identity.googleVolume}'
+            : 'isbn:${identity.isbn}';
+        final detail = await _books(
+          () => identity.openWork == null && identity.googleVolume == null
               ? _bookCatalog.exactIsbnSimilarityDetails(identity.isbn!)
               : _bookCatalog.details(id, ''),
         );
         if (detail != null &&
-            (identity.openWork != null || identity.isbn == null ||
+            (identity.openWork != null ||
+                identity.isbn == null ||
                 detail.isbn == identity.isbn)) {
           // Enrich only transient comparison metadata, not the saved book.
           comparison = MediaEntry.fromJson({

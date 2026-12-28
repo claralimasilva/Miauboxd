@@ -220,7 +220,8 @@ class ExternalReviews {
   Future<ExternalReviewData> read(MediaEntry work, {int episode = 0}) async {
     // A whole-work score is never a score for a particular episode.
     final book = work.kind == MediaKind.book ? publicBookIdentity(work) : null;
-    if (episode != 0 || work.isSoftware ||
+    if (episode != 0 ||
+        work.isSoftware ||
         (work.kind == MediaKind.book
             ? book == null
             : catalogIdentifiers(work).isEmpty)) {
@@ -547,22 +548,28 @@ class ExternalReviews {
         if (data == null) throw const CatalogException('Fonte indisponível.');
         return data;
       }
+
       final openWork = identity.openWork;
       if (openWork != null) {
         final url = 'https://openlibrary.org$openWork';
-        links.add(ExternalReviewLink(
-          'Open Library', 'Ver obra na fonte', url,
-        ));
+        links.add(ExternalReviewLink('Open Library', 'Ver obra na fonte', url));
         await attempt(() async {
           final row = await publicBookData(
             Uri.https('openlibrary.org', '$openWork/ratings.json'),
           );
           final summary = row['summary'];
-          if (summary is Map && summary['count'] is int &&
-              (summary['count'] as int) > 0 && summary['average'] is num &&
+          if (summary is Map &&
+              summary['count'] is int &&
+              (summary['count'] as int) > 0 &&
+              summary['average'] is num &&
               (summary['average'] as num) >= 1) {
-            add('Open Library · leitores da obra', summary['average'], 5,
-              count: summary['count'] as int, url: url);
+            add(
+              'Open Library · leitores da obra',
+              summary['average'],
+              5,
+              count: summary['count'] as int,
+              url: url,
+            );
           }
         });
       }
@@ -571,9 +578,12 @@ class ExternalReviews {
       if (google != null || isbn != null) {
         await attempt(() async {
           Set<String> rowIsbns(Map info) => {
-            for (final id in (info['industryIdentifiers'] is List
-                ? info['industryIdentifiers'] as List : const []))
-              if (id is Map && (id['type'] == 'ISBN_13' || id['type'] == 'ISBN_10') &&
+            for (final id
+                in (info['industryIdentifiers'] is List
+                    ? info['industryIdentifiers'] as List
+                    : const []))
+              if (id is Map &&
+                  (id['type'] == 'ISBN_13' || id['type'] == 'ISBN_10') &&
                   id['identifier'] is String)
                 BookCatalog.normalizedIsbn(id['identifier'] as String),
           }..remove('');
@@ -586,17 +596,20 @@ class ExternalReviews {
                 info is Map &&
                 (isbn == null || rowIsbns(info).contains(isbn));
           }
+
           final raw = await publicBookData(
             google != null
                 ? Uri.https('www.googleapis.com', '/books/v1/volumes/$google')
-                : Uri.https('www.googleapis.com', '/books/v1/volumes',
-                    {'q': 'isbn:$isbn', 'maxResults': '8'}),
+                : Uri.https('www.googleapis.com', '/books/v1/volumes', {
+                    'q': 'isbn:$isbn',
+                    'maxResults': '8',
+                  }),
           );
           final rows = google != null
               ? [raw]
               : raw['items'] is List
-                  ? raw['items'] as List
-                  : const [];
+              ? raw['items'] as List
+              : const [];
           final candidates = <String, Map>{
             for (final row in rows)
               if (row is Map && matches(row)) row['id'] as String: row,
@@ -605,15 +618,26 @@ class ExternalReviews {
           if (candidates.length != 1 ||
               (google == null &&
                   (raw['totalItems'] is! int ||
-                    (raw['totalItems'] as int) > rows.length))) return;
+                      (raw['totalItems'] as int) > rows.length)))
+            return;
           final volume = candidates.keys.single;
           final info = candidates.values.single['volumeInfo'] as Map;
-          final url = Uri.https('books.google.com', '/books', {'id': volume}).toString();
-          links.add(ExternalReviewLink('Google Books', 'Ver edição na fonte', url));
+          final url = Uri.https('books.google.com', '/books', {
+            'id': volume,
+          }).toString();
+          links.add(
+            ExternalReviewLink('Google Books', 'Ver edição na fonte', url),
+          );
           final count = info['ratingsCount'];
           final value = info['averageRating'];
           if (count is int && count > 0 && value is num && value >= 1) {
-            add('Google Books · leitores da edição', value, 5, count: count, url: url);
+            add(
+              'Google Books · leitores da edição',
+              value,
+              5,
+              count: count,
+              url: url,
+            );
           }
         });
       }

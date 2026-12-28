@@ -98,12 +98,14 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     );
     _client = transport;
     try {
-      return await Catalog(transport)
-          .similarWorks(entry, tmdb: tmdb, rawg: rawg,
-            onComparisonSource: (source) {
-              if (mounted && ticket == _generation) _comparisonSource = source;
-            },
-          );
+      return await Catalog(transport).similarWorks(
+        entry,
+        tmdb: tmdb,
+        rawg: rawg,
+        onComparisonSource: (source) {
+          if (mounted && ticket == _generation) _comparisonSource = source;
+        },
+      );
     } finally {
       if (identical(_client, transport)) {
         _client = null;
