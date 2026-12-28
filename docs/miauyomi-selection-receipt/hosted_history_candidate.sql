@@ -9,6 +9,8 @@ create table miauboxd_private.miauyomi_work_consent (
   match_epoch bigint not null,
   progress_epoch bigint not null,
   grant_id uuid not null default gen_random_uuid(),
+  consent_revision uuid not null default gen_random_uuid(),
+  enabled boolean not null default false,
   primary key (user_id, record_id)
 );
 alter table miauboxd_private.miauyomi_work_consent enable row level security;
@@ -18,7 +20,7 @@ grant select on miauboxd_private.miauyomi_work_consent
 create policy work_consent_read on miauboxd_private.miauyomi_work_consent
  for select to miauboxd_match_reader, miauboxd_miauyomi_progress_writer, miauboxd_miauyomi_projection_reader
  using (user_id = (select auth.uid()));
-grant select, insert, update, delete on miauboxd_private.miauyomi_work_consent
+grant select, insert, update on miauboxd_private.miauyomi_work_consent
  to miauboxd_miauyomi_consent_writer;
 create policy work_consent_own on miauboxd_private.miauyomi_work_consent
  for all to miauboxd_miauyomi_consent_writer
@@ -61,7 +63,7 @@ as $fn$
  from miauboxd_private.miauyomi_work_consent c
  join miauboxd_private.miauyomi_match_consent m using (user_id)
  join miauboxd_private.miauyomi_progress_consent p using (user_id)
- where c.user_id=owner_id and c.record_id=target_id and m.enabled and p.enabled
+ where c.user_id=owner_id and c.record_id=target_id and c.enabled and m.enabled and p.enabled
    and c.match_epoch=m.epoch and c.progress_epoch=p.epoch
    and c.generation=miauboxd_private.miauyomi_saved_generation(owner_id,target_id)
 $fn$;
@@ -102,20 +104,49 @@ revoke all on function miauboxd_private.miauyomi_validate_work(uuid,text,text,js
 grant execute on function miauboxd_private.miauyomi_validate_work(uuid,text,text,jsonb)
  to miauboxd_miauyomi_consent_writer, miauboxd_miauyomi_projection_reader;
 
--- NULL reads status. An explicit true approves both account purposes and only
--- this work, atomically. False retires the grant without deleting links or reads.
+-- A status revision binds the current saved generation, work tombstone, and
+-- both account consent epochs/flags. Account revocation invalidates old UI
+-- intent even if an individual work row has not changed.
+create function miauboxd_private.miauyomi_work_consent_revision(
+ owner_id uuid,target_id text,saved_generation text
+) returns text language sql stable security invoker set search_path = ''
+as $fn$
+ select encode(sha256(convert_to(jsonb_build_array(owner_id,target_id,saved_generation,
+   (select c.consent_revision from miauboxd_private.miauyomi_work_consent c
+      where c.user_id=owner_id and c.record_id=target_id),
+   (select jsonb_build_array(m.epoch,m.enabled) from miauboxd_private.miauyomi_match_consent m
+      where m.user_id=owner_id),
+   (select jsonb_build_array(p.epoch,p.enabled) from miauboxd_private.miauyomi_progress_consent p
+      where p.user_id=owner_id)
+ )::text,'UTF8')),'hex')
+$fn$;
+revoke all on function miauboxd_private.miauyomi_work_consent_revision(uuid,text,text)
+ from public,anon,authenticated,service_role;
+grant execute on function miauboxd_private.miauyomi_work_consent_revision(uuid,text,text)
+ to miauboxd_miauyomi_consent_writer;
+
+-- NULL reads status. Mutations require exactly the revision observed before
+-- confirmation. False retains a disabled tombstone; no operation resets it.
 create function public.miauboxd_miauyomi_work_consent_v1(
- p_record_id text, p_incarnation_id text, p_identity jsonb, p_enabled boolean default null
-) returns text language plpgsql volatile security definer set search_path = ''
+ p_record_id text, p_incarnation_id text, p_identity jsonb,
+ p_enabled boolean default null, p_expected_revision text default null
+) returns jsonb language plpgsql volatile security definer set search_path = ''
 as $fn$
 declare
  owner_id uuid := miauboxd_private.lock_miauyomi_progress('miauboxd','miauboxd_miauyomi_work_consent_v1');
  saved_generation text;
  active_generation text;
+ observed_revision text;
+ monitor_state text;
  lookup_epoch bigint;
  chapter_epoch bigint;
 begin
  saved_generation := miauboxd_private.miauyomi_validate_work(owner_id,p_record_id,p_incarnation_id,p_identity);
+ observed_revision := miauboxd_private.miauyomi_work_consent_revision(owner_id,p_record_id,saved_generation);
+ if p_enabled is not null and p_expected_revision is distinct from observed_revision then
+   raise sqlstate 'PT409' using message='Monitor consent changed';
+ end if;
+ if p_enabled is null and p_expected_revision is not null then raise invalid_parameter_value; end if;
  if p_enabled is true then
    if not exists (
      select 1 from miauboxd_private.miauyomi_progress_target(owner_id,p_record_id)
@@ -129,31 +160,40 @@ begin
    on conflict (user_id) do update set enabled=true where not c.enabled;
    select c.epoch into strict lookup_epoch from miauboxd_private.miauyomi_match_consent c where c.user_id=owner_id;
    select c.epoch into strict chapter_epoch from miauboxd_private.miauyomi_progress_consent c where c.user_id=owner_id;
-   insert into miauboxd_private.miauyomi_work_consent as c(user_id,record_id,generation,match_epoch,progress_epoch)
-   values (owner_id,p_record_id,saved_generation,lookup_epoch,chapter_epoch)
+   insert into miauboxd_private.miauyomi_work_consent as c(user_id,record_id,generation,match_epoch,progress_epoch,enabled)
+   values (owner_id,p_record_id,saved_generation,lookup_epoch,chapter_epoch,true)
    on conflict (user_id,record_id) do update
    set generation=excluded.generation, match_epoch=excluded.match_epoch,
-       progress_epoch=excluded.progress_epoch, grant_id=excluded.grant_id
-   where (c.generation,c.match_epoch,c.progress_epoch) is distinct from
-         (excluded.generation,excluded.match_epoch,excluded.progress_epoch);
+       progress_epoch=excluded.progress_epoch, enabled=true,
+       consent_revision=excluded.consent_revision,
+       grant_id=case when c.enabled and
+         (c.generation,c.match_epoch,c.progress_epoch) =
+         (excluded.generation,excluded.match_epoch,excluded.progress_epoch)
+         then c.grant_id else excluded.grant_id end;
  elsif p_enabled is false then
-   delete from miauboxd_private.miauyomi_work_consent c
-   where c.user_id=owner_id and c.record_id=p_record_id;
+   select c.epoch into lookup_epoch from miauboxd_private.miauyomi_match_consent c where c.user_id=owner_id;
+   select c.epoch into chapter_epoch from miauboxd_private.miauyomi_progress_consent c where c.user_id=owner_id;
+   insert into miauboxd_private.miauyomi_work_consent as c(user_id,record_id,generation,match_epoch,progress_epoch,enabled)
+   values (owner_id,p_record_id,saved_generation,coalesce(lookup_epoch,0),coalesce(chapter_epoch,0),false)
+   on conflict (user_id,record_id) do update set enabled=false,
+       consent_revision=excluded.consent_revision;
  end if;
  active_generation := miauboxd_private.miauyomi_edition_generation(owner_id,p_record_id);
- if active_generation is null then return 'disabled'; end if;
- if exists (select 1 from miauboxd_private.miauyomi_work_links l
+ if active_generation is null then monitor_state := 'disabled';
+ elsif exists (select 1 from miauboxd_private.miauyomi_work_links l
    where l.user_id=owner_id and l.record_id=p_record_id and l.generation=active_generation)
- then return 'linked'; end if;
- return 'pending';
+ then monitor_state := 'linked';
+ else monitor_state := 'pending'; end if;
+ return jsonb_build_object('state',monitor_state,
+   'revision',miauboxd_private.miauyomi_work_consent_revision(owner_id,p_record_id,saved_generation));
 end
 $fn$;
 
 grant usage,create on schema public to miauboxd_miauyomi_consent_writer;
-alter function public.miauboxd_miauyomi_work_consent_v1(text,text,jsonb,boolean) owner to miauboxd_miauyomi_consent_writer;
+alter function public.miauboxd_miauyomi_work_consent_v1(text,text,jsonb,boolean,text) owner to miauboxd_miauyomi_consent_writer;
 revoke create on schema public from miauboxd_miauyomi_consent_writer;
-revoke all on function public.miauboxd_miauyomi_work_consent_v1(text,text,jsonb,boolean) from public,anon,service_role;
-grant execute on function public.miauboxd_miauyomi_work_consent_v1(text,text,jsonb,boolean) to authenticated;
+revoke all on function public.miauboxd_miauyomi_work_consent_v1(text,text,jsonb,boolean,text) from public,anon,service_role;
+grant execute on function public.miauboxd_miauyomi_work_consent_v1(text,text,jsonb,boolean,text) to authenticated;
 
 -- Preserve retired link IDs for history. Confirmation still serializes on the
 -- account lock and admits at most one currently authorized target per work key.

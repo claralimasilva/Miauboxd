@@ -92,6 +92,26 @@ void main() {
     },
   );
 
+  test('monitor status requires an opaque, well-formed revision', () {
+    final status = MiauyomiMonitoringStatus.parse({
+      'state': 'disabled',
+      'revision': 'a' * 64,
+    });
+    expect(status.state, MiauyomiMonitoring.disabled);
+    expect(status.revision, 'a' * 64);
+    for (final payload in [
+      'disabled',
+      {'state': 'disabled'},
+      {'state': 'pending', 'revision': 'invalid'},
+      {'state': 'unknown', 'revision': 'a' * 64},
+    ]) {
+      expect(
+        () => MiauyomiMonitoringStatus.parse(payload),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('feature is off by default and never reaches transport', () async {
     expect(miauyomiHistoryEnabled, isFalse);
     await expectLater(

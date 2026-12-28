@@ -3,7 +3,8 @@
 Após o writer candidato, `hosted_history_candidate.sql` acrescenta
 `POST /rpc/miauboxd_miauyomi_work_consent_v1` e mantém a RPC de histórico.
 O cliente OAuth do Miauboxd pode consultar o estado com `p_enabled` ausente
-ou autorizar e revogar com `true` e `false`. As duas RPCs conferem a Conta
+ou autorizar e revogar com `true` e `false` e `p_expected_revision` igual à
+revisão observada na resposta de estado (`state`, `revision`). As duas RPCs conferem a Conta
 Miau, o gate e a identidade da edição gravada pelo writer. Uma ficha local
 ainda não sincronizada ou com identidade divergente recebe 409.
 
@@ -11,7 +12,11 @@ Autorizar habilita as permissões de busca e registro de capítulos da Conta
 Miau e limita o acesso a esta obra. O vínculo ainda precisa ser confirmado
 no Miauyomi pelo fluxo de recibo existente. A revogação retira a autorização
 da ficha em uma transação protegida pelo mesmo lock das RPCs de vínculo e
-capítulo. Reautorizar gera uma autorização diferente e exige novo vínculo.
+capítulo. A revogação conserva um registro desativado e uma nova revisão.
+O CAS inclui a geração e as revisões/estados das permissões da conta; intenção
+atrasada retorna 409 sem alterar nada. O cliente atualiza apenas o estado e
+exige uma nova decisão explícita, sem repetir a mutação. Reautorizar gera uma
+autorização diferente e exige novo vínculo.
 Revogar uma das permissões da conta invalida também as autorizações de obra
 existentes. Habilitar novamente uma permissão da conta exige nova autorização
 por ficha.

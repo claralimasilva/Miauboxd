@@ -15,15 +15,46 @@ const miauyomiHistoryEnabled = bool.fromEnvironment(
 
 enum MiauyomiMonitoring { disabled, pending, linked }
 
+class MiauyomiMonitoringStatus {
+  const MiauyomiMonitoringStatus(this.state, this.revision);
+  final MiauyomiMonitoring state;
+  final String revision;
+
+  static MiauyomiMonitoringStatus parse(Object? payload) {
+    if (payload is! Map ||
+        payload['revision'] is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(payload['revision'] as String)) {
+      throw const FormatException('Estado do monitor inválido.');
+    }
+    final state = switch (payload['state']) {
+      'disabled' => MiauyomiMonitoring.disabled,
+      'pending' => MiauyomiMonitoring.pending,
+      'linked' => MiauyomiMonitoring.linked,
+      _ => throw const FormatException('Estado do monitor inválido.'),
+    };
+    return MiauyomiMonitoringStatus(state, payload['revision'] as String);
+  }
+}
+
+class MiauyomiConsentConflict implements Exception {
+  const MiauyomiConsentConflict();
+}
+
 Future<Object?> _callMonitor({
   required String route,
   required MediaEntry entry,
   required String ownerId,
   required bool Function() current,
   bool? enabled,
+  String? expectedRevision,
 }) async {
   if (!miauyomiHistoryEnabled || !current()) {
     throw StateError('Monitor indisponível.');
+  }
+  if ((enabled == null) != (expectedRevision == null) ||
+      (expectedRevision != null &&
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedRevision))) {
+    throw const FormatException('Revisão do monitor inválida.');
   }
   final client = http.Client();
   try {
@@ -46,15 +77,19 @@ Future<Object?> _callMonitor({
             'p_incarnation_id': entry.incarnationId,
             'p_identity': MiauyomiChapterHistory.identity(entry),
             'p_enabled': ?enabled,
+            'p_expected_revision': ?expectedRevision,
           }),
         );
     await cloud.requireAccount(expectedUser: ownerId);
     if (!current() ||
         cloud.session?['oauth_client_id'] != cloud.oauth!.clientId ||
-        response.statusCode != 200 ||
         response.bodyBytes.length > 128 * 1024) {
       throw StateError('Monitor indisponível.');
     }
+    if (response.statusCode == 409 && enabled != null) {
+      throw const MiauyomiConsentConflict();
+    }
+    if (response.statusCode != 200) throw StateError('Monitor indisponível.');
     return response.bodyBytes.isEmpty ? null : jsonDecode(response.body);
   } finally {
     client.close();
@@ -77,11 +112,12 @@ Future<MiauyomiHistoryResult?> fetchMiauyomiHistory({
   return MiauyomiHistoryResult.parse(payload, ownerId: ownerId, entry: entry);
 }
 
-Future<MiauyomiMonitoring> updateMiauyomiMonitoring({
+Future<MiauyomiMonitoringStatus> updateMiauyomiMonitoring({
   required MediaEntry entry,
   required String ownerId,
   required bool Function() current,
   bool? enabled,
+  String? expectedRevision,
 }) async {
   final payload = await _callMonitor(
     route: 'miauboxd_miauyomi_work_consent_v1',
@@ -89,13 +125,9 @@ Future<MiauyomiMonitoring> updateMiauyomiMonitoring({
     ownerId: ownerId,
     current: current,
     enabled: enabled,
+    expectedRevision: expectedRevision,
   );
-  return switch (payload) {
-    'disabled' => MiauyomiMonitoring.disabled,
-    'pending' => MiauyomiMonitoring.pending,
-    'linked' => MiauyomiMonitoring.linked,
-    _ => throw const FormatException('Estado do monitor inválido.'),
-  };
+  return MiauyomiMonitoringStatus.parse(payload);
 }
 
 class MiauyomiChapterHistoryPanel extends StatefulWidget {
@@ -120,7 +152,8 @@ class _MiauyomiChapterHistoryPanelState
   bool _open = false;
   bool _busy = false;
   bool _failed = false;
-  MiauyomiMonitoring? _monitoring;
+  MiauyomiMonitoringStatus? _monitoring;
+  bool _conflict = false;
   MiauyomiHistoryResult? _result;
 
   @override
@@ -138,18 +171,21 @@ class _MiauyomiChapterHistoryPanelState
       _result = null;
       _monitoring = null;
       _failed = false;
+      _conflict = false;
       _busy = false;
     });
     if (open) _refresh();
   }
 
-  Future<void> _refresh({bool? enabled}) async {
+  Future<void> _refresh({bool? enabled, String? expectedRevision}) async {
     if (_busy || !_open || !widget.current()) return;
+    if (enabled != null && expectedRevision == null) return;
     final epoch = ++_epoch;
     bool current() => mounted && epoch == _epoch && widget.current();
     setState(() {
       _busy = true;
       _failed = false;
+      _conflict = false;
     });
     try {
       final monitoring = await updateMiauyomiMonitoring(
@@ -157,6 +193,7 @@ class _MiauyomiChapterHistoryPanelState
         ownerId: widget.ownerId,
         current: current,
         enabled: enabled,
+        expectedRevision: expectedRevision,
       );
       if (!current()) return;
       setState(() => _monitoring = monitoring);
@@ -174,6 +211,13 @@ class _MiauyomiChapterHistoryPanelState
         _result?.history.dispose();
         _result = result;
       });
+    } on MiauyomiConsentConflict {
+      if (current()) {
+        setState(() {
+          _conflict = true;
+          _monitoring = null;
+        });
+      }
     } catch (_) {
       if (current()) {
         setState(() {
@@ -188,6 +232,8 @@ class _MiauyomiChapterHistoryPanelState
 
   Future<void> _confirmChange(bool enabled) async {
     final epoch = _epoch;
+    final observed = _monitoring;
+    if (observed == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -213,8 +259,9 @@ class _MiauyomiChapterHistoryPanelState
         ],
       ),
     );
-    if (confirmed == true && mounted && epoch == _epoch) {
-      await _refresh(enabled: enabled);
+    if (confirmed == true && mounted && epoch == _epoch &&
+        identical(observed, _monitoring)) {
+      await _refresh(enabled: enabled, expectedRevision: observed.revision);
     }
   }
 
@@ -231,7 +278,7 @@ class _MiauyomiChapterHistoryPanelState
             id: widget.entry.id,
           ) ??
           const <MiauyomiChapterRead>[];
-      final monitoring = _monitoring;
+      final monitoring = _monitoring?.state;
       return ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: const Text('Monitoramento pelo Miauyomi'),
@@ -261,12 +308,14 @@ class _MiauyomiChapterHistoryPanelState
                 ),
               ),
             ),
-          if (_failed)
+          if (_failed || _conflict)
             ListTile(
-              title: const Text('Não foi possível atualizar o monitor.'),
+              title: Text(_conflict
+                  ? 'O monitoramento mudou. Atualize o estado antes de decidir novamente.'
+                  : 'Não foi possível atualizar o monitor.'),
               trailing: TextButton(
                 onPressed: _busy ? null : () => _refresh(),
-                child: const Text('Tentar novamente'),
+                child: const Text('Atualizar estado'),
               ),
             ),
           if (result != null && chapters.isEmpty)

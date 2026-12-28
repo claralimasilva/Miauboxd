@@ -153,9 +153,24 @@ def verify():
         return {'p_record_id': entry['id'], 'p_incarnation_id': entry['incarnation_id'],
                 'p_identity': [entry.get(key) for key in keys]}
 
-    def monitor(entry, enabled=None, account=boxd):
+    def monitor_raw(entry, enabled=None, account=boxd, expected=None):
         return call('POST', consent_route, account,
-                    dict(history_payload(entry), p_enabled=enabled))
+                    dict(history_payload(entry), p_enabled=enabled,
+                         p_expected_revision=expected))
+
+    def monitor(entry, enabled=None, account=boxd):
+        # Existing test cases model a fresh explicit decision from the status
+        # UI; stale-intent cases below send the captured old revision directly.
+        expected = None
+        if enabled is not None:
+            status, observed = monitor_raw(entry, account=account)
+            expected = observed['revision'] if status == 200 else '0' * 64
+        code, payload = monitor_raw(entry, enabled, account, expected)
+        if code == 200:
+            assert set(payload) == {'state', 'revision'}
+            assert len(payload['revision']) == 64
+            return code, payload['state']
+        return code, payload
 
     def expect_no_match(work):
         receipt.reset_quota()
@@ -186,6 +201,7 @@ def verify():
     expect_no_match('2' * 64)
     for route in (receipt.MATCH_CONSENT, base.CONSENT):
         assert call('POST', route, boxd, {'p_enabled': False}) == (200, False)
+    assert monitor_raw(target(original), True)[0] == 409
     assert monitor(target(original), True) == (200, 'pending')
     assert monitor(target(original), True) == (200, 'pending')
     original_generation = generation()
@@ -249,7 +265,13 @@ def verify():
     assert monitor(target(progress)) == (200, 'linked')
     pending_key = '6' * 64
     pending_token = issue(pending_key)
-    assert monitor(target(progress), False) == (200, 'disabled')
+    _, before_revoke = monitor_raw(target(progress))
+    assert before_revoke['state'] == 'linked'
+    code, revoked = monitor_raw(target(progress), False, expected=before_revoke['revision'])
+    assert code == 200 and revoked['state'] == 'disabled'
+    assert revoked['revision'] != before_revoke['revision']
+    assert monitor_raw(target(progress), True, expected=before_revoke['revision'])[0] == 409
+    assert monitor_raw(target(progress)) == (200, revoked)
     assert monitor(target(progress), False) == (200, 'disabled')
     assert monitor(sibling) == (200, 'linked')
     assert receipt.read_link(yomi, sibling_link)[0] == 200
@@ -260,7 +282,14 @@ def verify():
     assert call('POST', history_route, boxd, history_request) == (200, history)
     assert fetch() == (next_rev, progress)
     assert unaltered_chapters() == first_read
-    assert monitor(target(progress), True) == (200, 'pending')
+    _, before_reconsent = monitor_raw(target(progress))
+    assert before_reconsent['state'] == 'disabled'
+    code, reconsented = monitor_raw(target(progress), True, expected=before_reconsent['revision'])
+    assert code == 200 and reconsented['state'] == 'pending'
+    assert reconsented['revision'] != before_reconsent['revision']
+    assert monitor_raw(target(progress), False, expected=before_revoke['revision'])[0] == 409
+    assert monitor_raw(target(progress), False, expected=before_reconsent['revision'])[0] == 409
+    assert monitor_raw(target(progress)) == (200, reconsented)
     reject(pending_token, pending_key)
     assert call('POST', base.CHAPTER, yomi, chapter)[0] == 409
     renewed_link = confirm(issue(work), work)
@@ -269,8 +298,10 @@ def verify():
     assert call('POST', history_route, boxd, history_request)[1]['chapters'] == history['chapters']
     # Account revocation also retires the grant. Re-enabling the account alone
     # cannot reactivate this work.
+    _, before_account_revoke = monitor_raw(target(progress))
     assert call('POST', base.CONSENT, boxd, {'p_enabled': False}) == (200, False)
     assert call('POST', base.CONSENT, boxd, {'p_enabled': True}) == (200, True)
+    assert monitor_raw(target(progress), True, expected=before_account_revoke['revision'])[0] == 409
     assert monitor(target(progress)) == (200, 'disabled')
     expect_no_match('7' * 64)
     assert call('POST', history_route, boxd, history_request)[1]['chapters'] == history['chapters']
