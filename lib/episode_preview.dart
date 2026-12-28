@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
+import 'episode_external_rating.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
 import 'mal_catalog_api.dart';
@@ -23,8 +24,8 @@ import 'rating_stars.dart';
 import 'share_card.dart';
 import 'experience_preferences.dart';
 import 'social_review_widgets.dart';
+import 'local_review_media.dart';
 import 'social_review_projection.dart' show socialCatalogId;
-import 'social_review_interactions.dart' show newSocialReplyId;
 
 /// Repair only the known multiply-sign mojibake from older episode caches.
 String cleanEpisodeTitle(Object? value) =>
@@ -40,6 +41,7 @@ class EpisodeInfo {
     this.minutes,
     this.image = '',
     this.synopsisSource = '',
+    this.externalRating,
   });
 
   final String label;
@@ -48,6 +50,7 @@ class EpisodeInfo {
   final int? minutes;
   final String image;
   final String synopsisSource;
+  final EpisodeExternalRating? externalRating;
 }
 
 // Keep the first available synopsis; later results enrich missing fields.
@@ -60,6 +63,9 @@ EpisodeInfo mergeEpisode(EpisodeInfo first, EpisodeInfo next) => EpisodeInfo(
   synopsisSource: first.synopsis.isNotEmpty
       ? first.synopsisSource
       : next.synopsisSource,
+  externalRating: first.label == next.label
+      ? next.externalRating ?? first.externalRating
+      : null,
 );
 
 class EpisodeCache {
@@ -96,6 +102,7 @@ class EpisodeCache {
         minutes: row['minutes'] as int?,
         image: row['image'] as String,
         synopsisSource: row['synopsisSource'] as String? ?? '',
+        externalRating: EpisodeExternalRating.fromJson(row['externalRating']),
       );
     } catch (_) {
       return null;
@@ -133,6 +140,9 @@ class EpisodeCache {
       synopsisSource: info.synopsis.isNotEmpty
           ? info.synopsisSource
           : old?.synopsisSource ?? '',
+      externalRating:
+          info.externalRating ??
+          (old?.label == info.label ? old?.externalRating : null),
     );
     final payload = jsonEncode({
       'at': clock().millisecondsSinceEpoch,
@@ -142,6 +152,7 @@ class EpisodeCache {
       'minutes': merged.minutes,
       'image': merged.image,
       'synopsisSource': merged.synopsisSource,
+      'externalRating': merged.externalRating?.toJson(),
     });
     final store = await CacheStore.ready();
     if (generation != ApiCacheClient.episodeGeneration) return;
@@ -300,6 +311,12 @@ Future<EpisodeInfo?> fetchEpisode(
       cleanEpisodeTitle(row['name']),
       cleanText(row['summary']),
       minutes: row['runtime'] as int?,
+      externalRating:
+          entry.id.startsWith('tvmaze:') &&
+              (row['season'] is int && (row['season'] as int) > 0) &&
+              (row['number'] is int && (row['number'] as int) > 0)
+          ? EpisodeExternalRating.tvmaze(row)
+          : null,
       image: cleanText(
         (row['image'] as JsonMap?)?['original'] ??
             (row['image'] as JsonMap?)?['medium'],
@@ -388,6 +405,12 @@ Future<EpisodeInfo?> fetchEpisode(
         synopsis,
         minutes: minutes,
         image: image,
+        externalRating:
+            entry.id.startsWith('tmdb:tv:') &&
+                row['season_number'] == index &&
+                row['episode_number'] == remaining
+            ? EpisodeExternalRating.tmdb(row)
+            : null,
       );
     }
     return null;
@@ -418,7 +441,18 @@ Future<EpisodeInfo?> fetchEpisode(
       if (primary != null && result?.label != primary.label) return null;
       return result;
     });
-    return alternate ?? primary;
+    if (alternate == null || primary == null) return alternate ?? primary;
+    // The existing IMDb mapping and exact season/episode label check above
+    // confirm the fallback synopsis, but the rating remains TVmaze's.
+    return EpisodeInfo(
+      alternate.label,
+      alternate.title,
+      alternate.synopsis,
+      minutes: alternate.minutes,
+      image: alternate.image,
+      synopsisSource: alternate.synopsisSource,
+      externalRating: primary.externalRating,
+    );
   }
 
   if (entry.kind == MediaKind.anime) {
@@ -785,6 +819,16 @@ Future<void> openEpisodeDetails(
   Future<bool> Function(MediaEntry)? restoreSnapshot,
   Future<bool> Function(String)? onMissingCommunityWork,
   bool reviewAttachmentsEnabled = false,
+  LocalReviewMediaScope? localMediaScope,
+  Future<bool> Function(
+    int episode,
+    double rating,
+    String review,
+    String emotion,
+    bool privateReview,
+    LocalReviewMediaChange media,
+  )?
+  onLocalMediaReaction,
   Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
@@ -842,6 +886,8 @@ Future<void> openEpisodeDetails(
                 : undo.record(() => onFavorite(number, value)),
       undo: undo,
       reviewAttachmentsEnabled: reviewAttachmentsEnabled,
+      localMediaScope: localMediaScope,
+      onLocalMediaReaction: onLocalMediaReaction,
       onMissingCommunityWork: onMissingCommunityWork,
     ),
   );
@@ -863,6 +909,8 @@ class EpisodeDetailsCard extends StatefulWidget {
     this.onFavorite,
     this.undo,
     this.reviewAttachmentsEnabled = false,
+    this.localMediaScope,
+    this.onLocalMediaReaction,
     this.onMissingCommunityWork,
   });
   final MediaEntry entry;
@@ -874,6 +922,16 @@ class EpisodeDetailsCard extends StatefulWidget {
   final bool canOpenDetails;
   final EpisodeUndoSession? undo;
   final bool reviewAttachmentsEnabled;
+  final LocalReviewMediaScope? localMediaScope;
+  final Future<bool> Function(
+    int,
+    double,
+    String,
+    String,
+    bool,
+    LocalReviewMediaChange,
+  )?
+  onLocalMediaReaction;
   final Future<bool> Function(String)? onMissingCommunityWork;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
@@ -902,48 +960,6 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   late final review = TextEditingController(
     text: entry.subReviews['episode:$number'] ?? '',
   );
-  final _quickComment = TextEditingController();
-  final _commentDrafts = <int, (String, String?)>{};
-  String? _commentId;
-  bool _openingComments = false;
-
-  Future<void> _sendQuickComment() async {
-    final body = _quickComment.text.trim();
-    if (_openingComments ||
-        busy ||
-        !watched ||
-        body.isEmpty ||
-        body.runes.length > 500) {
-      return;
-    }
-    final target = number;
-    _commentId ??= newSocialReplyId();
-    final id = _commentId!;
-    setState(() => _openingComments = true);
-    try {
-      if (!await saveReaction() || !mounted || number != target) return;
-      if (!context.mounted) return;
-      await openEpisodeComments(
-        context,
-        entry,
-        episode: target,
-        text: body,
-        id: id,
-        onMissingWork: widget.onMissingCommunityWork,
-        onConfirmed: () {
-          if (!mounted || number != target || _commentId != id) return;
-          setState(() {
-            _quickComment.clear();
-            _commentId = null;
-            _commentDrafts.remove(target);
-          });
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _openingComments = false);
-    }
-  }
-
   double drag = 0;
   int slideDirection = 1;
   bool get canPrevious => widget.loadEpisode != null && number > 1;
@@ -955,16 +971,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                 entry.watchedEpisodes.any((episode) => episode > number));
 
   Future<void> navigate(int direction) async {
-    if (busy || _openingComments || (direction < 0 ? !canPrevious : !canNext)) {
+    if (busy || (direction < 0 ? !canPrevious : !canNext)) {
       return;
     }
     if (!await saveReaction() || !mounted) return;
     setState(() {
-      _commentDrafts[number] = (_quickComment.text, _commentId);
       slideDirection = direction;
       number += direction;
-      _quickComment.text = _commentDrafts[number]?.$1 ?? '';
-      _commentId = _commentDrafts[number]?.$2;
       final target = number;
       pending = loaded.putIfAbsent(target, () async {
         try {
@@ -1040,7 +1053,6 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   void dispose() {
     EpisodeCache.updates.removeListener(cacheChanged);
     review.dispose();
-    _quickComment.dispose();
     super.dispose();
   }
 
@@ -1127,6 +1139,30 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           ? widget.onMissingCommunityWork
           : null,
       allowReviewAttachments: widget.reviewAttachmentsEnabled,
+      localMediaScope: widget.localMediaScope,
+      onSaveLocalMedia: widget.onLocalMediaReaction == null
+          ? null
+          : (_, text, isPrivate, _, media) async {
+              if (!mounted || busy || !watched || number != target) {
+                return false;
+              }
+              final previousText = review.text;
+              final previousPrivacy = privateReview;
+              setState(() {
+                review.text = text;
+                privateReview = isPrivate;
+                _updateReactionDirty();
+              });
+              final saved = await saveReaction(media: media);
+              if (!saved && mounted && number == target) {
+                setState(() {
+                  review.text = previousText;
+                  privateReview = previousPrivacy;
+                  _updateReactionDirty();
+                });
+              }
+              return saved;
+            },
       onSaveReview: (_, text, isPrivate) async {
         if (!mounted || busy || !watched || number != target) return false;
         final previousText = review.text;
@@ -1164,21 +1200,33 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     ),
   );
 
-  Future<bool> saveReaction() async {
-    if (!dirty || !watched || widget.onReaction == null) return true;
+  Future<bool> saveReaction({LocalReviewMediaChange? media}) async {
+    if ((!dirty && media == null) || !watched || widget.onReaction == null) {
+      return media == null;
+    }
     if (busy) return false;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      final ok = await widget.onReaction!(
-        number,
-        rating,
-        review.text.trim(),
-        emotion,
-        privateReview,
-      );
+      final ok = media == null
+          ? await widget.onReaction!(
+              number,
+              rating,
+              review.text.trim(),
+              emotion,
+              privateReview,
+            )
+          : await (widget.onLocalMediaReaction?.call(
+                  number,
+                  rating,
+                  review.text.trim(),
+                  emotion,
+                  privateReview,
+                  media,
+                ) ??
+                Future.value(false));
       if (mounted) {
         setState(() {
           dirty = !ok;
@@ -1222,6 +1270,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         : colors.primary;
     return PopScope(
       canPop: !busy && !dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || busy || !dirty) return;
+        if (await saveReaction() &&
+            context.mounted &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context);
+        }
+      },
       child: AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -1481,6 +1537,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             episode.title,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
+                        if (entry.id.startsWith('tmdb:tv:') ||
+                            entry.id.startsWith('tvmaze:'))
+                          if (episode?.externalRating != null ||
+                              snapshot.connectionState == ConnectionState.done)
+                            EpisodeExternalRatingLine(
+                              rating: episode?.externalRating,
+                            ),
                         if (episode?.minutes != null)
                           Text('Duração: ${episode!.minutes} min'),
                         const SizedBox(height: 12),
@@ -1539,99 +1602,41 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               },
                             ),
                           ),
-                          if (socialCatalogId(entry).isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: TextField(
-                                controller: _quickComment,
-                                enabled: !busy && !_openingComments,
-                                minLines: 1,
-                                maxLines: null,
-                                maxLength: 500,
-                                onChanged: (_) =>
-                                    setState(() => _commentId = null),
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  counterText: '',
-                                  hintText: 'Comente sobre este episódio…',
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  suffixIcon: IconButton(
-                                    tooltip: 'Enviar comentário',
-                                    onPressed:
-                                        busy ||
-                                            _openingComments ||
-                                            _quickComment.text.trim().isEmpty
-                                        ? null
-                                        : _sendQuickComment,
-                                    icon: const Icon(Icons.send_rounded),
-                                  ),
-                                ),
+                          Center(
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: colors.error,
                               ),
+                              onPressed: busy || rating == 0
+                                  ? null
+                                  : () => setState(() {
+                                      rating = 0;
+                                      _updateReactionDirty();
+                                    }),
+                              child: const Text('Remover nota'),
                             ),
-                          TextButton(
-                            onPressed: busy || rating == 0
-                                ? null
-                                : () => setState(() {
-                                    rating = 0;
-                                    _updateReactionDirty();
-                                  }),
-                            child: const Text('Remover nota'),
                           ),
                           const SizedBox(height: MiauSpacing.buttonGap),
-                          if (socialCatalogId(entry).isNotEmpty)
-                            OutlinedButton.icon(
-                              onPressed: busy ? null : _openReviewComposer,
-                              icon: const Icon(Icons.edit_note_rounded),
-                              label: const Text('Resenha'),
+                          if (socialCatalogId(entry).isNotEmpty ||
+                              (widget.localMediaScope != null &&
+                                  widget.onLocalMediaReaction != null))
+                            Center(
+                              child: OutlinedButton.icon(
+                                onPressed: busy ? null : _openReviewComposer,
+                                icon: const Icon(Icons.edit_note_rounded),
+                                label: const Text('Resenha'),
+                              ),
                             )
                           else if (review.text.trim().isNotEmpty)
-                            TextButton.icon(
-                              onPressed: busy ? null : _showPreviousLocalReview,
-                              icon: const Icon(Icons.history_rounded),
-                              label: const Text('Resenha anterior'),
+                            Center(
+                              child: TextButton.icon(
+                                onPressed: busy
+                                    ? null
+                                    : _showPreviousLocalReview,
+                                icon: const Icon(Icons.history_rounded),
+                                label: const Text('Resenha anterior'),
+                              ),
                             ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: MiauSpacing.buttonGap,
-                            runSpacing: MiauSpacing.buttonGap,
-                            children: [
-                              ReviewVisibilityButton(
-                                isPrivate: privateReview,
-                                onChanged: busy
-                                    ? null
-                                    : (value) async {
-                                        if (await confirmLegacyReviewVisibility(
-                                              context,
-                                              wasPrivate: privateReview,
-                                              nextPrivate: value,
-                                              legacyText: review.text,
-                                            ) &&
-                                            mounted) {
-                                          setState(() {
-                                            privateReview = value;
-                                            _updateReactionDirty();
-                                          });
-                                        }
-                                      },
-                              ),
-                              FilledButton(
-                                onPressed: busy || !dirty
-                                    ? null
-                                    : () async {
-                                        await saveReaction();
-                                      },
-                                child: Text(
-                                  !dirty && reacted
-                                      ? 'Avaliação salva'
-                                      : 'Salvar avaliação',
-                                ),
-                              ),
-                            ],
-                          ),
                         ],
                         if (busy) const LinearProgressIndicator(),
                         if (error.isNotEmpty)

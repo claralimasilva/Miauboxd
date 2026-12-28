@@ -24,37 +24,48 @@ extension _LibraryDiary on _LibraryScreenState {
       style: Theme.of(context).textTheme.titleSmall,
     ),
     subtitle: Text(
-      '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
+      '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record is MiauyomiChapterRead
+          ? ' · Miauyomi'
+          : record.minutes == null
+          ? ''
+          : ' · ${record.minutes} min'}',
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
     ),
-    trailing: PopupMenuButton<String>(
-      tooltip: 'Ações da atividade',
-      onSelected: (value) {
-        if (value == 'share') {
-          openShareCard(context, item, record: record);
-        } else if (value == 'achievements') {
-          showGameAchievements(item);
-        } else {
-          editActivity(item, record);
-        }
-      },
-      itemBuilder: (_) => [
-        const PopupMenuItem(
-          value: 'share',
-          child: Text('Compartilhar atividade'),
-        ),
-        const PopupMenuItem(value: 'edit', child: Text('Editar atividade')),
-        if (hasGameAchievements(item))
-          const PopupMenuItem(
-            value: 'achievements',
-            child: Text('Conquistas e troféus'),
+    trailing: record is MiauyomiChapterRead
+        ? null
+        : PopupMenuButton<String>(
+            tooltip: 'Ações da atividade',
+            onSelected: (value) {
+              if (value == 'share') {
+                openShareCard(context, item, record: record);
+              } else if (value == 'achievements') {
+                showGameAchievements(item);
+              } else {
+                editActivity(item, record);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'share',
+                child: Text('Compartilhar atividade'),
+              ),
+              const PopupMenuItem(
+                value: 'edit',
+                child: Text('Editar atividade'),
+              ),
+              if (hasGameAchievements(item))
+                const PopupMenuItem(
+                  value: 'achievements',
+                  child: Text('Conquistas e troféus'),
+                ),
+            ],
           ),
-      ],
-    ),
     onTap: () =>
         item.kind == MediaKind.game ? openGameTime(item.id) : edit(item),
-    onLongPress: () => editActivity(item, record),
+    onLongPress: record is MiauyomiChapterRead
+        ? null
+        : () => editActivity(item, record),
   );
 
   Widget compactDiaryEntry(MediaEntry item) => _RevealCardBuilder(

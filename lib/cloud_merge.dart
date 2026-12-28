@@ -5,6 +5,7 @@ import 'package:miau_core/miau_core.dart';
 import 'artist_favorites.dart';
 import 'cloud_backup.dart';
 import 'discover_hidden.dart';
+import 'library.dart';
 import 'library_backup.dart';
 
 /// Work fields left out of the JSON to mean "empty".
@@ -269,9 +270,22 @@ class CloudMergePlan {
     ).value!;
     document[_works] = [
       for (final work in (document[_works] as List).cast<_Json>())
-        _checked(work, open, choose),
+        _withoutUnprovenIncarnation(_checked(work, open, choose)),
     ];
     return (document: document, open: open);
+  }
+
+  _Json _withoutUnprovenIncarnation(_Json work) {
+    final id = work['id'];
+    final mine = _localWorks[id], theirs = _remoteWorks[id];
+    // A legacy row can have the same catalog ID after local deletion. Never
+    // carry identity across two rows unless both snapshots agree on it.
+    if (mine != null &&
+        theirs != null &&
+        mine[incarnationIdKey] != theirs[incarnationIdKey]) {
+      return {...work}..remove(incarnationIdKey);
+    }
+    return work;
   }
 
   /// A combination of both sides must be as valid as each of them.
@@ -354,6 +368,8 @@ class CloudMergePlan {
       if (theirs['removed'] == true) return MergeSide.remote;
     }
     if (path.first != _works || path.length < 3) return null;
+    // Identity disagreement is resolved after the data merge.
+    if (path[2] == incarnationIdKey) return MergeSide.remote;
     // The score published by a catalog, refreshed on its own.
     if (path[2] == 'externalRating') return MergeSide.remote;
     if (mine is! Map || theirs is! Map) return null;

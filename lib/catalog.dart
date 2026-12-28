@@ -153,6 +153,39 @@ bool supportsSimilarWorks(MediaEntry entry) {
       ![entry.id, ...entry.externalIds].any(isMangaCatalogId);
 }
 
+/// Exact public IDs; does not change the library's identity rules.
+({String? openWork, String? googleVolume, String? isbn})? publicBookIdentity(
+  MediaEntry entry,
+) {
+  if (entry.kind != MediaKind.book || !supportsSimilarWorks(entry)) return null;
+  final raw = [entry.id, ...entry.externalIds];
+  final works = {
+    for (final id in raw)
+      if (RegExp(r'^openlibrary:/works/OL[0-9]{1,12}W$').hasMatch(id))
+        id.substring('openlibrary:'.length),
+  };
+  final google = {
+    for (final id in raw)
+      if (RegExp(r'^google:[A-Za-z0-9_-]{1,40}$').hasMatch(id))
+        id.substring('google:'.length),
+  };
+  final isbns = {
+    for (final id in catalogIdentifiers(entry))
+      if (id.startsWith('isbn:')) id.substring(5),
+  };
+  if (works.length > 1 ||
+      google.length > 1 ||
+      isbns.length > 1 ||
+      (works.isEmpty && google.isEmpty && isbns.isEmpty)) {
+    return null;
+  }
+  return (
+    openWork: works.firstOrNull,
+    googleVolume: google.firstOrNull,
+    isbn: isbns.firstOrNull,
+  );
+}
+
 String _similarLabel(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
@@ -646,24 +679,48 @@ class Catalog {
     MediaEntry entry, {
     String tmdb = '',
     String rawg = '',
+    void Function(MediaEntry)? onComparisonSource,
   }) async {
     if (entry.kind == MediaKind.book && supportsSimilarWorks(entry)) {
-      // Do not send locally-only records or fanfic metadata to a provider.
-      final publicId =
-          [entry.id, ...entry.externalIds].any(
-            (id) => RegExp(
-              r'^(?:openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40})$',
-            ).hasMatch(id),
-          ) ||
-          catalogIdentifiers(entry).any((id) => id.startsWith('isbn:'));
-      if (!publicId) return const [];
+      final identity = publicBookIdentity(entry);
+      if (identity == null) return const [];
+      var comparison = entry;
+      if (similarBookSubjects(entry).isEmpty &&
+          entry.bookAuthor.trim().isEmpty) {
+        final id = identity.openWork != null
+            ? 'openlibrary:${identity.openWork}'
+            : identity.googleVolume != null
+            ? 'google:${identity.googleVolume}'
+            : 'isbn:${identity.isbn}';
+        final detail = await _books(
+          () => identity.openWork == null && identity.googleVolume == null
+              ? _bookCatalog.exactIsbnSimilarityDetails(identity.isbn!)
+              : _bookCatalog.details(id, ''),
+        );
+        if (detail != null &&
+            (identity.openWork != null ||
+                identity.isbn == null ||
+                detail.isbn == identity.isbn)) {
+          // Enrich only transient comparison metadata, not the saved book.
+          comparison = MediaEntry.fromJson({
+            ...entry.toJson(),
+            if (entry.bookAuthor.trim().isEmpty) 'bookAuthor': detail.author,
+            'genres': {...entry.genres, ...detail.subjects}.toList(),
+            'externalIds': {
+              ...entry.externalIds,
+              if (detail.workKey.isNotEmpty) 'openlibrary:${detail.workKey}',
+            }.toList(),
+          });
+        }
+      }
+      onComparisonSource?.call(comparison);
       final books = await _books(
         () => _bookCatalog.similarMetadata(
-          subjects: similarBookSubjects(entry),
-          author: entry.bookAuthor,
+          subjects: similarBookSubjects(comparison),
+          author: comparison.bookAuthor,
         ),
       );
-      return similarWorkCandidates(entry, _bookEntries(books));
+      return similarWorkCandidates(comparison, _bookEntries(books));
     }
     if (entry.kind == MediaKind.game && supportsSimilarWorks(entry)) {
       if (entry.genres.isEmpty) return const [];

@@ -164,10 +164,10 @@ void main() {
       'Avaliou o episódio 3',
       '@miau publicou uma resenha em Obra',
       '@miau publicou uma resenha do episódio 3 de Obra',
-      '@miau fez uma publicação em Obra',
-      '@miau comentou o episódio 3 de Obra',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+    expect(find.text('@miau fez uma publicação em Obra'), findsNothing);
+    expect(find.text('@miau comentou o episódio 3 de Obra'), findsNothing);
   });
 }

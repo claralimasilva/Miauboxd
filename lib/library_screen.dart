@@ -799,6 +799,17 @@ class _LibraryScreenState extends State<LibraryScreen>
       final cloud = MiauCloud(client);
       await cloud.readSession();
       if (!mounted || cloud.userId == null) return;
+      final notice = destination['notice'];
+      if (notice is Map) {
+        final event = notice['event'];
+        if (notice['owner'] != cloud.userId ||
+            event is! String ||
+            !await SocialNotifications(cloud)
+                .visiblePushEvent(cloud.userId!, event)) {
+          return;
+        }
+        if (!mounted) return;
+      }
       final friendsFeed = destination['friends'] == true;
       // A notification from a previously signed-in account must not open
       // another user's activity feed, even after a cold start.
@@ -1045,6 +1056,94 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
+  final _miauyomiDiary = <String, Map<String, MiauyomiDiaryReceipt>>{};
+  Map<String, Object?>? _miauyomiDiaryCursor;
+  int _miauyomiDiaryEpoch = 0;
+  bool _miauyomiDiaryBusy = false;
+  bool _miauyomiDiaryLoaded = false;
+  bool _miauyomiDiaryFailed = false;
+
+  void _clearMiauyomiDiary() {
+    _miauyomiDiaryEpoch++;
+    _miauyomiDiary.clear();
+    _miauyomiDiaryCursor = null;
+    _miauyomiDiaryBusy = false;
+    _miauyomiDiaryLoaded = false;
+    _miauyomiDiaryFailed = false;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadMiauyomiDiary({required bool refresh}) async {
+    if (!miauyomiHistoryEnabled || _miauyomiDiaryBusy) return;
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    if (owner == null || (!refresh && _miauyomiDiaryCursor == null)) return;
+    final revision = MiauCloud.localAccountRevision.value;
+    final epoch = ++_miauyomiDiaryEpoch;
+    final cursor = refresh ? null : _miauyomiDiaryCursor;
+    bool current() =>
+        mounted &&
+        epoch == _miauyomiDiaryEpoch &&
+        revision == MiauCloud.localAccountRevision.value &&
+        owner == view.prefs.getString(cloudLocalOwnerKey);
+    setState(() {
+      _miauyomiDiaryBusy = true;
+      _miauyomiDiaryFailed = false;
+      if (refresh) {
+        _miauyomiDiary.clear();
+        _miauyomiDiaryCursor = null;
+        _miauyomiDiaryLoaded = false;
+      }
+    });
+    try {
+      final page = await fetchMiauyomiDiary(
+        ownerId: owner,
+        current: current,
+        cursor: cursor,
+      );
+      if (!current()) return;
+      setState(() {
+        for (final receipt in page.receipts) {
+          _miauyomiDiary
+              .putIfAbsent(receipt.recordId, () => {})
+              .putIfAbsent(receipt.read.chapterKey, () => receipt);
+        }
+        _miauyomiDiaryCursor = page.cursor;
+        _miauyomiDiaryLoaded = true;
+      });
+    } catch (_) {
+      if (current()) setState(() => _miauyomiDiaryFailed = true);
+    } finally {
+      if (current()) setState(() => _miauyomiDiaryBusy = false);
+    }
+  }
+
+  Iterable<MiauyomiChapterRead> _miauyomiDiaryReads(MediaEntry entry) {
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    return (_miauyomiDiary[entry.id]?.values ?? const <MiauyomiDiaryReceipt>[])
+        .where((receipt) => receipt.matches(entry, owner))
+        .map((receipt) => receipt.read);
+  }
+
+  LocalReviewMediaScope? localReviewMediaScope({bool Function()? route}) {
+    final store = widget.store;
+    if (store == null || isWebRuntime) return null;
+    final owner = view.prefs.getString(cloudLocalOwnerKey) ?? 'offline';
+    final revision = MiauCloud.localAccountRevision.value;
+    bool current() =>
+        mounted &&
+        revision == MiauCloud.localAccountRevision.value &&
+        owner == (view.prefs.getString(cloudLocalOwnerKey) ?? 'offline') &&
+        (route?.call() ?? true);
+    return LocalReviewMediaScope(
+      owner,
+      current,
+      (entry, episode) =>
+          store.readLocalReviewMedia(entry, episode, owner, current),
+      retired: () => store.retiredLocalMedia(owner, current),
+      recover: (token) => store.recoverLocalMedia(owner, token, current),
+    );
+  }
+
   late final repository = LibraryRepository(widget.prefs, store: widget.store);
   late final List<MediaEntry> items;
   LibraryIndex? _libraryIndex;
@@ -1236,6 +1335,9 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void dispose() {
+    MiauCloud.localAccountRevision.removeListener(_clearMiauyomiDiary);
+    _miauyomiDiaryEpoch++;
+    _miauyomiDiary.clear();
     unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     if (isAndroidNative) {
@@ -1342,6 +1444,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
+    MiauCloud.localAccountRevision.addListener(_clearMiauyomiDiary);
     MiauCloud.localAccountRevision.addListener(_coverAccountChanged);
     _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -1517,6 +1620,39 @@ class _LibraryScreenState extends State<LibraryScreen>
         prefs: widget.prefs,
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
+        miauyomiChapters:
+            miauyomiHistoryEnabled &&
+                saved != null &&
+                MiauyomiChapterHistory.supports(saved)
+            ? (() {
+                final work = saved;
+                final owner = widget.prefs.getString(cloudLocalOwnerKey);
+                if (owner == null) return null;
+                final identity = MiauyomiChapterHistory.editionIdentity(work);
+                return MiauyomiChapterHistoryPanel(
+                  key: ValueKey((work.id, work.incarnationId, identity)),
+                  entry: work,
+                  ownerId: owner,
+                  current: () {
+                    if (!mounted ||
+                        !routeOpen ||
+                        ownerAtOpen != MiauCloud.localAccountRevision.value ||
+                        widget.prefs.getString(cloudLocalOwnerKey) != owner) {
+                      return false;
+                    }
+                    final matches = items
+                        .where((item) => item.id == work.id)
+                        .take(2)
+                        .toList();
+                    return matches.length == 1 &&
+                        MiauyomiChapterHistory.editionIdentity(
+                              matches.single,
+                            ) ==
+                            identity;
+                  },
+                );
+              })()
+            : null,
         onDelete: () => deleteRequested = true,
         nominationEdition: _awardEdition,
         onNominate: _nominateWork,
@@ -1562,6 +1698,44 @@ class _LibraryScreenState extends State<LibraryScreen>
         onManualStatusSaved: (previous, next) =>
             offerSavedBookStatusCleanup(previous, next, ownerAtOpen),
         onNewFanficAttachment: (file) => newFanficFile = file,
+        localMediaScope: localReviewMediaScope(
+          route: () =>
+              routeOpen && ownerAtOpen == MiauCloud.localAccountRevision.value,
+        ),
+        onSavePosterMedia: widget.store == null || isWebRuntime
+            ? null
+            : (previous, next, media) async {
+                if (!mounted ||
+                    !routeOpen ||
+                    savingProgress ||
+                    !media.current() ||
+                    ownerAtOpen != MiauCloud.localAccountRevision.value) {
+                  return false;
+                }
+                final index = items.indexWhere(
+                  (item) => item.id == previous.id,
+                );
+                if (index < 0 ||
+                    encodeLibrary([items[index]]) !=
+                        encodeLibrary([previous])) {
+                  return false;
+                }
+                final saved = await persistOpenedEntry(
+                  index,
+                  next,
+                  media: media,
+                );
+                if (saved && mounted) {
+                  savedEntry = items
+                      .where((item) => item.id == next.id)
+                      .firstOrNull;
+                  final current = savedEntry;
+                  deletionSnapshot = current == null
+                      ? null
+                      : encodeLibrary([current]);
+                }
+                return saved;
+              },
         onSavePosterAction: (previous, next) async {
           if (!mounted ||
               !routeOpen ||

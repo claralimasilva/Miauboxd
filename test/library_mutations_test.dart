@@ -70,7 +70,8 @@ void main() {
   test(
     'repository preserves unrelated works and rejects mismatched IDs',
     () async {
-      final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+      final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film)
+        ..ensureIncarnationId();
       final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game);
       SharedPreferences.setMockInitialValues({
         LibraryStore.legacyKey: encodeLibrary([a, b]),
@@ -79,11 +80,21 @@ void main() {
         await SharedPreferences.getInstance(),
       );
       final entries = repository.initialEntries(null);
-      final next = MediaEntry.fromJson(a.toJson())..favorite = true;
+      final next = MediaEntry.fromJson(a.toJson()..remove(incarnationIdKey))
+        ..favorite = true;
       expect(await repository.saveEntry(entries, 1, next), isFalse);
       expect(await repository.saveEntry(entries, 0, next), isTrue);
       final saved = repository.initialEntries(null);
       expect(saved.first.favorite, isTrue);
+      expect(saved.first.incarnationId, a.incarnationId);
+      final replacement = MediaEntry.fromJson(
+        a.toJson()..remove(incarnationIdKey),
+      )..ensureIncarnationId();
+      expect(await repository.saveEntry(saved, 0, replacement), isFalse);
+      expect(
+        repository.initialEntries(null).first.incarnationId,
+        a.incarnationId,
+      );
       expect(saved.last.toJson(), b.toJson());
       expect(entries.first.favorite, isFalse);
     },

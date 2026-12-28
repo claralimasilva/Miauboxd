@@ -39,6 +39,8 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
   ApiCacheClient? _client;
   int _generation = 0;
   bool _opening = false;
+  MediaEntry? _comparisonSource;
+  MediaEntry get _comparison => _comparisonSource ?? widget.entry;
 
   bool _lookupChanged(MediaEntry before, MediaEntry after) =>
       before.kind != after.kind ||
@@ -59,6 +61,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
       _client?.close();
       _client = null;
       _pending = null;
+      _comparisonSource = null;
       _expanded = false;
       _opening = false;
     }
@@ -66,6 +69,7 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
 
   Future<List<MediaEntry>> _startLoad() {
     final entry = widget.entry;
+    _comparisonSource = null;
     final future = _load(entry, ++_generation);
     // A failure may arrive before FutureBuilder subscribes.
     unawaited(future.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
@@ -94,8 +98,14 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
     );
     _client = transport;
     try {
-      return await Catalog(transport)
-          .similarWorks(entry, tmdb: tmdb, rawg: rawg);
+      return await Catalog(transport).similarWorks(
+        entry,
+        tmdb: tmdb,
+        rawg: rawg,
+        onComparisonSource: (source) {
+          if (mounted && ticket == _generation) _comparisonSource = source;
+        },
+      );
     } finally {
       if (identical(_client, transport)) {
         _client = null;
@@ -153,8 +163,8 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
 
   Future<void> _showSimilarityReason(MediaEntry candidate) async {
     if (!_expanded || _opening) return;
-    final common = sharedSimilarGenres(widget.entry, candidate);
-    final author = sharedSimilarAuthor(widget.entry, candidate);
+    final common = sharedSimilarGenres(_comparison, candidate);
+    final author = sharedSimilarAuthor(_comparison, candidate);
     final kind = widget.entry.kind;
     final explanation = switch (kind) {
       MediaKind.book => 'Seleção por metadados da Open Library. Não é uma recomendação da fonte.',
@@ -209,9 +219,9 @@ class _WorkSimilarPanelState extends State<WorkSimilarPanel> {
 
   Widget _reason(MediaEntry candidate, double width, ThemeData theme) {
     final common = [
-      if (sharedSimilarAuthor(widget.entry, candidate))
+      if (sharedSimilarAuthor(_comparison, candidate))
         'Autor: ${candidate.bookAuthor}',
-      ...sharedSimilarGenres(widget.entry, candidate),
+      ...sharedSimilarGenres(_comparison, candidate),
     ];
     final summary = 'Em comum: ${common.join(', ')}';
     final style =

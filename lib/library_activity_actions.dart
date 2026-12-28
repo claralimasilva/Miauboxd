@@ -178,10 +178,44 @@ extension _LibraryActivityActions on _LibraryScreenState {
     double? filmRating, episodeRating;
     var wantsReview = false;
     var activitySaved = false;
-    final canReview = socialCatalogId(item).isNotEmpty;
+    final canReview =
+        socialCatalogId(item).isNotEmpty || localReviewMediaScope() != null;
     void requestReview() => wantsReview = true;
     final episode = item.episodic ? item.nextUnwatched : null;
-    final snapshot = encodeLibrary([item]);
+    // A rating dialog can outlive a refresh of the Home list. Bind it to
+    // one local work and exact activity snapshot, never to an old object.
+    final accountRevision = MiauCloud.localAccountRevision.value;
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    bool sameAccount() =>
+        mounted &&
+        owner == view.prefs.getString(cloudLocalOwnerKey) &&
+        accountRevision == MiauCloud.localAccountRevision.value;
+    String activitySnapshot(MediaEntry entry) {
+      final data = entry.toJson();
+      if (episode != null) {
+        // Presentation-only metadata can be enriched without changing the
+        // chosen episode, identity, history or existing personal rating.
+        for (final key in const [
+          'poster',
+          'synopsis',
+          'externalRating',
+          'releaseYear',
+          'runtimeMinutes',
+          'genres',
+        ]) {
+          data.remove(key);
+        }
+      }
+      return jsonEncode(data);
+    }
+
+    final snapshot = activitySnapshot(item);
+    final startingIndex = items.indexWhere((entry) => entry.id == item.id);
+    if (startingIndex < 0 ||
+        items.where((entry) => entry.id == item.id).take(2).length != 1 ||
+        activitySnapshot(items[startingIndex]) != snapshot) {
+      return;
+    }
     if (item.kind == MediaKind.game) {
       final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
@@ -196,36 +230,75 @@ extension _LibraryActivityActions on _LibraryScreenState {
       // Record the known runtime automatically; no activity-time prompt.
       minutes = item.runtimeMinutes;
     } else if (episode != null && item.status != MediaStatus.completed) {
-      episodeRating = await showFilmExperienceDialog(
-        context,
-        item.subRatings['episode:$episode'] ?? 0,
-        episode: episode,
-        workTitle: [
-          item.title,
-          ?EpisodeCache(view.prefs).seasonLabel(item, episode),
-        ].join(' · '),
-        onReviewRequested: canReview ? requestReview : null,
-      );
+      // Reserve the mutation while the modal is open so a background
+      // action cannot steal the first confirmed Home action.
+      rebuild(() => savingProgress = true);
+      try {
+        episodeRating = await showFilmExperienceDialog(
+          context,
+          item.subRatings['episode:$episode'] ?? 0,
+          episode: episode,
+          workTitle: [
+            item.title,
+            ?EpisodeCache(view.prefs).seasonLabel(item, episode),
+          ].join(' · '),
+          onReviewRequested: canReview ? requestReview : null,
+        );
+      } finally {
+        if (mounted) rebuild(() => savingProgress = false);
+      }
       if (!mounted || episodeRating == null) return;
     }
-    if (!mounted || savingProgress || encodeLibrary([item]) != snapshot) return;
-    final previous = MediaEntry.fromJson(item.toJson());
-    final index = items.indexOf(item);
-    if (index < 0) return;
+    if (!mounted) return;
+    final index = items.indexWhere((entry) => entry.id == item.id);
+    if (savingProgress ||
+        !sameAccount() ||
+        index < 0 ||
+        items.where((entry) => entry.id == item.id).take(2).length != 1 ||
+        activitySnapshot(items[index]) != snapshot) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'A obra mudou enquanto você avaliava. Confira o progresso e tente novamente.',
+          ),
+        ),
+      );
+      return;
+    }
+    final live = items[index];
+    final previous = MediaEntry.fromJson(live.toJson());
     final next = LibraryMutations.recordActivity(
-      item,
+      live,
       DateTime.now(),
       gameSession: gameSession,
       minutes: minutes,
       quickRating: filmRating ?? episodeRating,
     );
-    if (!mounted || savingProgress || !items.contains(item)) return;
+    if (!mounted || savingProgress || !identical(items[index], live)) return;
+    final beforeCommit = encodeLibrary([live]);
+    final afterCommit = encodeLibrary([next]);
+    // Even a successful writer can outlive a local account switch or list
+    // refresh. Never apply a saved snapshot to a stale address or newer work.
+    int exactPosition(String expected) {
+      if (!sameAccount()) return -1;
+      final candidates = items.indexed
+          .where((entry) => entry.$2.id == next.id)
+          .take(2)
+          .toList();
+      if (candidates.length != 1) return -1;
+      final candidate = candidates.single;
+      return encodeLibrary([candidate.$2]) == expected ? candidate.$1 : -1;
+    }
+
+    bool compatibleAfterWrite() =>
+        exactPosition(beforeCommit) >= 0 || exactPosition(afterCommit) >= 0;
+
     rebuild(() => savingProgress = true);
     try {
       if (!await writeEntry(index, next)) {
         throw StateError('Falha ao salvar');
       }
-      if (!mounted) return;
+      if (!compatibleAfterWrite()) return;
       unawaited(miauHaptic(view.prefs));
       if (animate && next.progress > previous.progress) {
         rebuild(() {
@@ -234,16 +307,22 @@ extension _LibraryActivityActions on _LibraryScreenState {
         });
         await WidgetsBinding.instance.endOfFrame;
         await Future<void>.delayed(episodeConfirmationDuration);
-        if (!mounted) return;
+        if (!compatibleAfterWrite()) return;
       }
+      final position = exactPosition(beforeCommit);
+      if (position < 0 && exactPosition(afterCommit) < 0) return;
       rebuild(() {
-        items[index] = next;
+        if (position >= 0) items[position] = next;
         confirmingEpisodeId = null;
       });
       activitySaved = true;
-      await calendar.schedule(items);
-      if (!mounted) return;
-      refreshCalendar(force: true);
+      try {
+        await calendar.schedule(items);
+        if (exactPosition(afterCommit) >= 0) refreshCalendar(force: true);
+      } catch (_) {
+        // The progress was saved; calendar failure must not hide confirmation.
+      }
+      if (exactPosition(afterCommit) < 0 || !mounted) return;
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
@@ -258,17 +337,31 @@ extension _LibraryActivityActions on _LibraryScreenState {
                 ? 'Filme assistido!'
                 : 'Progresso salvo!',
             onShare: next.history.length > previous.history.length
-                ? () => openShareCard(context, next, record: next.history.last)
+                ? () {
+                    if (exactPosition(afterCommit) < 0 || !mounted) return;
+                    unawaited(
+                      openShareCard(context, next, record: next.history.last),
+                    );
+                  }
                 : null,
             onUndo: () async {
-              if (!mounted || savingProgress || !items.contains(next)) return;
-              final position = items.indexOf(next);
+              if (!mounted || savingProgress) return;
+              final position = exactPosition(afterCommit);
+              if (position < 0) return;
               rebuild(() => savingProgress = true);
               try {
-                if (await writeEntry(position, previous) && mounted) {
-                  rebuild(() => items[position] = previous);
+                if (await writeEntry(position, previous)) {
+                  final undoPosition = exactPosition(afterCommit);
+                  if (undoPosition < 0 && exactPosition(beforeCommit) < 0) {
+                    return;
+                  }
+                  if (undoPosition >= 0) {
+                    rebuild(() => items[undoPosition] = previous);
+                  }
                   await calendar.schedule(items);
-                  refreshCalendar(force: true);
+                  if (exactPosition(beforeCommit) >= 0) {
+                    refreshCalendar(force: true);
+                  }
                 }
               } finally {
                 if (mounted) rebuild(() => savingProgress = false);
@@ -277,7 +370,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
           ),
         );
     } catch (_) {
-      if (mounted) {
+      if (sameAccount() && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text(AppFailure.storageMessage)),
         );
@@ -286,38 +379,84 @@ extension _LibraryActivityActions on _LibraryScreenState {
       if (mounted) {
         rebuild(() {
           savingProgress = false;
-          confirmingEpisodeId = null;
+          if (confirmingEpisodeId == item.id) confirmingEpisodeId = null;
         });
       }
     }
-    if (wantsReview && activitySaved && mounted) {
+    if (wantsReview &&
+        activitySaved &&
+        exactPosition(afterCommit) >= 0 &&
+        mounted) {
       final number = episode ?? 0;
+      var reviewExpected = afterCommit;
+      String? pendingReview;
+      bool reviewCurrent() {
+        final pending = pendingReview;
+        return exactPosition(reviewExpected) >= 0 ||
+            (pending != null && exactPosition(pending) >= 0);
+      }
+
+      final mediaScope = localReviewMediaScope(route: reviewCurrent);
+
+      Future<bool> saveQuickReview(
+        String text,
+        bool isPrivate, {
+        LocalReviewMediaChange? media,
+      }) async {
+        if (!mounted || savingProgress || pendingReview != null) return false;
+        final position = exactPosition(reviewExpected);
+        if (position < 0) return false;
+        final live = items[position];
+        final MediaEntry? updated;
+        if (number != 0) {
+          final key = 'episode:$number';
+          updated = LibraryMutations.episodeReaction(
+            live,
+            number,
+            live.subRatings[key] ?? 0,
+            text,
+            live.subEmotions[key] ?? '',
+            privateReview: isPrivate,
+          );
+        } else {
+          updated = MediaEntry.fromJson(live.toJson())
+            ..review = text
+            ..privateReview = isPrivate;
+        }
+        if (updated == null) return false;
+        final savedEntry = updated;
+        final expected = encodeLibrary([savedEntry]);
+        pendingReview = expected;
+        rebuild(() => savingProgress = true);
+        try {
+          if (!await writeEntry(position, savedEntry, media: media)) {
+            return false;
+          }
+          final oldPosition = exactPosition(reviewExpected);
+          if (oldPosition < 0 && exactPosition(expected) < 0) return false;
+          if (oldPosition >= 0) {
+            rebuild(() => items[oldPosition] = savedEntry);
+          }
+          reviewExpected = expected;
+          return true;
+        } finally {
+          pendingReview = null;
+          if (mounted) rebuild(() => savingProgress = false);
+        }
+      }
+
       await openCommunityReviewComposer(
         context,
         next,
         episode: number,
-        onSyncReview: syncCommunityWork,
-        onSaveReview: (_, text, isPrivate) async {
-          if (!mounted || savingProgress) return false;
-          final position = items.indexWhere((entry) => entry.id == next.id);
-          if (position < 0) return false;
-          final live = items[position];
-          if (number != 0) {
-            final key = 'episode:$number';
-            return saveEpisodeReaction(
-              live.id,
-              number,
-              live.subRatings[key] ?? 0,
-              text,
-              live.subEmotions[key] ?? '',
-              isPrivate,
-            );
-          }
-          final updated = MediaEntry.fromJson(live.toJson())
-            ..review = text
-            ..privateReview = isPrivate;
-          return persistOpenedEntry(position, updated);
-        },
+        onSyncReview: (user) =>
+            reviewCurrent() ? syncCommunityWork(user) : Future.value(false),
+        localMediaScope: mediaScope,
+        onSaveLocalMedia: mediaScope == null
+            ? null
+            : (_, text, isPrivate, _, media) =>
+                  saveQuickReview(text, isPrivate, media: media),
+        onSaveReview: (_, text, isPrivate) => saveQuickReview(text, isPrivate),
       );
     }
   }
