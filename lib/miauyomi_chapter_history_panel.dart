@@ -259,7 +259,9 @@ class _MiauyomiChapterHistoryPanelState
         ],
       ),
     );
-    if (confirmed == true && mounted && epoch == _epoch &&
+    if (confirmed == true &&
+        mounted &&
+        epoch == _epoch &&
         identical(observed, _monitoring)) {
       await _refresh(enabled: enabled, expectedRevision: observed.revision);
     }
@@ -310,9 +312,11 @@ class _MiauyomiChapterHistoryPanelState
             ),
           if (_failed || _conflict)
             ListTile(
-              title: Text(_conflict
-                  ? 'O monitoramento mudou. Atualize o estado antes de decidir novamente.'
-                  : 'Não foi possível atualizar o monitor.'),
+              title: Text(
+                _conflict
+                    ? 'O monitoramento mudou. Atualize o estado antes de decidir novamente.'
+                    : 'Não foi possível atualizar o monitor.',
+              ),
               trailing: TextButton(
                 onPressed: _busy ? null : () => _refresh(),
                 child: const Text('Atualizar estado'),
