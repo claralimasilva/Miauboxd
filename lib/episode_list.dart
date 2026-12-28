@@ -376,7 +376,11 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
     leading: const Icon(Icons.grid_view_rounded),
     maintainState: true,
     onExpansionChanged: (expanded) {
-      if (expanded && pending == null) setState(() => pending = load());
+      if (expanded && pending == null) {
+        setState(() {
+          pending = load();
+        });
+      }
     },
     children: [
       if (pending != null)
@@ -388,7 +392,9 @@ class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
             }
             if (snapshot.hasError) {
               return TextButton(
-                onPressed: () => setState(() => pending = load()),
+                onPressed: () => setState(() {
+                  pending = load();
+                }),
                 child: const Text('Tentar novamente'),
               );
             }

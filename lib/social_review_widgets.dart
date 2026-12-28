@@ -468,6 +468,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           revision: MiauCloud.localAccountRevision,
           current: scope.current,
           builder: () => AlertDialog(
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             title: const Text('Usar este anexo só neste aparelho?'),
             scrollable: true,
             content: SocialMediaImage(draft: draft, preview: true),
@@ -545,6 +546,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             title: const Text('Manter anexo apenas neste aparelho?'),
             content: const Text(
               'Só o texto da resenha ficará público. Sua imagem ou GIF privado não será enviado.',
