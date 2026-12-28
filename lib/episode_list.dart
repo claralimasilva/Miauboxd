@@ -20,6 +20,7 @@ import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'episode_preview.dart';
+import 'episode_external_rating.dart';
 import 'experience_preferences.dart';
 import 'work_availability.dart';
 import 'social_review_widgets.dart';
@@ -36,6 +37,7 @@ class EpisodeRow {
     this.image = '',
     this.isChapter = false,
     this.hasChapterIdentity = true,
+    this.externalRating,
   });
 
   final int absolute;
@@ -48,6 +50,24 @@ class EpisodeRow {
   final String image;
   final bool isChapter;
   final bool hasChapterIdentity;
+  final EpisodeExternalRating? externalRating;
+
+  /// Absolute position may change after a season list is refreshed.
+  /// Never attach an external score to a different episode label.
+  EpisodeInfo checkExternalRating(EpisodeInfo info) {
+    final matching = hasChapterIdentity && info.label == 'T$season · E$number';
+    final confirmed = matching ? externalRating ?? info.externalRating : null;
+    if (identical(confirmed, info.externalRating)) return info;
+    return EpisodeInfo(
+      info.label,
+      info.title,
+      info.synopsis,
+      minutes: info.minutes,
+      image: info.image,
+      synopsisSource: info.synopsisSource,
+      externalRating: confirmed,
+    );
+  }
 
   EpisodeInfo chapterPreview(EpisodeInfo? cached, {required String source}) {
     // A local tracking placeholder has no confirmed season/episode identity.
@@ -62,8 +82,11 @@ class EpisodeRow {
       minutes: minutes,
       image: image,
       synopsisSource: synopsis.isEmpty ? '' : source,
+      externalRating: externalRating,
     );
-    return matching == null ? catalogInfo : mergeEpisode(catalogInfo, matching);
+    return matching == null
+        ? catalogInfo
+        : checkExternalRating(mergeEpisode(catalogInfo, matching));
   }
 }
 
@@ -142,6 +165,9 @@ Future<List<EpisodeRow>> loadEpisodes(
           title: cleanEpisodeTitle(row['name']),
           synopsis: cleanText(row['summary']),
           isChapter: isChapter,
+          externalRating: row['season'] is int
+              ? EpisodeExternalRating.tvmaze(row)
+              : null,
           date: cleanText(row['airdate']),
           minutes: row['runtime'] as int?,
           image: cleanText(
@@ -218,6 +244,9 @@ Future<List<EpisodeRow>> loadEpisodes(
               english[episode]?['overview'],
             ),
             isChapter: isChapter,
+            externalRating: row['season_number'] == number && episode > 0
+                ? EpisodeExternalRating.tmdb(row)
+                : null,
             date: cleanText(row['air_date']),
             minutes: row['runtime'] as int?,
             image: episodeStill(
@@ -294,6 +323,193 @@ Future<List<EpisodeRow>> loadEpisodes(
     ];
   }
   return rows;
+}
+
+bool supportsEpisodeRatingHeatmap(MediaEntry entry) =>
+    entry.episodic &&
+    (entry.id.startsWith('tmdb:tv:') || entry.id.startsWith('tvmaze:'));
+
+/// Read-only drawer. Fetch the existing show/season list only when expanded,
+/// never query one endpoint per cell and never change viewing progress.
+class EpisodeRatingHeatmapPanel extends StatefulWidget {
+  const EpisodeRatingHeatmapPanel({
+    super.key,
+    required this.entry,
+    required this.prefs,
+    this.loader,
+  });
+
+  final MediaEntry entry;
+  final SharedPreferences prefs;
+  final Future<List<EpisodeRow>> Function()? loader;
+
+  @override
+  State<EpisodeRatingHeatmapPanel> createState() =>
+      _EpisodeRatingHeatmapPanelState();
+}
+
+class _EpisodeRatingHeatmapPanelState extends State<EpisodeRatingHeatmapPanel> {
+  Future<List<EpisodeRow>>? pending;
+
+  Future<List<EpisodeRow>> load() async {
+    if (widget.loader != null) return widget.loader!();
+    final client = ApiCacheClient(http.Client(), widget.prefs);
+    try {
+      final key = widget.entry.id.startsWith('tmdb:')
+          ? await storage.read(key: 'tmdb') ?? ''
+          : '';
+      return await loadEpisodes(
+        Catalog(client), widget.entry, tmdb: key,
+      ).timeout(const Duration(seconds: 25));
+    } finally {
+      client.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    key: const ValueKey('episode-rating-heatmap'),
+    title: const Text('Notas dos episódios'),
+    subtitle: const Text('Mapa de avaliações por temporada'),
+    leading: const Icon(Icons.grid_view_rounded),
+    maintainState: true,
+    onExpansionChanged: (expanded) {
+      if (expanded && pending == null) setState(() => pending = load());
+    },
+    children: [
+      if (pending != null)
+        FutureBuilder<List<EpisodeRow>>(
+          future: pending,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            if (snapshot.hasError) {
+              return TextButton(
+                onPressed: () => setState(() => pending = load()),
+                child: const Text('Tentar novamente'),
+              );
+            }
+            final rows = snapshot.data ?? const <EpisodeRow>[];
+            final confirmed = rows.where((row) =>
+                row.hasChapterIdentity && row.season > 0 && row.number > 0);
+            final groups = <int, List<EpisodeRow>>{};
+            for (final row in confirmed) {
+              (groups[row.season] ??= []).add(row);
+            }
+            if (groups.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Notas dos episódios indisponíveis no catálogo.'),
+              );
+            }
+            final seasons = groups.keys.toList()..sort();
+            final source = widget.entry.id.startsWith('tmdb:')
+                ? 'TMDB'
+                : 'TVmaze (CC BY-SA)';
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'Fonte: $source · escore de 0 a 10. Toque para ver a nota e o número de votos quando disponível.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    primary: false,
+                    padding: const EdgeInsets.all(12),
+                    itemCount: seasons.length,
+                    itemBuilder: (context, i) {
+                      final season = seasons[i];
+                      final group = groups[season]!
+                        ..sort((a, b) => a.number.compareTo(b.number));
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Text('Temporada $season'),
+                          ),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              for (final row in group) _ratingCell(context, row),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+    ],
+  );
+
+  Widget _ratingCell(BuildContext context, EpisodeRow row) {
+    final rating = row.externalRating;
+    final colors = Theme.of(context).colorScheme;
+    final background = episodeRatingColor(colors, rating);
+    final foreground = ThemeData.estimateBrightnessForColor(background) ==
+            Brightness.dark ? Colors.white : Colors.black;
+    final label = 'Temporada ${row.season}, episódio ${row.number}: '
+        '${rating?.description ?? 'Sem nota'}';
+    void showRating() {
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('T${row.season} · E${row.number}'),
+          content: EpisodeExternalRatingLine(rating: rating),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: showRating,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: background,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            key: ValueKey('rating-episode-${row.season}-${row.number}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: showRating,
+            child: SizedBox(
+              width: 52,
+              height: 48,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('E${row.number}', style: TextStyle(color: foreground)),
+                  Text(
+                    rating?.score == null ? '—' : rating!.shortLabel,
+                    style: TextStyle(color: foreground, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class WorkDetailsHeader extends StatelessWidget {
@@ -435,14 +651,18 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       date: row.date,
       minutes: info.minutes ?? row.minutes,
       image: preferredTitle(info.image, row.image),
+      externalRating: row.externalRating,
     );
   }
 
   Future<EpisodeInfo?> episode(int number, {bool background = false}) {
-    final row = cacheRows[number] ?? EpisodeRow(number, 1, number);
+    final confirmedRow = cacheRows[number];
+    final row = confirmedRow ?? EpisodeRow(number, 1, number);
+    EpisodeInfo checked(EpisodeInfo info) =>
+        confirmedRow?.checkExternalRating(info) ?? info;
     final cache = EpisodeCache(widget.prefs);
     final cached = cache.read(entry, number);
-    if (cached != null) return Future.value(cached);
+    if (cached != null) return Future.value(checked(cached));
     final generation = ApiCacheClient.episodeGeneration;
     return fetching.putIfAbsent(number, () async {
       try {
@@ -455,6 +675,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             row.synopsis,
             minutes: row.minutes,
             image: row.image,
+            externalRating: row.externalRating,
           );
           await cache.store(entry, number, info);
           if (generation != ApiCacheClient.episodeGeneration) return null;
@@ -479,7 +700,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           backgroundClient?.close();
         }
         if (generation != ApiCacheClient.episodeGeneration) return null;
-        final merged = EpisodeInfo(
+        final merged = checked(EpisodeInfo(
           info?.label ??
               (entry.kind == MediaKind.anime
                   ? 'Episódio $number'
@@ -492,13 +713,20 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           minutes: info?.minutes ?? row.minutes,
           image: preferredTitle(info?.image, row.image),
           synopsisSource: info?.synopsisSource ?? '',
-        );
-        if (info != null || row.synopsis.isNotEmpty) {
+          externalRating: info?.externalRating,
+        ));
+        final mismatchedLabel = confirmedRow != null &&
+            supportsEpisodeRatingHeatmap(entry) &&
+            (!confirmedRow.hasChapterIdentity ||
+                merged.label != 'T${row.season} · E${row.number}');
+        if (!mismatchedLabel && (info != null || row.synopsis.isNotEmpty)) {
           final existing = cache.read(entry, number);
           await cache.store(
             entry,
             number,
-            existing == null ? merged : mergeEpisode(existing, merged),
+            existing == null || existing.label != merged.label
+                ? merged
+                : mergeEpisode(existing, merged),
           );
         }
         if (mounted) {
@@ -510,7 +738,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         }
         return merged;
       } catch (_) {
-        return cache.read(entry, number, stale: true);
+        final stale = cache.read(entry, number, stale: true);
+        return stale == null ? null : checked(stale);
       } finally {
         fetching.remove(number);
         notifyEpisode(number);
@@ -565,7 +794,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       onMissingCommunityWork: widget.onMissingCommunityWork,
       prefs: widget.prefs,
       loadEpisode: loadDetail,
-      readEpisodeCache: !row.isChapter,
+      // The list already checks the cache against its current season rows.
+      // Do not let a second absolute-position lookup reintroduce a stale
+      // rating while the verified detail future is being displayed.
+      readEpisodeCache: !row.isChapter && !supportsEpisodeRatingHeatmap(entry),
       readCurrent: () => entry,
       restoreSnapshot: (previous) async {
         if (!mounted) return false;

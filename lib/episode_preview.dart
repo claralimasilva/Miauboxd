@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
+import 'episode_external_rating.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
 import 'mal_catalog_api.dart';
@@ -40,6 +41,7 @@ class EpisodeInfo {
     this.minutes,
     this.image = '',
     this.synopsisSource = '',
+    this.externalRating,
   });
 
   final String label;
@@ -48,6 +50,7 @@ class EpisodeInfo {
   final int? minutes;
   final String image;
   final String synopsisSource;
+  final EpisodeExternalRating? externalRating;
 }
 
 // Keep the first available synopsis; later results enrich missing fields.
@@ -60,6 +63,9 @@ EpisodeInfo mergeEpisode(EpisodeInfo first, EpisodeInfo next) => EpisodeInfo(
   synopsisSource: first.synopsis.isNotEmpty
       ? first.synopsisSource
       : next.synopsisSource,
+  externalRating: first.label == next.label
+      ? next.externalRating ?? first.externalRating
+      : null,
 );
 
 class EpisodeCache {
@@ -96,6 +102,7 @@ class EpisodeCache {
         minutes: row['minutes'] as int?,
         image: row['image'] as String,
         synopsisSource: row['synopsisSource'] as String? ?? '',
+        externalRating: EpisodeExternalRating.fromJson(row['externalRating']),
       );
     } catch (_) {
       return null;
@@ -133,6 +140,8 @@ class EpisodeCache {
       synopsisSource: info.synopsis.isNotEmpty
           ? info.synopsisSource
           : old?.synopsisSource ?? '',
+      externalRating: info.externalRating ??
+          (old?.label == info.label ? old?.externalRating : null),
     );
     final payload = jsonEncode({
       'at': clock().millisecondsSinceEpoch,
@@ -142,6 +151,7 @@ class EpisodeCache {
       'minutes': merged.minutes,
       'image': merged.image,
       'synopsisSource': merged.synopsisSource,
+      'externalRating': merged.externalRating?.toJson(),
     });
     final store = await CacheStore.ready();
     if (generation != ApiCacheClient.episodeGeneration) return;
@@ -300,6 +310,11 @@ Future<EpisodeInfo?> fetchEpisode(
       cleanEpisodeTitle(row['name']),
       cleanText(row['summary']),
       minutes: row['runtime'] as int?,
+      externalRating: entry.id.startsWith('tvmaze:') &&
+              (row['season'] is int && (row['season'] as int) > 0) &&
+              (row['number'] is int && (row['number'] as int) > 0)
+          ? EpisodeExternalRating.tvmaze(row)
+          : null,
       image: cleanText(
         (row['image'] as JsonMap?)?['original'] ??
             (row['image'] as JsonMap?)?['medium'],
@@ -388,6 +403,11 @@ Future<EpisodeInfo?> fetchEpisode(
         synopsis,
         minutes: minutes,
         image: image,
+        externalRating: entry.id.startsWith('tmdb:tv:') &&
+                row['season_number'] == index &&
+                row['episode_number'] == remaining
+            ? EpisodeExternalRating.tmdb(row)
+            : null,
       );
     }
     return null;
@@ -418,7 +438,16 @@ Future<EpisodeInfo?> fetchEpisode(
       if (primary != null && result?.label != primary.label) return null;
       return result;
     });
-    return alternate ?? primary;
+    if (alternate == null || primary == null) return alternate ?? primary;
+    // The existing IMDb mapping and exact season/episode label check above
+    // confirm the fallback synopsis, but the rating remains TVmaze's.
+    return EpisodeInfo(
+      alternate.label, alternate.title, alternate.synopsis,
+      minutes: alternate.minutes,
+      image: alternate.image,
+      synopsisSource: alternate.synopsisSource,
+      externalRating: primary.externalRating,
+    );
   }
 
   if (entry.kind == MediaKind.anime) {
@@ -1452,6 +1481,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             episode.title,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
+                        if (entry.id.startsWith('tmdb:tv:') ||
+                            entry.id.startsWith('tvmaze:'))
+                          if (episode?.externalRating != null ||
+                              snapshot.connectionState == ConnectionState.done)
+                            EpisodeExternalRatingLine(rating: episode?.externalRating),
                         if (episode?.minutes != null)
                           Text('Duração: ${episode!.minutes} min'),
                         const SizedBox(height: 12),

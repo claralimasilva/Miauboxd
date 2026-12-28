@@ -2087,6 +2087,14 @@ class _EntryDialogState extends State<EntryDialog> {
                       onAddToCollection: widget.onAddArtistCollection,
                     ),
                   if (currentEntry != null &&
+                      widget.prefs != null &&
+                      supportsEpisodeRatingHeatmap(currentEntry!))
+                    EpisodeRatingHeatmapPanel(
+                      key: ValueKey('episode-ratings:${currentEntry!.id}'),
+                      entry: currentEntry!,
+                      prefs: widget.prefs!,
+                    ),
+                  if (currentEntry != null &&
                       supportsSimilarWorks(currentEntry!))
                     WorkSimilarPanel(
                       key: ValueKey('similar:${currentEntry!.id}'),
