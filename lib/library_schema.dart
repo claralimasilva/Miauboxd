@@ -4,12 +4,14 @@ import 'package:sqflite/sqflite.dart';
 
 import 'library.dart';
 import 'library_activity_index.dart';
+import 'local_review_media.dart';
 
 /// Versioned schema and verified import of legacy JSON, separate from writes.
 class LibrarySchema {
   static OpenDatabaseOptions get options => OpenDatabaseOptions(
     version: 2,
     onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+    onOpen: (db) => db.transaction(LocalReviewMediaTable.create),
     onUpgrade: (db, oldVersion, _) async {
       if (oldVersion < 2) await LibraryActivityIndex.create(db);
     },

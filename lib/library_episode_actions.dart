@@ -65,8 +65,9 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     double rating,
     String review,
     String emotion,
-    bool privateReview,
-  ) async {
+    bool privateReview, {
+    LocalReviewMediaChange? media,
+  }) async {
     if (savingProgress) return false;
     final index = items.indexWhere((item) => item.id == id);
     if (index < 0 || !items[index].watchedEpisodes.contains(number)) {
@@ -81,18 +82,19 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       privateReview: privateReview,
     );
     if (next == null) return false;
-    return persistOpenedEntry(index, next);
+    return persistOpenedEntry(index, next, media: media);
   }
 
   Future<bool> persistOpenedEntry(
     int index,
     MediaEntry next, {
     String? undoMessage,
+    LocalReviewMediaChange? media,
   }) async {
     if (!mounted || savingProgress) return false;
     rebuild(() => savingProgress = true);
     try {
-      if (!await writeEntry(index, next)) {
+      if (!await writeEntry(index, next, media: media)) {
         return false;
       }
       if (!mounted) return true;
@@ -184,6 +186,9 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
         },
         onMissingCommunityWork: syncCommunityWork,
         reviewAttachmentsEnabled: true,
+        localMediaScope: localReviewMediaScope(),
+        onLocalMediaReaction: (number, rating, review, emotion, privateReview, media) =>
+            saveEpisodeReaction(item.id, number, rating, review, emotion, privateReview, media: media),
         readCurrent: () => readEpisodeEntry(item.id),
         restoreSnapshot: restoreEpisodeEntry,
         onOpenDetails: () => manageEpisodes(item),

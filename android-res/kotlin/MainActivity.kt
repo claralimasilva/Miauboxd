@@ -339,7 +339,7 @@ class MainActivity : FlutterActivity() {
             pendingSocialNotice = SocialPush.socialNoticeTarget(this, intent)
             pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
             if (intent.action == SocialPush.FRIEND_ACTION) intent.data = null
-            pendingSocialInbox = true
+            pendingSocialInbox = !intent.hasExtra("socialNoticeEvent") || pendingSocialNotice != null
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
             pendingFriendsFeed = intent.action == SocialPush.OPEN && intent.getBooleanExtra("friendsFeed", false)
             pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
@@ -459,6 +459,7 @@ class MainActivity : FlutterActivity() {
         pendingReadingWidgetEntry = intent?.getStringExtra("readingWidgetEntryId")
         pendingSocialInbox = intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION
         pendingSocialNotice = SocialPush.socialNoticeTarget(this, intent)
+        if (intent?.hasExtra("socialNoticeEvent") == true && pendingSocialNotice == null) pendingSocialInbox = false
         pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
         if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true

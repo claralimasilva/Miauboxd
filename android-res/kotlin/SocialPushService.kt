@@ -282,9 +282,13 @@ object SocialPush {
         val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (juntos != null) 7310 else if (friendsFeed) 7309 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
             .setData(notice?.let { Uri.parse("miauboxd://social-notice/" + it) })
-            .putExtra("socialNoticeEvent", notice)
-            .putExtra("socialNoticeOwner", if (notice != null) owner else null)
-            .putExtra("socialNoticeDevice", if (notice != null) device else null)
+            .apply {
+                if (notice != null) {
+                    putExtra("socialNoticeEvent", notice)
+                    putExtra("socialNoticeOwner", owner)
+                    putExtra("socialNoticeDevice", device)
+                }
+            }
             .putExtra("socialFeed", weekly)
             .putExtra("friendsFeed", friendsFeed)
             .putExtra("friendsFeedOwner", if (friendsFeed) owner else null)

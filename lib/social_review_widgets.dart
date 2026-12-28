@@ -12,6 +12,7 @@ import 'miau_spacing.dart';
 import 'social_review_interactions.dart';
 import 'community_posts_panel.dart' show CommunitySpoilerContent;
 import 'library.dart';
+import 'local_review_media.dart';
 import 'rating_stars.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
@@ -30,6 +31,11 @@ typedef SaveOwnReview = Future<bool> Function(
   BuildContext context,
   String text,
   bool isPrivate,
+);
+
+typedef SaveLocalReviewEvaluation = Future<bool> Function(
+  BuildContext context, String text, bool isPrivate, double? rating,
+  LocalReviewMediaChange media,
 );
 
 typedef SaveOwnEvaluation = Future<bool> Function(
@@ -52,9 +58,11 @@ Future<void> openCommunityReviewComposer(
   bool allowReviewAttachments = true,
   http.Client Function()? clientFactory,
   SocialMediaAccess? mediaAccess,
+  LocalReviewMediaScope? localMediaScope,
+  SaveLocalReviewEvaluation? onSaveLocalMedia,
 }) async {
   final catalog = socialCatalogId(entry);
-  if (catalog.isEmpty) return;
+  if (catalog.isEmpty && localMediaScope == null) return;
   final publishedMessage = await showDialog<String>(
     context: context,
     barrierDismissible: false,
@@ -69,7 +77,9 @@ Future<void> openCommunityReviewComposer(
       onSaveReview: onSaveReview,
       onSaveEvaluation: onSaveEvaluation,
       initialRating: initialRating,
-      allowReviewAttachments: allowReviewAttachments,
+      allowReviewAttachments: allowReviewAttachments && catalog.isNotEmpty,
+      localMediaScope: localMediaScope,
+      onSaveLocalMedia: onSaveLocalMedia,
       clientFactory: clientFactory,
       mediaAccess: mediaAccess,
       onMissingWork: onSyncReview,
@@ -289,6 +299,8 @@ class _CommunityReviewsDialog extends StatefulWidget {
     this.allowReviewAttachments = true,
     this.mediaAccess,
     this.focusReview = false,
+    this.localMediaScope,
+    this.onSaveLocalMedia,
   });
   final SaveOwnReview? onSaveReview;
   final SaveOwnEvaluation? onSaveEvaluation;
@@ -296,6 +308,8 @@ class _CommunityReviewsDialog extends StatefulWidget {
   final bool allowReviewAttachments;
   final SocialMediaAccess? mediaAccess;
   final bool focusReview;
+  final LocalReviewMediaScope? localMediaScope;
+  final SaveLocalReviewEvaluation? onSaveLocalMedia;
   final MediaEntry work;
   final _CommunityReviewCache cache;
   final Future<bool> Function(String user)? onMissingWork;
@@ -320,6 +334,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       (socialMediaEnabled ? SocialMediaClient(_cloud) : null);
   final _attachments = <String, SocialMediaRef>{};
   SocialAttachmentDraft? _draftMedia;
+  LocalReviewMedia? _localMedia;
+  SocialAttachmentDraft? _localDraft;
+  bool _localDirty = false;
+  late bool _localReady = !_localSupported;
+  bool get _localSupported => widget.localMediaScope != null && widget.onSaveLocalMedia != null;
   int? _draftAccountRevision;
   int? _draftPermissionRevision;
 
@@ -362,14 +381,134 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       _lastSavedBody != _ownReview.text.trim() ||
       _lastSavedPrivacy != _privateReview ||
       _lastSavedRating != _rating ||
-      _draftMedia != null;
+      _draftMedia != null || _localDirty;
   bool get _validReviewDraft =>
       _ownReview.text.trim().isNotEmpty ||
       (widget.onSaveEvaluation != null && _draftMedia == null);
 
+  Future<void> _readLocalMedia([MediaEntry? snapshot]) async {
+    final scope = widget.localMediaScope;
+    if (!_localSupported || scope == null) return;
+    try {
+      final stored = await scope.read(snapshot ?? widget.work, widget.episode);
+      if (!mounted || !scope.current()) return;
+      setState(() {
+        _localMedia = stored;
+        _localDraft = stored?.draft;
+        _localDirty = false;
+        _localReady = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() {
+        _localReady = false;
+        _reviewFeedback = 'Não foi possível acessar o anexo local. Reabra a resenha.';
+      });
+    }
+  }
+
+  Future<void> _recoverLocalMedia() async {
+    final scope = widget.localMediaScope;
+    if (scope == null || !scope.current() || scope.retired == null || scope.recover == null) return;
+    try {
+      final rows = await scope.retired!();
+      if (!mounted || !scope.current()) return;
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Anexos privados desvinculados'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (rows.isEmpty) const Text('Nenhum anexo local para recuperar.'),
+              for (final (index, row) in rows.indexed)
+                ListTile(
+                  title: Text('Anexo ${index + 1} · ${row.mime}'),
+                  subtitle: Text('${(row.bytes / 1024).ceil()} KiB'),
+                  onTap: () => Navigator.pop(context, row.token),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          ],
+        ),
+      );
+      if (selected == null || !mounted || !scope.current()) return;
+      final draft = await scope.recover!(selected);
+      if (draft == null || !mounted || !scope.current()) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Usar este anexo só neste aparelho?'),
+          scrollable: true,
+          content: SocialMediaImage(draft: draft, preview: true),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Usar anexo local')),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted && scope.current()) {
+        setState(() { _localDraft = draft; _localDirty = true; });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _reviewFeedback = 'Não foi possível recuperar o anexo local.');
+    }
+  }
+
+  LocalReviewMediaChange? _localChange({bool remove = false}) {
+    final scope = widget.localMediaScope;
+    if (!_localSupported || !_localReady || scope == null ||
+        (_localMedia == null && !_localDirty)) return null;
+    return LocalReviewMediaChange(
+      owner: scope.owner,
+      episode: widget.episode,
+      expectedToken: _localMedia?.token,
+      action: remove || (_localDirty && _localDraft == null)
+          ? LocalReviewMediaAction.remove
+          : _localDirty
+          ? LocalReviewMediaAction.replace
+          : LocalReviewMediaAction.keep,
+      current: scope.current,
+      draft: _localDirty ? _localDraft : null,
+    );
+  }
+
+  MediaEntry _savedReviewSnapshot(String body) {
+    final next = MediaEntry.fromJson(widget.work.toJson());
+    if (widget.episode == 0) {
+      next.review = body;
+      next.privateReview = _privateReview;
+    } else {
+      next.subReviews['episode:${widget.episode}'] = body;
+      if (_privateReview) {
+        next.privateEpisodeReviews.add(widget.episode);
+      } else {
+        next.privateEpisodeReviews.remove(widget.episode);
+      }
+    }
+    return next;
+  }
+
+  Future<bool> _confirmKeepLocal(bool nextPrivate) async {
+    if (nextPrivate || _localDraft == null) return true;
+    return await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Manter anexo apenas neste aparelho?'),
+        content: const Text('Só o texto da resenha ficará público. Sua imagem ou GIF privado não será enviado.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Manter anexo local')),
+        ],
+      ),
+    ) ?? false;
+  }
+
   Future<void> _saveOwnReview() async {
     final save = widget.onSaveReview;
-    if (save == null ||
+    if (save == null || !_localReady ||
         _savingReview ||
         !_reviewChanged ||
         !_validReviewDraft) {
@@ -400,7 +539,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     });
     try {
       final saveEvaluation = widget.onSaveEvaluation;
-      final saved = saveEvaluation != null && _rating != null
+      final localChange = _localChange();
+      final saved = localChange != null
+          ? await widget.onSaveLocalMedia!(context, body, _privateReview, _rating, localChange)
+          : saveEvaluation != null && _rating != null
           ? await saveEvaluation(context, body, _privateReview, _rating!)
           : await save(context, body, _privateReview);
       if (!saved) {
@@ -412,6 +554,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         }
         return;
       }
+      if (!mounted) return;
+      if (localChange != null) await _readLocalMedia(_savedReviewSnapshot(body));
       if (!mounted) return;
       widget.cache.clear();
       _lastSavedBody = body;
@@ -498,7 +642,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   /// Removes text and attachment. Stars belong to the work and stay.
   Future<void> _deleteOwnReview() async {
     final save = widget.onSaveReview;
-    if (save == null || _savingReview || _reviewChanged) return;
+    if (save == null || !_localReady || _savingReview || _reviewChanged) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -540,11 +684,19 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         if (!mounted) return;
       }
       final saveEvaluation = widget.onSaveEvaluation;
-      deleted = saveEvaluation != null && _rating != null
+      final localChange = _localChange(remove: true);
+      deleted = localChange != null
+          ? await widget.onSaveLocalMedia!(context, '', _privateReview, _rating, localChange)
+          : saveEvaluation != null && _rating != null
           ? await saveEvaluation(context, '', _privateReview, _rating!)
           : await save(context, '', _privateReview);
       if (!mounted) return;
       if (deleted) {
+        if (_localMedia != null && mounted) setState(() {
+          _localMedia = null;
+          _localDraft = null;
+          _localDirty = false;
+        });
         widget.cache.clear();
         if (!_privateReview && _user != null) await _load(flush: true);
       }
@@ -621,7 +773,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 
   Widget _saveReviewButton() => FilledButton(
     onPressed:
-        _savingReview ||
+        _savingReview || !_localReady ||
             !_reviewChanged ||
             (_draftMedia != null && (_privateReview || _busy)) ||
             !_validReviewDraft
@@ -660,6 +812,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             const SizedBox(height: 12),
           ],
           if (!_editingReview) _reviewReader() else ..._reviewEditor(),
+          if (!_editingReview && _localDraft != null) ...[
+            if (widget.localMediaScope?.current() == true) ...[
+              const Text('Anexo privado · só neste aparelho'),
+              SocialMediaImage(draft: _localDraft!, preview: true),
+            ],
+          ],
         ],
       ),
     ),
@@ -703,6 +861,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     const SizedBox(height: 8),
     if (_draftMedia case final draft?)
       SocialMediaImage(draft: draft, preview: true),
+    if (_localDraft != null && widget.localMediaScope?.current() == true) ...[
+      const Text('Anexo privado · só neste aparelho, nunca sincronizado'),
+      SocialMediaImage(draft: _localDraft!, preview: true),
+    ],
     if (_privateReview && _draftMedia != null)
       const Text('Retire o anexo para salvar esta resenha só no aparelho.'),
     Wrap(
@@ -722,12 +884,27 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         nextPrivate: value,
                         legacyText: _previousReview,
                       ) &&
-                      mounted) {
+                      mounted && await _confirmKeepLocal(value) && mounted) {
                     setState(() => _privateReview = value);
                   }
                 },
         ),
         const SizedBox(width: 6),
+        if (_localSupported && _localReady &&
+            widget.localMediaScope?.current() == true &&
+            (_privateReview || _localDraft != null))
+          SocialMediaClip(
+            value: _localDraft,
+            enabled: !_savingReview,
+            onChanged: (value) {
+              if (!mounted || _savingReview || widget.localMediaScope?.current() != true) return;
+              setState(() {
+                _localDraft = value;
+                _localDirty = true;
+                _reviewFeedback = null;
+              });
+            },
+          ),
         if (widget.allowReviewAttachments &&
             _media != null &&
             _user != null &&
@@ -751,8 +928,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _saveReviewButton(),
       ],
     ),
-    if (!widget.allowReviewAttachments)
+    if (!widget.allowReviewAttachments && !_localSupported)
       const Text('Salve a ficha do episódio antes de anexar arquivos.'),
+    if (_privateReview && !_localSupported)
+      const Text('Anexo privado indisponível nesta ficha ou neste dispositivo.'),
+    if (_privateReview && _localSupported && _localReady && widget.localMediaScope?.retired != null)
+      TextButton(onPressed: _savingReview ? null : _recoverLocalMedia,
+        child: const Text('Recuperar anexo local desvinculado')),
     if (_reviewFeedback != null) Text(_reviewFeedback!),
   ];
 
@@ -783,6 +965,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   @override
   void initState() {
     super.initState();
+    if (_localSupported) unawaited(_readLocalMedia());
     _load(
       flush: widget.onMissingWork != null && !widget.focusReview,
       sessionOnly: widget.focusReview,
