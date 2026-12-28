@@ -45,7 +45,7 @@ Future<Object?> _callMonitor({
             'p_record_id': entry.id,
             'p_incarnation_id': entry.incarnationId,
             'p_identity': MiauyomiChapterHistory.identity(entry),
-            if (enabled != null) 'p_enabled': enabled,
+            'p_enabled': ?enabled,
           }),
         );
     await cloud.requireAccount(expectedUser: ownerId);
