@@ -45,7 +45,7 @@ void expectPreviewDecode(WidgetTester tester, Finder images, double height) {
 void main() {
   for (final (width, scale) in [(420.0, 1.0), (320.0, 2.0), (1100.0, 1.0)]) {
     testWidgets(
-      'review actions stack centrally at width $width and scale $scale',
+      'review actions adapt without overlap at width $width and scale $scale',
       (tester) async {
         await tester.binding.setSurfaceSize(Size(width, 900));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -86,17 +86,16 @@ void main() {
             ),
         ];
         final rects = [for (final action in actions) tester.getRect(action)];
-        final center = tester.getRect(find.byType(PageView)).center.dx;
-        for (var i = 0; i < rects.length; i++) {
-          expect(rects[i].width, closeTo(rects.first.width, 0.1));
-          expect(rects[i].center.dx, closeTo(center, 0.1));
-          expect(rects[i].height, greaterThanOrEqualTo(48));
-          if (scale == 1) {
-            expect(rects[i].height, closeTo(rects.first.height, 0.1));
+        for (final (i, rect) in rects.indexed) {
+          expect(rect.height, greaterThanOrEqualTo(48));
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(width));
+          for (final other in rects.take(i)) {
+            expect(rect.inflate(3.9).overlaps(other.inflate(3.9)), isFalse);
           }
-          if (i > 0) {
-            expect(rects[i].top - rects[i - 1].bottom, closeTo(8, 0.1));
-          }
+        }
+        if (width > 1000) {
+          expect(rects.map((r) => r.top).toSet().length, lessThan(4));
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());

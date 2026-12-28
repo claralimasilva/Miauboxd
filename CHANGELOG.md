@@ -1,5 +1,8 @@
 # Próxima versão
 
+- O catálogo e a revisão de capas separam autor, edição e origem. Ignorar ficou ao lado das demais opções de capa, com espaço para texto ampliado.
+- O perfil reúne copiar e compartilhar junto ao nome de usuário. Ao aceitar uma solicitação, você pode seguir de volta direto nas notificações.
+- A limpeza de cache mostra o andamento e permite tentar de novo se falhar. O leitor EPUB destaca a página atual nos controles.
 - Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra. Os capítulos já registrados continuam no histórico.
 
 - No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.

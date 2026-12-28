@@ -318,6 +318,31 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(widget.privacyOnly ? 'Privacidade social' : 'Perfil online'),
+      actions: [
+        if (_user != null && (!widget.privacyOnly || _exists))
+          PopupMenuButton<String>(
+            tooltip: 'Opções do perfil',
+            enabled: !_busy && !_choosingPhoto,
+            onSelected: (action) {
+              if (action == 'refresh') {
+                _load();
+              } else if (action == 'remove') {
+                _confirmRemoval();
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'refresh',
+                child: Text('Atualizar perfil'),
+              ),
+              if (!widget.privacyOnly && _exists)
+                const PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Excluir perfil online'),
+                ),
+            ],
+          ),
+      ],
     ),
     body: SafeArea(
       top: false,
@@ -390,6 +415,43 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 decoration: const InputDecoration(labelText: 'Nome de usuário'),
                 maxLength: 24,
               ),
+              if (_exists && _savedUsername != null)
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: MiauSpacing.buttonGap,
+                  runSpacing: MiauSpacing.buttonGap,
+                  children: [
+                    Text('@$_savedUsername'),
+                    IconButton(
+                      tooltip: 'Copiar username',
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: '@$_savedUsername'),
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Username copiado.'),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.copy_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Compartilhar perfil',
+                      onPressed: _busy
+                          ? null
+                          : () => SharePlus.instance.share(
+                              ShareParams(
+                                text: profileInvitation(_savedUsername!),
+                              ),
+                            ),
+                      icon: const Icon(Icons.share_rounded),
+                    ),
+                  ],
+                ),
               TextField(
                 controller: _name,
                 enabled: !_busy,
@@ -543,33 +605,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               ),
             ],
             if (!widget.privacyOnly && _exists && _savedUsername != null) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: '@$_savedUsername'),
-                        );
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Username copiado.')),
-                        );
-                      },
-                icon: const Icon(Icons.copy_rounded),
-                label: const Text('Copiar username'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () => SharePlus.instance.share(
-                        ShareParams(text: profileInvitation(_savedUsername!)),
-                      ),
-                icon: const Icon(Icons.share_rounded),
-                label: const Text('Compartilhar perfil'),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MiauSpacing.buttonGap),
               OutlinedButton.icon(
                 onPressed: _busy
                     ? null
@@ -585,16 +621,6 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 label: const Text('Amigos e solicitações'),
               ),
             ],
-            if (!widget.privacyOnly && _exists)
-              TextButton(
-                onPressed: _busy ? null : _confirmRemoval,
-                child: const Text('Excluir perfil online'),
-              ),
-            const SizedBox(height: MiauSpacing.buttonGap),
-            OutlinedButton(
-              onPressed: _busy || _choosingPhoto ? null : _load,
-              child: const Text('Atualizar perfil'),
-            ),
           ],
         ],
       ),
