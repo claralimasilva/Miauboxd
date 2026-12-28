@@ -1270,6 +1270,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         : colors.primary;
     return PopScope(
       canPop: !busy && !dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || busy || !dirty) return;
+        if (await saveReaction() &&
+            context.mounted &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context);
+        }
+      },
       child: AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -1594,68 +1602,41 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               },
                             ),
                           ),
-                          TextButton(
-                            onPressed: busy || rating == 0
-                                ? null
-                                : () => setState(() {
-                                    rating = 0;
-                                    _updateReactionDirty();
-                                  }),
-                            child: const Text('Remover nota'),
+                          Center(
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: colors.error,
+                              ),
+                              onPressed: busy || rating == 0
+                                  ? null
+                                  : () => setState(() {
+                                      rating = 0;
+                                      _updateReactionDirty();
+                                    }),
+                              child: const Text('Remover nota'),
+                            ),
                           ),
                           const SizedBox(height: MiauSpacing.buttonGap),
-                          if (socialCatalogId(entry).isNotEmpty)
-                            OutlinedButton.icon(
-                              onPressed: busy ? null : _openReviewComposer,
-                              icon: const Icon(Icons.edit_note_rounded),
-                              label: const Text('Resenha'),
+                          if (socialCatalogId(entry).isNotEmpty ||
+                              (widget.localMediaScope != null &&
+                                  widget.onLocalMediaReaction != null))
+                            Center(
+                              child: OutlinedButton.icon(
+                                onPressed: busy ? null : _openReviewComposer,
+                                icon: const Icon(Icons.edit_note_rounded),
+                                label: const Text('Resenha'),
+                              ),
                             )
                           else if (review.text.trim().isNotEmpty)
-                            TextButton.icon(
-                              onPressed: busy ? null : _showPreviousLocalReview,
-                              icon: const Icon(Icons.history_rounded),
-                              label: const Text('Resenha anterior'),
+                            Center(
+                              child: TextButton.icon(
+                                onPressed: busy
+                                    ? null
+                                    : _showPreviousLocalReview,
+                                icon: const Icon(Icons.history_rounded),
+                                label: const Text('Resenha anterior'),
+                              ),
                             ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            alignment: WrapAlignment.end,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: MiauSpacing.buttonGap,
-                            runSpacing: MiauSpacing.buttonGap,
-                            children: [
-                              ReviewVisibilityButton(
-                                isPrivate: privateReview,
-                                onChanged: busy
-                                    ? null
-                                    : (value) async {
-                                        if (await confirmLegacyReviewVisibility(
-                                              context,
-                                              wasPrivate: privateReview,
-                                              nextPrivate: value,
-                                              legacyText: review.text,
-                                            ) &&
-                                            mounted) {
-                                          setState(() {
-                                            privateReview = value;
-                                            _updateReactionDirty();
-                                          });
-                                        }
-                                      },
-                              ),
-                              FilledButton(
-                                onPressed: busy || !dirty
-                                    ? null
-                                    : () async {
-                                        await saveReaction();
-                                      },
-                                child: Text(
-                                  !dirty && reacted
-                                      ? 'Avaliação salva'
-                                      : 'Salvar avaliação',
-                                ),
-                              ),
-                            ],
-                          ),
                         ],
                         if (busy) const LinearProgressIndicator(),
                         if (error.isNotEmpty)

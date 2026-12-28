@@ -1,10 +1,17 @@
 // ignore: deprecated_member_use
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/episode_confirmation.dart';
+import 'package:miauboxd/episode_preview.dart';
 import 'package:miauboxd/cloud_backup.dart' show cloudLocalOwnerKey, MiauCloud;
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_store.dart';
+import 'package:miauboxd/local_review_media.dart';
+import 'package:miauboxd/social_attachment_picker.dart';
+import 'package:miauboxd/social_media_widgets.dart';
+import 'package:miauboxd/social_review_widgets.dart';
 import 'package:miauboxd/main.dart';
 import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -186,4 +193,188 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Home quick review sends a private attachment to the local writer',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final entry = MediaEntry(
+        id: 'tvmaze:123',
+        title: 'Série local',
+        source: 'TVmaze',
+        kind: MediaKind.series,
+        status: MediaStatus.active,
+        total: 5,
+      );
+      SharedPreferences.setMockInitialValues({
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final store = _QuickMediaStore(entry);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LibraryScreen(
+            prefs: prefs,
+            store: store,
+            initialEntries: [entry],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byTooltip('Marcar progresso');
+      await tester.scrollUntilVisible(
+        button,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey<int>(0)),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final stars = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(RatingStars),
+      );
+      tester.widget<RatingStars>(stars).onChanged!(4.5);
+      await tester.pump();
+      await tester.tap(find.text('Resenhar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pumpAndSettle();
+      final visibility = find.byType(ReviewVisibilityButton);
+      expect(visibility, findsOneWidget);
+      tester.widget<ReviewVisibilityButton>(visibility).onChanged!(true);
+      await tester.pumpAndSettle();
+      final clip = find.byType(SocialMediaClip);
+      expect(clip, findsOneWidget);
+      final draft = SocialAttachmentDraft(
+        base64Decode(
+          'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+        ),
+        'image/gif',
+      );
+      tester.widget<SocialMediaClip>(clip).onChanged(draft);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'Resenha rápida privada',
+      );
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Salvar resenha');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(store.saved.watchedEpisodes, {1});
+      expect(store.saved.history, hasLength(1));
+      expect(store.saved.subRatings['episode:1'], 4.5);
+      expect(store.saved.subReviews['episode:1'], 'Resenha rápida privada');
+      expect(store.saved.privateEpisodeReviews, {1});
+      expect(store.change?.episode, 1);
+      expect(store.change?.owner, 'offline');
+      expect(store.change?.action, LocalReviewMediaAction.replace);
+      expect(store.change?.draft, same(draft));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('episode details save stars on Back without duplicate controls', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'tvmaze:123',
+      title: 'Série',
+      kind: MediaKind.series,
+      status: MediaStatus.active,
+      total: 2,
+      progress: 1,
+      watchedEpisodes: {1},
+    );
+    double? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => openEpisodeDetails(
+                context,
+                entry,
+                Future.value(const EpisodeInfo('T1 E1', 'Episódio', '')),
+                initialEpisode: 1,
+                onReaction: (_, rating, _, _, _) async {
+                  saved = rating;
+                  return true;
+                },
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Salvar avaliação'), findsNothing);
+    expect(find.byType(ReviewVisibilityButton), findsNothing);
+    tester.widget<RatingStars>(find.byType(RatingStars)).onChanged!(4.5);
+    await tester.pump();
+    expect(saved, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(saved, 4.5);
+    expect(find.byType(EpisodeDetailsCard), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _QuickMediaStore implements LibraryStore {
+  _QuickMediaStore(this.saved);
+  MediaEntry saved;
+  LocalReviewMediaChange? change;
+  LocalReviewMedia? attachment;
+
+  @override
+  Future<bool> saveEntry(
+    MediaEntry entry, {
+    LocalReviewMediaChange? media,
+  }) async {
+    if (media != null) {
+      if (!media.current()) return false;
+      change = media;
+      if (media.action == LocalReviewMediaAction.replace) {
+        attachment = LocalReviewMedia('token', media.draft!);
+      }
+    }
+    saved = MediaEntry.fromJson(entry.toJson());
+    return true;
+  }
+
+  @override
+  Future<List<MediaEntry>> read() async => [saved];
+
+  @override
+  Future<LocalReviewMediaSnapshot> readLocalReviewMedia(
+    MediaEntry entry,
+    int episode,
+    String owner,
+    bool Function() current,
+  ) async {
+    if (!current()) throw StateError('Conta alterada');
+    return LocalReviewMediaSnapshot(
+      'work-incarnation',
+      'review-hash',
+      attachment,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

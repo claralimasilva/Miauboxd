@@ -178,7 +178,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
     double? filmRating, episodeRating;
     var wantsReview = false;
     var activitySaved = false;
-    final canReview = socialCatalogId(item).isNotEmpty;
+    final canReview =
+        socialCatalogId(item).isNotEmpty || localReviewMediaScope() != null;
     void requestReview() => wantsReview = true;
     final episode = item.episodic ? item.nextUnwatched : null;
     // A rating dialog can outlive a refresh of the Home list. Bind it to
@@ -387,33 +388,72 @@ extension _LibraryActivityActions on _LibraryScreenState {
         exactPosition(afterCommit) >= 0 &&
         mounted) {
       final number = episode ?? 0;
+      var reviewExpected = afterCommit;
+      String? pendingReview;
+      bool reviewCurrent() {
+        final pending = pendingReview;
+        return exactPosition(reviewExpected) >= 0 ||
+            (pending != null && exactPosition(pending) >= 0);
+      }
+
+      final mediaScope = localReviewMediaScope(route: reviewCurrent);
+
+      Future<bool> saveQuickReview(
+        String text,
+        bool isPrivate, {
+        LocalReviewMediaChange? media,
+      }) async {
+        if (!mounted || savingProgress || pendingReview != null) return false;
+        final position = exactPosition(reviewExpected);
+        if (position < 0) return false;
+        final live = items[position];
+        final MediaEntry? updated;
+        if (number != 0) {
+          final key = 'episode:$number';
+          updated = LibraryMutations.episodeReaction(
+            live,
+            number,
+            live.subRatings[key] ?? 0,
+            text,
+            live.subEmotions[key] ?? '',
+            privateReview: isPrivate,
+          );
+        } else {
+          updated = MediaEntry.fromJson(live.toJson())
+            ..review = text
+            ..privateReview = isPrivate;
+        }
+        if (updated == null) return false;
+        final expected = encodeLibrary([updated]);
+        pendingReview = expected;
+        rebuild(() => savingProgress = true);
+        try {
+          if (!await writeEntry(position, updated, media: media)) return false;
+          final oldPosition = exactPosition(reviewExpected);
+          if (oldPosition < 0 && exactPosition(expected) < 0) return false;
+          if (oldPosition >= 0) {
+            rebuild(() => items[oldPosition] = updated);
+          }
+          reviewExpected = expected;
+          return true;
+        } finally {
+          pendingReview = null;
+          if (mounted) rebuild(() => savingProgress = false);
+        }
+      }
+
       await openCommunityReviewComposer(
         context,
         next,
         episode: number,
         onSyncReview: (user) =>
-            sameAccount() ? syncCommunityWork(user) : Future.value(false),
-        onSaveReview: (_, text, isPrivate) async {
-          if (!mounted || savingProgress) return false;
-          final position = exactPosition(afterCommit);
-          if (position < 0) return false;
-          final live = items[position];
-          if (number != 0) {
-            final key = 'episode:$number';
-            return saveEpisodeReaction(
-              live.id,
-              number,
-              live.subRatings[key] ?? 0,
-              text,
-              live.subEmotions[key] ?? '',
-              isPrivate,
-            );
-          }
-          final updated = MediaEntry.fromJson(live.toJson())
-            ..review = text
-            ..privateReview = isPrivate;
-          return persistOpenedEntry(position, updated);
-        },
+            reviewCurrent() ? syncCommunityWork(user) : Future.value(false),
+        localMediaScope: mediaScope,
+        onSaveLocalMedia: mediaScope == null
+            ? null
+            : (_, text, isPrivate, _, media) =>
+                  saveQuickReview(text, isPrivate, media: media),
+        onSaveReview: (_, text, isPrivate) => saveQuickReview(text, isPrivate),
       );
     }
   }

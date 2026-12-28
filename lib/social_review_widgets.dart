@@ -881,11 +881,16 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                 },
               ),
             ),
-            TextButton(
-              onPressed: _savingReview || _rating == 0
-                  ? null
-                  : () => setState(() => _rating = 0),
-              child: const Text('Remover nota'),
+            Center(
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: _savingReview || _rating == 0
+                    ? null
+                    : () => setState(() => _rating = 0),
+                child: const Text('Remover nota'),
+              ),
             ),
             const SizedBox(height: 12),
           ],
