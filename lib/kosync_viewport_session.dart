@@ -92,8 +92,9 @@ class KoSyncViewportCheckpoint {
           fraction < 0 ||
           fraction > 1 ||
           stamp <= 0 ||
-          stamp > 253402300799000)
+          stamp > 253402300799000) {
         return null;
+      }
       return KoSyncViewportCheckpoint(
         token: token,
         document: document,
@@ -223,8 +224,9 @@ Future<KoSyncViewportFinish> finishKoSyncViewport({
         !fraction.isFinite ||
         fraction < 0 ||
         fraction > 1 ||
-        !await current())
+        !await current()) {
       return localOnly;
+    }
     final remote = await access.fetch();
     if (remote != opening || !await current()) return conflict;
     if (remote.status == KoSyncPreviewStatus.found &&
@@ -235,8 +237,9 @@ Future<KoSyncViewportFinish> finishKoSyncViewport({
     final status = await access.send(pointer, fraction, current, sessionActive);
     if (!await current()) return localOnly;
     if (status != KoSyncPushStatus.sent &&
-        status != KoSyncPushStatus.unconfirmed)
+        status != KoSyncPushStatus.unconfirmed) {
       return localOnly;
+    }
     // The server response contains only a receipt, not the actual position.
     final checked = await access.fetch();
     if (!await current() ||
