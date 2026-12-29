@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'epub_anchor_codec.dart';
 import 'epub_renderer_snapshot.dart';
 import 'local_book_css.dart';
 import 'local_epub.dart';
@@ -242,9 +243,14 @@ class EpubViewportBook {
     }
   }
 
-  String openMessage(EpubViewportLook look, EpubAnchor at) => jsonEncode({
+  String openMessage(
+    EpubViewportLook look,
+    EpubAnchor at, {
+    bool confirmInitial = false,
+  }) => jsonEncode({
     'type': 'open',
     'count': book.chapters.length,
+    if (confirmInitial) 'confirmInitial': true,
     'at': _place(at) ?? _place((chapter: 0, paragraph: 0, offset: 0))!,
     ..._look(look),
   });
@@ -284,26 +290,24 @@ class EpubViewportBook {
     });
   }
 
-  /// Browser offsets are UTF-16; [EpubAnchor] counts code points, which is
-  /// what the KOReader pointer conversion already expects.
-  EpubAnchor? anchorAt(int chapter, int block, int utf16) {
-    if (chapter < 0 || chapter >= book.chapters.length) return null;
+  List<EpubAnchorBlock> _textBlock(int chapter, int paragraph) {
+    if (chapter < 0 || chapter >= book.chapters.length) return const [];
     final paragraphs = book.chapters[chapter].paragraphs;
-    if (block < 0 || block >= paragraphs.length) return null;
-    final text = paragraphs[block];
-    if (utf16 < 0 || utf16 >= text.length) return null;
-    // The second half of a surrogate pair is not a character.
-    if (utf16 > 0 &&
-        text.codeUnitAt(utf16) & 0xfc00 == 0xdc00 &&
-        text.codeUnitAt(utf16 - 1) & 0xfc00 == 0xd800) {
-      return null;
-    }
-    return (
-      chapter: chapter,
-      paragraph: block,
-      offset: text.substring(0, utf16).runes.length,
-    );
+    if (paragraph < 0 || paragraph >= paragraphs.length) return const [];
+    return [
+      (
+        chapter: chapter,
+        paragraph: paragraph,
+        startRune: 0,
+        text: paragraphs[paragraph],
+      ),
+    ];
   }
+
+  /// Browser offsets are UTF-16. Semantic anchors count Unicode runes.
+  EpubAnchor? anchorAt(int chapter, int block, int utf16) => EpubAnchorCodec(
+    book,
+  ).fromBlock(_textBlock(chapter, block), (blockIndex: 0, utf16Offset: utf16));
 
   double fractionAt(int chapter, int block, int utf16) {
     final paragraphs = book.chapters[chapter].paragraphs;
@@ -315,17 +319,16 @@ class EpubViewportBook {
   }
 
   Map<String, Object>? _place(EpubAnchor at) {
-    final (:chapter, :paragraph, :offset) = at;
-    if (chapter < 0 || chapter >= book.chapters.length) return null;
-    final paragraphs = book.chapters[chapter].paragraphs;
-    if (paragraph < 0 || paragraph >= paragraphs.length) return null;
-    final text = paragraphs[paragraph];
-    if (offset < 0 || offset >= text.runes.length) return null;
-    return {
-      'chapter': chapter,
-      'block': paragraph,
-      'offset': String.fromCharCodes(text.runes.take(offset)).length,
-    };
+    final (:chapter, :paragraph, offset: _) = at;
+    final position = EpubAnchorCodec(book)
+        .toBlock(_textBlock(chapter, paragraph), at);
+    return position == null
+        ? null
+        : {
+            'chapter': chapter,
+            'block': paragraph,
+            'offset': position.utf16Offset,
+          };
   }
 
   Map<String, Object> _look(EpubViewportLook look) => {

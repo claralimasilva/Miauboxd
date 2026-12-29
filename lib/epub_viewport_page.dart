@@ -62,8 +62,12 @@ class EpubViewportPage extends StatefulWidget {
     this.choices = defaultEpubViewportChoices,
     this.onPlace,
     this.onNavigation,
+    this.onClosing,
+    this.initialFallback,
+    this.onInitialConfirmed,
     this.onChoices,
     this.onFailureDiagnostic,
+    this.initialNotice,
     this.changes,
     this.current,
     this.volumeKeysAvailable = false,
@@ -77,8 +81,12 @@ class EpubViewportPage extends StatefulWidget {
   final EpubViewportChoices choices;
   final ValueChanged<EpubAnchor>? onPlace;
   final ValueChanged<EpubAnchor>? onNavigation;
+  final ValueChanged<EpubViewportCapture>? onClosing;
+  final EpubAnchor? initialFallback;
+  final bool Function(EpubAnchor)? onInitialConfirmed;
   final ValueChanged<EpubViewportChoices>? onChoices;
   final ValueChanged<String>? onFailureDiagnostic;
+  final String? initialNotice;
 
   /// Announces that the account or some attachment may have changed; [current]
   /// then tells whether this book is still the one to show.
@@ -103,6 +111,10 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   bool _bars = false;
   int _missingFonts = 0;
   bool _left = false;
+  bool _closing = false;
+  bool _navigated = false;
+  bool _checkedInitial = false;
+  bool _returningToLocal = false;
   bool _overlayOpen = false;
   ModalRoute<dynamic>? _route;
   static const _volumeChannel = MethodChannel(
@@ -132,6 +144,14 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   @override
   void initState() {
     super.initState();
+    final notice = widget.initialNotice;
+    if (notice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(notice)));
+      });
+    }
     if (widget.volumeKeysAvailable || widget.fullscreenAvailable) {
       WidgetsBinding.instance.addObserver(this);
     }
@@ -315,6 +335,16 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     }
   }
 
+  Future<void> _closeFromUser() async {
+    if (_left || _closing) return;
+    _closing = true;
+    if (_navigated) {
+      final marker = await _controller.capturePlace();
+      if (marker != null && mounted && !_left) widget.onClosing?.call(marker);
+    }
+    _leave(true);
+  }
+
   void _leave(bool result) {
     if (_left || !mounted) return;
     final route = ModalRoute.of(context);
@@ -349,7 +379,15 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: widget.onClosing == null,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && widget.onClosing != null) unawaited(_closeFromUser());
+    },
+    child: _buildScaffold(context),
+  );
+
+  Widget _buildScaffold(BuildContext context) {
     final theme = Theme.of(context);
     final (ink, paper, dark) = _colors(theme);
     return Scaffold(
@@ -384,6 +422,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                     book: widget.book,
                     controller: _controller,
                     initial: widget.initial,
+                    confirmInitial: widget.onInitialConfirmed != null,
                     look: EpubViewportLook(
                       mode: _choices.mode,
                       font: _choices.font,
@@ -400,19 +439,11 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                       paper: paper.toARGB32() | 0xff000000,
                       dark: dark,
                     ),
-                    onPlace: (place) {
-                      if (_left) return;
-                      _place.value = place;
-                      _syncVolume();
-                      widget.onPlace?.call(place.anchor);
-                      if (place.navigation) {
-                        widget.onNavigation?.call(place.anchor);
-                      }
-                    },
+                    onPlace: _onPlace,
                     onFonts: _fonts,
                     onTap: _tap,
                     onFailureDiagnostic: widget.onFailureDiagnostic,
-                    onFailed: (_) => _leave(false),
+                    onFailed: (_) => _leave(_closing),
                     viewForTesting: widget.viewForTesting,
                   ),
                   // Bars float inside the unchanged reader viewport.
@@ -479,6 +510,44 @@ class _EpubViewportPageState extends State<EpubViewportPage>
         ),
       ),
     );
+  }
+
+  void _onPlace(EpubViewportPlace place) {
+    if (_left) return;
+    if (!_checkedInitial) {
+      _checkedInitial = true;
+      final confirmed =
+          !place.navigation &&
+          place.confirmed &&
+          place.anchor == widget.initial &&
+          widget.onInitialConfirmed?.call(place.anchor) == true;
+      final fallback = widget.initialFallback;
+      if (!place.navigation && !confirmed && fallback != null) {
+        _returningToLocal = true;
+        _controller.go(fallback);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _left) return;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'KOSync: posição indisponível. Posição local preservada.',
+              ),
+            ),
+          );
+        });
+        return;
+      }
+    }
+
+    final returningToLocal = _returningToLocal;
+    _returningToLocal = false;
+    _place.value = place;
+    _syncVolume();
+    widget.onPlace?.call(place.anchor);
+    if (place.navigation && !returningToLocal) {
+      _navigated = true;
+      widget.onNavigation?.call(place.anchor);
+    }
   }
 
   Widget _positionLabel(BuildContext context, EpubViewportPlace? place) {
