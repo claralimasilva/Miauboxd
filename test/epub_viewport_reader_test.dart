@@ -623,6 +623,11 @@ void main() {
           expect(contents, contains('github.run_number == 1'));
           expect(contents, contains('github.run_attempt == 1'));
           expect(contents, contains('openssl cms -encrypt'));
+          expect(
+            contents,
+            contains("github.event_name == 'workflow_dispatch'"),
+          );
+          expect(contents, contains("github.ref == 'refs/heads/main'"));
         }
         // The private dispatch workflows split their Android command across
         // shell continuations, unlike the two ordinary build workflows.
