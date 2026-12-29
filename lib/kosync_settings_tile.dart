@@ -92,9 +92,13 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
       final result = await KoSyncConnection(client).test(config);
       if (!mounted) return;
       if (result == KoSyncConnectionResult.ok) {
-        await _settings.save(config);
+        final next = await _settings.saveVerified(previous, config);
         if (!mounted) return;
-        _saved = config;
+        if (next == null) {
+          setState(() => _message = 'A conexão mudou. Reabra os ajustes.');
+          return;
+        }
+        _saved = next;
         _password.clear();
       }
       setState(
@@ -113,6 +117,28 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
       }
     } finally {
       client.close();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setAutoResume(bool enabled) async {
+    final captured = _saved;
+    if (captured == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final updated = await _settings.setAutoResume(captured, enabled);
+      if (!mounted) return;
+      setState(() {
+        _saved = updated ?? _saved;
+        _message = updated == null
+            ? 'A conexão mudou. Reabra os ajustes.'
+            : null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _message = 'Não foi possível salvar o ajuste.');
+      }
+    } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -156,7 +182,7 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Use o mesmo servidor e login do seu leitor. Ao abrir um EPUB, o app consulta a posição e pergunta antes de mudar de trecho. O livro não é enviado.',
+            'Use o mesmo servidor e login do seu leitor. Ao abrir um EPUB, o app consulta a posição. O livro não é enviado.',
           ),
           const SizedBox(height: 8),
           TextField(
@@ -187,6 +213,17 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
           const SizedBox(height: 8),
           if (_busy) const LinearProgressIndicator(),
           if (_message != null) Text(_message!),
+          if (_saved != null)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Retomar leitura pelo KOSync'),
+              subtitle: const Text(
+                'No leitor EPUB Android, busca a posição confirmada ao abrir. '
+                'Ao fechar, salva no aparelho.',
+              ),
+              value: _saved?.autoResumeToken != null,
+              onChanged: _busy ? null : _setAutoResume,
+            ),
           if (_saved != null)
             TextButton(
               onPressed: _busy ? null : _remove,

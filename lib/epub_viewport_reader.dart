@@ -17,6 +17,7 @@ typedef EpubViewportPlace = ({
   int? page,
   int? pages,
   bool navigation,
+  bool confirmed,
 });
 
 /// A bounded diagnostic, not a trace: neither EPUB text nor arbitrary
@@ -85,6 +86,7 @@ class EpubViewportReader extends StatefulWidget {
     required this.onPlace,
     required this.onFailed,
     this.initial = (chapter: 0, paragraph: 0, offset: 0),
+    this.confirmInitial = false,
     this.onFonts,
     this.onFailureDiagnostic,
     this.onTap,
@@ -96,6 +98,7 @@ class EpubViewportReader extends StatefulWidget {
   final EpubViewportLook look;
   final EpubViewportController controller;
   final EpubAnchor initial;
+  final bool confirmInitial;
   final ValueChanged<EpubViewportPlace> onPlace;
 
   /// The caller decides what to show instead; text is never hidden silently.
@@ -187,7 +190,13 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
       ..setMethodCallHandler(_receive);
     widget.book.fontMessages.forEach(_send);
     _sentLook = widget.book.lookMessage(_look);
-    _send(widget.book.openMessage(_look, widget.initial));
+    _send(
+      widget.book.openMessage(
+        _look,
+        widget.initial,
+        confirmInitial: widget.confirmInitial,
+      ),
+    );
   }
 
   Future<void> _receive(MethodCall call) async {
@@ -251,6 +260,7 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
           page: page,
           pages: pages,
           navigation: navigation,
+          confirmed: data['confirmed'] == true,
         );
         if (_ready) {
           widget.onPlace(place);

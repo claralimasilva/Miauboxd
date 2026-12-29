@@ -103,4 +103,57 @@ void main() {
     expect(await KoSyncLocalSettings('first').deviceId(), first);
     expect(await KoSyncLocalSettings('second').deviceId(), isNot(first));
   });
+  test(
+    'auto-resume is off until opt-in and epochs rotate after revocation',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final settings = KoSyncLocalSettings('owner-test');
+      final config = KoSyncCredentials.fromPassword(
+        Uri.parse('https://sync.example.invalid/'),
+        'fixture',
+        'password',
+      );
+      await settings.save(config);
+      expect((await settings.read())!.autoResumeToken, isNull);
+      final enabled = (await settings.setAutoResume(config, true))!;
+      expect(enabled.autoResumeToken, hasLength(32));
+      final disabled = (await settings.setAutoResume(enabled, false))!;
+      expect(disabled.autoResumeToken, isNull);
+      expect(await settings.setAutoResume(enabled, true), isNull);
+      final again = (await settings.setAutoResume(disabled, true))!;
+      expect(again.autoResumeToken, isNot(enabled.autoResumeToken));
+      expect(await KoSyncLocalSettings('another-owner').read(), isNull);
+    },
+  );
+  test('owner writes serialize and stale opt-in cannot replace verified credentials', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final first = KoSyncLocalSettings('serial-fixture');
+    final second = KoSyncLocalSettings('serial-fixture');
+    final old = KoSyncCredentials.fromPassword(
+      Uri.parse('https://sync.example.invalid/'),
+      'fixture',
+      'password',
+    );
+    final replacement = KoSyncCredentials.fromPassword(
+      Uri.parse('https://other.example.invalid/'),
+      'other',
+      'password',
+    );
+    await first.save(old);
+    final revision = first.mutationRevision;
+    final replace = first.saveVerified(old, replacement);
+    expect(second.isStableAt(revision), isFalse);
+    final staleEnable = second.setAutoResume(old, true);
+    expect(await replace, isNotNull);
+    expect(await staleEnable, isNull);
+    expect((await second.read())!.sameConnection(replacement), isTrue);
+    final enabled = (await second.setAutoResume(replacement, true))!;
+    final beforeRevoke = first.mutationRevision;
+    final revoke = second.setAutoResume(enabled, false);
+    expect(first.isStableAt(beforeRevoke), isFalse);
+    final staleSave = first.saveVerified(enabled, enabled);
+    expect(await revoke, isNotNull);
+    expect(await staleSave, isNull);
+    expect((await first.read())!.autoResumeToken, isNull);
+  });
 }

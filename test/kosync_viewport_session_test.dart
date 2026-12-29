@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/kosync_progress_preview.dart';
+import 'package:miauboxd/kosync_viewport_session.dart';
+import 'package:miauboxd/local_epub.dart';
+
+const local = (chapter: 0, paragraph: 0, offset: 8);
+const earlier = (chapter: 0, paragraph: 0, offset: 2);
+const token = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const document = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+String pointer(EpubAnchor anchor) =>
+    '/body[1]/DocFragment[1]/body[1]/p[1]/text()[1].${anchor.offset}';
+
+KoSyncPreview marker(EpubAnchor anchor, int seconds, double fraction) => (
+  status: KoSyncPreviewStatus.found,
+  pointer: pointer(anchor),
+  fraction: fraction,
+  updatedAt: DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
+);
+
+void main() {
+  final old = marker(local, 10, .8);
+  final fresh = marker(earlier, 20, .2);
+  final checkpoint = KoSyncViewportCheckpoint(
+    token: token,
+    document: document,
+    location: 'epub-v1:0',
+    revision: 'rev1',
+    anchor: local,
+    remote: old,
+  );
+
+  test(
+    'latest receipt wins even backwards only on clean exact local anchor',
+    () async {
+      KoSyncPreview remote = fresh;
+      bool valid = true;
+      final access = KoSyncViewportAccess(
+        token: token,
+        document: document,
+        current: () async => valid,
+        active: () => true,
+        fetch: () async => remote,
+        resolve: (value) async => value == pointer(earlier) ? earlier : local,
+        encode: (anchor) async => pointer(anchor),
+      );
+      Future<KoSyncViewportDecision> open({
+        String? location = 'epub-v1:0',
+        String? revision = 'rev1',
+        KoSyncViewportCheckpoint? clean,
+      }) => startKoSyncViewport(
+        access: access,
+        local: local,
+        location: location,
+        revision: revision,
+        checkpoint: clean,
+        visible: (_) => true,
+        markerCurrent: () async => valid,
+      );
+      final restored = KoSyncViewportCheckpoint.decode(checkpoint.toJson());
+      expect(restored, isNotNull);
+      expect((await open(clean: restored)).initial, earlier);
+      expect((await open(clean: restored)).remote, fresh);
+      expect((await open()).initial, local);
+      expect((await open()).remote, isNull);
+      expect((await open(location: null)).initial, earlier);
+      expect(
+        (await open(clean: restored, revision: 'newRevision')).initial,
+        local,
+      );
+      remote = marker(local, 9, .9);
+      expect((await open(clean: restored)).remote, isNull);
+      remote = marker(earlier, 9, .9);
+      expect((await open(clean: restored)).remote, isNull);
+      remote = marker(earlier, 10, .4);
+      expect((await open(clean: restored)).remote, isNull);
+      remote = (
+        status: KoSyncPreviewStatus.found,
+        pointer: '/ambiguous',
+        fraction: .3,
+        updatedAt: DateTime.utc(2026),
+      );
+      expect((await open(clean: restored)).remote, isNull);
+      valid = false;
+      expect((await open(clean: restored)).remote, isNull);
+    },
+  );
+
+  test(
+    'in-flight GET is discarded when another session replaces the marker',
+    () async {
+      final response = Completer<KoSyncPreview>();
+      final requested = Completer<void>();
+      var currentMarker = true;
+      final access = KoSyncViewportAccess(
+        token: token,
+        document: document,
+        current: () async => true,
+        active: () => true,
+        fetch: () {
+          requested.complete();
+          return response.future;
+        },
+        resolve: (_) async => fail('a stale session cannot resolve a pointer'),
+        encode: (_) async => fail('a stale session cannot encode a pointer'),
+      );
+      final pending = startKoSyncViewport(
+        access: access,
+        local: local,
+        location: checkpoint.location,
+        revision: checkpoint.revision,
+        checkpoint: checkpoint,
+        visible: (_) => true,
+        markerCurrent: () async => currentMarker,
+      );
+      await requested.future;
+      currentMarker = false;
+      response.complete(fresh);
+      final decision = await pending;
+      expect(decision.initial, local);
+      expect(decision.remote, isNull);
+    },
+  );
+
+  test('failed GET preserves local progress without retry', () async {
+    var reads = 0;
+    final access = KoSyncViewportAccess(
+      token: token,
+      document: document,
+      current: () async => true,
+      active: () => true,
+      fetch: () async {
+        reads++;
+        throw StateError('offline');
+      },
+      resolve: (_) async => fail('there is no pointer'),
+      encode: (_) async => fail('there is no pointer'),
+    );
+    final decision = await startKoSyncViewport(
+      access: access,
+      local: local,
+      location: checkpoint.location,
+      revision: checkpoint.revision,
+      checkpoint: checkpoint,
+      visible: (_) => true,
+      markerCurrent: () async => true,
+    );
+    expect(reads, 1);
+    expect(decision.initial, local);
+    expect(decision.remote, isNull);
+  });
+}

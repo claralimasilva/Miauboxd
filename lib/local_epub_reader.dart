@@ -30,6 +30,7 @@ import 'epub_reading_viewport.dart';
 import 'epub_viewport_route.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
+import 'kosync_viewport_session.dart';
 import 'local_book_css.dart';
 import 'local_epub.dart';
 import 'local_epub_store.dart';
@@ -548,11 +549,79 @@ class EpubShelf {
       final pages = _paginate(epub);
       final start = _legacyViewportStart(pages, saved.location);
       if (start != null) {
+        // This opt-in applies to the official viewport only. No KOSync
+        // network call is made from an inactive account/attachment session.
+        KoSyncViewportAccess? koSync;
+        if (viewportViewForTesting == null && epub.spine.isNotEmpty) {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final owner = prefs.getString(cloudLocalOwnerKey);
+            final settings = KoSyncLocalSettings(owner ?? 'device');
+            final settingsRevision = settings.mutationRevision;
+            final credentials = await settings.read();
+            final token = credentials?.autoResumeToken;
+            if (credentials != null && token != null) {
+              bool live() =>
+                  current() &&
+                  prefs.getString(cloudLocalOwnerKey) == owner &&
+                  settings.isStableAt(settingsRevision);
+              Future<bool> eligible() async {
+                if (!live() || !await unchanged()) return false;
+                final fresh = await settings.read();
+                return fresh != null &&
+                    fresh.sameConnection(credentials) &&
+                    fresh.autoResumeToken == token &&
+                    live();
+              }
+
+              final document = await compute(koSyncDocumentId, saved.bytes);
+              if (await eligible()) {
+                koSync = KoSyncViewportAccess(
+                  token: token,
+                  document: document,
+                  current: eligible,
+                  active: live,
+                  fetch: () async {
+                    final client = http.Client();
+                    try {
+                      return await KoSyncProgressPreview(client)
+                          .fetch(credentials, document);
+                    } finally {
+                      client.close();
+                    }
+                  },
+                  resolve: (pointer) => compute(resolveKoSyncAnchor, (
+                    saved.bytes,
+                    epub.spine,
+                    pointer,
+                  )),
+                  encode: (anchor) => compute(encodeKoSyncAnchor, (
+                    saved.bytes,
+                    epub.spine,
+                    anchor,
+                  )),
+                );
+              }
+            }
+          } catch (_) {
+            // Failure to read settings must not prevent local reading.
+          }
+        }
+        if (!await unchanged() || !context.mounted) return null;
         final bridge = EpubViewportLegacyBridge(
           book: epub,
           location: saved.location,
           revision: saved.markerRevision,
           initial: start,
+          markerCurrent: (location, revision) async =>
+              await unchanged() &&
+              await store.matchesViewportLocation(
+                storageKey,
+                saved.attachmentToken,
+                location,
+                revision,
+              ) &&
+              await unchanged(),
           locationFor: (anchor) {
             final index = _legacyViewportIndex(pages, anchor);
             return index == null ? null : 'epub-v1:$index';
@@ -585,6 +654,7 @@ class EpubShelf {
           current: unchanged,
           changes: Listenable.merge([MiauCloud.localAccountRevision, revision]),
           bridge: bridge,
+          koSync: koSync,
           androidControls: viewportViewForTesting == null,
           viewForTesting: viewportViewForTesting,
         );
