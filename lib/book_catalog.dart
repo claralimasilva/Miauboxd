@@ -370,17 +370,13 @@ class BookCatalog {
       throw const BookDiscoveryUnavailable();
     }
     final googleBooks = googleAvailable
-        ? _list(google?['items']).take(20).map(_google).whereType<BookEdition>()
+        ? _list(google['items']).take(20).map(_google).whereType<BookEdition>()
         : const <BookEdition>[];
     final openBooks = !openAvailable
         ? const <BookEdition>[]
         : isbn.isNotEmpty
-        ? [
-            if (_openEdition(_map(open?['ISBN:$isbn']), isbn)
-                case final edition?)
-              edition,
-          ]
-        : _list(open?['docs']).take(20).map(_openWork).whereType<BookEdition>();
+        ? [?_openEdition(_map(open['ISBN:$isbn']), isbn)]
+        : _list(open['docs']).take(20).map(_openWork).whereType<BookEdition>();
     return [
       ...googleBooks,
       ...openBooks,

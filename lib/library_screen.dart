@@ -732,6 +732,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         .where((item) => _sameDraftTitle(item, reviewed))
         .toList();
     if (matches.isNotEmpty) {
+      if (!mounted) return;
       final selected = await showMiauyomiSameTitleChoice(
         context: context,
         revision: MiauCloud.localAccountRevision,
