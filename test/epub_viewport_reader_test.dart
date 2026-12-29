@@ -601,6 +601,7 @@ void main() {
     const privateBuilds = {
       '.github/workflows/miauboxd-private-pilot.yml',
       '.github/workflows/miauboxd-private-pilot-264.yml',
+      '.github/workflows/miauboxd-private-pilot-264-final.yml',
     };
     final builds = {
       ...officialBuilds,

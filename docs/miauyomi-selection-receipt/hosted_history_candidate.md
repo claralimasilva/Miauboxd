@@ -40,3 +40,9 @@ O painel Flutter usa `MiauCloud` e carrega ao abrir a ficha da obra; expandir a 
 As alterações exigem confirmação e o status vem do servidor. Tanto
 `MIAUYOMI_CHAPTER_HISTORY_ENABLED` quanto o gate do writer começam desativados.
 O workflow existente de writer testa o conjunto em PG17/PostgREST descartável.
+
+## Catálogo de capítulos por vínculo e desvinculação segura
+
+- **Desvinculação (`miauboxd_miauyomi_retire_link_v1`):** grava o tombstone `retired_at` no vínculo sob o lock da conta e sessão OAuth do Miauyomi, sem exigir que a ficha ainda exista no Miauboxd. Reenvios sobre um UUID já retirado são idempotentes e nunca afetam um vínculo mais recente. A unicidade `(user_id, work_key, generation)` aplica-se apenas a vínculos ativos (`retired_at is null`), permitindo novo vínculo explícito com novo recibo e novo UUID. Todos os RPCs ativos recusam vínculos retirados.
+- **Catálogo em staging com CAS (`catalog_state_v1`, `catalog_begin_v1`, `catalog_page_v1`, `catalog_finalize_v1`):** recebe o manifesto com `batch_id`, revisão esperada (`expected_revision`), contagem total e digest canônico, seguido por páginas limitadas (até 100 itens por página) e idempotentes contendo apenas posição original, chave de capítulo, rótulo, número opcional e marcação booleana `is_read` (sem URLs, sem páginas lidas e sem datas). Nenhuma alteração fica visível antes do `finalize` atômico sob o lock existente.
+- **Gaveta Capítulos (`miauboxd_miauyomi_chapters_v1`):** projeta ao titular os capítulos na ordenação original sob revisão consistente (`p_expected_revision`), combinando o estado importado (sempre com `recorded_at = null`) e os recibos reais de `miauyomi_chapter_reads` (com `recorded_at` real), mantendo o Diário restrito apenas a recibos reais de eventos novos.

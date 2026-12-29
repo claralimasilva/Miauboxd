@@ -241,7 +241,7 @@ class _MiauLegacyReconnectNoticeState extends State<MiauLegacyReconnectNotice> {
     final actions = Wrap(
       alignment: WrapAlignment.end,
       spacing: 8,
-      runSpacing: 4,
+      runSpacing: 8,
       children: [
         TextButton(
           onPressed: _busy ? null : _dismiss,

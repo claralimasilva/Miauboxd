@@ -237,6 +237,270 @@ class MiauyomiHistoryResult {
   }
 }
 
+enum MiauyomiChapterReadSource { unread, imported, event }
+
+class MiauyomiCatalogChapter {
+  const MiauyomiCatalogChapter({
+    required this.position,
+    required this.chapterKey,
+    required this.label,
+    required this.isRead,
+    required this.readSource,
+    this.chapterNumber,
+    this.recordedAt,
+  });
+
+  final int position;
+  final String chapterKey;
+  final String label;
+  final double? chapterNumber;
+  final bool isRead;
+  final MiauyomiChapterReadSource readSource;
+  final DateTime? recordedAt;
+}
+
+class MiauyomiCatalogProgress {
+  const MiauyomiCatalogProgress({
+    required this.totalChapters,
+    required this.readChapters,
+    required this.unreadChapters,
+    this.maxChapterNumber,
+    this.latestChapterLabel,
+    this.extraReadCount = 0,
+  });
+
+  final int totalChapters;
+  final int readChapters;
+  final int unreadChapters;
+  final double? maxChapterNumber;
+  final String? latestChapterLabel;
+  final int extraReadCount;
+}
+
+class MiauyomiChaptersPage {
+  const MiauyomiChaptersPage({
+    required this.recordId,
+    required this.incarnationId,
+    required this.linkId,
+    required this.linkActive,
+    required this.catalogRevision,
+    required this.updatedAt,
+    required this.progress,
+    required this.chapters,
+    required this.offset,
+    required this.hasMore,
+    required this.nextOffset,
+  });
+
+  final String recordId;
+  final String incarnationId;
+  final String linkId;
+  final bool linkActive;
+  final int catalogRevision;
+  final DateTime? updatedAt;
+  final MiauyomiCatalogProgress progress;
+  final List<MiauyomiCatalogChapter> chapters;
+  final int offset;
+  final bool hasMore;
+  final int? nextOffset;
+
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+
+  static MiauyomiChaptersPage fromLegacyHistory(
+    MiauyomiHistoryResult legacy, {
+    required MediaEntry entry,
+    required String ownerId,
+    required bool linkActive,
+  }) {
+    final reads = legacy.history.forWork(
+      [entry],
+      activeOwner: ownerId,
+      id: entry.id,
+    );
+    final chapters = [
+      for (var i = 0; i < reads.length; i++)
+        MiauyomiCatalogChapter(
+          position: i,
+          chapterKey: reads[i].chapterKey,
+          label: reads[i].label,
+          chapterNumber: reads[i].chapterNumber,
+          isRead: true,
+          readSource: MiauyomiChapterReadSource.event,
+          recordedAt: reads[i].at,
+        ),
+    ];
+    return MiauyomiChaptersPage(
+      recordId: entry.id,
+      incarnationId: entry.incarnationId ?? '',
+      linkId: legacy.history.linkId,
+      linkActive: linkActive,
+      catalogRevision: 0,
+      updatedAt: null,
+      progress: MiauyomiCatalogProgress(
+        totalChapters: chapters.length,
+        readChapters: chapters.length,
+        unreadChapters: 0,
+        maxChapterNumber: legacy.progress.maxChapterNumber,
+        latestChapterLabel: legacy.progress.latestChapterLabel,
+      ),
+      chapters: List.unmodifiable(chapters),
+      offset: 0,
+      hasMore: false,
+      nextOffset: null,
+    );
+  }
+
+  static MiauyomiChaptersPage parse(
+    Object? payload, {
+    required String ownerId,
+    required MediaEntry entry,
+  }) {
+    const malformed = FormatException('Catálogo de capítulos inválido.');
+    if (payload is! Map ||
+        ownerId.trim().isEmpty ||
+        !MiauyomiChapterHistory.supports(entry) ||
+        payload['record_id'] != entry.id ||
+        payload['incarnation_id'] != entry.incarnationId ||
+        payload['link_id'] is! String ||
+        payload['link_active'] is! bool ||
+        payload['catalog_revision'] is! int ||
+        payload['offset'] is! int ||
+        payload['has_more'] is! bool ||
+        payload['progress'] is! Map ||
+        payload['chapters'] is! List) {
+      throw malformed;
+    }
+    final linkId = payload['link_id'] as String;
+    final catalogRevision = payload['catalog_revision'] as int;
+    final offset = payload['offset'] as int;
+    final hasMore = payload['has_more'] as bool;
+    final rawNextOffset = payload['next_offset'];
+    if (!_uuid.hasMatch(linkId) || catalogRevision < 0 || offset < 0) {
+      throw malformed;
+    }
+    DateTime? updatedAt;
+    final rawUpdated = payload['updated_at'];
+    if (rawUpdated != null) {
+      if (rawUpdated is! String) throw malformed;
+      updatedAt = DateTime.tryParse(rawUpdated);
+      if (updatedAt == null || !updatedAt.isUtc) throw malformed;
+    }
+    final rawProgress = payload['progress'] as Map;
+    final totalChapters = rawProgress['total_chapters'];
+    final readChapters = rawProgress['read_chapters'];
+    final unreadChapters = rawProgress['unread_chapters'];
+    final extraReadCount = rawProgress['extra_read_count'] ?? 0;
+    final latestLabel = rawProgress['latest_chapter_label'];
+    if (totalChapters is! int ||
+        readChapters is! int ||
+        unreadChapters is! int ||
+        extraReadCount is! int ||
+        totalChapters < 0 ||
+        readChapters < 0 ||
+        unreadChapters < 0 ||
+        extraReadCount < 0 ||
+        readChapters + unreadChapters != totalChapters ||
+        (latestLabel != null &&
+            (latestLabel is! String ||
+                latestLabel.trim().isEmpty ||
+                latestLabel.runes.length > 160))) {
+      throw malformed;
+    }
+    final maxChapterNumber = _chapterNumber(rawProgress['max_chapter_number']);
+
+    final rawChapters = payload['chapters'] as List;
+    if (rawChapters.length > 100) throw malformed;
+    final seenKeys = <String>{};
+    final chapters = <MiauyomiCatalogChapter>[];
+    for (var i = 0; i < rawChapters.length; i++) {
+      final item = rawChapters[i];
+      if (item is! Map ||
+          item['position'] is! int ||
+          item['chapter_key'] is! String ||
+          item['chapter_label'] is! String ||
+          item['is_read'] is! bool ||
+          item['read_source'] is! String) {
+        throw malformed;
+      }
+      final position = item['position'] as int;
+      final key = item['chapter_key'] as String;
+      final label = item['chapter_label'] as String;
+      final isRead = item['is_read'] as bool;
+      final source = switch (item['read_source']) {
+        'unread' => MiauyomiChapterReadSource.unread,
+        'imported' => MiauyomiChapterReadSource.imported,
+        'event' => MiauyomiChapterReadSource.event,
+        _ => throw malformed,
+      };
+      if (position != offset + i ||
+          !MiauyomiChapterHistory._chapterKey.hasMatch(key) ||
+          !seenKeys.add(key) ||
+          label.trim().isEmpty ||
+          label.runes.length > 160) {
+        throw malformed;
+      }
+      final rawRecordedAt = item['recorded_at'];
+      DateTime? recordedAt;
+      if (source == MiauyomiChapterReadSource.event) {
+        if (!isRead || rawRecordedAt is! String) throw malformed;
+        recordedAt = DateTime.tryParse(rawRecordedAt);
+        if (recordedAt == null || !recordedAt.isUtc) throw malformed;
+      } else if (source == MiauyomiChapterReadSource.imported) {
+        // Imported read state must never carry a fabricated date.
+        if (!isRead || rawRecordedAt != null) throw malformed;
+      } else {
+        if (isRead || rawRecordedAt != null) throw malformed;
+      }
+      chapters.add(
+        MiauyomiCatalogChapter(
+          position: position,
+          chapterKey: key,
+          label: label,
+          chapterNumber: _chapterNumber(item['chapter_number']),
+          isRead: isRead,
+          readSource: source,
+          recordedAt: recordedAt,
+        ),
+      );
+    }
+
+    int? nextOffset;
+    if (hasMore) {
+      if (rawNextOffset is! int ||
+          rawNextOffset != offset + chapters.length ||
+          rawNextOffset >= totalChapters) {
+        throw malformed;
+      }
+      nextOffset = rawNextOffset;
+    } else if (rawNextOffset != null) {
+      throw malformed;
+    }
+
+    return MiauyomiChaptersPage(
+      recordId: entry.id,
+      incarnationId: entry.incarnationId!,
+      linkId: linkId,
+      linkActive: payload['link_active'] as bool,
+      catalogRevision: catalogRevision,
+      updatedAt: updatedAt,
+      progress: MiauyomiCatalogProgress(
+        totalChapters: totalChapters,
+        readChapters: readChapters,
+        unreadChapters: unreadChapters,
+        maxChapterNumber: maxChapterNumber,
+        latestChapterLabel: latestLabel as String?,
+        extraReadCount: extraReadCount,
+      ),
+      chapters: List.unmodifiable(chapters),
+      offset: offset,
+      hasMore: hasMore,
+      nextOffset: nextOffset,
+    );
+  }
+}
+
 /// The saved writer hashes PostgreSQL JSONB's textual scalar/array format.
 /// Reject maps, doubles and any unsupported shapes rather than guessing.
 String? miauyomiDiaryEditionSignature(MediaEntry entry) {

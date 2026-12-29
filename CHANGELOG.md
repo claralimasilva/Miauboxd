@@ -4,7 +4,7 @@
 
 - Quando a sincronização automática da Conta Miau está ativa, uma obra salva pode ser enviada sem fechar a ficha. Se houver mudanças recebidas de outro dispositivo, elas aguardam o fechamento da ficha.
 
-- Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra. Os capítulos já registrados continuam no histórico.
+- Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra e exibe a gaveta **Capítulos** com lidos, pendentes e progresso, preservando o histórico e sem alterar o progresso manual.
 
 - No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.
 

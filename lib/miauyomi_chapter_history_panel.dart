@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'library.dart';
+import 'miau_spacing.dart';
 import 'miauyomi_chapter_history.dart';
 
 const miauyomiHistoryEnabled = bool.fromEnvironment(
@@ -39,6 +40,14 @@ class MiauyomiMonitoringStatus {
 
 class MiauyomiConsentConflict implements Exception {
   const MiauyomiConsentConflict();
+}
+
+class MiauyomiCatalogRevisionConflict implements Exception {
+  const MiauyomiCatalogRevisionConflict();
+}
+
+class MiauyomiChaptersRouteUnavailable implements Exception {
+  const MiauyomiChaptersRouteUnavailable();
 }
 
 /// User-facing states, without exposing identifiers or RPC response details.
@@ -75,6 +84,9 @@ Future<Object?> _callMonitor({
   Map<String, Object?>? cursor,
   bool? enabled,
   String? expectedRevision,
+  int? expectedCatalogRevision,
+  int? offset,
+  int? limit,
 }) async {
   if (!miauyomiHistoryEnabled || !current()) {
     throw StateError('Monitor indisponível.');
@@ -86,6 +98,11 @@ Future<Object?> _callMonitor({
       (expectedRevision != null &&
           !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedRevision))) {
     throw const FormatException('Revisão do monitor inválida.');
+  }
+  if ((expectedCatalogRevision != null && expectedCatalogRevision < 0) ||
+      (offset != null && offset < 0) ||
+      (limit != null && (limit < 1 || limit > 100))) {
+    throw const FormatException('Paginação do monitor inválida.');
   }
   final client = http.Client();
   try {
@@ -119,7 +136,10 @@ Future<Object?> _callMonitor({
                     'p_incarnation_id': entry.incarnationId,
                     'p_identity': MiauyomiChapterHistory.identity(entry),
                     'p_enabled': ?enabled,
-                    'p_expected_revision': ?expectedRevision,
+                    'p_expected_revision':
+                        ?(expectedRevision ?? expectedCatalogRevision),
+                    'p_offset': ?offset,
+                    'p_limit': ?limit,
                   },
           ),
         );
@@ -132,6 +152,13 @@ Future<Object?> _callMonitor({
     }
     if (response.statusCode == 409 && enabled != null) {
       throw const MiauyomiConsentConflict();
+    }
+    if (response.statusCode == 409 && expectedCatalogRevision != null) {
+      throw const MiauyomiCatalogRevisionConflict();
+    }
+    if (response.statusCode == 404 &&
+        route == 'miauboxd_miauyomi_chapters_v1') {
+      throw const MiauyomiChaptersRouteUnavailable();
     }
     if (response.statusCode == 401) {
       throw MiauyomiMonitorIssue.accountUnavailable;
@@ -160,6 +187,28 @@ Future<MiauyomiHistoryResult?> fetchMiauyomiHistory({
   );
   if (payload == null) return null;
   return MiauyomiHistoryResult.parse(payload, ownerId: ownerId, entry: entry);
+}
+
+/// Read paginated chapter catalog + completion receipts under one consistent revision.
+Future<MiauyomiChaptersPage?> fetchMiauyomiChapters({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+  int? expectedRevision,
+  int offset = 0,
+  int limit = 100,
+}) async {
+  final payload = await _callMonitor(
+    route: 'miauboxd_miauyomi_chapters_v1',
+    entry: entry,
+    ownerId: ownerId,
+    current: current,
+    expectedCatalogRevision: expectedRevision,
+    offset: offset,
+    limit: limit,
+  );
+  if (payload == null) return null;
+  return MiauyomiChaptersPage.parse(payload, ownerId: ownerId, entry: entry);
 }
 
 Future<MiauyomiMonitoringStatus> updateMiauyomiMonitoring({
@@ -194,7 +243,7 @@ Future<MiauyomiDiaryPage> fetchMiauyomiDiary({
   return MiauyomiDiaryPage.parse(payload, ownerId);
 }
 
-/// Compact status next to the reading actions. Only the chapter history is
+/// Compact status next to the reading actions. Only the chapter drawer is
 /// collapsible, so activation never depends on discovering a second drawer.
 class MiauyomiMonitorSummary extends StatelessWidget {
   const MiauyomiMonitorSummary({
@@ -305,6 +354,33 @@ typedef MiauyomiHistoryRequest = Future<MiauyomiHistoryResult?> Function({
   required bool Function() current,
 });
 
+typedef MiauyomiChaptersRequest = Future<MiauyomiChaptersPage?> Function({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+  int? expectedRevision,
+  int offset,
+  int limit,
+});
+
+enum _ChapterFilter { all, unread, read }
+
+String _formatChapterNumber(double number) =>
+    number.toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',');
+
+String _chapterDisplayTitle(MiauyomiCatalogChapter chapter) {
+  final number = chapter.chapterNumber;
+  if (number == null) return chapter.label;
+  final formatted = _formatChapterNumber(number);
+  final dotNumber = number.toString().replaceFirst(RegExp(r'\.0$'), '');
+  final lower = chapter.label.toLowerCase();
+  if (lower.contains(formatted.toLowerCase()) ||
+      lower.contains(dotNumber.toLowerCase())) {
+    return chapter.label;
+  }
+  return 'Cap. $formatted · ${chapter.label}';
+}
+
 class MiauyomiChapterHistoryPanel extends StatefulWidget {
   const MiauyomiChapterHistoryPanel({
     super.key,
@@ -313,12 +389,14 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
     required this.current,
     this.loadMonitoring = updateMiauyomiMonitoring,
     this.loadHistory = fetchMiauyomiHistory,
+    this.loadChapters,
   });
   final MediaEntry entry;
   final String ownerId;
   final bool Function() current;
   final MiauyomiMonitoringRequest loadMonitoring;
   final MiauyomiHistoryRequest loadHistory;
+  final MiauyomiChaptersRequest? loadChapters;
 
   @override
   State<MiauyomiChapterHistoryPanel> createState() =>
@@ -329,10 +407,19 @@ class _MiauyomiChapterHistoryPanelState
     extends State<MiauyomiChapterHistoryPanel> {
   int _epoch = 0;
   bool _busy = false;
+  bool _loadingMore = false;
+  bool _expanded = false;
+  bool _revisionReloaded = false;
+  _ChapterFilter _filter = _ChapterFilter.all;
   MiauyomiMonitorIssue? _issue;
   bool _historyUnavailable = false;
   MiauyomiMonitoringStatus? _monitoring;
-  MiauyomiHistoryResult? _result;
+  MiauyomiChaptersPage? _page;
+  List<MiauyomiCatalogChapter> _chapters = const [];
+
+  bool get _useCatalogRoute =>
+      widget.loadChapters != null ||
+      identical(widget.loadHistory, fetchMiauyomiHistory);
 
   @override
   void initState() {
@@ -345,8 +432,46 @@ class _MiauyomiChapterHistoryPanelState
   @override
   void dispose() {
     _epoch++;
-    _result?.history.dispose();
     super.dispose();
+  }
+
+  Future<MiauyomiChaptersPage?> _fetchPage({
+    required bool Function() current,
+    required bool linkActive,
+    int? expectedRevision,
+    int offset = 0,
+  }) async {
+    if (_useCatalogRoute) {
+      final loader = widget.loadChapters ?? fetchMiauyomiChapters;
+      try {
+        return await loader(
+          entry: widget.entry,
+          ownerId: widget.ownerId,
+          current: current,
+          expectedRevision: expectedRevision,
+          offset: offset,
+          limit: 100,
+        );
+      } on MiauyomiChaptersRouteUnavailable {
+        if (offset > 0) return null;
+      }
+    }
+    final legacy = await widget.loadHistory(
+      entry: widget.entry,
+      ownerId: widget.ownerId,
+      current: current,
+    );
+    if (legacy == null) return null;
+    try {
+      return MiauyomiChaptersPage.fromLegacyHistory(
+        legacy,
+        entry: widget.entry,
+        ownerId: widget.ownerId,
+        linkActive: linkActive,
+      );
+    } finally {
+      legacy.history.dispose();
+    }
   }
 
   Future<void> _refresh({bool? enabled, String? expectedRevision}) async {
@@ -358,6 +483,7 @@ class _MiauyomiChapterHistoryPanelState
       _busy = true;
       _issue = null;
       _historyUnavailable = false;
+      _revisionReloaded = false;
     });
     try {
       final monitoring = await widget.loadMonitoring(
@@ -369,24 +495,20 @@ class _MiauyomiChapterHistoryPanelState
       );
       if (!current()) return;
       setState(() => _monitoring = monitoring);
-      // Only a linked work can receive chapter receipts. A secondary read
+      // Only a linked work fetches chapters automatically. A secondary read
       // must never hide a status or activation proven by the first RPC.
       if (enabled != null || monitoring.state != MiauyomiMonitoring.linked) {
         return;
       }
       try {
-        final result = await widget.loadHistory(
-          entry: widget.entry,
-          ownerId: widget.ownerId,
+        final page = await _fetchPage(
           current: current,
+          linkActive: monitoring.state == MiauyomiMonitoring.linked,
         );
-        if (!current()) {
-          result?.history.dispose();
-          return;
-        }
+        if (!current()) return;
         setState(() {
-          _result?.history.dispose();
-          _result = result;
+          _page = page;
+          _chapters = page?.chapters ?? const [];
         });
       } catch (_) {
         if (current()) setState(() => _historyUnavailable = true);
@@ -408,6 +530,60 @@ class _MiauyomiChapterHistoryPanelState
     }
   }
 
+  Future<void> _loadMoreChapters() async {
+    final page = _page;
+    if (_busy ||
+        _loadingMore ||
+        page == null ||
+        !page.hasMore ||
+        page.nextOffset == null ||
+        !widget.current()) {
+      return;
+    }
+    final epoch = _epoch;
+    bool current() => mounted && epoch == _epoch && widget.current();
+    setState(() {
+      _loadingMore = true;
+      _historyUnavailable = false;
+      _revisionReloaded = false;
+    });
+    try {
+      final next = await _fetchPage(
+        current: current,
+        linkActive: _monitoring?.state == MiauyomiMonitoring.linked,
+        expectedRevision: page.catalogRevision,
+        offset: page.nextOffset!,
+      );
+      if (!current() || next == null) return;
+      final merged = [..._chapters, ...next.chapters];
+      setState(() {
+        _page = next;
+        _chapters = List.unmodifiable(merged);
+      });
+    } on MiauyomiCatalogRevisionConflict {
+      if (!current()) return;
+      try {
+        final fresh = await _fetchPage(
+          current: current,
+          linkActive: _monitoring?.state == MiauyomiMonitoring.linked,
+          offset: 0,
+        );
+        if (!current()) return;
+        setState(() {
+          _page = fresh;
+          _chapters = fresh?.chapters ?? const [];
+          _revisionReloaded = true;
+        });
+      } catch (_) {
+        if (current()) setState(() => _historyUnavailable = true);
+      }
+    } catch (_) {
+      if (current()) setState(() => _historyUnavailable = true);
+    } finally {
+      if (current()) setState(() => _loadingMore = false);
+    }
+  }
+
   void _showIssue(MiauyomiMonitorIssue issue) {
     // A failed read or mutation is not proof of a current consent state.
     // Keep previously received chapters, but do not offer a stale mutation.
@@ -424,14 +600,14 @@ class _MiauyomiChapterHistoryPanelState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        actionsOverflowButtonSpacing: 8,
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
         title: Text(
           enabled ? 'Ativar monitoramento?' : 'Desativar monitoramento?',
         ),
         content: Text(
           enabled
               ? 'Você autoriza a Conta Miau a localizar esta obra no Miauyomi '
-                    'e registrar os capítulos lidos após confirmar o vínculo por lá.'
+                    'e sincronizar os capítulos após confirmar o vínculo por lá.'
               : 'A Conta Miau revogará a autorização desta obra. '
                     'Os capítulos já registrados continuarão no histórico.',
         ),
@@ -455,26 +631,201 @@ class _MiauyomiChapterHistoryPanelState
     }
   }
 
+  Widget _buildChaptersDrawer(BuildContext context, MiauyomiChaptersPage page) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final localizations = MaterialLocalizations.of(context);
+    final progress = page.progress;
+    final total = progress.totalChapters;
+    final read = progress.readChapters;
+    final unread = progress.unreadChapters;
+    final ratio = total > 0 ? (read / total).clamp(0.0, 1.0) : 0.0;
+    final filtered = switch (_filter) {
+      _ChapterFilter.all => _chapters,
+      _ChapterFilter.unread => _chapters.where((c) => !c.isRead).toList(),
+      _ChapterFilter.read => _chapters.where((c) => c.isRead).toList(),
+    };
+    final summaryText = total > 0
+        ? '$read/$total lidos · $unread pendentes'
+        : 'Nenhum capítulo sincronizado ainda';
+    final extraDetails = <String>[
+      if (progress.maxChapterNumber != null)
+        'Maior capítulo: ${_formatChapterNumber(progress.maxChapterNumber!)}',
+      if (page.updatedAt != null)
+        'Atualizado em ${localizations.formatShortDate(page.updatedAt!.toLocal())}',
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Card(
+        key: const ValueKey('miauyomi-chapters-drawer'),
+        margin: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              key: const ValueKey('miauyomi-chapters-drawer-toggle'),
+              title: const Text('Capítulos'),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(summaryText),
+                  if (total > 0) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        key: const ValueKey('miauyomi-chapters-progress'),
+                        value: ratio,
+                        minHeight: 4,
+                      ),
+                    ),
+                  ],
+                  if (extraDetails.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      extraDetails.join(' · '),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+              trailing: Icon(
+                _expanded
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+              ),
+              onTap: () => setState(() => _expanded = !_expanded),
+            ),
+            if (_expanded) ...[
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Apenas capítulos do Miauyomi. Não altera seu progresso manual.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: MiauSpacing.buttonGap,
+                      runSpacing: MiauSpacing.buttonGap,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ChoiceChip(
+                          label: Text('Todos ($total)'),
+                          selected: _filter == _ChapterFilter.all,
+                          onSelected: (_) =>
+                              setState(() => _filter = _ChapterFilter.all),
+                        ),
+                        ChoiceChip(
+                          label: Text('Pendentes ($unread)'),
+                          selected: _filter == _ChapterFilter.unread,
+                          onSelected: (_) =>
+                              setState(() => _filter = _ChapterFilter.unread),
+                        ),
+                        ChoiceChip(
+                          label: Text('Lidos ($read)'),
+                          selected: _filter == _ChapterFilter.read,
+                          onSelected: (_) =>
+                              setState(() => _filter = _ChapterFilter.read),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: (_busy || _loadingMore)
+                              ? null
+                              : () => _refresh(),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Atualizar'),
+                        ),
+                      ],
+                    ),
+                    if (_revisionReloaded) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'O catálogo foi atualizado e recarregado.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (filtered.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Text(
+                    total == 0
+                        ? 'Nenhum capítulo sincronizado ainda. Abra a obra no Miauyomi ou atualize em instantes.'
+                        : _filter == _ChapterFilter.unread
+                        ? 'Nenhum capítulo pendente nesta lista.'
+                        : 'Nenhum capítulo lido nesta lista.',
+                  ),
+                )
+              else
+                for (final chapter in filtered)
+                  ListTile(
+                    key: ValueKey('miauyomi-chapter-${chapter.position}'),
+                    dense: true,
+                    title: Text(_chapterDisplayTitle(chapter)),
+                    subtitle: Text(switch (chapter.readSource) {
+                      MiauyomiChapterReadSource.event =>
+                        'Lido · Registrado em ${localizations.formatShortDate(chapter.recordedAt!.toLocal())}',
+                      MiauyomiChapterReadSource.imported => 'Lido',
+                      MiauyomiChapterReadSource.unread => 'Pendente',
+                    }),
+                    trailing: Semantics(
+                      label: chapter.isRead
+                          ? 'Capítulo lido'
+                          : 'Capítulo pendente',
+                      child: Tooltip(
+                        message: chapter.isRead ? 'Lido' : 'Pendente',
+                        child: Icon(
+                          chapter.isRead
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: chapter.isRead
+                              ? colors.primary
+                              : colors.outline,
+                        ),
+                      ),
+                    ),
+                  ),
+              if (_loadingMore)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              if (page.hasMore)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: OutlinedButton(
+                    onPressed: (_busy || _loadingMore)
+                        ? null
+                        : _loadMoreChapters,
+                    child: const Text('Carregar mais capítulos'),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
     valueListenable: MiauCloud.localAccountRevision,
     builder: (context, _, _) {
       if (!widget.current()) return const SizedBox.shrink();
-      final result = _result;
-      final chapters =
-          result?.history.forWork(
-            [widget.entry],
-            activeOwner: widget.ownerId,
-            id: widget.entry.id,
-          ) ??
-          const <MiauyomiChapterRead>[];
       final monitoring = _monitoring?.state;
-      final progress = chapters.isEmpty ? null : result?.progress;
-      final maximum = progress?.maxChapterNumber;
-      final latest = progress?.latestChapterLabel;
-      final maximumLabel = maximum == null
-          ? 'Número não informado'
-          : 'Maior capítulo registrado: ${maximum.toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')}';
+      final page = _page;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -489,51 +840,30 @@ class _MiauyomiChapterHistoryPanelState
             onRefresh: () => _refresh(),
           ),
           if (_historyUnavailable)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text(
-                'Não foi possível consultar os capítulos registrados. '
-                'Atualize o monitoramento para tentar novamente.',
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Não foi possível consultar os capítulos registrados. '
+                    'Atualize o monitoramento para tentar novamente.',
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _refresh(),
+                    child: const Text('Tentar novamente'),
+                  ),
+                ],
               ),
             ),
-          if (!_historyUnavailable &&
-              result != null &&
-              chapters.isEmpty &&
+          if (page != null)
+            _buildChaptersDrawer(context, page)
+          else if (!_historyUnavailable &&
+              !_busy &&
               monitoring == MiauyomiMonitoring.linked)
             const Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text('Nenhum capítulo recebido ainda.'),
-            ),
-          if (chapters.isNotEmpty)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Capítulos registrados'),
-              subtitle: progress == null
-                  ? null
-                  : Text(
-                      '$maximumLabel · Último: $latest',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-              children: [
-                const Text(
-                  'Apenas capítulos recebidos. Não altera o progresso manual.',
-                ),
-                for (final chapter in chapters)
-                  ListTile(
-                    leading: const Icon(Icons.check_circle_outline),
-                    title: Text(chapter.label),
-                    subtitle: Text(
-                      'Registrado em ${MaterialLocalizations.of(context).formatShortDate(chapter.at.toLocal())}',
-                    ),
-                  ),
-                if (result?.truncated == true)
-                  const ListTile(
-                    title: Text(
-                      'Exibindo os 100 capítulos registrados mais recentes.',
-                    ),
-                  ),
-              ],
             ),
         ],
       );

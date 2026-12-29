@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart' show EntryDialog;
+import 'package:miauboxd/miauyomi_chapter_history.dart';
 import 'package:miauboxd/miauyomi_chapter_history_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -301,4 +302,239 @@ void main() {
       findsNothing,
     );
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets(
+    'gaveta Capítulos exibe lidos, pendentes, progresso, filtros e recarrega em revisão 409 (320 dp texto 2x)',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final entry = MediaEntry(
+        id: 'comic',
+        incarnationId: '30000000-0000-4000-8000-000000000042',
+        kind: MediaKind.book,
+        title: 'Quadrinho de teste',
+        platforms: const ['Mangá'],
+      );
+      var revision = 1;
+      final calls = <(int?, int)>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: MiauyomiChapterHistoryPanel(
+                entry: entry,
+                ownerId: 'owner',
+                current: () => true,
+                loadMonitoring:
+                    ({
+                      required MediaEntry entry,
+                      required String ownerId,
+                      required bool Function() current,
+                      bool? enabled,
+                      String? expectedRevision,
+                    }) async => MiauyomiMonitoringStatus(
+                      MiauyomiMonitoring.linked,
+                      'a' * 64,
+                    ),
+                loadChapters:
+                    ({
+                      required MediaEntry entry,
+                      required String ownerId,
+                      required bool Function() current,
+                      int? expectedRevision,
+                      int offset = 0,
+                      int limit = 100,
+                    }) async {
+                      calls.add((expectedRevision, offset));
+                      if (expectedRevision != null &&
+                          expectedRevision != revision) {
+                        throw const MiauyomiCatalogRevisionConflict();
+                      }
+                      if (revision == 1) {
+                        return MiauyomiChaptersPage.parse(
+                          {
+                            'record_id': entry.id,
+                            'incarnation_id': entry.incarnationId,
+                            'link_id': '30000000-0000-4000-8000-000000000001',
+                            'link_active': true,
+                            'catalog_revision': 1,
+                            'updated_at': '2026-12-28T12:00:00Z',
+                            'offset': 0,
+                            'has_more': true,
+                            'next_offset': 3,
+                            'progress': {
+                              'total_chapters': 4,
+                              'read_chapters': 2,
+                              'unread_chapters': 2,
+                              'max_chapter_number': 2.5,
+                              'latest_chapter_label': 'Abertura',
+                              'extra_read_count': 0,
+                            },
+                            'chapters': [
+                              {
+                                'position': 0,
+                                'chapter_key': '1' * 64,
+                                'chapter_label': 'Capítulo 1',
+                                'chapter_number': 1,
+                                'is_read': true,
+                                'read_source': 'imported',
+                                'recorded_at': null,
+                              },
+                              {
+                                'position': 1,
+                                'chapter_key': '2' * 64,
+                                'chapter_label': 'Abertura',
+                                'chapter_number': 2.5,
+                                'is_read': true,
+                                'read_source': 'event',
+                                'recorded_at': '2026-12-28T12:30:00Z',
+                              },
+                              {
+                                'position': 2,
+                                'chapter_key': '3' * 64,
+                                'chapter_label': 'Extra sem número',
+                                'chapter_number': null,
+                                'is_read': false,
+                                'read_source': 'unread',
+                                'recorded_at': null,
+                              },
+                            ],
+                          },
+                          ownerId: ownerId,
+                          entry: entry,
+                        );
+                      }
+                      return MiauyomiChaptersPage.parse(
+                        {
+                          'record_id': entry.id,
+                          'incarnation_id': entry.incarnationId,
+                          'link_id': '30000000-0000-4000-8000-000000000001',
+                          'link_active': true,
+                          'catalog_revision': 2,
+                          'updated_at': '2026-12-28T13:00:00Z',
+                          'offset': 0,
+                          'has_more': false,
+                          'next_offset': null,
+                          'progress': {
+                            'total_chapters': 4,
+                            'read_chapters': 3,
+                            'unread_chapters': 1,
+                            'max_chapter_number': 3,
+                            'latest_chapter_label': 'Abertura',
+                            'extra_read_count': 0,
+                          },
+                          'chapters': [
+                            {
+                              'position': 0,
+                              'chapter_key': '1' * 64,
+                              'chapter_label': 'Capítulo 1',
+                              'chapter_number': 1,
+                              'is_read': true,
+                              'read_source': 'imported',
+                              'recorded_at': null,
+                            },
+                            {
+                              'position': 1,
+                              'chapter_key': '2' * 64,
+                              'chapter_label': 'Abertura',
+                              'chapter_number': 2.5,
+                              'is_read': true,
+                              'read_source': 'event',
+                              'recorded_at': '2026-12-28T12:30:00Z',
+                            },
+                            {
+                              'position': 2,
+                              'chapter_key': '3' * 64,
+                              'chapter_label': 'Extra sem número',
+                              'chapter_number': null,
+                              'is_read': true,
+                              'read_source': 'imported',
+                              'recorded_at': null,
+                            },
+                            {
+                              'position': 3,
+                              'chapter_key': '4' * 64,
+                              'chapter_label': 'Capítulo 4',
+                              'chapter_number': 4,
+                              'is_read': false,
+                              'read_source': 'unread',
+                              'recorded_at': null,
+                            },
+                          ],
+                        },
+                        ownerId: ownerId,
+                        entry: entry,
+                      );
+                    },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Gaveta fechada mostra título Capítulos, contagem e barra de progresso.
+      expect(
+        find.byKey(const ValueKey('miauyomi-chapters-drawer')),
+        findsOneWidget,
+      );
+      expect(find.text('Capítulos'), findsOneWidget);
+      expect(find.text('2/4 lidos · 2 pendentes'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('miauyomi-chapters-progress')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Expandir gaveta mostra capítulos na ordem original sem data inventada nos importados.
+      await tester.tap(
+        find.byKey(const ValueKey('miauyomi-chapters-drawer-toggle')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Capítulo 1'), findsOneWidget);
+      expect(find.text('Cap. 2,5 · Abertura'), findsOneWidget);
+      expect(find.text('Extra sem número'), findsOneWidget);
+      expect(find.text('Lido'), findsOneWidget); // imported, no fabricated date
+      expect(
+        find.textContaining('Lido · Registrado em'),
+        findsOneWidget,
+      ); // real event
+      expect(find.text('Pendente'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Filtro Pendentes mostra apenas não lidos.
+      final pendingChip = find.text('Pendentes (2)');
+      await tester.ensureVisible(pendingChip);
+      await tester.tap(pendingChip);
+      await tester.pumpAndSettle();
+      expect(find.text('Extra sem número'), findsOneWidget);
+      expect(find.text('Capítulo 1'), findsNothing);
+
+      // Volta para Todos e simula conflito de revisão 409 ao paginar -> recarrega revisão 2!
+      final allChip = find.text('Todos (4)');
+      await tester.ensureVisible(allChip);
+      await tester.tap(allChip);
+      await tester.pumpAndSettle();
+      revision = 2;
+      final loadMore = find.text('Carregar mais capítulos');
+      await tester.ensureVisible(loadMore);
+      await tester.tap(loadMore);
+      await tester.pumpAndSettle();
+      expect(calls, [(null, 0), (1, 3), (null, 0)]);
+      expect(find.text('3/4 lidos · 1 pendentes'), findsOneWidget);
+      expect(find.text('Capítulo 4'), findsOneWidget);
+      expect(
+        find.text('O catálogo foi atualizado e recarregado.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
