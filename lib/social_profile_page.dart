@@ -344,7 +344,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                   value: 'remove',
                   child: Text(
                     'Excluir perfil online',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
             ],
