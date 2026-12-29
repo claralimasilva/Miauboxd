@@ -2,7 +2,7 @@
 
 - O **Início** separa Quadrinhos dos livros e mostra também os quadrinhos recém-adicionados em Quero ler.
 - Quando a sincronização automática da Conta Miau está ativa, uma obra salva pode ser enviada sem fechar a ficha. Se houver mudanças recebidas de outro dispositivo, elas aguardam o fechamento da ficha.
-- Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra e exibe a gaveta **Capítulos** com lidos, pendentes e progresso, preservando o histórico e sem alterar o progresso manual.
+- Na ficha de Quadrinhos, a integração com o Miauyomi permite autorizar ou revogar o monitoramento por obra e acompanhar a gaveta **Capítulos** com lidos, pendentes e progresso, quando disponível no servidor. A sincronização preserva o histórico e não altera o progresso manual.
 - Na ficha de **Quadrinhos**, importe um ZIP ou CBZ por capítulo e reabra a leitura no mesmo dispositivo. O leitor salva a posição e oferece leitura por página ou rolagem vertical, com zoom.
 - O novo leitor EPUB Android permite ativar o envio da posição ao fechar pelo KOSync. Se o servidor já mostrar outra posição, o app mantém a leitura salva no aparelho.
 - No novo leitor EPUB Android, a retomada opcional pelo KOSync abre a posição exata quando confirmada e conserva a posição do aparelho em caso de divergência.
