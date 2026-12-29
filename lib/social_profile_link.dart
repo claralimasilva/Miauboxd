@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'library.dart';
 import 'discover_comics.dart';
 
@@ -125,6 +127,72 @@ Uri? workShareUrl(MediaEntry entry) {
     'k': entry.kind.name,
     't': title,
   });
+}
+
+/// Untrusted, Android-only draft metadata. Never a catalog identity.
+const miauyomiDraftId = 'miauyomi:draft';
+
+String? _draftText(Object? value, int max, {bool multiline = false}) {
+  if (value is! String) return null;
+  final invalid = multiline
+      ? RegExp(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ufffd]')
+      : RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029\ufffd]');
+  if (invalid.hasMatch(value) ||
+      value.runes.any((r) => r >= 0xd800 && r <= 0xdfff) ||
+      value.runes.length > max) return null;
+  // All fields are rendered as plain text. Strip HTML tags defensively;
+  // the sender should already have converted its synopsis to plain text.
+  return value.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+}
+
+MediaEntry? parseMiauyomiDraftLink(String raw) {
+  if (raw.length > 16384 || utf8.encode(raw).length > 16384) return null;
+  try {
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'miauboxd' || uri.host != 'work' ||
+        uri.hasPort || uri.userInfo.isNotEmpty || uri.path.isNotEmpty ||
+        uri.hasFragment) return null;
+    final params = uri.queryParametersAll;
+    const keys = ['w', 'k', 't', 'v', 'm'];
+    if (params.length != keys.length ||
+        keys.any((key) => params[key]?.length != 1) ||
+        params['w']!.single != miauyomiDraftId ||
+        params['k']!.single != 'book' || params['v']!.single != '1') return null;
+    final title = _draftText(params['t']!.single, 160);
+    if (title == null || title.isEmpty) return null;
+    final data = jsonDecode(params['m']!.single);
+    if (data is! Map<String, dynamic> ||
+        data.keys.any((key) => !const {
+          'author', 'artist', 'synopsis', 'genres', 'cover',
+        }.contains(key))) return null;
+    final author = _draftText(data['author'] ?? '', 160);
+    final artist = _draftText(data['artist'] ?? '', 160);
+    final synopsis = _draftText(data['synopsis'] ?? '', 2400, multiline: true);
+    if (author == null || artist == null || synopsis == null) return null;
+    final rawGenres = data['genres'] ?? const [];
+    if (rawGenres is! List || rawGenres.length > 12) return null;
+    final genres = <String>{};
+    for (final item in rawGenres) {
+      final genre = _draftText(item, 60);
+      if (genre == null || genre.isEmpty) return null;
+      genres.add(genre);
+    }
+    // A custom draft has no verified provider identity. Do not fetch any
+    // supplied cover URL, even HTTPS. The existing editor can choose a cover.
+    if (data.containsKey('cover') && data['cover'] is! String) return null;
+    return MediaEntry(
+      id: miauyomiDraftId,
+      kind: MediaKind.book,
+      title: title,
+      bookAuthor: author,
+      synopsis: synopsis,
+      genres: genres.toList(),
+      platforms: const ['Quadrinhos'],
+      bookImportDetails: {'draftArtist': artist},
+    );
+  } on FormatException {
+    return null;
+  }
 }
 
 MediaEntry? parseSharedWorkLink(String raw) {
