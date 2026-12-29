@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -36,11 +37,27 @@ class KoSyncCredentials {
     required this.server,
     required this.user,
     required this.key,
+    this.autoResumeToken,
+    this.sendOnClose = false,
   });
 
   final Uri server;
   final String user;
   final String key;
+  final String? autoResumeToken;
+  final bool sendOnClose;
+
+  KoSyncCredentials withAutoResume(String? token, {bool? send}) =>
+      KoSyncCredentials(
+        server: server,
+        user: user,
+        key: key,
+        autoResumeToken: token,
+        sendOnClose: token != null && (send ?? sendOnClose),
+      );
+
+  bool sameConnection(KoSyncCredentials other) =>
+      server == other.server && user == other.user && key == other.key;
 
   factory KoSyncCredentials.fromPassword(
     Uri server,
@@ -123,6 +140,42 @@ class KoSyncLocalSettings {
   final FlutterSecureStorage storage;
   final String _key;
 
+  // Dialogs and readers use different instances; serialize by owner scope.
+  static final _mutations = <String, Future<void>>{};
+  static final _revisions = <String, int>{};
+
+  int get mutationRevision => _revisions[_key] ?? 0;
+  bool isStableAt(int revision) =>
+      mutationRevision == revision && !_mutations.containsKey(_key);
+
+  Future<T> _mutate<T>(Future<T> Function() action) {
+    // Invalidate in-flight resume eligibility synchronously, before storage IO.
+    _revisions[_key] = mutationRevision + 1;
+    final previous = _mutations[_key] ?? Future<void>.value();
+    final result = previous.then<T>((_) => action());
+    final tail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _mutations[_key] = tail;
+    unawaited(
+      tail.whenComplete(() {
+        if (identical(_mutations[_key], tail)) _mutations.remove(_key);
+      }),
+    );
+    return result;
+  }
+
+  static bool _sameSnapshot(
+    KoSyncCredentials? first,
+    KoSyncCredentials? second,
+  ) => first == null
+      ? second == null
+      : second != null &&
+            first.sameConnection(second) &&
+            first.autoResumeToken == second.autoResumeToken &&
+            first.sendOnClose == second.sendOnClose;
+
   /// Random local pseudonym for this installation and owner, never a device
   /// serial, account identifier, or KOSync username.
   Future<String> deviceId() async {
@@ -154,7 +207,18 @@ class KoSyncLocalSettings {
           !RegExp(r'^[a-f0-9]{32}$').hasMatch(key)) {
         return null;
       }
-      return KoSyncCredentials(server: server, user: user, key: key);
+      final rawToken = value['autoResumeToken'];
+      final token =
+          rawToken is String && RegExp(r'^[a-f0-9]{32}$').hasMatch(rawToken)
+          ? rawToken
+          : null;
+      return KoSyncCredentials(
+        server: server,
+        user: user,
+        key: key,
+        autoResumeToken: token,
+        sendOnClose: token != null && value['sendOnClose'] == true,
+      );
     } on FormatException {
       return null;
     } on TypeError {
@@ -162,14 +226,70 @@ class KoSyncLocalSettings {
     }
   }
 
-  Future<void> save(KoSyncCredentials config) => storage.write(
+  Future<void> _saveUnlocked(KoSyncCredentials config) => storage.write(
     key: _key,
     value: jsonEncode({
       'server': config.server.toString(),
       'user': config.user,
       'key': config.key,
+      if (config.autoResumeToken != null)
+        'autoResumeToken': config.autoResumeToken,
+      if (config.sendOnClose) 'sendOnClose': true,
     }),
   );
 
-  Future<void> remove() => storage.delete(key: _key);
+  // Explicit connection replacement cannot resurrect a revoked token.
+  Future<void> save(KoSyncCredentials config) =>
+      _mutate(() => _saveUnlocked(config.withAutoResume(null)));
+
+  Future<KoSyncCredentials?> saveVerified(
+    KoSyncCredentials? captured,
+    KoSyncCredentials verified,
+  ) => _mutate(() async {
+    final fresh = await read();
+    if (!_sameSnapshot(fresh, captured)) return null;
+    final same = fresh != null && fresh.sameConnection(verified);
+    final next = verified.withAutoResume(
+      same ? fresh.autoResumeToken : null,
+      send: same && fresh.sendOnClose,
+    );
+    await _saveUnlocked(next);
+    return next;
+  });
+
+  Future<KoSyncCredentials?> setAutoResume(
+    KoSyncCredentials captured,
+    bool enabled,
+  ) => _mutate(() async {
+    final fresh = await read();
+    if (fresh == null || !_sameSnapshot(fresh, captured)) return null;
+    final random = Random.secure();
+    final token = enabled
+        ? fresh.autoResumeToken ??
+              List.generate(
+                16,
+                (_) => random.nextInt(256),
+              ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()
+        : null;
+    final updated = fresh.withAutoResume(token);
+    await _saveUnlocked(updated);
+    return updated;
+  });
+
+  Future<KoSyncCredentials?> setAutoSend(
+    KoSyncCredentials captured,
+    bool enabled,
+  ) => _mutate(() async {
+    final fresh = await read();
+    if (fresh == null ||
+        fresh.autoResumeToken == null ||
+        !_sameSnapshot(fresh, captured)) {
+      return null;
+    }
+    final updated = fresh.withAutoResume(fresh.autoResumeToken, send: enabled);
+    await _saveUnlocked(updated);
+    return updated;
+  });
+
+  Future<void> remove() => _mutate(() => storage.delete(key: _key));
 }

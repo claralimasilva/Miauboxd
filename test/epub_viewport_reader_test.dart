@@ -10,11 +10,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/epub_anchor_codec.dart';
 import 'package:miauboxd/epub_viewport_book.dart';
 import 'package:miauboxd/epub_viewport_page.dart';
 import 'package:miauboxd/epub_viewport_reader.dart';
 import 'package:miauboxd/epub_viewport_route.dart';
 import 'package:miauboxd/kosync_progress_preview.dart';
+import 'package:miauboxd/kosync_viewport_session.dart';
 import 'package:miauboxd/local_book_css.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -628,6 +630,9 @@ void main() {
             contains("github.event_name == 'workflow_dispatch'"),
           );
           expect(contents, contains("github.ref == 'refs/heads/main'"));
+          expect(contents, contains('github.run_number == 1'));
+          expect(contents, contains('github.run_attempt == 1'));
+          expect(contents, contains('openssl cms -encrypt'));
         }
         // The private dispatch workflows split their Android command across
         // shell continuations, unlike the two ordinary build workflows.
@@ -1005,6 +1010,214 @@ void main() {
     await saving;
     expect(await flushing, isFalse);
     expect(await saver.flush(), isFalse);
+  });
+
+  testWidgets('envia ao voltar só a posição confirmada e salva', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final bytes = _bytes(['<p>G😺ato é.</p>']);
+    final parsed = LocalEpub.parse(bytes);
+    final codec = EpubAnchorCodec(parsed);
+    const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/55');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    Map<String, Object?>? capture;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'send') {
+        final sent = (jsonDecode(call.arguments as String) as Map)
+            .cast<String, Object?>();
+        if (sent['type'] == 'capture') capture = sent;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const Scaffold(body: Text('Ficha'));
+          },
+        ),
+      ),
+    );
+    final changes = ValueNotifier(0);
+    addTearDown(changes.dispose);
+    const initial = (chapter: 0, paragraph: 0, offset: 0);
+    const remoteAnchor = (chapter: 0, paragraph: 0, offset: 1);
+    const navigated = (chapter: 0, paragraph: 0, offset: 4);
+    String pointer(EpubAnchor anchor) =>
+        encodeKoSyncAnchor((bytes, parsed.spine, anchor))!;
+    KoSyncPreview remote = (
+      status: KoSyncPreviewStatus.found,
+      pointer: pointer(remoteAnchor),
+      fraction: .1,
+      updatedAt: DateTime.utc(2026, 1, 1),
+    );
+    var reads = 0, writes = 0, sends = 0;
+    String? location;
+    String? revision = 'rev0';
+    final prefs = await SharedPreferences.getInstance();
+    final memory = EpubViewportMemory(prefs, 'sync-fixture');
+    final access = KoSyncViewportAccess(
+      token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      document: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      current: () async => true,
+      active: () => true,
+      fetch: () async {
+        reads++;
+        return remote;
+      },
+      resolve: (value) async =>
+          resolveKoSyncAnchor((bytes, parsed.spine, value)),
+      encode: (anchor) async =>
+          encodeKoSyncAnchor((bytes, parsed.spine, anchor)),
+      sendOnClose: (value, fraction, current, active) async {
+        expect(await current(), isTrue);
+        expect(active(), isTrue);
+        expect(memory.matchingPlace(location, revision, codec), navigated);
+        expect(value, pointer(navigated));
+        sends++;
+        remote = (
+          status: KoSyncPreviewStatus.found,
+          pointer: value,
+          fraction: fraction,
+          updatedAt: DateTime.utc(2026, 1, 2),
+        );
+        return KoSyncPushStatus.sent;
+      },
+    );
+    bool? shown;
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(done(), isTrue);
+    }
+
+    Future<void> open() async {
+      shown = null;
+      final bridge = EpubViewportLegacyBridge(
+        book: parsed,
+        location: location,
+        revision: revision,
+        initial: initial,
+        locationFor: (_) => 'epub-v1:0',
+        markerCurrent: (expected, stamp) async =>
+            expected == location && stamp == revision,
+        write: (next, expected, stamp) async {
+          if (expected != location || stamp != revision) return null;
+          writes++;
+          location = next;
+          revision = 'rev$writes';
+          return revision;
+        },
+      );
+      await tester.runAsync(() async {
+        unawaited(
+          openEpubViewport(
+            context,
+            title: 'Livro',
+            bytes: bytes,
+            scope: 'sync-fixture',
+            current: () async => true,
+            changes: changes,
+            bridge: bridge,
+            koSync: access,
+            viewForTesting: (done) => _View(() => done(55)),
+          ).then((value) => shown = value),
+        );
+      });
+      await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reply(Map<String, Object?> message) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          MethodCall('message', jsonEncode(message)),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> place(
+      int offset, {
+      int seq = 0,
+      bool navigation = false,
+      bool confirmed = true,
+    }) => reply({
+      'type': 'place',
+      'seq': seq,
+      'chapter': 0,
+      'block': 0,
+      'offset': offset,
+      'mode': 'pages',
+      'page': 0,
+      'pages': 1,
+      'navigation': navigation,
+      'confirmed': confirmed,
+    });
+    Future<void> close({int? capturedOffset}) async {
+      capture = null;
+      await Navigator.of(tester.element(find.byType(EpubViewportPage)))
+          .maybePop();
+      if (capturedOffset != null) {
+        await until(() => capture != null);
+        await reply({
+          'type': 'captured',
+          'id': capture!['id'],
+          'seq': capture!['seq'],
+          'at': {'chapter': 0, 'block': 0, 'offset': capturedOffset},
+        });
+      }
+      await tester.pumpAndSettle();
+      await until(() => shown != null);
+    }
+
+    await open();
+    expect(
+      tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
+      remoteAnchor,
+    );
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    await place(1, confirmed: false);
+    await place(0, seq: 1, navigation: true);
+    await close();
+    expect(writes, 0);
+    expect(reads, 1);
+    await open();
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    await place(1);
+    await until(
+      () => memory.matchingPlace(location, revision, codec) == remoteAnchor,
+    );
+    await place(5, navigation: true);
+    await until(
+      () => memory.matchingPlace(location, revision, codec) == navigated,
+    );
+    await close(capturedOffset: 5);
+    expect(reads, 4);
+    expect(writes, 2);
+    expect(sends, 1);
+    await open();
+    expect(
+      tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
+      navigated,
+    );
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    await place(5);
+    await close();
+    expect(reads, 5);
+    expect(writes, 2);
+    expect(sends, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('anexo trocado não abre; falha do motor devolve a decisão', (

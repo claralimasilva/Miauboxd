@@ -1342,6 +1342,9 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void dispose() {
+    _comicDetailsAvailable = false;
+    _comicDetailsRevision.value++;
+    _comicDetailsRevision.dispose();
     MiauCloud.localAccountRevision.removeListener(_clearMiauyomiDiary);
     _miauyomiDiaryEpoch++;
     _miauyomiDiary.clear();
@@ -1550,6 +1553,115 @@ class _LibraryScreenState extends State<LibraryScreen>
   ({List<MediaEntry> entries, bool announce, int ownerRevision})?
   pendingRewardCheck;
 
+  final _comicDetailsRevision = ValueNotifier<int>(0);
+  bool _comicDetailsAvailable = true;
+
+  Widget? _localComicActions(
+    MediaEntry saved,
+    int ownerRevision,
+    bool Function() detailsOpen,
+    VoidCallback onIdentityAssigned,
+  ) {
+    final store = widget.store;
+    if (store == null || saved.isFanfic || !isDiscoverComic(saved)) {
+      return null;
+    }
+    final owner = widget.prefs.getString(cloudLocalOwnerKey);
+    final ownerScope = owner == null ? 'offline' : 'account:$owner';
+    final edition = localComicEdition(saved);
+    var incarnation = saved.incarnationId;
+    var claiming = false;
+    int? checkedRevision;
+    MediaEntry? stored;
+    ComicAttachmentScope? storedScope;
+
+    bool ownerCurrent() =>
+        mounted &&
+        _comicDetailsAvailable &&
+        detailsOpen() &&
+        MiauCloud.localAccountRevision.value == ownerRevision &&
+        widget.prefs.getString(cloudLocalOwnerKey) == owner;
+
+    MediaEntry? currentEntry() {
+      if (!ownerCurrent()) return null;
+      if (checkedRevision != store.revision) {
+        checkedRevision = store.revision;
+        final actual = store.storedEntry(saved.id);
+        stored =
+            actual != null &&
+                !actual.isFanfic &&
+                isDiscoverComic(actual) &&
+                localComicEdition(actual) == edition
+            ? actual
+            : null;
+        storedScope = stored == null
+            ? null
+            : localComicScope(stored!, ownerScope);
+      }
+      return stored;
+    }
+
+    bool current() {
+      final actual = currentEntry();
+      return actual != null &&
+          (claiming || actual.incarnationId == incarnation);
+    }
+
+    ComicAttachmentScope? scope() {
+      final actual = currentEntry();
+      if (actual == null || actual.incarnationId != incarnation || claiming) {
+        return null;
+      }
+      return storedScope;
+    }
+
+    Future<ComicAttachmentScope?> prepare() async {
+      if (!current() || incarnation != null) return scope();
+      claiming = true;
+      try {
+        final assigned = await store.claimIncarnation(
+          saved.id,
+          expectedRevision: store.revision,
+          current: ownerCurrent,
+        );
+        if (assigned == null || !ownerCurrent()) return null;
+        incarnation = assigned;
+        for (final entry in items.where((entry) => entry.id == saved.id)) {
+          if (localComicEdition(entry) == edition) {
+            entry.preserveIncarnationForEdit(assigned);
+          }
+        }
+        saved.preserveIncarnationForEdit(assigned);
+        onIdentityAssigned();
+      } finally {
+        claiming = false;
+      }
+      return scope();
+    }
+
+    return LocalComicActions(
+      key: ValueKey((saved.id, edition, ownerRevision)),
+      store: LocalComicStore.device,
+      changes: Listenable.merge([
+        MiauCloud.localAccountRevision,
+        store.changes,
+        _comicDetailsRevision,
+      ]),
+      contextCurrent: current,
+      scope: scope,
+      authorize: () async {
+        final cloud = MiauCloud(http.Client());
+        try {
+          await cloud.readSession();
+          return current() && cloud.userId == owner;
+        } finally {
+          cloud.client.close();
+        }
+      },
+      prepare: prepare,
+    );
+  }
+
   bool _openingEntry = false;
   final _nestedArtistWorks = <String>{};
 
@@ -1635,6 +1747,19 @@ class _LibraryScreenState extends State<LibraryScreen>
         prefs: widget.prefs,
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
+        buildLocalComicActions: (shown) {
+          final work = savedEntry;
+          if (work == null ||
+              work.id != shown.id ||
+              localComicEdition(work) != localComicEdition(shown)) {
+            return null;
+          }
+          return _localComicActions(work, ownerAtOpen, () => routeOpen, () {
+            if (identical(savedEntry, work)) {
+              deletionSnapshot = encodeLibrary([work]);
+            }
+          });
+        },
         miauyomiChapters:
             miauyomiHistoryEnabled &&
                 saved != null &&
@@ -1916,6 +2041,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           );
     routeOpen = false;
     if (!mounted) return;
+    _comicDetailsRevision.value++;
     final deletedEntry = savedEntry;
     if (deleteRequested && deletedEntry != null) {
       final current = items

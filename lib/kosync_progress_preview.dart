@@ -37,8 +37,9 @@ class KoSyncProgressPreview {
 
   Future<KoSyncPreview> fetch(
     KoSyncCredentials credentials,
-    String document,
-  ) async {
+    String document, {
+    bool fresh = false,
+  }) async {
     final server = normalizeKoSyncServer(credentials.server.toString());
     final hex = RegExp(r'^[a-f0-9]{32}$');
     if (server == null ||
@@ -91,6 +92,7 @@ class KoSyncProgressPreview {
           http.Request('GET', server.resolve('syncs/progress/$document'))
             ..followRedirects = false
             ..headers.addAll(credentials.headers);
+      if (fresh) request.headers['Cache-Control'] = 'no-cache, no-store';
       const timeout = Duration(seconds: 10);
       final response = await client.send(request).timeout(timeout);
       if (response.statusCode != 200) {

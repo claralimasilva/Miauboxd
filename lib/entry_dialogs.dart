@@ -156,6 +156,7 @@ class EntryDialog extends StatefulWidget {
     this.onNewFanficAttachment,
     this.isCatalogDuplicate,
     this.nominationEdition,
+    this.buildLocalComicActions,
     this.miauyomiChapters,
     this.onNominate,
   });
@@ -164,6 +165,7 @@ class EntryDialog extends StatefulWidget {
 
   final MediaKind kind;
   final MediaEntry? entry;
+  final Widget? Function(MediaEntry)? buildLocalComicActions;
   final Widget? miauyomiChapters;
   final SharedPreferences? prefs;
   final String? heroTag;
@@ -1402,6 +1404,9 @@ class _EntryDialogState extends State<EntryDialog> {
         : const MiauyomiMonitorSummary(
             issue: MiauyomiMonitorIssue.identityUnavailable,
           );
+    final localComicActions = isSaved && currentEntry != null && !bookFanfic
+        ? widget.buildLocalComicActions?.call(currentEntry!)
+        : null;
     final cover = <Widget>[
       if (currentEntry != null) ...[
         if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) ==
@@ -1541,6 +1546,11 @@ class _EntryDialogState extends State<EntryDialog> {
                     children: [primary, _miauyomiButton(miauyomiHandoff)],
                   ),
                 ?monitor,
+                if (localComicActions != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Center(child: localComicActions),
+                  ),
               ],
             ),
           )

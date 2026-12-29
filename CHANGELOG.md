@@ -3,12 +3,17 @@
 - O **Início** separa Quadrinhos dos livros e mostra também os quadrinhos recém-adicionados em Quero ler.
 - Quando a sincronização automática da Conta Miau está ativa, uma obra salva pode ser enviada sem fechar a ficha. Se houver mudanças recebidas de outro dispositivo, elas aguardam o fechamento da ficha.
 - Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra e exibe a gaveta **Capítulos** com lidos, pendentes e progresso, preservando o histórico e sem alterar o progresso manual.
+- Na ficha de **Quadrinhos**, importe um ZIP ou CBZ por capítulo e reabra a leitura no mesmo dispositivo. O leitor salva a posição e oferece leitura por página ou rolagem vertical, com zoom.
+- O novo leitor EPUB Android permite ativar o envio da posição ao fechar pelo KOSync. Se o servidor já mostrar outra posição, o app mantém a leitura salva no aparelho.
+- No novo leitor EPUB Android, a retomada opcional pelo KOSync abre a posição exata quando confirmada e conserva a posição do aparelho em caso de divergência.
 - A aba **Meu perfil** agora também reúne copiar e compartilhar junto ao nome de usuário e o menu com atualizar e excluir perfil online (com confirmação em vermelho), mantendo editar e privacidade como antes.
 - O catálogo e a revisão de capas separam autor, edição e origem. Ignorar ficou ao lado das demais opções de capa, com espaço para texto ampliado.
 - O perfil reúne copiar e compartilhar junto ao nome de usuário. Ao aceitar uma solicitação, você pode seguir de volta direto nas notificações.
 - A limpeza de cache mostra o andamento e permite tentar de novo se falhar. O leitor EPUB destaca a página atual nos controles.
 
 - No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.
+
+- O formato interno de marcadores EPUB passa a aceitar capítulo, parágrafo e posição exata no texto. Marcadores anteriores por página continuam legíveis.
 
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
 
