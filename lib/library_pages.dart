@@ -1592,6 +1592,16 @@ extension _LibraryPages on _LibraryScreenState {
                         category == MediaKind.film && !favorites,
                   )
                 : source;
+            // The Home category header counts only its regular rows. A
+            // fanfic-only group keeps the existing collapse/order controls
+            // under its real heading instead of creating an empty category.
+            final fanficOnlyHeading = tab == 0 && regularSource.isEmpty;
+            final homeHeadingTitle = fanficOnlyHeading
+                ? 'Fanfics'
+                : sectionTitle;
+            final homeHeadingCount = fanficOnlyHeading
+                ? fanficSource.length
+                : regularSource.length;
             builders.add(
               () => tab != 0
                   ? sectionHeading(sectionTitle, group.length)
@@ -1602,8 +1612,8 @@ extension _LibraryPages on _LibraryScreenState {
                           Expanded(
                             child: HomeSectionCollapseButton(
                               key: ValueKey('home-collapse-$sectionId'),
-                              title: sectionTitle,
-                              count: group.length,
+                              title: homeHeadingTitle,
+                              count: homeHeadingCount,
                               collapsed: collapsed,
                               onToggle: () async {
                                 final saved = comics
@@ -1676,7 +1686,9 @@ extension _LibraryPages on _LibraryScreenState {
               final fanficKey = key == '$tab:works:comics'
                   ? '$tab:works:comics-fanfic'
                   : '$tab:works:fanfic';
-              builders.add(() => sectionHeading('Fanfics', fanfics.length));
+              if (!fanficOnlyHeading) {
+                builders.add(() => sectionHeading('Fanfics', fanfics.length));
+              }
               final shown = categoryPreviewLimit(
                 fanficKey,
                 fanfics.length,

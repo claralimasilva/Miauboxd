@@ -222,6 +222,163 @@ void main() {
     expect(tester.widget<HomeSectionCollapseButton>(books).collapsed, isFalse);
   });
 
+  MediaEntry homeReading(
+    String id,
+    String title, {
+    bool fanfic = false,
+    bool comic = false,
+    MediaStatus status = MediaStatus.active,
+  }) => MediaEntry(
+    id: id,
+    title: title,
+    kind: MediaKind.book,
+    status: status,
+    bookFanfic: fanfic,
+    platforms: comic ? const ['Mangá'] : const [],
+  );
+
+  testWidgets('Home counts the four regular book rows separately from fanfic', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = await setupPrefs(
+      [
+        homeReading('book:z', 'Zeta'),
+        homeReading('book:a', 'Alfa'),
+        homeReading('book:c', 'Charlie'),
+        homeReading('book:b', 'Beta'),
+        homeReading('fanfic:a', 'Fanfic', fanfic: true),
+        homeReading(
+          'book:hidden',
+          'Livro concluído',
+          status: MediaStatus.completed,
+        ),
+      ],
+      extra: {homeOrderKey(MediaKind.book): HomeOrder.title.name},
+    );
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    final books = find.byKey(const ValueKey('home-collapse-book'));
+    Finder row(String id) => find.byKey(ValueKey('library-row-$id'));
+    expect(find.text('Início (5)'), findsOneWidget);
+    expect(find.text('Livros (4)'), findsOneWidget);
+    expect(find.text('Livros (5)'), findsNothing);
+    expect(find.text('Fanfics (1)'), findsOneWidget);
+    expect(tester.widget<HomeSectionCollapseButton>(books).count, 4);
+    final rows = ['book:a', 'book:b', 'book:c', 'book:z', 'fanfic:a'];
+    for (final id in rows) {
+      expect(row(id), findsOneWidget);
+    }
+    for (var i = 1; i < rows.length; i++) {
+      expect(
+        tester.getTopLeft(row(rows[i - 1])).dy,
+        lessThan(tester.getTopLeft(row(rows[i])).dy),
+      );
+    }
+    expect(row('book:hidden'), findsNothing);
+    await tester.tap(books);
+    await tester.pumpAndSettle();
+    expect(find.text('Livros (4)'), findsOneWidget);
+    expect(find.text('Fanfics (1)'), findsNothing);
+    expect(row('fanfic:a'), findsNothing);
+    await tester.tap(books);
+    await tester.pumpAndSettle();
+    expect(row('fanfic:a'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home fanfic-only library has one true heading and can collapse', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = await setupPrefs([
+      homeReading('fanfic:a', 'Fanfic', fanfic: true),
+    ]);
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    final heading = find.byKey(const ValueKey('home-collapse-book'));
+    final row = find.byKey(const ValueKey('library-row-fanfic:a'));
+    expect(find.text('Início (1)'), findsOneWidget);
+    expect(find.text('Fanfics (1)'), findsOneWidget);
+    expect(find.text('Livros (1)'), findsNothing);
+    expect(find.text('Livros (0)'), findsNothing);
+    expect(tester.widget<HomeSectionCollapseButton>(heading).title, 'Fanfics');
+    expect(row, findsOneWidget);
+    await tester.tap(heading);
+    await tester.pumpAndSettle();
+    expect(find.text('Fanfics (1)'), findsOneWidget);
+    expect(row, findsNothing);
+    expect(readHomeCollapsedCategories(prefs), contains(MediaKind.book));
+    await tester.tap(heading);
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home comic counts exclude comic fanfic and preserve own collapse', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = await setupPrefs([
+      homeReading('book:a', 'Livro'),
+      homeReading('comic:a', 'Quadrinho A', comic: true),
+      homeReading('comic:b', 'Quadrinho B', comic: true),
+      homeReading('fanfic:c', 'Fanfic de quadrinho', comic: true, fanfic: true),
+    ]);
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    final books = find.byKey(const ValueKey('home-collapse-book'));
+    final comics = find.byKey(const ValueKey('home-collapse-comics'));
+    final comicFanfic = find.byKey(const ValueKey('library-row-fanfic:c'));
+    expect(find.text('Início (4)'), findsOneWidget);
+    expect(find.text('Livros (1)'), findsOneWidget);
+    expect(find.text('Quadrinhos (2)'), findsOneWidget);
+    expect(find.text('Quadrinhos (3)'), findsNothing);
+    expect(find.text('Fanfics (1)'), findsOneWidget);
+    expect(comicFanfic, findsOneWidget);
+    await tester.tap(comics);
+    await tester.pumpAndSettle();
+    expect(comicFanfic, findsNothing);
+    expect(find.text('Fanfics (1)'), findsNothing);
+    expect(tester.widget<HomeSectionCollapseButton>(books).collapsed, isFalse);
+    expect(prefs.getBool(homeComicsCollapsedKey), isTrue);
+    await tester.tap(comics);
+    await tester.pumpAndSettle();
+    expect(comicFanfic, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home category visibility still hides book, comic and fanfic rows', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = await setupPrefs([
+      homeReading('book:a', 'Livro'),
+      homeReading('comic:a', 'Quadrinho', comic: true),
+      homeReading('fanfic:a', 'Fanfic', fanfic: true),
+    ]);
+    expect(
+      await saveHomeCategoryLayout(
+        prefs,
+        HomeCategoryLayout(hidden: [MediaKind.book]),
+      ),
+      isTrue,
+    );
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-collapse-book')), findsNothing);
+    expect(find.byKey(const ValueKey('home-collapse-comics')), findsNothing);
+    expect(find.text('Fanfics (1)'), findsNothing);
+    expect(find.byKey(const ValueKey('library-row-book:a')), findsNothing);
+    expect(find.byKey(const ValueKey('library-row-comic:a')), findsNothing);
+    expect(find.byKey(const ValueKey('library-row-fanfic:a')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Lista separates Quadrinhos and subtypes from textual Livros and preserves ambiguous works and ordering',
     (tester) async {
