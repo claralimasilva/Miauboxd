@@ -481,13 +481,35 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     );
   }
 
-  String _positionLabel(EpubViewportPlace? place) {
-    if (place == null) return '';
-    return [
-      widget.book.chapterLabel(place.anchor.chapter),
-      if (place.page case final page?) 'página ${page + 1} de ${place.pages}',
-      '${(place.fraction * 100).floor()}%',
-    ].join(' · ');
+  Widget _positionLabel(BuildContext context, EpubViewportPlace? place) {
+    if (place == null) return const SizedBox.shrink();
+    final percent = '${(place.fraction * 100).floor()}%';
+    final page = place.page;
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.book.chapterLabel(place.anchor.chapter),
+          style: theme.bodySmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Text(
+              page == null ? percent : 'página ${page + 1} de ${place.pages}',
+              style: theme.titleSmall,
+              textAlign: TextAlign.center,
+            ),
+            if (page != null) Text(percent, style: theme.bodySmall),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _top(BuildContext context) => Material(
@@ -537,8 +559,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
           Expanded(
             child: ValueListenableBuilder(
               valueListenable: _place,
-              builder: (context, place, _) =>
-                  Text(_positionLabel(place), textAlign: TextAlign.center),
+              builder: (context, place, _) => _positionLabel(context, place),
             ),
           ),
           const SizedBox(width: MiauSpacing.buttonGap),

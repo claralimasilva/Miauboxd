@@ -1579,6 +1579,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
             final yearNote = _isBookMatch && entry.kind == MediaKind.book
                 ? bookYearMatchNote(entry, _appliedYearFilter)
                 : null;
+            final book = entry.kind == MediaKind.book;
+            final edition = [
+              if (book) entry.bookPublisher,
+              entry.releaseYear,
+              if (book &&
+                  entry.bookEditionYear.isNotEmpty &&
+                  entry.bookEditionYear != entry.releaseYear)
+                'Edição ${entry.bookEditionYear}',
+            ].where((value) => value.isNotEmpty).join(' · ');
+            final format = [
+              if (book && entry.total > 0) '${entry.total} páginas',
+              if (book && entry.source == gutenbergSource) entry.bookLanguage,
+            ].where((value) => value.isNotEmpty).join(' · ');
+            final platforms = widget.matchMode || book
+                ? entry.platforms
+                      .take(3)
+                      .where((value) => value.isNotEmpty)
+                      .join(' · ')
+                : '';
+            final theme = Theme.of(context).textTheme;
             return Card(
               child: ListTile(
                 leading: MediaPoster(url: entry.poster, kind: entry.kind),
@@ -1586,29 +1606,30 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   entry.title,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                subtitle: Text(
-                  [
-                    if (entry.kind == MediaKind.book) ...[
-                      entry.bookAuthor,
-                      entry.bookPublisher,
-                      if (entry.source == gutenbergSource) entry.bookLanguage,
-                      if (entry.total > 0) '${entry.total} páginas',
-                    ],
-                    entry.releaseYear,
-                    if (entry.kind == MediaKind.book &&
-                        entry.bookEditionYear.isNotEmpty &&
-                        entry.bookEditionYear != entry.releaseYear)
-                      'Edição ${entry.bookEditionYear}',
-                    ?yearNote,
-                    entry.source,
-                    if (widget.matchMode || entry.kind == MediaKind.book)
-                      ...entry.platforms.take(3),
-                    entry.externalRating,
-                    if (mismatch != null)
-                      mismatch
-                    else if (saved)
-                      'Já está na biblioteca',
-                  ].where((value) => value.isNotEmpty).join(' · '),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (book && entry.bookAuthor.isNotEmpty)
+                      Text(entry.bookAuthor, style: theme.bodyMedium),
+                    for (final line in [edition, format, platforms])
+                      if (line.isNotEmpty) Text(line, style: theme.bodySmall),
+                    if (entry.source.isNotEmpty ||
+                        entry.externalRating.isNotEmpty)
+                      Text(
+                        [
+                          entry.source,
+                          entry.externalRating,
+                        ].where((value) => value.isNotEmpty).join(' · '),
+                        style: theme.bodySmall,
+                      ),
+                    if (yearNote != null && yearNote.isNotEmpty) Text(yearNote),
+                    if (mismatch != null || saved)
+                      Text(
+                        mismatch ?? 'Já está na biblioteca',
+                        style: theme.labelLarge,
+                      ),
+                  ],
                 ),
                 trailing: Icon(
                   mismatch != null
