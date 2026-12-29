@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'cache_rules.dart' show isValidImdbId;
 import 'catalog.dart';
+import 'book_catalog.dart';
 import 'igdb.dart';
 import 'library.dart';
 import 'shared_catalog.dart';
@@ -218,10 +219,19 @@ class ExternalReviews {
 
   Future<ExternalReviewData> read(MediaEntry work, {int episode = 0}) async {
     // A whole-work score is never a score for a particular episode.
-    if (episode != 0 || work.isSoftware || catalogIdentifiers(work).isEmpty) {
+    final book = work.kind == MediaKind.book ? publicBookIdentity(work) : null;
+    if (episode != 0 ||
+        work.isSoftware ||
+        (work.kind == MediaKind.book
+            ? book == null
+            : catalogIdentifiers(work).isEmpty)) {
       return const ExternalReviewData([], [], false);
     }
-    final ids = catalogIdentifiers(work).toList()..sort();
+    final ids = <String>{
+      ...catalogIdentifiers(work),
+      if (book?.openWork != null) 'openlibrary:${book!.openWork}',
+      if (book?.googleVolume != null) 'google:${book!.googleVolume}',
+    }.toList()..sort();
     final platforms = work.platforms.toList()..sort();
     final key =
         '${work.kind.index}:${ids.join(',')}:${work.kind == MediaKind.game ? "${work.title}:${work.releaseYear}:${platforms.join(',')}" : ""}';
@@ -527,6 +537,109 @@ class ExternalReviews {
             await SharedPreferences.getInstance(),
           ).reviewScores(igdb);
           if (row != null) ratings.addAll(igdbReviewRatings(row));
+        });
+      }
+    } else if (work.kind == MediaKind.book) {
+      final identity = publicBookIdentity(work);
+      if (identity == null) return const ExternalReviewData([], [], false);
+      final books = BookCatalog(client);
+      Future<Map<String, dynamic>> publicBookData(Uri uri) async {
+        final data = await books.publicRatingData(uri);
+        if (data == null) throw const CatalogException('Fonte indisponível.');
+        return data;
+      }
+
+      final openWork = identity.openWork;
+      if (openWork != null) {
+        final url = 'https://openlibrary.org$openWork';
+        links.add(ExternalReviewLink('Open Library', 'Ver obra na fonte', url));
+        await attempt(() async {
+          final row = await publicBookData(
+            Uri.https('openlibrary.org', '$openWork/ratings.json'),
+          );
+          final summary = row['summary'];
+          if (summary is Map &&
+              summary['count'] is int &&
+              (summary['count'] as int) > 0 &&
+              summary['average'] is num &&
+              (summary['average'] as num) >= 1) {
+            add(
+              'Open Library · leitores da obra',
+              summary['average'],
+              5,
+              count: summary['count'] as int,
+              url: url,
+            );
+          }
+        });
+      }
+      final google = identity.googleVolume;
+      final isbn = identity.isbn;
+      if (google != null || isbn != null) {
+        await attempt(() async {
+          Set<String> rowIsbns(Map info) => {
+            for (final id
+                in (info['industryIdentifiers'] is List
+                    ? info['industryIdentifiers'] as List
+                    : const []))
+              if (id is Map &&
+                  (id['type'] == 'ISBN_13' || id['type'] == 'ISBN_10') &&
+                  id['identifier'] is String)
+                BookCatalog.normalizedIsbn(id['identifier'] as String),
+          }..remove('');
+          bool matches(Map row) {
+            final volume = row['id'];
+            final info = row['volumeInfo'];
+            return volume is String &&
+                RegExp(r'^[A-Za-z0-9_-]{1,40}$').hasMatch(volume) &&
+                (google == null || volume == google) &&
+                info is Map &&
+                (isbn == null || rowIsbns(info).contains(isbn));
+          }
+
+          final raw = await publicBookData(
+            google != null
+                ? Uri.https('www.googleapis.com', '/books/v1/volumes/$google')
+                : Uri.https('www.googleapis.com', '/books/v1/volumes', {
+                    'q': 'isbn:$isbn',
+                    'maxResults': '8',
+                  }),
+          );
+          final rows = google != null
+              ? [raw]
+              : raw['items'] is List
+              ? raw['items'] as List
+              : const [];
+          final candidates = <String, Map>{
+            for (final row in rows)
+              if (row is Map && matches(row)) row['id'] as String: row,
+          };
+          // No arbitrary volume selection or combining edition averages.
+          if (candidates.length != 1 ||
+              (google == null &&
+                  (raw['totalItems'] is! int ||
+                      (raw['totalItems'] as int) > rows.length))) {
+            return;
+          }
+          final volume = candidates.keys.single;
+          final info = candidates.values.single['volumeInfo'] as Map;
+          final url = Uri.https('books.google.com', '/books', {
+            'id': volume,
+          }).toString();
+          links.add(
+            ExternalReviewLink('Google Books', 'Ver edição na fonte', url),
+          );
+          final count = info['ratingsCount'];
+          final value = info['averageRating'];
+          if (count is int && count > 0 && value is num && value >= 1) {
+            add(
+              'Google Books · leitores da edição',
+              value,
+              5,
+              count: count,
+              url: url,
+            );
+          }
         });
       }
     } else if (work.kind == MediaKind.anime) {

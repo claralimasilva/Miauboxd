@@ -6,6 +6,7 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, ValueListenable;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import 'loading_skeleton.dart';
 
@@ -1578,6 +1579,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
             final yearNote = _isBookMatch && entry.kind == MediaKind.book
                 ? bookYearMatchNote(entry, _appliedYearFilter)
                 : null;
+            final book = entry.kind == MediaKind.book;
+            final edition = [
+              if (book) entry.bookPublisher,
+              entry.releaseYear,
+              if (book &&
+                  entry.bookEditionYear.isNotEmpty &&
+                  entry.bookEditionYear != entry.releaseYear)
+                'Edição ${entry.bookEditionYear}',
+            ].where((value) => value.isNotEmpty).join(' · ');
+            final format = [
+              if (book && entry.total > 0) '${entry.total} páginas',
+              if (book && entry.source == gutenbergSource) entry.bookLanguage,
+            ].where((value) => value.isNotEmpty).join(' · ');
+            final platforms = widget.matchMode || book
+                ? entry.platforms
+                      .take(3)
+                      .where((value) => value.isNotEmpty)
+                      .join(' · ')
+                : '';
+            final theme = Theme.of(context).textTheme;
             return Card(
               child: ListTile(
                 leading: MediaPoster(url: entry.poster, kind: entry.kind),
@@ -1585,29 +1606,30 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   entry.title,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                subtitle: Text(
-                  [
-                    if (entry.kind == MediaKind.book) ...[
-                      entry.bookAuthor,
-                      entry.bookPublisher,
-                      if (entry.source == gutenbergSource) entry.bookLanguage,
-                      if (entry.total > 0) '${entry.total} páginas',
-                    ],
-                    entry.releaseYear,
-                    if (entry.kind == MediaKind.book &&
-                        entry.bookEditionYear.isNotEmpty &&
-                        entry.bookEditionYear != entry.releaseYear)
-                      'Edição ${entry.bookEditionYear}',
-                    ?yearNote,
-                    entry.source,
-                    if (widget.matchMode || entry.kind == MediaKind.book)
-                      ...entry.platforms.take(3),
-                    entry.externalRating,
-                    if (mismatch != null)
-                      mismatch
-                    else if (saved)
-                      'Já está na biblioteca',
-                  ].where((value) => value.isNotEmpty).join(' · '),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (book && entry.bookAuthor.isNotEmpty)
+                      Text(entry.bookAuthor, style: theme.bodyMedium),
+                    for (final line in [edition, format, platforms])
+                      if (line.isNotEmpty) Text(line, style: theme.bodySmall),
+                    if (entry.source.isNotEmpty ||
+                        entry.externalRating.isNotEmpty)
+                      Text(
+                        [
+                          entry.source,
+                          entry.externalRating,
+                        ].where((value) => value.isNotEmpty).join(' · '),
+                        style: theme.bodySmall,
+                      ),
+                    if (yearNote != null && yearNote.isNotEmpty) Text(yearNote),
+                    if (mismatch != null || saved)
+                      Text(
+                        mismatch ?? 'Já está na biblioteca',
+                        style: theme.labelLarge,
+                      ),
+                  ],
                 ),
                 trailing: Icon(
                   mismatch != null
@@ -1784,6 +1806,15 @@ class DiscoverPosterCard extends StatelessWidget {
   );
 }
 
+/// Vertical browsing requires both filters to select a specific value.
+/// Keep text search and the dedicated comics browser separate.
+bool discoverUsesHorizontalShelves({
+  required MediaKind? category,
+  required String mode,
+  bool searching = false,
+  bool dedicatedComics = false,
+}) => !dedicatedComics && (category == null || (!searching && mode == 'all'));
+
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({
     super.key,
@@ -1833,13 +1864,22 @@ class _DiscoverPageState extends State<DiscoverPage>
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
   final comicBrowseHasNext = <String, bool>{};
-  final _visibleShelfIds = <String, Set<String>>{};
   final _beforeAppendIds = <String, Set<String>>{};
   final _presentedShelves = <String>{};
+  final _noNewVisible = <String>{};
+  final _endedSections = <String>{};
+  final _recommendationOrder = <String, List<String>>{};
+  GlobalKey _newVerticalCard = GlobalKey();
   int _shelfAppendToken = 0;
+  bool _appendPresentationReady = false;
   final cache = <String, List<MediaEntry>>{};
   final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
+  final _failedSections =
+      <
+        String,
+        ({MediaKind kind, String chart, int page, bool append, bool revalidate})
+      >{};
   MediaKind? category;
   bool _showComics = false;
   DiscoverComicSubtype? _comicSubtype;
@@ -1909,7 +1949,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       : _showComics
       ? comicsSearchCategory
       : (category == null ? 0 : workSearchCategory(category!));
-  String mode = 'popular';
+  String mode = 'all';
   bool hideSpecials = false;
   bool advancedFilters = false;
   bool adaptiveRecommendations = true;
@@ -1947,9 +1987,12 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.didUpdateWidget(oldWidget);
     if (widget.settingsRevision != oldWidget.settingsRevision) {
       discoverModelMemo.clear();
+      _recommendationOrder.clear();
       unawaited(readPreferences());
     }
     if (widget.active && !oldWidget.active) {
+      _cancelAppendPresentation();
+      _recommendationOrder.clear();
       readPreferences();
       if (cache.isEmpty && !busy) {
         load(revalidate: widget.consumeReload?.call() ?? false);
@@ -1972,6 +2015,13 @@ class _DiscoverPageState extends State<DiscoverPage>
       _discoverScrollController.jumpTo(0);
     }
   }
+
+  bool get _horizontalShelves => discoverUsesHorizontalShelves(
+    category: category,
+    mode: mode,
+    searching: submitted.isNotEmpty,
+    dedicatedComics: _showComics,
+  );
 
   bool get _isGutenbergBrowseMode =>
       !_showComics && category == MediaKind.book && onlySubscriptions;
@@ -2057,7 +2107,10 @@ class _DiscoverPageState extends State<DiscoverPage>
         offerGeneration++;
         checkingOffers = false;
       }
-      if (intentStore?.scope != store?.scope) discoverModelMemo.clear();
+      if (intentStore?.scope != store?.scope) {
+        discoverModelMemo.clear();
+        _recommendationOrder.clear();
+      }
       intentStore = store;
       favoriteArtistIds = favorites;
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
@@ -2126,7 +2179,10 @@ class _DiscoverPageState extends State<DiscoverPage>
     });
   }
 
-  Future<void> filterOffers() async {
+  Future<void> filterOffers({
+    bool preserveConfirmed = false,
+    String? onlySection,
+  }) async {
     if (checkingOffers) return;
     final request = ++offerGeneration;
     await GutenbergLocalCatalog.restore();
@@ -2150,7 +2206,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     setState(() {
       onlySubscriptions = true;
       checkingOffers = true;
-      confirmedOffers.clear();
+      if (!preserveConfirmed) confirmedOffers.clear();
     });
     try {
       // Books need only the local index; never ask streaming APIs for them.
@@ -2159,16 +2215,26 @@ class _DiscoverPageState extends State<DiscoverPage>
       final tmdb = await storage.read(key: 'tmdb') ?? '';
       if (!mounted || request != offerGeneration) return;
       final country = prefs.getString('availability_country') ?? 'BR';
+      final kinds = category == null ? MediaKind.values : [category!];
+      final activeKeys = onlySection == null
+          ? {
+              for (final kind in kinds)
+                for (final chart in _charts(kind, category, submitted))
+                  _chartKey(kind, chart, category, submitted),
+            }
+          : {onlySection};
       final allCandidates = uniqueCatalogWorks(
         cache.entries
-            .where((row) => row.key.endsWith(':$submitted'))
+            .where((row) => activeKeys.contains(row.key))
             .expand((row) => row.value)
             .where(
               (entry) =>
                   entry.kind != MediaKind.game &&
                   entry.kind != MediaKind.book &&
                   (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
-                  (category == null || entry.kind == category),
+                  (category == null || entry.kind == category) &&
+                  (!preserveConfirmed ||
+                      !confirmedOffers.containsKey(entry.id)),
             )
             .toList(),
       );
@@ -2279,8 +2345,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.dispose();
   }
 
-  // Keep the general tab's existing mode and cache keys. Individual tabs
-  // expose the separate charts rather than mixing premiere and popularity.
+  // Keep each mode on its own chart/cache. Series releases have two
+  // distinct date-scoped shelves; Para você reuses only the popular source.
   List<String> _charts(MediaKind kind, MediaKind? selected, String search) {
     if (_showComics) {
       // The unsearched comics shelf has its own provider and never needs the
@@ -2288,19 +2354,25 @@ class _DiscoverPageState extends State<DiscoverPage>
       return [if (search.isNotEmpty) 'popular', 'comics'];
     }
     if (search.isNotEmpty) return ['popular'];
-    if (selected != null) {
+    if (mode == 'all') {
       return [
         'popular',
         'trending',
         'recent',
-        if (kind == MediaKind.series) 'seasons',
-        if (mode == 'recommended') 'recommended',
+        if (selected == MediaKind.series) 'seasons',
+        if (selected == null && kind == MediaKind.book) 'comics',
+        'recommended',
       ];
     }
+    final chart = switch (mode) {
+      'trending' => 'trending',
+      'recent' => 'recent',
+      _ => 'popular', // Para você ranks this same source locally.
+    };
     return [
-      if (mode == 'trending') 'trending' else 'popular',
-      if (mode == 'recent') 'recent',
-      if (kind == MediaKind.book && mode != 'trending' && mode != 'recent')
+      chart,
+      if (selected == MediaKind.series && chart == 'recent') 'seasons',
+      if (selected == null && kind == MediaKind.book && chart == 'popular')
         'comics',
     ];
   }
@@ -2343,20 +2415,65 @@ class _DiscoverPageState extends State<DiscoverPage>
     await load(refresh: true);
   }
 
+  void _cancelAppendPresentation() {
+    _beforeAppendIds.clear();
+    _presentedShelves.clear();
+    _noNewVisible.clear();
+    _appendPresentationReady = false;
+    _newVerticalCard = GlobalKey();
+    _shelfAppendToken++;
+  }
+
+  void _appendSection(
+    MediaKind kind,
+    String chart,
+    String shelfId,
+    List<MediaEntry> entries,
+  ) {
+    if (busy || checkingOffers) return;
+    _cancelAppendPresentation();
+    _beforeAppendIds[shelfId] = entries.map((entry) => entry.id).toSet();
+    unawaited(load(appendSection: (kind, chart)));
+  }
+
+  void _retrySection(
+    String errorKey,
+    String shelfId,
+    List<MediaEntry> entries,
+  ) {
+    if (busy || checkingOffers) return;
+    final failed = _failedSections[errorKey];
+    if (failed == null ||
+        _chartKey(failed.kind, failed.chart, category, submitted) != errorKey) {
+      return;
+    }
+    _cancelAppendPresentation();
+    if (failed.append) {
+      _beforeAppendIds[shelfId] = entries.map((entry) => entry.id).toSet();
+    }
+    unawaited(load(retryErrorKey: errorKey));
+  }
+
   Future<void> load({
     bool refresh = false,
-    bool append = false,
+    (MediaKind, String)? appendSection,
+    String? retryErrorKey,
     bool revalidate = false,
   }) async {
+    final failed = _failedSections[retryErrorKey];
+    if (retryErrorKey != null && failed == null) return;
+    final requestedSection = failed == null
+        ? appendSection
+        : (failed.kind, failed.chart);
+    final append = failed?.append ?? (appendSection != null);
     if (!append) {
-      _visibleShelfIds.clear();
-      _beforeAppendIds.clear();
-      _presentedShelves.clear();
-      _shelfAppendToken++;
+      _cancelAppendPresentation();
+      _recommendationOrder.clear();
     }
     final request = ++generation;
+    final continueSubscriptionFilter = append && onlySubscriptions;
     offerGeneration++;
-    onlySubscriptions = false;
+    if (!continueSubscriptionFilter) onlySubscriptions = false;
     checkingOffers = false;
     searchClient?.close();
     searchClient = null;
@@ -2371,21 +2488,23 @@ class _DiscoverPageState extends State<DiscoverPage>
     final search = submitted;
     final currentPage = page;
     final types = selected == null ? MediaKind.values : [selected];
+    final sections = requestedSection == null
+        ? [
+            for (final kind in types)
+              for (final chart in _charts(kind, selected, search))
+                if (chart != 'recommended') (kind, chart),
+          ]
+        : [requestedSection];
     setState(() {
       busy = true;
       loading.clear();
 
-      for (final kind in types) {
-        for (final chart in _charts(
-          kind,
-          selected,
-          search,
-        ).where((chart) => chart != 'recommended')) {
-          final key = _chartKey(kind, chart, selected, search);
-          if (refresh || append || !cache.containsKey(key)) {
-            loading.add(key);
-            errors.remove(key);
-          }
+      for (final (kind, chart) in sections) {
+        final key = _chartKey(kind, chart, selected, search);
+        if (refresh || failed != null || append || !cache.containsKey(key)) {
+          loading.add(key);
+          errors.remove(key);
+          _failedSections.remove(key);
         }
       }
     });
@@ -2399,7 +2518,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         client,
         prefs,
         closeInner: false,
-        revalidateFreshCache: revalidate,
+        revalidateFreshCache: failed?.revalidate ?? revalidate,
         isCancelled: () => !mounted || request != generation,
       );
       searchClient = scoped;
@@ -2419,10 +2538,13 @@ class _DiscoverPageState extends State<DiscoverPage>
       /* Keyless providers remain available. */
     }
     final showComics = _showComics;
+    var appendedNewEntries = false;
     Future<void> loadSection(MediaKind kind, String chart) async {
       if (!mounted || request != generation) return;
       final key = _chartKey(kind, chart, selected, search);
-      if (!refresh && !append && cache.containsKey(key)) return;
+      if (!refresh && failed == null && !append && cache.containsKey(key)) {
+        return;
+      }
       if (showComics &&
           append &&
           chart == 'popular' &&
@@ -2431,8 +2553,9 @@ class _DiscoverPageState extends State<DiscoverPage>
         loading.remove(key);
         return;
       }
+      final sectionPage =
+          failed?.page ?? (append ? (cachedPages[key] ?? 0) + 1 : currentPage);
       try {
-        final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
         final dedicatedComicBrowse =
             chart == 'comics' && showComics && search.isEmpty;
         if (chart == 'comics' &&
@@ -2489,26 +2612,49 @@ class _DiscoverPageState extends State<DiscoverPage>
               );
         if (!mounted || request != generation) return;
         setState(() {
-          final combined = [if (append) ...?cache[key], ...entries];
+          final previous = cache[key] ?? const <MediaEntry>[];
+          final combined = [if (append) ...previous, ...entries];
+          final unique = uniqueCatalogWorks(combined);
+          if (append) {
+            final previousIds = previous.map((entry) => entry.id).toSet();
+            appendedNewEntries |= unique.any(
+              (entry) => !previousIds.contains(entry.id),
+            );
+          }
           cache.remove(key);
-          cache[key] = uniqueCatalogWorks(combined);
+          cache[key] = unique;
           cachedPages[key] = sectionPage;
           if (comicPage != null) comicBrowseHasNext[key] = comicPage.hasNext;
           if (comicPage == null && !append) comicBrowseHasNext.remove(key);
+          if (comicPage == null && entries.isEmpty) {
+            _endedSections.add(key);
+          } else if (!append) {
+            _endedSections.remove(key);
+          }
           while (cache.length > maxCachedSections) {
             final oldest = cache.keys.first;
             cache.remove(oldest);
             cachedPages.remove(oldest);
             comicBrowseHasNext.remove(oldest);
+            _endedSections.remove(oldest);
             errors.remove(oldest);
+            _failedSections.remove(oldest);
           }
           errors.remove(key);
+          _failedSections.remove(key);
           loading.remove(key);
         });
       } catch (error) {
         if (!mounted || request != generation) return;
         setState(() {
           loading.remove(key);
+          _failedSections[key] = (
+            kind: kind,
+            chart: chart,
+            page: sectionPage,
+            append: append,
+            revalidate: failed?.revalidate ?? revalidate,
+          );
           errors[key] = error is CatalogException
               ? error.message
               : AppFailure.describe(error, fallback: FailureKind.unavailable);
@@ -2517,18 +2663,14 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
 
     await Future.wait([
-      for (final kind in types)
-        for (final chart in _charts(
-          kind,
-          selected,
-          search,
-        ).where((chart) => chart != 'recommended' && chart != 'comics'))
-          loadSection(kind, chart),
+      for (final (kind, chart) in sections)
+        if (chart != 'comics') loadSection(kind, chart),
     ]);
     // The reading query can already have loaded the manga fallback. Use the
     // same scoped API/cache, including the general Popular shelf; never reload
     // the dedicated catalog just to filter a subtype or revisit the shelf.
-    if (_charts(MediaKind.book, selected, search).contains('comics')) {
+    // The comics provider stays separate from textual book results.
+    if (sections.contains((MediaKind.book, 'comics'))) {
       await loadSection(MediaKind.book, 'comics');
     }
     if (mounted && request == generation) {
@@ -2536,6 +2678,22 @@ class _DiscoverPageState extends State<DiscoverPage>
         busy = false;
         loading.clear();
       });
+      if (continueSubscriptionFilter &&
+          appendedNewEntries &&
+          requestedSection != null) {
+        await filterOffers(
+          preserveConfirmed: true,
+          onlySection: _chartKey(
+            requestedSection.$1,
+            requestedSection.$2,
+            selected,
+            search,
+          ),
+        );
+      }
+      if (append && mounted && request == generation) {
+        setState(() => _appendPresentationReady = true);
+      }
     }
   }
 
@@ -2614,6 +2772,71 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
   }
 
+  // Keep already presented recommendations in place during a library/status
+  // update or append. Removed entries stay removed and new ones follow the
+  // current ranking after the remaining cards. Refresh/re-entry recalculates.
+  List<MediaEntry> _stableRecommendations(
+    String shelfId,
+    List<MediaEntry> ranked,
+  ) {
+    final byId = {for (final entry in ranked) entry.id: entry};
+    final result = <MediaEntry>[
+      for (final id in _recommendationOrder[shelfId] ?? const <String>[])
+        if (byId.remove(id) case final MediaEntry entry) entry,
+      ...byId.values,
+    ];
+    _recommendationOrder[shelfId] = result.map((entry) => entry.id).toList();
+    return result;
+  }
+
+  void _presentVerticalAppend(
+    BuildContext sectionContext,
+    String shelfId,
+    int token,
+  ) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !widget.active ||
+          _community ||
+          token != _shelfAppendToken ||
+          _presentedShelves.contains(shelfId) ||
+          !_discoverScrollController.hasClients) {
+        return;
+      }
+      final target = _newVerticalCard.currentContext?.findRenderObject();
+      if (target == null || !target.attached || !sectionContext.mounted) return;
+      final section = sectionContext.findRenderObject();
+      if (section == null || !section.attached) return;
+      // Resolve the viewport from outside the nested shrink-wrapped grid.
+      // The nearest viewport of the card itself belongs to that grid.
+      final viewport = RenderAbstractViewport.maybeOf(section);
+      if (viewport == null) return;
+      final position = _discoverScrollController.position;
+      if (!position.hasContentDimensions) return;
+      final top = viewport.getOffsetToReveal(target, 0).offset;
+      final bottom = viewport.getOffsetToReveal(target, 1).offset;
+      _presentedShelves.add(shelfId);
+      // Do nothing if the new card already fits in the current viewport.
+      if (top >= position.pixels && bottom <= position.pixels) return;
+      final offset = viewport
+          .getOffsetToReveal(target, 0.15)
+          .offset
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _discoverScrollController.jumpTo(offset);
+      } else {
+        unawaited(
+          _discoverScrollController.animateTo(
+            offset,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    });
+  }
+
   Widget section(MediaKind kind, String chart, {bool comics = false}) {
     final comicKey = _chartKey(kind, 'comics', category, submitted);
     final dedicatedBrowse = comics && submitted.isEmpty && chart == 'popular';
@@ -2621,9 +2844,11 @@ class _DiscoverPageState extends State<DiscoverPage>
         ? comicKey
         : _chartKey(kind, chart, category, submitted);
     final useComicCatalog = comics && _showComics;
-    final problem = dedicatedBrowse
-        ? errors[comicKey]
-        : (useComicCatalog ? errors[comicKey] : null) ?? errors[key];
+    final errorKey =
+        dedicatedBrowse || (useComicCatalog && errors.containsKey(comicKey))
+        ? comicKey
+        : key;
+    final problem = errors[errorKey];
     final sectionLoading =
         loading.contains(key) ||
         (!dedicatedBrowse && useComicCatalog && loading.contains(comicKey));
@@ -2675,29 +2900,57 @@ class _DiscoverPageState extends State<DiscoverPage>
         (onlySubscriptions || (!dedicatedBrowse && filtered.isEmpty))) {
       return const SizedBox.shrink();
     }
-    final entries =
+    final recommending =
         submitted.isEmpty &&
-            (chart == 'recommended' ||
-                (category == null && mode == 'recommended'))
-        ? recommendDiscover(
+        !_showComics &&
+        (mode == 'recommended' || chart == 'recommended');
+    final recommendation = recommending
+        ? recommendDiscoverResult(
             filtered,
             widget.library,
             adaptive: adaptiveRecommendations,
             memo: discoverModelMemo,
             favoriteArtists: favoriteArtistIds,
           )
-        : filtered;
-    final shelfId = '$key:${comics ? 'comics' : 'works'}';
-    if (category == null && !_showComics) {
-      _visibleShelfIds[shelfId] = entries.map((entry) => entry.id).toSet();
-    }
+        : null;
+    final shelfId =
+        '$key:${comics ? 'comics' : 'works'}${chart == 'recommended' ? ':recommended' : ''}';
+    final entries = recommendation == null
+        ? filtered
+        : _stableRecommendations(shelfId, recommendation.entries);
+    final sourceChart = dedicatedBrowse || (comics && _showComics)
+        ? 'comics'
+        : chart == 'recommended'
+        ? 'popular'
+        : chart;
+    final sourceKey = _chartKey(kind, sourceChart, category, submitted);
+    final hasMore =
+        !_endedSections.contains(sourceKey) &&
+        (sourceChart != 'comics' ||
+            (_showComics && submitted.isEmpty
+                ? comicBrowseHasNext[sourceKey] != false
+                : (cachedPages[sourceKey] ?? 0) < 5)) &&
+        (category != MediaKind.book || submitted.isEmpty || _showComics);
     final beforeAppend = _beforeAppendIds[shelfId];
     final firstNew =
         beforeAppend == null ||
+            !_appendPresentationReady ||
+            busy ||
+            checkingOffers ||
             sectionLoading ||
             _presentedShelves.contains(shelfId)
         ? -1
         : entries.indexWhere((entry) => !beforeAppend.contains(entry.id));
+    if (beforeAppend != null &&
+        !_presentedShelves.contains(shelfId) &&
+        _appendPresentationReady &&
+        firstNew < 0 &&
+        !busy &&
+        !checkingOffers &&
+        !sectionLoading) {
+      _presentedShelves.add(shelfId);
+      if (problem == null) _noNewVisible.add(shelfId);
+    }
     final appendToken = _shelfAppendToken;
     final label = submitted.isNotEmpty
         ? 'resultados'
@@ -2709,8 +2962,12 @@ class _DiscoverPageState extends State<DiscoverPage>
               : kind == MediaKind.book
               ? 'publicações recentes'
               : 'lançamentos recentes')
-        : chart == 'recommended' || (category == null && mode == 'recommended')
-        ? 'para você'
+        : recommending
+        ? (recommendation!.personalized
+              ? 'para você'
+              : (chart == 'recommended'
+                    ? 'para você (ordem popular)'
+                    : 'populares (sem personalização)'))
         : chart == 'trending'
         ? (kind == MediaKind.game
               ? 'populares entre lançamentos'
@@ -2718,13 +2975,40 @@ class _DiscoverPageState extends State<DiscoverPage>
               ? 'em alta / em exibição'
               : 'em alta na semana')
         : 'populares';
+    final more = hasMore && sectionCached && problem == null
+        ? TextButton(
+            key: ValueKey('discover-more:$shelfId'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(48, 40),
+            ),
+            onPressed: busy || checkingOffers
+                ? null
+                : () => _appendSection(kind, sourceChart, shelfId, entries),
+            child: Text(
+              sectionLoading ? 'Carregando…' : 'Carregar mais',
+              textAlign: TextAlign.center,
+            ),
+          )
+        : null;
     return Column(
-      key: comics ? ValueKey('discover-comics-section:$key') : null,
+      key: comics
+          ? ValueKey('discover-comics-section:$key')
+          : ValueKey('discover-section:$shelfId'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DiscoverSectionHeading(
           '${comics ? (_showComics ? _comicSubtype?.label ?? 'Quadrinhos' : 'Quadrinhos') : searchCategories[workSearchCategory(kind)]} — $label',
+          trailing: _horizontalShelves ? more : null,
         ),
+        if (recommending &&
+            recommendation?.personalized == false &&
+            entries.isNotEmpty &&
+            !sectionLoading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('As preferências atuais não distinguem estas obras.'),
+          ),
         if (dedicatedBrowse)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),
@@ -2740,7 +3024,9 @@ class _DiscoverPageState extends State<DiscoverPage>
               children: [
                 Text(problem),
                 TextButton.icon(
-                  onPressed: busy ? null : _refreshCatalog,
+                  onPressed: busy || checkingOffers
+                      ? null
+                      : () => _retrySection(errorKey, shelfId, entries),
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Tentar novamente'),
                 ),
@@ -2757,9 +3043,9 @@ class _DiscoverPageState extends State<DiscoverPage>
             (sectionLoading || (!sectionCached && busy)))
           DiscoverSkeleton(
             key: ValueKey('discover-skeleton:$key'),
-            searchGrid: category != null || _showComics,
+            searchGrid: !_horizontalShelves,
           ),
-        if (entries.isNotEmpty && sectionLoading)
+        if (entries.isNotEmpty && sectionLoading && _beforeAppendIds.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 4),
             child: Text('Atualizando…', style: TextStyle(fontSize: 12)),
@@ -2773,13 +3059,19 @@ class _DiscoverPageState extends State<DiscoverPage>
               Widget cardAt(BuildContext context, int i) {
                 final entry = entries[i];
                 return DiscoverPosterCard(
+                  key: !_horizontalShelves && i == firstNew
+                      ? _newVerticalCard
+                      : ValueKey(entry.id),
                   entry: entry,
                   onTap: () => select(entry),
                   onLongPress: () => toggleHidden(entry),
                 );
               }
 
-              if (desktop || category != null || _showComics) {
+              if (!_horizontalShelves) {
+                if (firstNew >= 0) {
+                  _presentVerticalAppend(context, shelfId, appendToken);
+                }
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -2818,6 +3110,26 @@ class _DiscoverPageState extends State<DiscoverPage>
                 },
               );
             },
+          ),
+        // A focused vertical grid keeps its action after the last row.
+        // Horizontal shelves reuse the heading's row instead of consuming a
+        // second vertical button row for every catalog.
+        if (!_horizontalShelves && more != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Center(child: more),
+          ),
+        if (_noNewVisible.contains(shelfId) && hasMore)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Nenhuma nova obra nesta página para este filtro.'),
+          ),
+        if (!hasMore &&
+            ((_endedSections.contains(sourceKey) && beforeAppend != null) ||
+                (sourceChart == 'comics' && _showComics && submitted.isEmpty)))
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text('Fim dos resultados disponíveis nesta fonte.'),
           ),
       ],
     );
@@ -3075,6 +3387,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       onChanged: (value) {
         FocusScope.of(context).unfocus();
         setState(() {
+          _cancelAppendPresentation();
           _community = value;
           _communityOpened = _communityOpened || value;
         });
@@ -3166,7 +3479,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 advancedFilters ||
                 onlySubscriptions ||
                 hideSpecials ||
-                mode != 'popular',
+                mode != 'all',
           ),
           if (usersOnly) peopleResults(),
           if (artistsOnly) artistResults(),
@@ -3185,6 +3498,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                   onChanged: (value) {
                     final previousOrigins = _comicOrigins.join(',');
                     setState(() {
+                      _cancelAppendPresentation();
                       _comicSubtype = DiscoverComicSubtype.values
                           .where((subtype) => subtype.name == value)
                           .firstOrNull;
@@ -3207,12 +3521,14 @@ class _DiscoverPageState extends State<DiscoverPage>
                         child: MiauCategorySelect<String>(
                           selected: mode,
                           options: const {
+                            'all': 'Todos os modos',
                             'popular': 'Populares',
                             'trending': 'Em alta',
                             'recent': 'Lançamentos',
                             'recommended': 'Para você',
                           },
                           icons: const {
+                            'all': Icons.view_carousel_outlined,
                             'popular': Icons.favorite_border_rounded,
                             'trending': Icons.trending_up_rounded,
                             'recent': Icons.calendar_today_outlined,
@@ -3243,6 +3559,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                                 } else {
                                   final wasGutenberg = _isGutenbergBrowseMode;
                                   setState(() {
+                                    _cancelAppendPresentation();
                                     onlySubscriptions = false;
                                     offerGeneration++;
                                     if (wasGutenberg) page = 1;
@@ -3251,14 +3568,27 @@ class _DiscoverPageState extends State<DiscoverPage>
                                 }
                               },
                       ),
-                    if (mode == 'recommended' && adaptiveRecommendations)
+                    if (mode == 'recommended')
                       ListTile(
                         dense: true,
                         title: const Text('Recalcular recomendações'),
                         subtitle: const Text(
-                          'Reconstrói o modelo a partir da biblioteca atual, sem consultar o catálogo.',
+                          'Atualiza automaticamente quando a biblioteca muda, sem consultar o catálogo.',
                         ),
-                        onTap: () => setState(discoverModelMemo.clear),
+                        onTap: () {
+                          setState(() {
+                            discoverModelMemo.clear();
+                            _recommendationOrder.clear();
+                            _cancelAppendPresentation();
+                          });
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Recomendações atualizadas com a biblioteca atual.',
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     if (onlySubscriptions)
                       const Padding(
@@ -3277,7 +3607,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 submitted.isEmpty &&
                 advancedFilters)
               const Text(
-                'Sugestões baseadas nas suas preferências. O modelo adaptativo usa avaliações positivas e negativas quando há histórico suficiente.',
+                'Ordena obras ainda não salvas pelas preferências da biblioteca. Quando elas não distinguem os resultados, mostra a ordem do catálogo sem personalização.',
                 style: TextStyle(fontSize: 12),
               ),
             FutureBuilder<Catalog>(
@@ -3334,61 +3664,11 @@ class _DiscoverPageState extends State<DiscoverPage>
                       section(kind, chart),
                       if (category == null &&
                           kind == MediaKind.book &&
-                          chart != 'popular')
+                          chart != 'popular' &&
+                          chart != 'recommended')
                         section(kind, chart, comics: true),
                     ],
                   ],
-            if (!_isGutenbergBrowseMode &&
-                (_showComics
-                    ? (submitted.isEmpty
-                          ? comicBrowseHasNext[_chartKey(
-                                  MediaKind.book,
-                                  'comics',
-                                  category,
-                                  submitted,
-                                )] !=
-                                false
-                          : (cachedPages[_chartKey(
-                                      MediaKind.book,
-                                      'comics',
-                                      category,
-                                      submitted,
-                                    )] ??
-                                    0) <
-                                5)
-                    : category != MediaKind.book || submitted.isEmpty))
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () {
-                        _beforeAppendIds.clear();
-                        _presentedShelves.clear();
-                        _shelfAppendToken++;
-                        if (category == null && !_showComics) {
-                          _beforeAppendIds.addEntries(
-                            _visibleShelfIds.entries.map(
-                              (entry) => MapEntry(entry.key, {...entry.value}),
-                            ),
-                          );
-                        }
-                        page++;
-                        load(append: true);
-                      },
-                child: Text(busy ? 'Carregando…' : 'Carregar mais'),
-              ),
-            if (_showComics &&
-                submitted.isEmpty &&
-                comicBrowseHasNext[_chartKey(
-                      MediaKind.book,
-                      'comics',
-                      category,
-                      submitted,
-                    )] ==
-                    false)
-              const Padding(
-                padding: EdgeInsets.only(top: 16),
-                child: Text('Fim dos resultados disponíveis nesta fonte.'),
-              ),
             const Padding(
               padding: EdgeInsets.only(top: 20),
               child: Text(
@@ -3535,7 +3815,7 @@ class DiscoverSkeleton extends StatelessWidget {
             constraints.maxWidth >= 720;
         Widget cardAt(BuildContext context, int index) =>
             const SkeletonBlock(height: double.infinity, radius: 12);
-        if (desktop || searchGrid) {
+        if (searchGrid) {
           final count = desktop
               ? (constraints.maxWidth / 176).ceil().clamp(1, 12).toInt()
               : 3;

@@ -1,0 +1,275 @@
+name: Miauboxd one-use private monitor pilot 264
+# Install only via a workflow-only main commit marked [skip ci]: ordinary
+# release.yml otherwise publishes from main. Dispatch once, never on push/PR.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: miauboxd-private-monitor-pilot-264
+  cancel-in-progress: false
+jobs:
+  encrypted-pilot:
+    if: github.repository == 'claralimasilva/Miauboxd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (github.run_number == 1 || github.run_number == 2) && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PILOT_SOURCE: 74f95e7421d3b630d3030c22f0ac0b75308b8b94
+      PILOT_TREE: 7c383b27bbc8fc56148c6135798441c931956227
+      PILOT_SOURCE_PARENT: fdd1c1747a644ff80f6fb4979157ef89b57c89e7
+      PILOT_BASE: b21b9187f406fcf312b72066783e1b0a2c1f07dc
+      PILOT_PARENT: 12ad72ca0f6c81d26136c853cf0bb686057fed06
+      OFFICIAL_SHA256: e0776a6701459b7fe92373dabb712bedc221f82af08a6b1c7e9e9e0c1c0d4486
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '${{ github.sha }}'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify trusted workflow-only commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_REPOSITORY,,}" == claralimasilva/miauboxd ]]
+          [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          [[ "$GITHUB_RUN_NUMBER" == 2 && "$GITHUB_RUN_ATTEMPT" == 1 ]] || { echo 'Only the approved final dispatch (run 2) may sign.' >&2; exit 1; }
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git show -s --format=%P HEAD)" == "$PILOT_PARENT" ]]
+          git show -s --format=%B HEAD | grep -F '[skip ci]' >/dev/null
+          [[ "$(git diff --name-status "$PILOT_PARENT" HEAD)" == $'M\t.github/workflows/miauboxd-private-pilot-264.yml' ]] || { echo 'Expected only this dispatch-only workflow correction.' >&2; exit 1; }
+      - name: Check out exact reviewed source
+        uses: actions/checkout@v4
+        with:
+          ref: '${{ env.PILOT_SOURCE }}'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reviewed source, parent, tree and changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PILOT_SOURCE" ]] || { echo 'Source SHA mismatch.' >&2; exit 1; }
+          [[ "$(git rev-parse HEAD^{tree})" == "$PILOT_TREE" ]] || { echo 'Source tree mismatch.' >&2; exit 1; }
+          [[ "$(git show -s --format=%P HEAD)" == "$PILOT_SOURCE_PARENT" ]] || { echo 'Source parent mismatch.' >&2; exit 1; }
+          git merge-base --is-ancestor "$PILOT_BASE" HEAD || { echo 'Reviewed PR base missing.' >&2; exit 1; }
+          [[ -z "$(git status --porcelain)" ]] || { echo 'Source checkout not clean.' >&2; exit 1; }
+          git diff --no-renames --name-status "$PILOT_BASE" HEAD | LC_ALL=C sort > "$RUNNER_TEMP/pilot-actual"
+          printf 'M\t%s\n' CHANGELOG.md lib/cloud_backup.dart lib/home_section_order.dart lib/library_index.dart lib/library_pages.dart lib/library_persistence_actions.dart lib/library_screen.dart test/automatic_cloud_sync_test.dart test/epub_viewport_reader_test.dart test/library_index_test.dart test/lista_comics_test.dart | LC_ALL=C sort > "$RUNNER_TEMP/pilot-expected"
+          diff -u "$RUNNER_TEMP/pilot-expected" "$RUNNER_TEMP/pilot-actual" || { echo 'Reviewed file allowlist mismatch.' >&2; exit 1; }
+      - name: Verify exact official release APK
+        env:
+          GH_TOKEN: '${{ github.token }}'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/pilot-official"
+          gh release download v1.0.180 --repo "$GITHUB_REPOSITORY" --pattern miauboxd.apk --dir "$RUNNER_TEMP/pilot-official"
+          printf '%s  %s\n' "$OFFICIAL_SHA256" "$RUNNER_TEMP/pilot-official/miauboxd.apk" | sha256sum --check -
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: false
+      - run: flutter pub get
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preflight pinned apksigner and official certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          pin='3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec'
+          jar="$RUNNER_TEMP/pilot-apksigner.jar"
+          installed="$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar"
+          if [[ -s "$installed" ]] && printf '%s  %s\n' "$pin" "$installed" | sha256sum --check --status; then
+            cp "$installed" "$jar"
+          else
+            curl --fail --silent --show-error --location --max-time 120 'https://dl.google.com/android/repository/build-tools_r36_linux.zip' -o "$RUNNER_TEMP/pilot-build-tools.zip"
+            unzip -p "$RUNNER_TEMP/pilot-build-tools.zip" android-16/lib/apksigner.jar > "$jar"
+            rm -f "$RUNNER_TEMP/pilot-build-tools.zip"
+          fi
+          printf '%s  %s\n' "$pin" "$jar" | sha256sum --check -
+          cat > "$RUNNER_TEMP/pilot-check-certificate.py" <<'PY'
+          import re,sys
+          from pathlib import Path
+          PIN='5910f07a5054535ec7e2142fe73b3e3304842e4e7c96d5f3051937a03b7007b5'
+          def parse(output):
+              lines=output.splitlines()
+              if lines.count('Verifies')!=1: raise ValueError('verify marker missing')
+              if [line for line in lines if line.startswith('Number of signers:')]!=['Number of signers: 1']: raise ValueError('signer count must be one')
+              scheme={}
+              for line in lines:
+                  m=re.fullmatch(r'Verified using v(1|2|3|3\.1|4) scheme \([^)]*\): (true|false)',line)
+                  if m:
+                      key,val=m.groups()
+                      if key in scheme: raise ValueError('duplicate scheme')
+                      scheme[key]=val
+              if scheme.get('2')!='true' or any(v!='false' for k,v in scheme.items() if k!='2'): raise ValueError('not V2-only')
+              if not {'1','2','3'}<=scheme.keys(): raise ValueError('missing scheme status')
+              certs=[]
+              for line in lines:
+                  if 'certificate SHA-256 digest:' not in line: continue
+                  m=re.fullmatch(r'(?:Signer #1|V2 Signer(?: #1)?:?) certificate SHA-256 digest: ([A-Fa-f0-9]{64})',line)
+                  if not m: raise ValueError('unrecognized signer')
+                  certs.append(m.group(1).lower())
+              if certs!=[PIN]: raise ValueError('unexpected certificate set')
+              return certs[0]
+          for path in sys.argv[1:]:
+              digest=parse(Path(path).read_text())
+              print('V2-only; signers=1; cert SHA-256='+digest)
+          PY
+          java -jar "$jar" verify --verbose --print-certs "$RUNNER_TEMP/pilot-official/miauboxd.apk" > "$RUNNER_TEMP/pilot-official-certs"
+          python3 "$RUNNER_TEMP/pilot-check-certificate.py" "$RUNNER_TEMP/pilot-official-certs"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - run: bash scripts/bootstrap-android.sh
+        env:
+          MIAU_OAUTH_ANDROID_REDIRECT: https://miau-conta.vercel.app/callback/miauboxd
+          MIAU_FIREBASE_ANDROID_CONFIG: '${{ secrets.MIAU_FIREBASE_ANDROID_CONFIG }}'
+      - name: Prepare official signing
+        env:
+          KEYSTORE: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}'
+          STORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}'
+          KEY_ALIAS: '${{ secrets.ANDROID_KEY_ALIAS }}'
+          KEY_PASSWORD: '${{ secrets.ANDROID_KEY_PASSWORD }}'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE:?Missing keystore}" "${STORE_PASSWORD:?Missing store password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASSWORD:?Missing key password}"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/miauboxd.jks"
+          python3 scripts/configure-signing.py
+      - name: Build reviewed private signed APK with the monitor flag added
+        env:
+          MIAU_DEV_PASSWORD_HASH: '${{ secrets.MIAU_DEV_PASSWORD_HASH }}'
+          MIAU_OAUTH_ENABLED: '${{ vars.MIAU_OAUTH_ENABLED || ''true'' }}'
+          MIAU_AWARDS_ENABLED: '${{ vars.MIAU_AWARDS_ENABLED || ''true'' }}'
+          MIAU_SHARED_CATALOG_ENABLED: '${{ vars.MIAU_SHARED_CATALOG_ENABLED || ''true'' }}'
+          MIAU_PRICE_ALERTS_ENABLED: '${{ vars.MIAU_PRICE_ALERTS_ENABLED || ''false'' }}'
+          MIAU_LOCAL_ATTACHMENTS_ENABLED: '${{ vars.MIAU_LOCAL_ATTACHMENTS_ENABLED || ''false'' }}'
+          MIAU_LOCAL_ATTACHMENTS_ORIGIN: '${{ vars.MIAU_LOCAL_ATTACHMENTS_ORIGIN }}'
+          STORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}'
+          KEY_ALIAS: '${{ secrets.ANDROID_KEY_ALIAS }}'
+          KEY_PASSWORD: '${{ secrets.ANDROID_KEY_PASSWORD }}'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dev_hash="$MIAU_DEV_PASSWORD_HASH"
+          if [[ -n "$dev_hash" && ! "$dev_hash" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            dev_hash="$(printf '%s' "$dev_hash" | sha256sum | cut -d' ' -f1)"
+          fi
+          if [[ -n "$dev_hash" ]]; then echo "::add-mask::$dev_hash"; fi
+          source scripts/public-social-media-build.sh
+          flutter build apk --release "${miau_public_media_args[@]}" \
+            --dart-define=MIAU_EPUB_VIEWPORT_READER=true \
+            --dart-define=MIAU_EPUB_ANDROID_FONT_PILOT=true \
+            --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" \
+            --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" \
+            --dart-define="MIAU_AWARDS_ENABLED=$MIAU_AWARDS_ENABLED" \
+            --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" \
+            --dart-define="MIAU_PRICE_ALERTS_ENABLED=$MIAU_PRICE_ALERTS_ENABLED" \
+            --dart-define=MIAUYOMI_CHAPTER_HISTORY_ENABLED=true \
+            --build-name 1.0.180 --build-number 180
+      - name: Verify package and version independently for each APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-release.apk"
+          official="$RUNNER_TEMP/pilot-official/miauboxd.apk"
+          verifier="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          [[ -x "$verifier" ]] || { echo 'Android apksigner missing.' >&2; exit 1; }
+          aapt="${verifier%/*}/aapt"
+          [[ -x "$aapt" ]] || { echo 'Android aapt missing.' >&2; exit 1; }
+          for role in pilot official; do
+            [[ "$role" == pilot ]] && file="$apk" || file="$official"
+            [[ -s "$file" ]] || { echo "$role APK missing or empty." >&2; exit 1; }
+            "$aapt" dump badging "$file" > "$RUNNER_TEMP/pilot-$role-badging" || { echo "$role aapt failed." >&2; exit 1; }
+          done
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          for role in ("pilot", "official"):
+              text = (Path(os.environ["RUNNER_TEMP"]) / f"pilot-{role}-badging").read_text()
+              rows = [line for line in text.splitlines() if line.startswith("package:")]
+              if len(rows) != 1:
+                  raise SystemExit(f"{role}: expected one package declaration")
+              fields = re.findall(r" ([A-Za-z0-9_]+)='([^']*)'", rows[0])
+              for key, expected in (("name", "com.clara.miauboxd"), ("versionCode", "180"), ("versionName", "1.0.180")):
+                  values = [value for field, value in fields if field == key]
+                  if values != [expected]:
+                      raise SystemExit(f"{role}: {key} mismatch (expected {expected})")
+                  print(f"{role}: {key} verified")
+          PY
+      - name: Verify candidate signature against pinned official certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar="$RUNNER_TEMP/pilot-apksigner.jar"
+          printf '%s  %s\n' '3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec' "$jar" | sha256sum --check -
+          java -jar "$jar" verify --verbose --print-certs "$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-release.apk" > "$RUNNER_TEMP/pilot-built-certs"
+          python3 "$RUNNER_TEMP/pilot-check-certificate.py" "$RUNNER_TEMP/pilot-official-certs" "$RUNNER_TEMP/pilot-built-certs"
+      - name: Verify original notification audio in both APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-notification-audio.py "$RUNNER_TEMP/pilot-official/miauboxd.apk"
+          python3 scripts/verify-notification-audio.py "$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-release.apk"
+      - name: Encrypt APK to approved public recipient only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/pilot-recipient.pem" <<'RECIPIENT'
+          -----BEGIN CERTIFICATE-----
+          MIIEMzCCApugAwIBAgIUbWUTEw+F28tISHw1XV1YGLmGJ7wwDQYJKoZIhvcNAQEL
+          BQAwKTEnMCUGA1UEAwweTWlhdSBwaWxvdCB0ZW1wb3JhcnkgcmVjaXBpZW50MB4X
+          DTI2MTIyODE1MzEzNFoXDTI2MTIzMTE1MzEzNFowKTEnMCUGA1UEAwweTWlhdSBw
+          aWxvdCB0ZW1wb3JhcnkgcmVjaXBpZW50MIIBojANBgkqhkiG9w0BAQEFAAOCAY8A
+          MIIBigKCAYEAtimgmeRC0ktB6a4IL69bDhRwOwvUpCCYRgr/p6X8KeoE06/axuPw
+          b6slyV3vlaGzTRBB3oP41dFhtYzCOR4OcQqaluHSC1A9GzM4ZD50zj6+G97wM4dF
+          RBcal7eKmiBR27W/2E6JSrfUDNMHt1Vgo/w0lPPQvyxHuqOhJayPwx9Hg3m/xLKT
+          2Vps+y7ezgDQjtFlxfEhioE/yJ1gOkms4iOiBzKFPvtpdXDZaBCkRI/axYPehVuZ
+          rlQukicCWlRWXRYyHrnQ+8I6aiCbtFlNQSF7O29tKk/6+m2+nkLMTLv11fzbn6nh
+          u8HhFZ47CzYInCJ21CXegw8DRgEJ2VP+QcYHDuzdYDXA6P+dzNHQLDHp35s25gxU
+          BI0TrQKevJqNaNEFwo+aiMT+stZ5ChoH+bUvsp7PYoeKLpBAj1JHHRAjhTqwM7tL
+          d4dHhFn6H1yyGhvuSgg0ru0OvyEHFxa5jsrUa0JXG+8f97tyGSGV1b+UsuGQOZC6
+          NKLKRlP5ydNhAgMBAAGjUzBRMB0GA1UdDgQWBBTQ+3AWirbbOo9V+CVWq/YzHbae
+          VjAfBgNVHSMEGDAWgBTQ+3AWirbbOo9V+CVWq/YzHbaeVjAPBgNVHRMBAf8EBTAD
+          AQH/MA0GCSqGSIb3DQEBCwUAA4IBgQCbKnmLjyAnTOxXgwSkCBdPHcK2DOUD3XH5
+          Jz4xDtbKzpUEpBNgTCubXnKSKHHZW4imKGqHBNAt5UaCFMGmsT/1PYanyfVgn4v4
+          fKRLSu9CxacJYnRYjvzlhpEcd0qGw/ksP77egDtE2Ni880t4+VZNpk4X8TPOn7Jh
+          N4GdwPP+/hXeOyEu+xckphzBKoIyV4r5JiXO2YsfD21OenrucbKJx4UrimoE+hNc
+          TWypI5UBaLz2T7nuaSowjTU3urCBd+TFeKBfUd9ORZBhnZKGzKVAi4YLGOQqLhm2
+          V6x5cMA1r5Y5MMy4k0FRRsoJynGeoOMjRwm4gR3zY3XKxCTHwYQFrYIIxFgNqSv8
+          MHACmYOi/yuDsjyvYE9zsIC54vmpLx64+7I0ljqq4Mngk8dOTHq0C02APlG1tXfZ
+          yl43GFBL3dxgkmcf3drdde6Qvu+fFNwIdjNOZy3iATJkPTJY97qxIOUx6awFmGhZ
+          dXzMqhzmxRxoQiq9sfc+4zmK7lEnJ2w=
+          -----END CERTIFICATE-----
+          RECIPIENT
+          recipient="$RUNNER_TEMP/pilot-recipient.pem"
+          fingerprint="$(openssl x509 -in "$recipient" -noout -fingerprint -sha256 | cut -d= -f2)"
+          [[ "$fingerprint" == '85:09:14:BD:9D:7B:D7:A6:B9:67:24:D0:6D:78:5A:89:9D:B2:9C:76:2B:EB:1C:04:4F:71:5F:E6:A2:CC:85:9C' ]]
+          openssl x509 -in "$recipient" -checkend 0 -noout
+          apk="$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-release.apk"
+          openssl cms -encrypt -binary -aes-256-gcm -in "$apk" -outform DER -out "$RUNNER_TEMP/miauboxd-pilot.p7m" "$recipient"
+          openssl cms -cmsout -inform DER -in "$RUNNER_TEMP/miauboxd-pilot.p7m" -noout
+          test -s "$RUNNER_TEMP/miauboxd-pilot.p7m"
+          rm -f "$apk" "$RUNNER_TEMP/miauboxd.jks"
+          rm -rf "$RUNNER_TEMP/pilot-official"
+      - name: Upload encrypted DER only (one day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: miauboxd-pilot-encrypted
+          path: '${{ runner.temp }}/miauboxd-pilot.p7m'
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Remove pilot and signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/pilot-apksigner.jar" "$RUNNER_TEMP/pilot-build-tools.zip" "$RUNNER_TEMP/pilot-check-certificate.py" "$RUNNER_TEMP/miauboxd.jks" "$RUNNER_TEMP/pilot-recipient.pem" "$RUNNER_TEMP/miauboxd-pilot.p7m" "$RUNNER_TEMP/pilot-actual" "$RUNNER_TEMP/pilot-expected" "$RUNNER_TEMP/pilot-official-badging" "$RUNNER_TEMP/pilot-pilot-badging" "$RUNNER_TEMP/pilot-official-certs" "$RUNNER_TEMP/pilot-built-certs"
+          rm -rf "$RUNNER_TEMP/pilot-official" "$GITHUB_WORKSPACE/build" "$GITHUB_WORKSPACE/android/app/build"

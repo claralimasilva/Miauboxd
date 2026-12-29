@@ -29,6 +29,9 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'local_review_media.dart';
+import 'miauyomi_chapter_history.dart';
+import 'miauyomi_chapter_history_panel.dart';
 import 'book_credits_panel.dart';
 import 'book_cover_recovery.dart';
 import 'book_gallery_cover.dart';
@@ -52,6 +55,7 @@ import 'work_availability.dart';
 import 'discover_game_identity.dart';
 import 'discover_preferences.dart' show discoverSubscriptionsKey;
 import 'work_credits_panel.dart';
+import 'work_similar_panel.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
 import 'library_repository.dart';
@@ -126,6 +130,7 @@ import 'rating_stars.dart';
 import 'film_experience_dialog.dart';
 import 'review_status_prompt.dart';
 import 'social_review_widgets.dart';
+import 'external_reviews_panel.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 import 'cloud_backup_panel.dart';
@@ -403,7 +408,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     if (!await LibraryRepository(
       widget.prefs,
       store: widget.store,
-    ).save(next)) {
+    ).save(next, assignIncarnations: false, replaceLocalMedia: true)) {
       return false;
     }
     if (mounted) setState(() => currentEntries = List.of(next));

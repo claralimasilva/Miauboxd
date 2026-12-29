@@ -1,4 +1,4 @@
-part of 'local_epub.dart';
+import 'local_epub.dart';
 
 const _maxAnchorComponent = 99999999;
 

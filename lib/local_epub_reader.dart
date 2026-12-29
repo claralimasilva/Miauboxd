@@ -27,6 +27,7 @@ import 'epub_renderer_host_stub.dart'
     if (dart.library.js_interop) 'epub_renderer_host_web.dart';
 import 'cloud_backup.dart';
 import 'epub_reading_viewport.dart';
+import 'epub_viewport_route.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
 import 'local_book_css.dart';
@@ -316,13 +317,32 @@ class EpubShelf {
       defaultTargetPlatform == TargetPlatform.android &&
       const bool.fromEnvironment('MIAU_EPUB_ANDROID_FONT_PILOT');
 
+  /// Same account, same book and same file as when it was read.
+  @visibleForTesting
+  static Future<bool> attachmentUnchanged(
+    String bookId, {
+    required String storageKey,
+    required String attachmentToken,
+    required int accountRevision,
+  }) async {
+    bool sameAccount() =>
+        accountRevision == MiauCloud.localAccountRevision.value;
+    return sameAccount() &&
+        await key(bookId, fresh: true) == storageKey &&
+        (await store.header(storageKey))?.attachmentToken == attachmentToken &&
+        sameAccount();
+  }
+
   static Future<EpubReadOutcome?> open(
     BuildContext context, {
     required String bookId,
     required String title,
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
+    bool useLegacyReader = false,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
+    @visibleForTesting
+    Widget Function(ValueChanged<int> created)? viewportViewForTesting,
   }) async {
     const webFontPilot = bool.fromEnvironment('MIAU_EPUB_WEB_FONT_PILOT');
     final isolatedHost =
@@ -339,6 +359,14 @@ class EpubShelf {
     }
     final pdf = isLocalPdfName(saved.filename);
     final isEpub = !pdf && !LocalEpub.isHtmlFilename(saved.filename);
+    Future<bool> unchanged() => attachmentUnchanged(
+      bookId,
+      storageKey: storageKey,
+      attachmentToken: saved.attachmentToken,
+      accountRevision: ownerRevision,
+    );
+    var fellBack = false;
+    var initialLocation = saved.location;
     final epub = pdf
         ? null
         : await compute(LocalEpub.parseAttachmentForRenderer, (
@@ -509,6 +537,75 @@ class EpubShelf {
       return pending;
     }
 
+    // Explicit KOSync destinations, the legacy-reader action and other
+    // formats stay on the old reader, regardless of the Android build flag.
+    if ((epubViewportRouteAvailable || viewportViewForTesting != null) &&
+        !useLegacyReader &&
+        isEpub &&
+        epub != null &&
+        requestedPosition == null &&
+        context.mounted) {
+      final pages = _paginate(epub);
+      final start = _legacyViewportStart(pages, saved.location);
+      if (start != null) {
+        final bridge = EpubViewportLegacyBridge(
+          book: epub,
+          location: saved.location,
+          revision: saved.markerRevision,
+          initial: start,
+          locationFor: (anchor) {
+            final index = _legacyViewportIndex(pages, anchor);
+            return index == null ? null : 'epub-v1:$index';
+          },
+          write: (location, expected, revision) async {
+            if (!await unchanged()) return null;
+            final written = await store.updateViewportLocation(
+              storageKey,
+              location,
+              attachmentToken: saved.attachmentToken,
+              expectedLocation: expected,
+              expectedRevision: revision,
+            );
+            if (written == null || !await unchanged()) return null;
+            // Preserve the legacy percentage rules; a turn inside one old
+            // chunk records an exact local position, not a new legacy percent.
+            if (location != expected) {
+              final index = int.parse(location.substring('epub-v1:'.length));
+              outcome = EpubReadOutcome(100 * index ~/ pages.length);
+              await checkpoint();
+            }
+            return written;
+          },
+        );
+        final shown = await openEpubViewport(
+          context,
+          title: title,
+          bytes: saved.bytes,
+          scope: '$storageKey|${saved.attachmentToken}',
+          current: unchanged,
+          changes: Listenable.merge([MiauCloud.localAccountRevision, revision]),
+          bridge: bridge,
+          androidControls: viewportViewForTesting == null,
+          viewForTesting: viewportViewForTesting,
+        );
+        if (!await unchanged() || !context.mounted) return null;
+        if (shown) {
+          await checkpoint();
+          return outcome;
+        }
+        // A failed renderer may have already saved a valid legacy checkpoint.
+        // Never reopen the stale marker captured before that reading session.
+        final fresh = await store.read(storageKey);
+        if (fresh?.attachmentToken != saved.attachmentToken ||
+            !await unchanged() ||
+            !context.mounted) {
+          return null;
+        }
+        initialLocation = fresh!.location;
+        fellBack = true;
+      }
+    }
+
     final volumeKey = ReaderVolumeKeys.supported
         ? 'reader_volume_keys_v1:${await key('reader-volume-preferences')}'
         : null;
@@ -520,6 +617,8 @@ class EpubShelf {
         MiauCloud.localAccountRevision.value != ownerRevision) {
       return null;
     }
+    // Last check after the experimental reader gave up; nothing awaits after it.
+    if (fellBack && (!await unchanged() || !context.mounted)) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => epub == null
@@ -527,7 +626,7 @@ class EpubShelf {
                 title: title,
                 bytes: saved.bytes,
                 sourceId: sha256.convert(saved.bytes).toString(),
-                initialLocation: saved.location,
+                initialLocation: initialLocation,
                 onBackground: checkpoint,
                 onChange: remember,
                 volumePreferenceKey: volumeKey,
@@ -543,7 +642,7 @@ class EpubShelf {
                 loadAndroidPreviewBook: isEpub && androidFontPreviewAvailable
                     ? loadAndroidPreview
                     : null,
-                initialLocation: saved.location,
+                initialLocation: initialLocation,
                 onBackground: checkpoint,
                 onChange: remember,
                 volumePreferenceKey: volumeKey,
@@ -1391,12 +1490,13 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       ) ??
       false;
 
-  Future<void> _read() => _run(() async {
+  Future<void> _read({bool useLegacyReader = false}) => _run(() async {
     await EpubShelf.open(
       context,
       bookId: widget.bookId,
       title: widget.title,
       onCheckpoint: widget.onRead,
+      useLegacyReader: useLegacyReader,
     );
   });
 
@@ -1613,6 +1713,14 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
             onPressed: _busy ? null : _lookupKoSync,
             icon: const Icon(Icons.sync_rounded),
             label: const Text('Buscar progresso no KOSync'),
+          ),
+        if (hasFile &&
+            snapshot.data?.isEpub == true &&
+            epubViewportRouteAvailable)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _read(useLegacyReader: true),
+            icon: const Icon(Icons.menu_book_outlined),
+            label: const Text('Leitor anterior (KOSync)'),
           ),
         if (hasFile && widget.fanfic && _ao3Link != null)
           FutureBuilder<Uri?>(
@@ -1963,6 +2071,35 @@ List<_EpubPage> _paginate(LocalEpub book) {
     flush();
   }
   return pages.isEmpty ? [const _EpubPage(0, '')] : pages;
+}
+
+// Old pages are stable 2,000-rune chunks, not actual rendered pages.
+// The start is known exactly; the position within a legacy chunk is not.
+EpubAnchor? _legacyViewportStart(List<_EpubPage> pages, String? location) {
+  final match = RegExp(r'^epub-v1:([0-9]{1,8})$').firstMatch(location ?? '');
+  final index = location == null ? 0 : int.tryParse(match?.group(1) ?? '');
+  if (index == null || index < 0 || index >= pages.length) return null;
+  final page = pages[index];
+  if (page.starts.isEmpty) return null;
+  return (
+    chapter: page.chapter,
+    paragraph: page.starts.first.$1,
+    offset: page.starts.first.$2,
+  );
+}
+
+int? _legacyViewportIndex(List<_EpubPage> pages, EpubAnchor anchor) {
+  int? index;
+  for (final (i, page) in pages.indexed) {
+    if (page.chapter != anchor.chapter || page.starts.isEmpty) continue;
+    final start = page.starts.first;
+    if (start.$1 > anchor.paragraph ||
+        (start.$1 == anchor.paragraph && start.$2 > anchor.offset)) {
+      break;
+    }
+    index = i;
+  }
+  return index;
 }
 
 // Flutter has no public unload API. Deduplicate exact bytes in this process

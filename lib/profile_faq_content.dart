@@ -319,7 +319,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como avalio, comento ou favorito um episódio?",
-        "Na prévia, use estrelas, emoções, comentários e favoritos conforme as opções exibidas. Salve a avaliação. Consulte episódios favoritos pelos filtros.",
+        "Na prévia, use estrelas, emoções, resenhas e favoritos conforme as opções exibidas. Salve a avaliação. Consulte episódios favoritos pelos filtros.",
       ),
       ProfileFaqQuestion(
         "Como evito spoilers de episódios não vistos?",
@@ -374,15 +374,15 @@ const profileFaqSections = <ProfileFaqSection>[
   ProfileFaqSection(
     "community",
     "Comunidade e resenhas",
-    "Publicações, respostas, reações e privacidade",
+    "Resenhas, respostas, reações e privacidade",
     [
       ProfileFaqQuestion(
         "Como publico uma resenha?",
         "Abra uma obra ou episódio e use a opção de escrever resenha. Confira a privacidade e confirme a publicação.",
       ),
       ProfileFaqQuestion(
-        "Como edito ou excluo minha publicação?",
-        "Abra o menu da sua publicação e escolha Editar publicação ou Excluir publicação. Confirme a alteração.",
+        "Como edito ou excluo minha resenha?",
+        "Abra a avaliação da obra ou do episódio e use Editar resenha ou Excluir resenha. Confirme a alteração.",
       ),
       ProfileFaqQuestion(
         "Como reajo ou respondo?",
@@ -394,10 +394,10 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como oculto, denuncio ou bloqueio?",
-        "Use as opções de ocultar ou denunciar na publicação e os controles de bloqueio ou denúncia do perfil quando disponíveis.",
+        "Use as opções de ocultar ou denunciar na resenha e os controles de bloqueio ou denúncia do perfil quando disponíveis.",
       ),
       ProfileFaqQuestion(
-        "Qual a diferença entre avaliação local e publicação?",
+        "Qual a diferença entre avaliação privada e resenha pública?",
         "Notas, emoções e resenhas podem ficar salvas na biblioteca. A publicação online depende de conta, privacidade e sincronização.",
       ),
     ],

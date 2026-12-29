@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/epub_anchor_codec.dart';
 import 'package:miauboxd/local_epub.dart';
 
 import 'local_epub_test.dart' show epub;

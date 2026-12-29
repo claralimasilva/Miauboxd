@@ -54,6 +54,17 @@ void main() {
         for (var i = 0; i < 4; i++)
           MediaEntry.fromJson({...book.toJson(), 'id': 'copy-$i'}),
       ];
+      final originalEntries = [book, existing, fanfic, retryBook, ...copies];
+      for (final entry in originalEntries) {
+        entry.ensureIncarnationId();
+      }
+      final originalIncarnations = {
+        for (final entry in originalEntries) entry.id: entry.incarnationId!,
+      };
+      expect(
+        originalIncarnations.values.toSet(),
+        hasLength(originalEntries.length),
+      );
       var requests = 0;
       var allowRetry = false;
       final catalog = BookCatalog(
@@ -120,7 +131,7 @@ void main() {
           home: LibraryScreen(
             prefs: prefs,
             initialTab: 3,
-            initialEntries: [book, existing, fanfic, retryBook, ...copies],
+            initialEntries: originalEntries,
             bookCoverCatalog: catalog,
           ),
         ),
@@ -164,6 +175,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, 6);
       final entries = decodeLibrary(prefs.getString('library_v1')!);
+      expect({
+        for (final entry in entries) entry.id: entry.incarnationId,
+      }, originalIncarnations);
       expect(entries.map((item) => item.id), [
         book.id,
         existing.id,

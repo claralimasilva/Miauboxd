@@ -15,8 +15,6 @@ import 'social_notifications.dart';
 import 'social_profile_view.dart';
 import 'social_remote_library.dart';
 import 'social_review_thread.dart';
-import 'community_posts.dart';
-import 'community_reply_page.dart';
 import 'release_inbox.dart';
 import 'friends_work.dart';
 import 'friends_work_auto_sync.dart';
@@ -913,12 +911,13 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                           ),
                         ),
                       );
-                      final subtitle = [
-                        edition.author,
+                      final imprint = [
+                        edition.publisher,
                         edition.displayWorkYear,
                         if (edition.hasDistinctEditionYear)
                           'Edição ${edition.editionYear}',
-                        edition.publisher,
+                      ].where((value) => value.isNotEmpty).join(' · ');
+                      final source = [
                         edition.language,
                         edition.isbn,
                         edition.provider,
@@ -930,13 +929,13 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                             edition.title,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          if (subtitle.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              subtitle,
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ],
+                          if (edition.author.isNotEmpty) Text(edition.author),
+                          for (final line in [imprint, source])
+                            if (line.isNotEmpty)
+                              Text(
+                                line,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
                           if (widget.choose != null) ...[
                             const SizedBox(height: MiauSpacing.buttonGap),
                             FilledButton.icon(
@@ -978,11 +977,19 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
           const SizedBox(height: MiauSpacing.buttonGap),
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Wrap(
+                alignment: WrapAlignment.center,
                 spacing: MiauSpacing.buttonGap,
+                runSpacing: MiauSpacing.buttonGap,
                 children: [
+                  if (widget.choose != null)
+                    OutlinedButton.icon(
+                      style: actionStyle,
+                      onPressed: actionsEnabled ? () => _apply(review) : null,
+                      icon: const Icon(Icons.hide_image_outlined),
+                      label: const Text('Ignorar sugestão'),
+                    ),
                   if (widget.search != null)
                     OutlinedButton.icon(
                       style: actionStyle,
@@ -1009,13 +1016,6 @@ class _BookCoverReviewSequenceState extends State<_BookCoverReviewSequence> {
                           : null,
                       icon: const Icon(Icons.image_search_rounded),
                       label: const Text('Abrir ficha do livro'),
-                    ),
-                  if (widget.choose != null)
-                    OutlinedButton.icon(
-                      style: actionStyle,
-                      onPressed: actionsEnabled ? () => _apply(review) : null,
-                      icon: const Icon(Icons.hide_image_outlined),
-                      label: const Text('Ignorar sugestão'),
                     ),
                 ],
               ),
@@ -1646,6 +1646,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   late final _service = SocialNotifications(MiauCloud(_client));
   late final _connections = SocialConnections(MiauCloud(_client));
   final _rows = <SocialNotice>[];
+  final _accepted = <String, SocialNotice>{};
   final _friendRequests = <FriendRequestNotice>[];
   final _resolvingFriends = <String>{};
   bool _friendBusy = false, _friendMore = false;
@@ -1739,7 +1740,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final section = selectUnreadInboxSection(
       notices: [
         for (final row in _rows)
-          if (!row.seen) row.at,
+          if (row.post == null && !row.seen) row.at,
         if (queue != null)
           for (final kind in BookCoverNoticeKind.values)
             if (queue.isNoticeVisible(kind) && queue.noticeAt(kind) != null)
@@ -2159,28 +2160,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   Future<void> _accept(SocialNotice row) => _change(() async {
     await _connections.accept(row.actor, expectedUser: _user);
-    if (!mounted || !_routeStillCurrent || _following.containsKey(row.actor)) {
-      return;
+    if (_routeStillCurrent && !_following.containsKey(row.actor)) {
+      _accepted[row.actor] = row;
     }
-    final followBack = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Solicitação aceita'),
-        content: Text('Deseja seguir @${row.username} de volta?'),
-        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Agora não'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Seguir de volta'),
-          ),
-        ],
-      ),
-    );
-    if (_routeStillCurrent && followBack == true) await _followBack(row);
   });
 
   Widget _followActions(SocialNotice row) {
@@ -2237,7 +2219,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   }
 
   Future<void> _open(SocialNotice row) async {
-    if (!_routeStillCurrent) return;
+    if (!_routeStillCurrent || row.post != null) return;
     _selectOnOpen = false;
     if (_busy) return;
     setState(() => _busy = true);
@@ -2288,32 +2270,6 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           ),
         );
         if (!_routeStillCurrent || allowed != true) return;
-        if (row.post != null) {
-          if (!await _service.visible(_user, row)) {
-            throw const CloudFailure('A publicação não está mais disponível.');
-          }
-          if (!_routeStillCurrent) return;
-          final posts = CommunityPosts(MiauCloud(_client));
-          final post = await posts.readById(row.post!, user: _user);
-          if (!_routeStillCurrent) return;
-          if (post == null) {
-            throw const CloudFailure('A publicação não está mais disponível.');
-          }
-          await _markRead(row);
-          if (!mounted || !_routeStillCurrent) return;
-          revalidate = true;
-          await Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => CommunityRepliesPage(
-                post: post,
-                service: posts,
-                user: _user,
-                showPost: true,
-              ),
-            ),
-          );
-          return;
-        }
         final target = await _service.target(_user, row);
         if (!_routeStillCurrent) return;
         if (target == null) {
@@ -2845,6 +2801,36 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final friends = <({DateTime at, int order, Widget widget})>[];
     final other = <({DateTime at, int order, Widget widget})>[];
     var seq = 0;
+    for (final row in _accepted.values) {
+      if (_following.containsKey(row.actor) ||
+          _rows.any(
+            (notice) =>
+                notice.actor == row.actor &&
+                notice.kind == 1 &&
+                notice.post == null,
+          )) {
+        continue;
+      }
+      friends.add((
+        at: row.at,
+        order: seq++,
+        widget: ListTile(
+          title: Text('Solicitação de @${row.username} aceita'),
+          subtitle: Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonal(
+              onPressed: _busy
+                  ? null
+                  : () => _change(() async {
+                      await _followBack(row);
+                      if (_routeStillCurrent) _accepted.remove(row.actor);
+                    }),
+              child: const Text('Seguir de volta'),
+            ),
+          ),
+        ),
+      ));
+    }
     for (final request in _friendRequests) {
       friends.add((
         at: request.at,
@@ -2856,7 +2842,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     if (digest != null) {
       friends.add((at: digest.at, order: seq++, widget: _digestRow(digest)));
     }
-    for (final row in _rows) {
+    for (final row in _rows.where((row) => row.post == null)) {
+      if (row.kind == 0 && _accepted[row.actor]?.id == row.id) continue;
       (row.kind <= 2 ? friends : other).add((
         at: row.at,
         order: seq++,
@@ -3244,7 +3231,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 subtitle: Text('Ative para receber novas interações.'),
               ),
             if (_enabled == true &&
-                _rows.isEmpty &&
+                _rows.every((row) => row.post != null) &&
+                _accepted.keys.every(_following.containsKey) &&
                 _friendRequests.isEmpty &&
                 _digest == null &&
                 !(widget.coverReviews?.hasVisibleNotices ?? false) &&

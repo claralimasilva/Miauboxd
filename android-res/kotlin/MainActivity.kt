@@ -18,6 +18,8 @@ import android.os.Process
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.provider.OpenableColumns
 import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -29,17 +31,28 @@ class MainActivity : FlutterActivity() {
     private var readerVolumeChannel: MethodChannel? = null
     private val readerVolumeGate = ReaderVolumeKeyGate()
     private var readerActivityResumed = false
+    private var viewportVolumeChannel: MethodChannel? = null
+    private val viewportVolumeGate = ReaderVolumeKeyGate()
+    private var viewportVolumeActive = false
+    private var viewportStatusChannel: MethodChannel? = null
+    private var viewportStatusLease: Long? = null
+    private var lastViewportStatusLease = 0L
+    private var viewportStatusWasVisible: Boolean? = null
+    private var viewportStatusWantsHidden = true
 
     override fun onResume() {
         super.onResume()
         readerActivityResumed = true
         readerFocusBars?.resumed(true)
+        applyViewportStatus()
     }
 
     override fun onPause() {
         readerActivityResumed = false
         readerFocusBars?.resumed(false)
         readerVolumeGate.disarm()
+        viewportVolumeGate.disarm()
+        restoreViewportStatus()
         super.onPause()
     }
 
@@ -47,17 +60,24 @@ class MainActivity : FlutterActivity() {
         readerActivityResumed = false
         readerFocusBars?.resumed(false)
         readerVolumeGate.disarm()
+        viewportVolumeGate.disarm()
+        restoreViewportStatus()
         super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         readerFocusBars?.focused(hasFocus)
-        if (!hasFocus) readerVolumeGate.resetPresses()
+        if (!hasFocus) {
+            readerVolumeGate.resetPresses()
+            viewportVolumeGate.resetPresses()
+        } else applyViewportStatus()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val channel = readerVolumeChannel ?: return super.dispatchKeyEvent(event)
+        val gate = if (viewportVolumeActive) viewportVolumeGate else readerVolumeGate
+        val channel = (if (viewportVolumeActive) viewportVolumeChannel else readerVolumeChannel)
+            ?: return super.dispatchKeyEvent(event)
         val delta = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> 1
             KeyEvent.KEYCODE_VOLUME_UP -> -1
@@ -66,7 +86,7 @@ class MainActivity : FlutterActivity() {
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) {
             return super.dispatchKeyEvent(event)
         }
-        val decision = readerVolumeGate.key(
+        val decision = gate.key(
             delta = delta,
             device = event.deviceId,
             down = event.action == KeyEvent.ACTION_DOWN,
@@ -80,20 +100,52 @@ class MainActivity : FlutterActivity() {
                 mapOf("lease" to turn.lease, "delta" to turn.delta),
                 object : MethodChannel.Result {
                     override fun success(result: Any?) {
-                        if (result != true) readerVolumeGate.disarm(turn.lease)
+                        if (result != true) gate.disarm(turn.lease)
                     }
 
                     override fun error(code: String, message: String?, details: Any?) {
-                        readerVolumeGate.disarm(turn.lease)
+                        gate.disarm(turn.lease)
                     }
 
                     override fun notImplemented() {
-                        readerVolumeGate.disarm(turn.lease)
+                        gate.disarm(turn.lease)
                     }
                 },
             )
         }
         return if (decision.consumed) true else super.dispatchKeyEvent(event)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyViewportStatus() {
+        if (!readerActivityResumed || viewportStatusLease == null) return
+        if (viewportStatusWasVisible == null) {
+            viewportStatusWasVisible = if (Build.VERSION.SDK_INT >= 30) {
+                window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.statusBars()) ?: true
+            } else {
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN) == 0
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (viewportStatusWantsHidden) window.insetsController?.hide(WindowInsets.Type.statusBars())
+            else window.insetsController?.show(WindowInsets.Type.statusBars())
+        } else {
+            if (viewportStatusWantsHidden) window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restoreViewportStatus() {
+        val wasVisible = viewportStatusWasVisible ?: return
+        viewportStatusWasVisible = null
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (wasVisible) window.insetsController?.show(WindowInsets.Type.statusBars())
+            else window.insetsController?.hide(WindowInsets.Type.statusBars())
+        } else {
+            if (wasVisible) window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
@@ -102,6 +154,14 @@ class MainActivity : FlutterActivity() {
         readerVolumeGate.disarm()
         readerVolumeChannel?.setMethodCallHandler(null)
         readerVolumeChannel = null
+        viewportVolumeGate.disarm()
+        viewportVolumeChannel?.setMethodCallHandler(null)
+        viewportVolumeChannel = null
+        viewportVolumeActive = false
+        viewportStatusChannel?.setMethodCallHandler(null)
+        viewportStatusChannel = null
+        viewportStatusLease = null
+        restoreViewportStatus()
         super.cleanUpFlutterEngine(engine)
     }
 
@@ -113,6 +173,7 @@ class MainActivity : FlutterActivity() {
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
     private var pendingSocialInbox = false
+    private var pendingSocialNotice: Map<String, String>? = null
     private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
     private var pendingFriendsFeed = false
@@ -275,9 +336,10 @@ class MainActivity : FlutterActivity() {
         captureCsvShare(intent)
         setIntent(intent)
         if (intent.action == SocialPush.OPEN || intent.action == SocialPush.FRIEND_ACTION) {
+            pendingSocialNotice = SocialPush.socialNoticeTarget(this, intent)
             pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
             if (intent.action == SocialPush.FRIEND_ACTION) intent.data = null
-            pendingSocialInbox = true
+            pendingSocialInbox = !intent.hasExtra("socialNoticeEvent") || pendingSocialNotice != null
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
             pendingFriendsFeed = intent.action == SocialPush.OPEN && intent.getBooleanExtra("friendsFeed", false)
             pendingFriendsFeedOwner = SocialPush.friendsFeedOwner(this, intent)
@@ -311,6 +373,10 @@ class MainActivity : FlutterActivity() {
             "com.clara.miauboxd/epub_font_view",
             EpubFontViewFactory(engine.dartExecutor.binaryMessenger),
         )
+        engine.platformViewsController.registry.registerViewFactory(
+            "com.clara.miauboxd/epub_viewport_view",
+            EpubViewportViewFactory(engine.dartExecutor.binaryMessenger),
+        )
         readerFocusBars?.dispose()
         readerFocusBars = ReaderFocusBars(window, engine.dartExecutor.binaryMessenger).also {
             it.resumed(readerActivityResumed)
@@ -323,11 +389,64 @@ class MainActivity : FlutterActivity() {
             when {
                 lease == null || lease <= 0 -> result.error("ARG", "Invalid reader lease", null)
                 call.method == "arm" -> {
-                    if (readerActivityResumed) readerVolumeGate.arm(lease)
+                    if (readerActivityResumed) {
+                        viewportVolumeGate.disarm()
+                        viewportVolumeActive = false
+                        readerVolumeGate.arm(lease)
+                    }
                     result.success(readerActivityResumed)
                 }
                 call.method == "disarm" -> {
                     readerVolumeGate.disarm(lease)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        viewportVolumeGate.disarm()
+        viewportVolumeActive = false
+        viewportVolumeChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/epub_viewport_volume")
+        viewportVolumeChannel?.setMethodCallHandler { call, result ->
+            val lease = (call.arguments as? Number)?.toLong()
+            when {
+                lease == null || lease <= 0 -> result.error("ARG", "Invalid viewport reader lease", null)
+                call.method == "arm" -> {
+                    if (readerActivityResumed) {
+                        readerVolumeGate.disarm()
+                        viewportVolumeActive = true
+                        viewportVolumeGate.arm(lease)
+                    }
+                    result.success(readerActivityResumed)
+                }
+                call.method == "disarm" -> {
+                    viewportVolumeGate.disarm(lease)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        viewportStatusLease = null
+        lastViewportStatusLease = 0L
+        restoreViewportStatus()
+        viewportStatusChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/epub_viewport_status")
+        viewportStatusChannel?.setMethodCallHandler { call, result ->
+            val lease = (call.arguments as? Number)?.toLong()
+            when {
+                lease == null || lease <= 0 -> result.error("ARG", "Invalid viewport reader lease", null)
+                call.method == "hide" || call.method == "show" -> {
+                    if (lease > lastViewportStatusLease || viewportStatusLease == lease) {
+                        lastViewportStatusLease = lease
+                        viewportStatusLease = lease
+                        viewportStatusWantsHidden = call.method == "hide"
+                        applyViewportStatus()
+                    }
+                    result.success(null)
+                }
+                call.method == "restore" -> {
+                    if (viewportStatusLease == lease) {
+                        viewportStatusLease = null
+                        restoreViewportStatus()
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -339,6 +458,8 @@ class MainActivity : FlutterActivity() {
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
         pendingReadingWidgetEntry = intent?.getStringExtra("readingWidgetEntryId")
         pendingSocialInbox = intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION
+        pendingSocialNotice = SocialPush.socialNoticeTarget(this, intent)
+        if (intent?.hasExtra("socialNoticeEvent") == true && pendingSocialNotice == null) pendingSocialInbox = false
         pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
         if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
@@ -436,6 +557,7 @@ class MainActivity : FlutterActivity() {
                         "consumeSocialDestination" -> {
                             val destination = if (!pendingSocialInbox) null else mapOf(
                                 "weekly" to pendingSocialFeed,
+                                "notice" to pendingSocialNotice,
                                 "friends" to pendingFriendsFeed,
                                 "owner" to pendingFriendsFeedOwner,
                                 "promotions" to pendingPricePromotions,
@@ -443,6 +565,7 @@ class MainActivity : FlutterActivity() {
                                 "juntos" to pendingJuntos,
                             )
                             pendingSocialInbox = false
+                            pendingSocialNotice = null
                             pendingSocialFeed = false
                             pendingFriendsFeed = false
                             pendingFriendsFeedOwner = null
@@ -451,6 +574,9 @@ class MainActivity : FlutterActivity() {
                             pendingJuntos = null
                             if (intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION) intent?.action = null
                             intent?.removeExtra("socialFeed")
+                            intent?.removeExtra("socialNoticeEvent")
+                            intent?.removeExtra("socialNoticeOwner")
+                            intent?.removeExtra("socialNoticeDevice")
                             intent?.removeExtra("friendsFeed")
                             intent?.removeExtra("friendsFeedOwner")
                             intent?.removeExtra("friendsFeedDevice")

@@ -150,10 +150,13 @@ class EntryDialog extends StatefulWidget {
     this.onOpenFriendsWork,
     this.onQuickAdd,
     this.onSavePosterAction,
+    this.onSavePosterMedia,
+    this.localMediaScope,
     this.onManualStatusSaved,
     this.onNewFanficAttachment,
     this.isCatalogDuplicate,
     this.nominationEdition,
+    this.miauyomiChapters,
     this.onNominate,
   });
   final AwardEdition? nominationEdition;
@@ -161,6 +164,7 @@ class EntryDialog extends StatefulWidget {
 
   final MediaKind kind;
   final MediaEntry? entry;
+  final Widget? miauyomiChapters;
   final SharedPreferences? prefs;
   final String? heroTag;
   final bool? isSaved;
@@ -176,6 +180,13 @@ class EntryDialog extends StatefulWidget {
   final ValueChanged<LocalReadingAttachment>? onNewFanficAttachment;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
+  final Future<bool> Function(
+    MediaEntry previous,
+    MediaEntry next,
+    LocalReviewMediaChange media,
+  )?
+  onSavePosterMedia;
+  final LocalReviewMediaScope? localMediaScope;
   final Future<void> Function(MediaEntry previous, MediaEntry next)?
   onManualStatusSaved;
   final bool Function(MediaEntry)? isCatalogDuplicate;
@@ -720,13 +731,19 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Future<bool> _savePosterChange(MediaEntry next) async {
+  Future<bool> _savePosterChange(
+    MediaEntry next, {
+    LocalReviewMediaChange? media,
+  }) async {
     final previous = currentEntry;
     final save = widget.onSavePosterAction;
     if (previous == null || save == null || _adding) return false;
     setState(() => _adding = true);
     try {
-      final saved = await save(previous, next);
+      final saved = media == null
+          ? await save(previous, next)
+          : await (widget.onSavePosterMedia?.call(previous, next, media) ??
+                Future.value(false));
       if (!mounted) return false;
       if (!saved) {
         _showFeedback('Não foi possível salvar a alteração.', error: true);
@@ -761,6 +778,22 @@ class _EntryDialogState extends State<EntryDialog> {
         initialRating: rating,
         onSyncReview: widget.onMissingCommunityWork,
         onSaveReview: _saveOwnReview,
+        localMediaScope: widget.localMediaScope,
+        onSaveLocalMedia: widget.onSavePosterMedia == null
+            ? null
+            : (dialogContext, text, isPrivate, nextRating, media) async {
+                if (!mounted) return false;
+                final previousRating = rating;
+                if (nextRating != null) setState(() => rating = nextRating);
+                final saved = await _saveOwnReview(
+                  dialogContext,
+                  text,
+                  isPrivate,
+                  media: media,
+                );
+                if (!saved && mounted) setState(() => rating = previousRating);
+                return saved;
+              },
         onSaveEvaluation: (dialogContext, text, isPrivate, nextRating) async {
           if (!mounted) return false;
           final previousRating = rating;
@@ -832,8 +865,9 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<bool> _saveOwnReview(
     BuildContext dialogContext,
     String text,
-    bool isPrivate,
-  ) async {
+    bool isPrivate, {
+    LocalReviewMediaChange? media,
+  }) async {
     // Deleting the text publishes nothing, so do not ask for a status.
     final deleting =
         text.isEmpty &&
@@ -849,7 +883,7 @@ class _EntryDialogState extends State<EntryDialog> {
       ..review = text
       ..rating = rating
       ..privateReview = isPrivate;
-    if (!await _savePosterChange(next) || !mounted) return false;
+    if (!await _savePosterChange(next, media: media) || !mounted) return false;
     setState(() {
       review.text = text;
       privateReview = isPrivate;
@@ -1085,6 +1119,21 @@ class _EntryDialogState extends State<EntryDialog> {
                       readEntry: () => currentEntry,
                       onMissingWork: widget.onMissingCommunityWork,
                     ),
+                  if (!entry.isSoftware)
+                    ListTile(
+                      leading: const Icon(Icons.rate_review_outlined),
+                      title: const Text('Avaliações da crítica'),
+                      enabled: !_adding,
+                      onTap: _adding
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => ExternalCritiquesPage(
+                                  work: MediaEntry.fromJson(entry.toJson()),
+                                ),
+                              ),
+                            ),
+                    ),
                   if (widget.prefs != null)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1309,47 +1358,47 @@ class _EntryDialogState extends State<EntryDialog> {
     super.dispose();
   }
 
-  Widget _miauyomiButton(MiauyomiHandoff handoff) => Align(
-    alignment: Alignment.centerLeft,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: OutlinedButton.icon(
-        key: const ValueKey('miauyomi-handoff'),
-        onPressed: () async {
-          final confirmed = await confirmMiauyomiSearch(context, handoff);
-          if (!confirmed || !mounted) return;
-          final messenger = ScaffoldMessenger.of(context);
-          final dispatched = await launchMiauyomi(
-            androidServices,
-            handoff,
-            confirmed: true,
-          );
-          if (!dispatched && mounted) {
-            messenger.showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Pesquisa indisponível. Confira se o Miauyomi oficial está instalado e atualizado.',
-                ),
-              ),
-            );
-          }
-        },
-        icon: const Icon(Icons.menu_book_rounded),
-        label: const Text(miauyomiButtonLabel),
-      ),
-    ),
+  Widget _miauyomiButton(MiauyomiHandoff handoff) => OutlinedButton.icon(
+    key: const ValueKey('miauyomi-handoff'),
+    onPressed: () async {
+      final confirmed = await confirmMiauyomiSearch(context, handoff);
+      if (!confirmed || !mounted) return;
+      final result = await dispatchMiauyomi(
+        androidServices,
+        handoff,
+        confirmed: true,
+      );
+      if (mounted && result != MiauyomiDispatchResult.dispatched) {
+        await showMiauyomiDispatchFailure(context, result);
+      }
+    },
+    icon: const Icon(Icons.menu_book_rounded),
+    label: const Text(miauyomiButtonLabel),
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);
+
+  Widget _buildDialog(BuildContext context, BoxConstraints constraints) {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = useDesktopWorkDetails(width);
     final wide = desktop && width >= 1000;
+    // AlertDialog reduces its content padding as text scales from 1× to 2×.
+    // Match its Flutter 3.50+ geometry (14 logical-pixel reference font).
+    final dialogTextScale =
+        (MediaQuery.textScalerOf(context).scale(14.0) / 14.0)
+            .clamp(1.0, 2.0)
+            .toDouble();
+    final contentHorizontalPadding =
+        32.0 * (1.0 - (dialogTextScale - 1.0) * 2.0 / 3.0);
     final colors = Theme.of(context).colorScheme;
     final friendsWork =
         currentEntry == null || bookFanfic || status == MediaStatus.notGame
         ? null
         : FriendsWorkReference.fromEntry(currentEntry!);
+    final miauyomiHandoff = miauyomiAndroidAvailable && currentEntry != null
+        ? miauyomiHandoffFor(currentEntry!)
+        : null;
     final cover = <Widget>[
       if (currentEntry != null) ...[
         if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) ==
@@ -1477,7 +1526,17 @@ class _EntryDialogState extends State<EntryDialog> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                primary,
+                if (miauyomiHandoff == null)
+                  primary
+                else
+                  Wrap(
+                    key: const ValueKey('entry-comic-reading-actions'),
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: MiauSpacing.buttonGap,
+                    runSpacing: MiauSpacing.buttonGap,
+                    children: [primary, _miauyomiButton(miauyomiHandoff)],
+                  ),
               ],
             ),
           )
@@ -1706,8 +1765,19 @@ class _EntryDialogState extends State<EntryDialog> {
       const SizedBox(height: 16),
       Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 6),
-      Text(
+      AdaptiveSynopsisText(
         synopsis.text.trim().isEmpty ? 'Sinopse indisponível.' : synopsis.text,
+        // Match the dialog's horizontal insets, content padding, and wide row.
+        // The LayoutBuilder is outside the intrinsically sized AlertDialog.
+        availableWidth:
+            min(
+              wide ? 900.0 : 560.0,
+              constraints.maxWidth -
+                  MediaQuery.viewInsetsOf(context).horizontal -
+                  32,
+            ) -
+            contentHorizontalPadding -
+            (wide && currentEntry != null ? 274 : 0),
       ),
       if (!bookFanfic &&
           status != MediaStatus.notGame &&
@@ -1733,10 +1803,6 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
       ],
-      if (miauyomiAndroidAvailable &&
-          currentEntry != null &&
-          miauyomiHandoffFor(currentEntry!) != null)
-        _miauyomiButton(miauyomiHandoffFor(currentEntry!)!),
     ];
     final statusSelector = MiauStatusSelector(
       kind: widget.kind,
@@ -1975,6 +2041,14 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
+                  if (currentEntry != null &&
+                      widget.entry != null &&
+                      currentEntry!.id == widget.entry!.id &&
+                      currentEntry!.incarnationId ==
+                          widget.entry!.incarnationId &&
+                      MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
+                          MiauyomiChapterHistory.editionIdentity(widget.entry!))
+                    ?widget.miauyomiChapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
                     TextFormField(
@@ -2036,6 +2110,21 @@ class _EntryDialogState extends State<EntryDialog> {
                       onFavoriteChanged: widget.onHiddenChanged,
                       onOpenWork: widget.onOpenArtistWork,
                       onAddToCollection: widget.onAddArtistCollection,
+                    ),
+                  if (currentEntry != null &&
+                      widget.prefs != null &&
+                      supportsEpisodeRatingHeatmap(currentEntry!))
+                    EpisodeRatingHeatmapPanel(
+                      key: ValueKey('episode-ratings:${currentEntry!.id}'),
+                      entry: currentEntry!,
+                      prefs: widget.prefs!,
+                    ),
+                  if (currentEntry != null &&
+                      supportsSimilarWorks(currentEntry!))
+                    WorkSimilarPanel(
+                      key: ValueKey('similar:${currentEntry!.id}'),
+                      entry: currentEntry!,
+                      onOpenWork: widget.onOpenArtistWork,
                     ),
                 ],
               ),
@@ -2147,6 +2236,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       id:
                           currentEntry?.id ??
                           DateTime.now().microsecondsSinceEpoch.toString(),
+                      incarnationId: currentEntry?.incarnationId,
                       title: title.text.trim(),
                       kind: widget.kind,
                       synopsis: synopsis.text,
@@ -2300,6 +2390,171 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
       ],
     );
+  }
+}
+
+/// Justify the work synopsis only when Flutter's actual glyph gaps stay close
+/// to their naturally aligned widths. Never change the text or its breaks.
+class AdaptiveSynopsisText extends StatelessWidget {
+  const AdaptiveSynopsisText(
+    this.text, {
+    super.key,
+    required this.availableWidth,
+  });
+
+  final String text;
+  final double availableWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final defaults = DefaultTextStyle.of(context);
+    final media = MediaQuery.of(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final style = defaults.style;
+    final fontSize = style.fontSize ?? 14.0;
+    final scaledSize = media.textScaler.scale(fontSize);
+    final naturalAlignment = defaults.textAlign ?? TextAlign.start;
+    final mayJustify =
+        naturalAlignment == TextAlign.start &&
+        direction == TextDirection.ltr &&
+        defaults.softWrap &&
+        defaults.maxLines == null &&
+        defaults.textWidthBasis == TextWidthBasis.parent &&
+        !media.boldText &&
+        media.letterSpacingOverride == null &&
+        media.wordSpacingOverride == null &&
+        media.lineHeightScaleFactorOverride == null &&
+        availableWidth.isFinite &&
+        availableWidth >= scaledSize * 12 &&
+        scaledSize <= fontSize * 1.5 &&
+        text.length <= 6000 &&
+        !RegExp(
+          r'[\u0590-\u08ff\u200e\u200f\u202a-\u202e\u2066-\u2069\ufb1d-\ufefc]',
+        ).hasMatch(text);
+    final align =
+        mayJustify &&
+            _modestJustification(
+              style,
+              direction,
+              locale,
+              media.textScaler,
+              defaults.textHeightBehavior,
+              scaledSize,
+            )
+        ? TextAlign.justify
+        : naturalAlignment;
+    return Text(text, textAlign: align);
+  }
+
+  bool _modestJustification(
+    TextStyle style,
+    TextDirection direction,
+    Locale? locale,
+    TextScaler scaler,
+    TextHeightBehavior? heightBehavior,
+    double scaledSize,
+  ) {
+    TextPainter measure(TextAlign align) => TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
+      textAlign: align,
+      locale: locale,
+      textScaler: scaler,
+      textHeightBehavior: heightBehavior,
+      textWidthBasis: TextWidthBasis.parent,
+    )..layout(minWidth: availableWidth, maxWidth: availableWidth);
+
+    final natural = measure(TextAlign.start);
+    final justified = measure(TextAlign.justify);
+    try {
+      final lines = natural.computeLineMetrics();
+      final justifiedLines = justified.computeLineMetrics();
+      if (lines.length != justifiedLines.length || lines.length > 60) {
+        return false;
+      }
+      var measured = false;
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        final other = justifiedLines[i];
+        if (line.hardBreak != other.hardBreak) return false;
+        if (line.hardBreak) continue;
+        measured = true;
+        final range = natural.getLineBoundary(
+          natural.getPositionForOffset(
+            Offset(line.left + 0.1, line.baseline - line.ascent / 2),
+          ),
+        );
+        final otherRange = justified.getLineBoundary(
+          justified.getPositionForOffset(
+            Offset(other.left + 0.1, other.baseline - other.ascent / 2),
+          ),
+        );
+        if (range != otherRange ||
+            !range.isValid ||
+            range.isCollapsed ||
+            range.end > text.length) {
+          return false;
+        }
+        final lineText = text.substring(range.start, range.end).trimRight();
+        // Reject tabs, multiple spaces, wrapped word fragments, or short lines.
+        if (lineText.startsWith(' ') ||
+            RegExp(r'[^\S ]| {2,}').hasMatch(lineText) ||
+            (range.start > 0 &&
+                !RegExp(r'\s').hasMatch(text[range.start - 1])) ||
+            (range.start + lineText.length < text.length &&
+                !RegExp(r'\s').hasMatch(text[range.start + lineText.length]))) {
+          return false;
+        }
+        final words = RegExp(r'[^ ]+').allMatches(lineText).toList();
+        if (words.length < 4) return false;
+        final gaps = <double>[];
+        final expandedGaps = <double>[];
+        for (var w = 1; w < words.length; w++) {
+          final previous = TextSelection(
+            baseOffset: range.start + words[w - 1].start,
+            extentOffset: range.start + words[w - 1].end,
+          );
+          final next = TextSelection(
+            baseOffset: range.start + words[w].start,
+            extentOffset: range.start + words[w].end,
+          );
+          final a = natural.getBoxesForSelection(previous);
+          final b = natural.getBoxesForSelection(next);
+          final c = justified.getBoxesForSelection(previous);
+          final d = justified.getBoxesForSelection(next);
+          if (a.length != 1 ||
+              b.length != 1 ||
+              c.length != 1 ||
+              d.length != 1 ||
+              a.single.direction != direction ||
+              b.single.direction != direction ||
+              c.single.direction != direction ||
+              d.single.direction != direction) {
+            return false;
+          }
+          gaps.add(b.single.left - a.single.right);
+          expandedGaps.add(d.single.left - c.single.right);
+        }
+        for (var g = 0; g < gaps.length; g++) {
+          final gap = gaps[g];
+          final expanded = expandedGaps[g];
+          // Cap both additional whitespace and total visible whitespace.
+          if (gap <= 0 ||
+              !gap.isFinite ||
+              !expanded.isFinite ||
+              expanded < gap - 0.5 ||
+              expanded > scaledSize * 0.55 ||
+              expanded - gap > min(2.0, gap * 0.6)) {
+            return false;
+          }
+        }
+      }
+      return measured;
+    } finally {
+      natural.dispose();
+      justified.dispose();
+    }
   }
 }
 

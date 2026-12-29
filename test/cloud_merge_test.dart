@@ -118,6 +118,29 @@ void main() {
       ],
     );
 
+    test('a legacy replica cannot inherit an incarnation by catalog ID', () {
+      final original = MediaEntry(
+        id: 'comic:1',
+        title: 'Synthetic comic',
+        kind: MediaKind.book,
+      )..ensureIncarnationId();
+      final local = copy(original, (e) => e.rating = 4);
+      final remote = MediaEntry.fromJson(
+        original.toJson()..remove(incarnationIdKey),
+      )..favorite = true;
+
+      final result = merged(merge(original, local, remote));
+      expect(result.incarnationId, isNull);
+      expect(result.rating, 4);
+      expect(result.favorite, isTrue);
+
+      final sameRecord = copy(original, (e) => e.favorite = true);
+      expect(
+        merged(merge(original, local, sameRecord)).incarnationId,
+        original.incarnationId,
+      );
+    });
+
     test('independent edits become one work', () {
       final result = merge(
         series,

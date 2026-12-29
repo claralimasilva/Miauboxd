@@ -1,8 +1,18 @@
 # Próxima versão
 
+- A aba **Meu perfil** agora também reúne copiar e compartilhar junto ao nome de usuário e o menu com atualizar e excluir perfil online (com confirmação em vermelho), mantendo editar e privacidade como antes.
+- O catálogo e a revisão de capas separam autor, edição e origem. Ignorar ficou ao lado das demais opções de capa, com espaço para texto ampliado.
+- O perfil reúne copiar e compartilhar junto ao nome de usuário. Ao aceitar uma solicitação, você pode seguir de volta direto nas notificações.
+- A limpeza de cache mostra o andamento e permite tentar de novo se falhar. O leitor EPUB destaca a página atual nos controles.
+- Com o monitoramento habilitado no ambiente de teste, a ficha de Quadrinhos permite autorizar ou revogar a integração com o Miauyomi por obra. Os capítulos já registrados continuam no histórico.
+
+- No Android, o botão **Procurar no Miauyomi** encaminha a busca para a tarefa Android do próprio Miauyomi, sem limpar a tela de leitura já aberta nem alterar vínculos ou progresso.
+
 - O formato interno de marcadores EPUB passa a aceitar capítulo, parágrafo e posição exata no texto. Marcadores anteriores por página continuam legíveis.
 
 - Na ficha de **Quadrinhos** no Android, o botão Procurar no Miauyomi pede confirmação antes de enviar um título ou ID público para a busca local no Miauyomi oficial. Não altera vínculos nem progresso.
+
+- Uma obra recriada ganha uma nova identidade no backup, mesmo quando tem a mesma ficha. Uma cópia antiga sem essa identidade não comprova um vínculo anterior do Miauyomi.
 
 - A busca de **Quadrinhos** no Descobrir reconhece os títulos nativos e as variantes dos catálogos. A ficha continua mostrando o título principal.
 

@@ -13,7 +13,6 @@ import 'epub_renderer_snapshot.dart';
 import 'local_book_css.dart';
 
 part 'epub_kosync_anchor.dart';
-part 'epub_anchor_codec.dart';
 
 class LocalBookFileMetadata {
   const LocalBookFileMetadata({
@@ -38,6 +37,22 @@ String _metadataText(String? value, int max) {
   return clean.length <= max ? clean : clean.substring(0, max);
 }
 
+/// A small, inert language tag for the browser's local hyphenation dictionary.
+String? safeEpubLanguage(String? input) {
+  final value = input?.trim() ?? '';
+  if (!RegExp(r'^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$').hasMatch(value)) {
+    return null;
+  }
+  final parts = value.split('-');
+  final primary = parts.first.toLowerCase();
+  if (primary == 'und' || primary == 'zxx') return null;
+  return [
+    primary,
+    for (final part in parts.skip(1))
+      if (part.length == 2) part.toUpperCase() else part.toLowerCase(),
+  ].join('-');
+}
+
 class LocalEpub {
   LocalEpub._(
     this.title,
@@ -47,7 +62,10 @@ class LocalEpub {
     Map<String, Uint8List> fonts = const {},
     this.spine = const [],
     Map<String, EpubTemporaryAsset> temporaryFonts = const {},
-  ]) : chapters = List.unmodifiable(chapters),
+    Map<int, String> viewportLabels = const {},
+    this.viewportLanguage,
+  ]) : viewportLabels = Map.unmodifiable(viewportLabels),
+       chapters = List.unmodifiable(chapters),
        embeddedFonts = Map.unmodifiable(fonts),
        temporaryFonts = Map.unmodifiable(temporaryFonts);
 
@@ -55,6 +73,8 @@ class LocalEpub {
   final int? numberedPages;
   final LocalBookFileMetadata metadata;
   final List<LocalEpubChapter> chapters;
+  final Map<int, String> viewportLabels;
+  final String? viewportLanguage;
   // DocFragment counts spine occurrences, including pages without readable text.
   final List<(String, int)?> spine;
   // Only synthetic aliases are exposed to Flutter, never a CSS font name.
@@ -86,6 +106,15 @@ class LocalEpub {
           isolatedTemporaryFonts: true,
           preserveNativeFallbackFonts: true,
         );
+
+  /// Only for the isolated viewport reader: the same text and limits, plus the
+  /// book's relative sizes, margins and italics.
+  static LocalEpub parseForViewport(Uint8List bytes) => parse(
+    bytes,
+    isolatedTemporaryFonts: true,
+    preserveNativeFallbackFonts: true,
+    bookLayout: true,
+  );
 
   static LocalEpub parseHtml(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
@@ -262,6 +291,7 @@ class LocalEpub {
     Uint8List bytes, {
     bool isolatedTemporaryFonts = false,
     bool preserveNativeFallbackFonts = false,
+    bool bookLayout = false,
   }) {
     try {
       final zip = _EpubZip(bytes);
@@ -517,6 +547,7 @@ class LocalEpub {
             (href) => bundledStyle(path, href),
             loadFont,
             null,
+            bookLayout,
           ),
         );
         occurrences.add(chapter == null ? null : (path, chapters.length));
@@ -530,6 +561,12 @@ class LocalEpub {
           'O EPUB não tem capítulos de texto legíveis.',
         );
       }
+      final languages = bookLayout
+          ? {
+              for (final field in fields('language'))
+                ?safeEpubLanguage(field.innerText),
+            }
+          : const <String>{};
       return LocalEpub._(
         title.isEmpty ? 'Sem título' : title,
         chapters,
@@ -538,6 +575,17 @@ class LocalEpub {
         {...fonts, ...extraTitleFonts},
         List<(String, int)?>.unmodifiable(occurrences),
         temporaryFonts,
+        bookLayout
+            ? _viewportTocLabels(
+                zip,
+                parent,
+                indexed,
+                spine,
+                occurrences,
+                chapters,
+              )
+            : const <int, String>{},
+        bookLayout && languages.length == 1 ? languages.single : null,
       );
     } on _InvalidEpub {
       throw const FormatException(
@@ -559,6 +607,108 @@ class LocalEpub {
     } on Exception {
       throw const FormatException('Não foi possível abrir este EPUB.');
     }
+  }
+}
+
+/// Optional EPUB3 navigation or EPUB2 NCX. Only a unique link for a unique
+/// readable spine occurrence can name a section. Never guess chapter numbers
+/// from front matter, fragments, repeated paths or malformed navigation.
+Map<int, String> _viewportTocLabels(
+  _EpubZip zip,
+  String parent,
+  Map<String, XmlElement> indexed,
+  XmlElement spine,
+  List<(String, int)?> occurrences,
+  List<LocalEpubChapter> chapters,
+) {
+  try {
+    final nav = indexed.values.where(
+      (item) => (item.getAttribute('properties') ?? '')
+          .split(RegExp(r'\s+'))
+          .contains('nav'),
+    );
+    final navigation = nav.length == 1
+        ? nav.single
+        : nav.isEmpty
+        ? indexed[spine.getAttribute('toc')]
+        : null;
+    if (navigation == null) return const {};
+    final type = navigation.getAttribute('media-type');
+    if (type != 'application/xhtml+xml' && type != 'application/x-dtbncx+xml') {
+      return const {};
+    }
+    final path = _resolve(parent, navigation.getAttribute('href') ?? '');
+    // Optional metadata has its own small cap; never consume the reading budget.
+    if ((zip.entries[path]?.$3 ?? 0) > 256 * 1024) return const {};
+    final doc = _xml(zip.read(path, optionalStyle: true));
+    final folder = _epubFolder(path);
+    final labels = <String, List<(String, String?)>>{};
+    void add(String? href, String? text) {
+      final label = String.fromCharCodes(_clean(text ?? '').runes.take(160));
+      if (label.isEmpty || href == null) return;
+      try {
+        final parts = href.split('#');
+        if (parts.length > 2) return;
+        final fragment = parts.length == 2
+            ? Uri.decodeComponent(parts.last)
+            : null;
+        if (fragment != null &&
+            (fragment.isEmpty || fragment.length > 256 || !_safe(fragment))) {
+          return;
+        }
+        final target = _resolve(folder, parts.first);
+        labels.putIfAbsent(target, () => []).add((label, fragment));
+      } on Exception {
+        // Invalid/external links cannot name a local section.
+      }
+    }
+
+    if (type == 'application/xhtml+xml') {
+      final tocs = _elements(doc, 'nav').where(
+        (node) =>
+            (node.getAttribute(
+                      'type',
+                      namespaceUri: 'http://www.idpf.org/2007/ops',
+                    ) ??
+                    '')
+                .split(RegExp(r'\s+'))
+                .contains('toc'),
+      );
+      if (tocs.length != 1) return const {};
+      final links = _elements(tocs.single, 'a').take(1001).toList();
+      if (links.length > 1000) return const {};
+      for (final link in links) {
+        add(link.getAttribute('href'), link.innerText);
+      }
+    } else {
+      final maps = _elements(doc, 'navMap').toList();
+      if (maps.length != 1) return const {};
+      final points = _elements(maps.single, 'navPoint').take(1001).toList();
+      if (points.length > 1000) return const {};
+      for (final point in points) {
+        final label = point.childElements
+            .where((node) => node.name.local == 'navLabel')
+            .firstOrNull;
+        final target = point.childElements
+            .where((node) => node.name.local == 'content')
+            .firstOrNull;
+        add(target?.getAttribute('src'), label?.innerText);
+      }
+    }
+    final counts = <String, int>{};
+    for (final occurrence in occurrences.nonNulls) {
+      counts.update(occurrence.$1, (n) => n + 1, ifAbsent: () => 1);
+    }
+    return {
+      for (final (path, index) in occurrences.nonNulls)
+        if (counts[path] == 1 && labels[path]?.length == 1)
+          if (labels[path]!.single case (final label, final fragment)
+              when fragment == null ||
+                  chapters[index]._viewportStartIds.contains(fragment))
+            index: label,
+    };
+  } on Exception {
+    return const {};
   }
 }
 
@@ -635,15 +785,19 @@ class LocalEpubChapter {
     this.title,
     List<String> paragraphs,
     List<LocalEpubBlock> blocks,
-    List<Map<String, Object>> css,
-  ) : css = List.unmodifiable(css),
-      paragraphs = List.unmodifiable(paragraphs),
-      blocks = List.unmodifiable(blocks);
+    List<Map<String, Object>> css, [
+    Set<String> viewportStartIds = const {},
+  ]) : _viewportStartIds = Set.unmodifiable(viewportStartIds),
+       css = List.unmodifiable(css),
+       paragraphs = List.unmodifiable(paragraphs),
+       blocks = List.unmodifiable(blocks);
 
   final String title;
   final List<String> paragraphs;
   final List<LocalEpubBlock> blocks;
   final List<Map<String, Object>> css;
+  // Transient validated IDs at the first readable text only; never serialized.
+  final Set<String> _viewportStartIds;
 }
 
 Iterable<XmlElement> _elements(XmlNode node, String local) => node.descendants
@@ -685,6 +839,7 @@ List<(String, int, Map<String, Object>)> _styleRules(
   Iterable<String> sheets, {
   Map<String, String> fonts = const {},
   bool includeFontFallbacks = false,
+  bool bookLayout = false,
 }) {
   final rules = <(String, int, Map<String, Object>)>[];
   for (final sheet in sheets.take(8)) {
@@ -693,6 +848,7 @@ List<(String, int, Map<String, Object>)> _styleRules(
         sheet,
         fonts: fonts,
         includeFontFallbacks: includeFontFallbacks,
+        bookLayout: bookLayout,
       ).take(160 - rules.length),
     );
     if (rules.length == 160) break;
@@ -725,6 +881,7 @@ LocalEpubChapter? _chapter(
   (String, String)? Function(String) loadStyle,
   String? Function(String, String, bool) loadFont, [
   _AnchorTrace? trace,
+  bool bookLayout = false,
 ]) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
@@ -881,10 +1038,17 @@ LocalEpubChapter? _chapter(
     for (final entry in fonts.entries)
       if (faces[(entry.key, 700)] case final String bold) entry.value: bold,
   };
+  if (bookLayout) {
+    // Keeps the book's request visible, so the reader can say it was not met.
+    for (final (_, name, _, _) in candidates) {
+      fonts.putIfAbsent(name, () => '${LocalBookCss.missingFontPrefix}$name');
+    }
+  }
   final rules = _styleRules(
     sheets.map((sheet) => sheet.$2),
     fonts: fonts,
     includeFontFallbacks: true,
+    bookLayout: bookLayout,
   );
 
   Map<String, Object> elementStyle(
@@ -899,7 +1063,37 @@ LocalEpubChapter? _chapter(
     fonts: fonts,
     ancestors: ancestors(element),
     includeFontFallbacks: true,
+    bookLayout: bookLayout,
   );
+  final startIds = <String>{};
+  Iterable<String> ids(XmlElement element) => {
+    ?element.getAttribute('id'),
+    ?element.getAttribute(
+      'id',
+      namespaceUri: 'http://www.w3.org/XML/1998/namespace',
+    ),
+  }.where((id) => id.isNotEmpty && id.length <= 256 && _safe(id));
+  void startText(XmlNode node) {
+    // Only the ancestors of the first semantic text may name this whole
+    // section. An empty anchor, mid-section heading or duplicate ID cannot.
+    XmlNode? current = node.parent;
+    while (current is XmlElement) {
+      startIds.addAll(ids(current));
+      if (identical(current, body)) break;
+      current = current.parent;
+    }
+    if (startIds.isEmpty) return;
+    final counts = <String, int>{};
+    for (final element in doc.descendants.whereType<XmlElement>()) {
+      for (final id in ids(element)) {
+        if (startIds.contains(id)) {
+          counts.update(id, (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+    }
+    startIds.removeWhere((id) => counts[id] != 1);
+  }
+
   return _semanticChapter<XmlNode>(
     body,
     _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),
@@ -918,6 +1112,8 @@ LocalEpubChapter? _chapter(
         node is XmlElement &&
         node.getAttribute('role')?.trim().toLowerCase() == 'heading',
     epubFonts: true,
+    onFirstText: bookLayout ? startText : null,
+    viewportStartIds: startIds,
     boldByRegular: boldByRegular,
     resolveCss: (node, inherited, heading) =>
         node is XmlElement ? elementStyle(node, inherited) : inherited,
@@ -935,6 +1131,8 @@ LocalEpubChapter? _semanticChapter<T>(
   required bool Function(T) isRoleHeading,
   _AnchorTrace? trace,
   bool epubFonts = false,
+  void Function(T)? onFirstText,
+  Set<String> viewportStartIds = const {},
   Map<String, String> boldByRegular = const {},
   required Map<String, Object> Function(T, Map<String, Object>, bool)
   resolveCss,
@@ -948,6 +1146,7 @@ LocalEpubChapter? _semanticChapter<T>(
   var buffer = StringBuffer();
   Map<String, Object>? inlineFont;
   var mixedFonts = false;
+  var foundFirstText = false;
   void flush() {
     final line = _clean(buffer.toString());
     if (line.isNotEmpty) {
@@ -1021,6 +1220,10 @@ LocalEpubChapter? _semanticChapter<T>(
     final text = textOf(node);
     final name = nameOf(node);
     if (text != null) {
+      if (onFirstText != null && !foundFirstText && _clean(text).isNotEmpty) {
+        foundFirstText = true;
+        onFirstText(node);
+      }
       if (trace != null &&
           node is XmlNode &&
           trace.observes(node, paragraphs.length)) {
@@ -1094,6 +1297,7 @@ LocalEpubChapter? _semanticChapter<T>(
     paragraphs,
     styles,
     documentStyles,
+    viewportStartIds,
   );
 }
 

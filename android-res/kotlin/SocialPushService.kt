@@ -214,9 +214,22 @@ object SocialPush {
         return mapOf("owner" to owner, "group" to group)
     }
 
+    fun socialNoticeTarget(c: Context, incoming: Intent?): Map<String, String>? {
+        if (incoming?.action != OPEN) return null
+        val event = incoming.getStringExtra("socialNoticeEvent") ?: return null
+        if (!(event.startsWith("notice:") && uuid.matches(event.removePrefix("notice:"))) &&
+            !Regex("^like:[0-9]{1,9}$").matches(event)) return null
+        val owner = incoming.getStringExtra("socialNoticeOwner") ?: return null
+        val device = incoming.getStringExtra("socialNoticeDevice") ?: return null
+        if (prefs(c).getString("owner", null) != owner ||
+            prefs(c).getString("device", null) != device) return null
+        return mapOf("owner" to owner, "event" to event)
+    }
+
     @Synchronized
     fun deliver(c: Context, data: Map<String, String>) {
         if (data["type"] != "miauboxd_social" || !allowed(c)) return
+        if (data["target_type"] == "post" || !data["post_id"].isNullOrBlank()) return
         val owner = prefs(c).getString("owner", null) ?: return
         val device = prefs(c).getString("device", null) ?: return
         if (data["recipient"] != owner || data["device"] != device) return
@@ -263,8 +276,19 @@ object SocialPush {
         val juntos = if (data["kind"] == "10") juntosEvent.matchEntire(event)?.groupValues?.get(1) ?: return else null
         val weekly = data["kind"] == "6"
         val promotion = data["kind"] == "7"
+        val notice = event.takeIf { data["kind"] in setOf("3", "4", "5") &&
+            ((it.startsWith("notice:") && uuid.matches(it.removePrefix("notice:"))) ||
+                Regex("^like:[0-9]{1,9}$").matches(it)) }
         val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (juntos != null) 7310 else if (friendsFeed) 7309 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
+            .setData(notice?.let { Uri.parse("miauboxd://social-notice/" + it) })
+            .apply {
+                if (notice != null) {
+                    putExtra("socialNoticeEvent", notice)
+                    putExtra("socialNoticeOwner", owner)
+                    putExtra("socialNoticeDevice", device)
+                }
+            }
             .putExtra("socialFeed", weekly)
             .putExtra("friendsFeed", friendsFeed)
             .putExtra("friendsFeedOwner", if (friendsFeed) owner else null)

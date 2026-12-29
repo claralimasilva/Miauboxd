@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/catalog.dart';
 import 'package:miauboxd/catalog_screen.dart';
+import 'package:miauboxd/discover_section_heading.dart';
 import 'package:miauboxd/library.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,6 +97,20 @@ void main() {
         );
         tester.state<ScrollableState>(parent).position.jumpTo(0);
         await tester.pumpAndSettle();
+        // All-media mode is horizontal even after a search. Keep every
+        // section's action at its heading; do not add a second button row.
+        final more = find.widgetWithText(TextButton, 'Carregar mais');
+        expect(more, findsWidgets);
+        expect(
+          find
+              .descendant(
+                of: find.byType(DiscoverSectionHeading),
+                matching: more,
+              )
+              .evaluate()
+              .length,
+          more.evaluate().length,
+        );
       }
 
       await auditScroll();

@@ -371,8 +371,13 @@ extension _LibraryPages on _LibraryScreenState {
               .toList()
         : const <MediaEntry>[];
     final activity = tab == 3 && diaryMode == 'history'
-        ? index
-              .history(historySource)
+        ? <LibraryActivity>[
+                ...index.history(historySource),
+                if (miauyomiHistoryEnabled)
+                  for (final item in historySource)
+                    for (final read in _miauyomiDiaryReads(item))
+                      (item: item, record: read),
+              ]
               .where(
                 (event) =>
                     periodStart == null ||
@@ -380,6 +385,9 @@ extension _LibraryPages on _LibraryScreenState {
               )
               .toList()
         : const <LibraryActivity>[];
+    if (activity.any((event) => event.record is MiauyomiChapterRead)) {
+      activity.sort((a, b) => b.record.at.compareTo(a.record.at));
+    }
     final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]
@@ -1317,10 +1325,46 @@ extension _LibraryPages on _LibraryScreenState {
 
     if (tab == 3) {
       if (diaryMode == 'history') {
+        if (miauyomiHistoryEnabled) {
+          builders.add(
+            () => ListTile(
+              dense: true,
+              title: const Text('Capítulos do Miauyomi'),
+              subtitle: Text(
+                _miauyomiDiaryBusy
+                    ? 'Consultando capítulos…'
+                    : _miauyomiDiaryFailed
+                    ? 'Não foi possível consultar. Tente novamente.'
+                    : !_miauyomiDiaryLoaded
+                    ? 'Atualize para receber os capítulos registrados.'
+                    : _miauyomiDiaryCursor != null
+                    ? 'Há mais capítulos registrados.'
+                    : 'Consulta concluída. Apenas obras da edição atual aparecem.',
+              ),
+              trailing: IconButton(
+                tooltip: 'Atualizar capítulos do Miauyomi',
+                onPressed: _miauyomiDiaryBusy
+                    ? null
+                    : () => _loadMiauyomiDiary(refresh: true),
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          );
+        }
         addDiaryTimeline(
           '3:timeline',
           activity.where((event) => !event.item.isFanfic).toList(),
         );
+        if (miauyomiHistoryEnabled && _miauyomiDiaryCursor != null) {
+          builders.add(
+            () => TextButton(
+              onPressed: _miauyomiDiaryBusy
+                  ? null
+                  : () => _loadMiauyomiDiary(refresh: false),
+              child: const Text('Carregar mais capítulos do Miauyomi'),
+            ),
+          );
+        }
         final fanficEvents = activity
             .where((event) => event.item.isFanfic)
             .toList();
