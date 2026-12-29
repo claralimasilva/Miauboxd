@@ -928,7 +928,84 @@ def verify():
     sql('begin; ' + lock + 'update ' + gate + ' set enabled=false,pilot_owner=null,pilot_record_id=null; commit;')
     assert call('POST', retire_route, yomi, {'p_link_id': relinked}) == (200, True)
     assert sql('select not enabled and pilot_owner is null and pilot_record_id is null from ' + gate) == 't'
-    print('writer generation proof: preserved data, stale rejection, catalog CAS, retire/relink, and exact owner/work pilot ok')
+
+    # Recreate TARGET with a NEW incarnation_id: old link/catalog/history must NOT
+    # leak to the recreated work, and a fresh link + empty catalog + concurrent
+    # chapter reads must serialize cleanly under the owner lock.
+    sql(enable_pilot)
+    cur_rev, cur_doc = fetch()
+    recreated = copy.deepcopy(target(replacement))
+    recreated['incarnation_id'] = RECREATED
+    recreated_doc = copy.deepcopy(cur_doc)
+    recreated_doc['library']['entries'].append(recreated)
+    upload(recreated_doc, cur_rev)
+    assert monitor(recreated) == (200, 'disabled')
+    assert call('POST', chapters_route, boxd, history_payload(recreated)) == (200, None)
+    assert monitor(recreated, True) == (200, 'pending')
+    rec_work = '8' * 64
+    rec_link = confirm(issue(rec_work), rec_work)
+    assert rec_link != cat_link and rec_link != relinked
+    assert monitor(recreated) == (200, 'linked')
+
+    # Empty catalog (0 chapters, 0 pages) finalizes cleanly at revision 1.
+    empty_batch = '40000000-0000-4000-8000-000000000005'
+    empty_digest = hashlib.sha256(b'').hexdigest()
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': empty_batch, 'p_expected_revision': 0,
+        'p_total_chapters': 0, 'p_page_count': 0, 'p_manifest_digest': empty_digest,
+    }) == (200, {'batch_id': empty_batch, 'current_revision': 0, 'finalized_revision': None})
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': empty_batch,
+    }) == (200, {'catalog_revision': 1, 'total_chapters': 0})
+
+    # Two concurrent reading events serialize cleanly and preserve both receipts!
+    conc_a = 'a' * 62 + '01'
+    conc_b = 'a' * 62 + '02'
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(call, 'POST', base.CHAPTER, yomi, {
+            'p_link_id': rec_link, 'p_chapter_key': conc_a,
+            'p_chapter_label': 'Concorrente A', 'p_chapter_number': 1,
+        })
+        f2 = pool.submit(call, 'POST', base.CHAPTER, yomi, {
+            'p_link_id': rec_link, 'p_chapter_key': conc_b,
+            'p_chapter_label': 'Concorrente B', 'p_chapter_number': 2,
+        })
+        r1, r2 = f1.result(), f2.result()
+    assert r1 == (200, True) and r2 == (200, True)
+    code, rec_ch = call('POST', chapters_route, boxd, history_payload(recreated))
+    assert code == 200 and rec_ch['catalog_revision'] == 1
+    assert rec_ch['progress']['extra_read_count'] == 2
+    assert rec_ch['progress']['max_chapter_number'] == 2
+
+    # Partial import revoked mid-import: page and finalize are refused (409), no leak!
+    revoked_batch = '40000000-0000-4000-8000-000000000006'
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch, 'p_expected_revision': 1,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': cat_digest,
+    })[0] == 200
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch, 'p_page_index': 0,
+        'p_items': cat_items[:100],
+    }) == (200, True)
+    # Revoke work consent mid-import!
+    assert monitor(recreated, False) == (200, 'disabled')
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch, 'p_page_index': 1,
+        'p_items': cat_items[100:],
+    })[0] == 409
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch,
+    })[0] == 409
+    # Reader sees untouched revision 1 (zero partial leak) and preserved concurrent receipts!
+    code, after_rev = call('POST', chapters_route, boxd, history_payload(recreated))
+    assert code == 200 and after_rev['catalog_revision'] == 1
+    assert after_rev['link_active'] is False
+    assert after_rev['progress']['extra_read_count'] == 2
+
+    # Cleanup: leave gate OFF after proof.
+    sql('begin; ' + lock + 'update ' + gate + ' set enabled=false,pilot_owner=null,pilot_record_id=null; commit;')
+    assert sql('select not enabled and pilot_owner is null and pilot_record_id is null from ' + gate) == 't'
+    print('writer generation proof: preserved data, stale rejection, catalog CAS, concurrent reads, delete/recreate, revoke mid-import, retire/relink, and exact owner/work pilot ok')
 
 
 if __name__ == '__main__':

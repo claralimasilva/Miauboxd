@@ -537,4 +537,150 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'menu do monitorador exibe URL pública verificável, rastreamento privado e remover',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const ownerId = '10000000-0000-4000-8000-000000000001';
+      const rev =
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      final opened = <Uri>[];
+      final copied = <Uri>[];
+      final entryWithUrl = MediaEntry(
+        id: 'mal:manga:42',
+        incarnationId: '30000000-0000-4000-8000-000000000042',
+        kind: MediaKind.book,
+        title: 'Obra com link',
+        platforms: const ['Mangá'],
+        externalIds: const ['mal:manga:42'],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: MiauyomiChapterHistoryPanel(
+                  entry: entryWithUrl,
+                  ownerId: ownerId,
+                  current: () => true,
+                  loadMonitoring:
+                      ({
+                        required entry,
+                        required ownerId,
+                        required current,
+                        bool? enabled,
+                        String? expectedRevision,
+                      }) async => const MiauyomiMonitoringStatus(
+                        MiauyomiMonitoring.linked,
+                        rev,
+                      ),
+                  loadHistory: ({
+                    required entry,
+                    required ownerId,
+                    required current,
+                  }) async => null,
+                  onOpenUrl: (url) async {
+                    opened.add(url);
+                    return true;
+                  },
+                  onCopyLink: (url) async => copied.add(url),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final menu = find.byKey(const ValueKey('miauyomi-monitor-menu'));
+      expect(menu, findsOneWidget);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Abrir no navegador'), findsOneWidget);
+      expect(find.text('Copiar link'), findsOneWidget);
+      expect(find.text('Rastrear privadamente'), findsOneWidget);
+      expect(find.text('Remover'), findsOneWidget);
+
+      await tester.tap(find.text('Abrir no navegador'));
+      await tester.pumpAndSettle();
+      expect(opened, [Uri.parse('https://myanimelist.net/manga/42')]);
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copiar link'));
+      await tester.pumpAndSettle();
+      expect(copied, [Uri.parse('https://myanimelist.net/manga/42')]);
+      expect(find.text('Link público copiado.'), findsOneWidget);
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rastrear privadamente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rastreamento privado ativo'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remover'));
+      await tester.pumpAndSettle();
+      expect(find.text('Desativar monitoramento?'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Sem URL pública verificável, abrir/copiar somem do menu.
+      final entryPrivateOnly = MediaEntry(
+        id: 'local-private-1',
+        incarnationId: '30000000-0000-4000-8000-000000000043',
+        kind: MediaKind.book,
+        title: 'Obra privada',
+        platforms: const ['Quadrinhos'],
+        sourceUrl: 'https://private.example.invalid/reader/1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MiauyomiChapterHistoryPanel(
+                key: const ValueKey('private-panel'),
+                entry: entryPrivateOnly,
+                ownerId: ownerId,
+                current: () => true,
+                loadMonitoring:
+                    ({
+                      required entry,
+                      required ownerId,
+                      required current,
+                      bool? enabled,
+                      String? expectedRevision,
+                    }) async => const MiauyomiMonitoringStatus(
+                      MiauyomiMonitoring.disabled,
+                      rev,
+                    ),
+                loadHistory: ({
+                  required entry,
+                  required ownerId,
+                  required current,
+                }) async => null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Abrir no navegador'), findsNothing);
+      expect(find.text('Copiar link'), findsNothing);
+      expect(find.text('Rastrear privadamente'), findsOneWidget);
+      expect(find.text('Remover'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -364,4 +364,78 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('verifiablePublicMangaUrl accepts only public catalog URLs/IDs', () {
+    expect(
+      verifiablePublicMangaUrl(
+        MediaEntry(
+          id: 'anilist:manga:123',
+          kind: MediaKind.book,
+          title: 'Obra AniList',
+          platforms: const ['Mangá'],
+          sourceUrl: 'https://anilist.co/manga/123/obra-exemplo',
+        ),
+      )?.toString(),
+      'https://anilist.co/manga/123/obra-exemplo',
+    );
+    expect(
+      verifiablePublicMangaUrl(
+        MediaEntry(
+          id: 'local-1',
+          kind: MediaKind.book,
+          title: 'Obra MAL',
+          platforms: const ['Quadrinhos'],
+          externalIds: const ['mal:manga:42'],
+          sourceUrl: 'https://private.example.invalid/reader/secret',
+        ),
+      )?.toString(),
+      'https://myanimelist.net/manga/42',
+    );
+    expect(
+      verifiablePublicMangaUrl(
+        MediaEntry(
+          id: 'kitsu:manga:77',
+          kind: MediaKind.book,
+          title: 'Obra Kitsu',
+          platforms: const ['Manhwa'],
+        ),
+      )?.toString(),
+      'https://kitsu.app/manga/77',
+    );
+    // Reject HTTP, credentials, query, fragment, private hosts, and fanfics.
+    for (final badUrl in [
+      'http://anilist.co/manga/123',
+      'https://user:pass@anilist.co/manga/123',
+      'https://anilist.co/manga/123?token=secret',
+      'https://anilist.co/manga/123#frag',
+      'https://anilist.co/anime/123',
+      'https://reader.local/manga/123',
+    ]) {
+      expect(
+        verifiablePublicMangaUrl(
+          MediaEntry(
+            id: 'local-no-id',
+            kind: MediaKind.book,
+            title: 'Obra sem ID público',
+            platforms: const ['Quadrinhos'],
+            sourceUrl: badUrl,
+          ),
+        ),
+        isNull,
+        reason: 'should reject $badUrl',
+      );
+    }
+    expect(
+      verifiablePublicMangaUrl(
+        MediaEntry(
+          id: 'local-fanfic',
+          kind: MediaKind.book,
+          title: 'Fanfic',
+          bookFanfic: true,
+          sourceUrl: 'https://anilist.co/manga/123',
+        ),
+      ),
+      isNull,
+    );
+  });
 }

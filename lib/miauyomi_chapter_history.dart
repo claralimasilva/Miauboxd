@@ -127,6 +127,53 @@ double? _chapterNumber(Object? value) {
   return value.toDouble();
 }
 
+final _verifiableCatalogIdPattern = RegExp(
+  r'^(anilist|mal|kitsu):manga:([1-9][0-9]{0,11})$',
+);
+final _anilistMangaPath = RegExp(r'^/manga/[1-9][0-9]{0,11}(?:/[^/]+)?/?$');
+final _malMangaPath = RegExp(r'^/manga/[1-9][0-9]{0,11}(?:/[^/]+)?/?$');
+final _kitsuMangaPath = RegExp(r'^/manga/[a-zA-Z0-9][a-zA-Z0-9_-]{0,120}/?$');
+
+/// Returns a verifiable public manga catalog URL (AniList, MyAnimeList or
+/// Kitsu) for menu actions like "Abrir no navegador" and "Copiar link".
+/// Private reader URLs, arbitrary hosts, HTTP URLs and credential-bearing URLs
+/// always return null.
+Uri? verifiablePublicMangaUrl(MediaEntry entry) {
+  if (entry.kind != MediaKind.book || entry.isFanfic) return null;
+  final raw = entry.sourceUrl.trim();
+  if (raw.isNotEmpty) {
+    final uri = Uri.tryParse(raw);
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.userInfo.isEmpty &&
+        !uri.hasFragment &&
+        !uri.hasQuery &&
+        (uri.port == 443 || !uri.hasPort)) {
+      final host = uri.host.toLowerCase();
+      final ok =
+          (host == 'anilist.co' && _anilistMangaPath.hasMatch(uri.path)) ||
+          (host == 'myanimelist.net' && _malMangaPath.hasMatch(uri.path)) ||
+          ((host == 'kitsu.app' || host == 'kitsu.io') &&
+              _kitsuMangaPath.hasMatch(uri.path));
+      if (ok) return uri;
+    }
+  }
+  final ids = <String>{entry.id, ...entry.externalIds}.toList()..sort();
+  for (final id in ids) {
+    final match = _verifiableCatalogIdPattern.firstMatch(id);
+    if (match == null) continue;
+    final provider = match.group(1)!;
+    final value = match.group(2)!;
+    return switch (provider) {
+      'anilist' => Uri.https('anilist.co', '/manga/$value'),
+      'mal' => Uri.https('myanimelist.net', '/manga/$value'),
+      'kitsu' => Uri.https('kitsu.app', '/manga/$value'),
+      _ => null,
+    };
+  }
+  return null;
+}
+
 /// Explicit receipt high-water mark, independent of manual book/page progress.
 class MiauyomiMonitorProgress {
   const MiauyomiMonitorProgress(this.maxChapterNumber, this.latestChapterLabel);

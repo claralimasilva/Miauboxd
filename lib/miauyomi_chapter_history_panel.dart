@@ -3,7 +3,9 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'cloud_backup.dart';
 import 'integration_http.dart';
@@ -251,19 +253,37 @@ class MiauyomiMonitorSummary extends StatelessWidget {
     this.monitoring,
     this.issue,
     this.busy = false,
+    this.publicUrl,
     this.onToggle,
     this.onRefresh,
+    this.onOpenUrl,
+    this.onCopyLink,
+    this.onTrackPrivately,
+    this.onRemove,
   });
 
   final MiauyomiMonitoring? monitoring;
   final MiauyomiMonitorIssue? issue;
   final bool busy;
+  final Uri? publicUrl;
   final VoidCallback? onToggle;
   final VoidCallback? onRefresh;
+  final VoidCallback? onOpenUrl;
+  final VoidCallback? onCopyLink;
+  final VoidCallback? onTrackPrivately;
+  final VoidCallback? onRemove;
+
+  bool get _hasMenu =>
+      publicUrl != null || onTrackPrivately != null || onRemove != null;
 
   @override
   Widget build(BuildContext context) {
     final loading = busy || (monitoring == null && issue == null);
+    final colors = Theme.of(context).colorScheme;
+    final canRemove =
+        onRemove != null &&
+        monitoring != null &&
+        monitoring != MiauyomiMonitoring.disabled;
     return Padding(
       key: const ValueKey('miauyomi-monitor-summary'),
       padding: const EdgeInsets.only(top: 12),
@@ -283,6 +303,73 @@ class MiauyomiMonitorSummary extends StatelessWidget {
                   tooltip: 'Atualizar monitoramento',
                   onPressed: busy ? null : onRefresh,
                   icon: const Icon(Icons.refresh),
+                ),
+              if (_hasMenu)
+                PopupMenuButton<String>(
+                  key: const ValueKey('miauyomi-monitor-menu'),
+                  tooltip: 'Opções do monitoramento',
+                  enabled: !busy,
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'open_browser':
+                        onOpenUrl?.call();
+                      case 'copy_link':
+                        onCopyLink?.call();
+                      case 'track_private':
+                        onTrackPrivately?.call();
+                      case 'remove':
+                        onRemove?.call();
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    if (publicUrl != null) ...[
+                      const PopupMenuItem(
+                        value: 'open_browser',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.open_in_new_rounded),
+                          title: Text('Abrir no navegador'),
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'copy_link',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.copy_rounded),
+                          title: Text('Copiar link'),
+                        ),
+                      ),
+                    ],
+                    if (onTrackPrivately != null)
+                      const PopupMenuItem(
+                        value: 'track_private',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.visibility_off_outlined),
+                          title: Text('Rastrear privadamente'),
+                        ),
+                      ),
+                    if (canRemove)
+                      PopupMenuItem(
+                        value: 'remove',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.delete_outline_rounded,
+                            color: colors.error,
+                          ),
+                          title: Text(
+                            'Remover',
+                            style: TextStyle(color: colors.error),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),
@@ -390,6 +477,8 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
     this.loadMonitoring = updateMiauyomiMonitoring,
     this.loadHistory = fetchMiauyomiHistory,
     this.loadChapters,
+    this.onOpenUrl,
+    this.onCopyLink,
   });
   final MediaEntry entry;
   final String ownerId;
@@ -397,6 +486,8 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
   final MiauyomiMonitoringRequest loadMonitoring;
   final MiauyomiHistoryRequest loadHistory;
   final MiauyomiChaptersRequest? loadChapters;
+  final Future<bool> Function(Uri url)? onOpenUrl;
+  final Future<void> Function(Uri url)? onCopyLink;
 
   @override
   State<MiauyomiChapterHistoryPanel> createState() =>
@@ -819,6 +910,68 @@ class _MiauyomiChapterHistoryPanelState
     );
   }
 
+  Future<void> _openPublicUrl(Uri url) async {
+    bool opened = false;
+    try {
+      opened =
+          await (widget.onOpenUrl?.call(url) ??
+              launchUrl(url, mode: LaunchMode.externalApplication));
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível abrir o link no navegador.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _copyPublicLink(Uri url) async {
+    try {
+      if (widget.onCopyLink != null) {
+        await widget.onCopyLink!(url);
+      } else {
+        await Clipboard.setData(ClipboardData(text: url.toString()));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Link público copiado.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível copiar o link.')),
+      );
+    }
+  }
+
+  Future<void> _handleTrackPrivately() async {
+    final monitoring = _monitoring?.state;
+    if (monitoring == null) return;
+    if (monitoring == MiauyomiMonitoring.disabled) {
+      await _confirmChange(true);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rastreamento privado ativo'),
+        content: const Text(
+          'O monitoramento pelo Miauyomi é privado desta conta e desta obra. '
+          'Capítulos e progresso não aparecem no perfil público nem no feed, '
+          'e o progresso manual continua independente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
     valueListenable: MiauCloud.localAccountRevision,
@@ -826,6 +979,7 @@ class _MiauyomiChapterHistoryPanelState
       if (!widget.current()) return const SizedBox.shrink();
       final monitoring = _monitoring?.state;
       final page = _page;
+      final publicUrl = verifiablePublicMangaUrl(widget.entry);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -833,11 +987,23 @@ class _MiauyomiChapterHistoryPanelState
             monitoring: monitoring,
             issue: _issue,
             busy: _busy,
+            publicUrl: publicUrl,
             onToggle: monitoring == null
                 ? null
                 : () =>
                       _confirmChange(monitoring == MiauyomiMonitoring.disabled),
             onRefresh: () => _refresh(),
+            onOpenUrl: publicUrl == null
+                ? null
+                : () => _openPublicUrl(publicUrl),
+            onCopyLink: publicUrl == null
+                ? null
+                : () => _copyPublicLink(publicUrl),
+            onTrackPrivately: monitoring == null ? null : _handleTrackPrivately,
+            onRemove:
+                monitoring == null || monitoring == MiauyomiMonitoring.disabled
+                ? null
+                : () => _confirmChange(false),
           ),
           if (_historyUnavailable)
             Padding(
