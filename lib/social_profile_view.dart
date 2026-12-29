@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -77,6 +78,7 @@ class SocialProfileView extends StatelessWidget {
     this.onFollowers,
     this.onFollowing,
     this.headerAction,
+    this.usernameActions = const [],
     this.onBatchWorks,
     this.readOwnEntries,
     this.batchOwner,
@@ -95,6 +97,7 @@ class SocialProfileView extends StatelessWidget {
   final VoidCallback? onFollowers;
   final VoidCallback? onFollowing;
   final Widget? headerAction;
+  final List<Widget> usernameActions;
   final ProfileBatchWorks? onBatchWorks;
   final List<MediaEntry> Function()? readOwnEntries;
   final String? Function()? batchOwner;
@@ -111,7 +114,17 @@ class SocialProfileView extends StatelessWidget {
               SocialAvatar(index: avatar, radius: 42, photoPng: photoPng),
               const SizedBox(height: 8),
               Text(name, style: Theme.of(context).textTheme.headlineSmall),
-              if (username != null) Text('@$username'),
+              if (username != null)
+                if (usernameActions.isEmpty)
+                  Text('@$username')
+                else
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: MiauSpacing.buttonGap,
+                    runSpacing: MiauSpacing.buttonGap,
+                    children: [Text('@$username'), ...usernameActions],
+                  ),
               if (counts != null && onFollowers == null && onFollowing == null)
                 Text('${counts!.$1} seguidores · ${counts!.$2} seguindo')
               else if (counts != null)
@@ -713,6 +726,63 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
     if (mounted && widget.active && changed) await _load();
   }
 
+  Future<void> _confirmRemoval() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir perfil online?'),
+        content: const Text(
+          'Sua Conta Miau, biblioteca local e backups serão preservados.',
+        ),
+        actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) await _removeProfile();
+  }
+
+  Future<void> _removeProfile() async {
+    final user = _user;
+    if (user == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final client = widget.clientFactory?.call() ?? http.Client();
+    try {
+      await SocialProfiles(MiauCloud(client)).remove(expectedUser: user);
+      if (!mounted) return;
+      setState(() {
+        _profile = null;
+        _feedCache.clear();
+        _hiddenCache.clear();
+      });
+      widget.onSocialChanged?.call();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Perfil online excluído.')));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = AppFailure.describe(error));
+    } finally {
+      client.close();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -737,6 +807,34 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                   user: _user!,
                   onOpen: widget.onOpen,
                   color: Theme.of(context).colorScheme.onSurface,
+                ),
+              if (_user != null)
+                PopupMenuButton<String>(
+                  tooltip: 'Opções do perfil',
+                  enabled: !_busy,
+                  onSelected: (action) {
+                    if (action == 'refresh') {
+                      _refreshOwnProfile();
+                    } else if (action == 'remove') {
+                      _confirmRemoval();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'refresh',
+                      child: Text('Atualizar perfil'),
+                    ),
+                    if (profile != null)
+                      PopupMenuItem(
+                        value: 'remove',
+                        child: Text(
+                          'Excluir perfil online',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),
@@ -765,6 +863,38 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                   widget.prefs.getString(profileNameKey) ?? '',
                 ),
             username: profile?.username,
+            usernameActions: profile == null
+                ? const []
+                : [
+                    IconButton(
+                      tooltip: 'Copiar username',
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: '@${profile.username}'),
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Username copiado.'),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.copy_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Compartilhar perfil',
+                      onPressed: _busy
+                          ? null
+                          : () => SharePlus.instance.share(
+                              ShareParams(
+                                text: profileInvitation(profile.username),
+                              ),
+                            ),
+                      icon: const Icon(Icons.share_rounded),
+                    ),
+                  ],
             biography: profile?.biography ?? '',
             avatar: profile?.avatar ?? 0,
             photoPng: profile?.photoPng,

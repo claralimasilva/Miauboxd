@@ -1,5 +1,6 @@
 # Próxima versão
 
+- A aba **Meu perfil** agora também reúne copiar e compartilhar junto ao nome de usuário e o menu com atualizar e excluir perfil online (com confirmação em vermelho), mantendo editar e privacidade como antes.
 - O catálogo e a revisão de capas separam autor, edição e origem. Ignorar ficou ao lado das demais opções de capa, com espaço para texto ampliado.
 - O perfil reúne copiar e compartilhar junto ao nome de usuário. Ao aceitar uma solicitação, você pode seguir de volta direto nas notificações.
 - A limpeza de cache mostra o andamento e permite tentar de novo se falhar. O leitor EPUB destaca a página atual nos controles.

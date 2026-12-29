@@ -14,6 +14,7 @@ import 'package:miauboxd/cloud_backup_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_profile_view.dart';
+import 'package:miauboxd/social_profiles.dart';
 
 void main() {
   testWidgets('profile separates reading status inside each group', (
@@ -567,4 +568,92 @@ void main() {
     ]);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'registered profile tab shows inline copy/share and menu at 320dp with 2x text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var requests = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: MySocialProfileTab(
+              active: true,
+              entries: const [],
+              prefs: prefs,
+              onOpen: (_) async {},
+              onSettings: () {},
+              clientFactory: () => MockClient((request) async {
+                requests++;
+                return http.Response(
+                  jsonEncode([
+                    {
+                      ...SocialProfileDraft(
+                        username: 'clara',
+                        displayName: 'Clara',
+                        biography: 'Leitora',
+                      ).toJson(create: false),
+                      'user_id': 'owner',
+                      'auto_sync_social': true,
+                    },
+                  ]),
+                  200,
+                );
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('@clara'), findsOneWidget);
+      expect(find.byTooltip('Copiar username'), findsOneWidget);
+      expect(find.byTooltip('Compartilhar perfil'), findsOneWidget);
+      expect(find.text('Editar perfil'), findsOneWidget);
+      expect(find.byTooltip('Opções do perfil'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Opções do perfil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Atualizar perfil'), findsOneWidget);
+      expect(find.text('Excluir perfil online'), findsOneWidget);
+
+      await tester.tap(find.text('Excluir perfil online'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir perfil online?'), findsOneWidget);
+      final deleteButton = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Excluir'),
+      );
+      final colorScheme = Theme.of(
+        tester.element(find.text('Excluir perfil online?')),
+      ).colorScheme;
+      expect(
+        deleteButton.style?.backgroundColor?.resolve({}),
+        colorScheme.error,
+      );
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.text('@clara'), findsOneWidget);
+      expect(requests, greaterThanOrEqualTo(1));
+    },
+  );
 }
