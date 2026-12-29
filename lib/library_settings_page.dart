@@ -1908,74 +1908,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 ? null
                 : reloadApp,
           ),
-          ListTile(
-            leading: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('Limpar cache de episódios'),
-            subtitle: const Text('Preserva favoritos, avaliações e histórico'),
-            onTap: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Limpar cache de episódios?'),
-                  content: const Text(
-                    'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
-                  ),
-                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Limpar'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true || !context.mounted) return;
+          CacheCleanupActions(
+            clearEpisodes: () async {
               await EpisodeCache.clear(view.prefs);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Cache de episódios limpo.')),
-                );
-              }
             },
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Limpar cache de capas'),
-            subtitle: const Text(
-              'Remove miniaturas e capas em alta resolução temporárias sem apagar sua biblioteca',
-            ),
-            onTap: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Limpar cache de capas?'),
-                  content: const Text(
-                    'As capas serão baixadas novamente quando aparecerem na tela. Sua biblioteca e suas capas salvas da galeria serão preservadas.',
-                  ),
-                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Limpar'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true || !context.mounted) return;
+            clearCovers: () async {
               await CoverImageCache.clearAll();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Cache de capas limpo.')),
-                );
-              }
             },
           ),
         ],
@@ -2023,6 +1961,122 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       ),
     ),
   ];
+}
+
+class CacheCleanupActions extends StatefulWidget {
+  const CacheCleanupActions({
+    super.key,
+    required this.clearEpisodes,
+    required this.clearCovers,
+  });
+  final Future<void> Function() clearEpisodes;
+  final Future<void> Function() clearCovers;
+
+  @override
+  State<CacheCleanupActions> createState() => _CacheCleanupActionsState();
+}
+
+class _CacheCleanupActionsState extends State<CacheCleanupActions> {
+  String? _active;
+  String? _failed;
+  bool _confirming = false;
+
+  Future<void> _clear(
+    String name,
+    String explanation,
+    Future<void> Function() action,
+  ) async {
+    if (_active != null || _confirming) return;
+    _confirming = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Limpar cache de $name?'),
+          content: Text(explanation),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Limpar'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      setState(() {
+        _active = name;
+        _failed = null;
+      });
+      try {
+        await action();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Cache de $name limpo.')));
+      } catch (_) {
+        if (!mounted) return;
+        _failed = name;
+      }
+    } finally {
+      _confirming = false;
+      if (mounted && _active != null) setState(() => _active = null);
+    }
+  }
+
+  Widget _tile(
+    IconData icon,
+    String name,
+    String description,
+    String explanation,
+    Future<void> Function() action,
+  ) => ListTile(
+    leading: _active == name
+        ? const SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(icon),
+    title: Text(
+      _active == name ? 'Limpando cache de $name…' : 'Limpar cache de $name',
+    ),
+    subtitle: _failed == name
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Não foi possível limpar o cache de $name.'),
+              TextButton(
+                onPressed: () => _clear(name, explanation, action),
+                child: const Text('Tentar novamente'),
+              ),
+            ],
+          )
+        : Text(description),
+    onTap: _active == null ? () => _clear(name, explanation, action) : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      _tile(
+        Icons.cleaning_services_outlined,
+        'episódios',
+        'Preserva favoritos, avaliações e histórico',
+        'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+        widget.clearEpisodes,
+      ),
+      _tile(
+        Icons.photo_library_outlined,
+        'capas',
+        'Remove miniaturas e capas em alta resolução temporárias sem apagar sua biblioteca',
+        'As capas serão baixadas novamente quando aparecerem na tela. Sua biblioteca e suas capas salvas da galeria serão preservadas.',
+        widget.clearCovers,
+      ),
+    ],
+  );
 }
 
 /// Reviews local records only. Each provider lookup requires a deliberate
