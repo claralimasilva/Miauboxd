@@ -82,8 +82,6 @@ void main() {
     );
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buscar'));
-    await tester.pumpAndSettle();
     expect(find.text(first.title), findsOneWidget);
     expect(find.text(second.title), findsOneWidget);
     expect(find.text(remote.title), findsNothing);
@@ -96,6 +94,93 @@ void main() {
       same(second),
     );
   });
+
+  testWidgets('curved apostrophe matches straight apostrophe local comic', (
+    tester,
+  ) async {
+    final revision = ValueNotifier<int>(0);
+    addTearDown(revision.dispose);
+    final saved = _record(
+      'local-dragon',
+      "Baby Dragon to the Duke's Rescue",
+      alias: 'anilist:manga:12345',
+    );
+    MangaHandoffSelection? selection;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                selection = await showMangaHandoffLookup(
+                  context: context,
+                  revision: revision,
+                  owner: 0,
+                  active: () => revision.value == 0,
+                  title: 'Baby Dragon to the Duke\u2019s Rescue',
+                  suggestion: null,
+                  library: () => [saved],
+                  search: (_) async => const <MediaEntry>[],
+                );
+              },
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text(saved.title), findsOneWidget);
+    expect(find.textContaining('Na biblioteca'), findsOneWidget);
+    await tester.tap(find.text(saved.title));
+    await tester.pumpAndSettle();
+    expect(selection?.fromLibrary, isTrue);
+    expect(selection?.entry, same(saved));
+  });
+
+  testWidgets(
+    'catalog failure keeps local matches and allows explicit create',
+    (tester) async {
+      final revision = ValueNotifier<int>(0);
+      addTearDown(revision.dispose);
+      MangaHandoffSelection? selection;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  selection = await showMangaHandoffLookup(
+                    context: context,
+                    revision: revision,
+                    owner: 0,
+                    active: () => revision.value == 0,
+                    title: 'Obra Inédita',
+                    suggestion: null,
+                    library: () => const <MediaEntry>[],
+                    search: (_) async => throw Exception('offline'),
+                  );
+                },
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Catálogo temporariamente indisponível.'),
+        findsOneWidget,
+      );
+      expect(find.text('Criar personalizado'), findsOneWidget);
+      await tester.tap(find.text('Criar personalizado'));
+      await tester.pumpAndSettle();
+      expect(selection?.fromLibrary, isFalse);
+      expect(selection?.entry.title, 'Obra Inédita');
+    },
+  );
 
   testWidgets(
     'owner change dismisses direct choice without revealing old IDs',
@@ -171,8 +256,6 @@ void main() {
     );
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buscar'));
-    await tester.pumpAndSettle();
     expect(find.text(old.title), findsOneWidget);
     expect(find.textContaining(old.id), findsOneWidget);
     revision.value++;
@@ -221,11 +304,9 @@ void main() {
       );
       await tester.tap(find.text('Abrir'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar'));
-      await tester.pumpAndSettle();
       expect(find.text(old.title), findsOneWidget);
       expect(find.textContaining(old.id), findsOneWidget);
-      await tester.tap(find.text('Buscar'));
+      await tester.tap(find.byTooltip('Buscar'));
       await tester.pump();
       expect(calls, 2);
       revision.value++;

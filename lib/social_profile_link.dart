@@ -29,6 +29,17 @@ String profileShareMessage(String username) =>
 bool isMangaWorkLinkId(String id) =>
     RegExp(r'^(mal|anilist|kitsu):manga:[1-9][0-9]{0,8}$').hasMatch(id);
 
+final _mangaApostrophes = RegExp(r'[\u2018\u2019\u02bc]');
+final _mangaWhitespace = RegExp(r'\s+');
+
+/// Folds typographic apostrophes and collapses whitespace while preserving
+/// other punctuation and accents so distinct editions stay separate.
+String normalizeMangaTitleForMatch(String value) => value
+    .replaceAll(_mangaApostrophes, "'")
+    .trim()
+    .replaceAll(_mangaWhitespace, ' ')
+    .toLowerCase();
+
 /// A title-only handoff is a navigation hint, not an identity/link grant.
 /// Compare exact local titles (including known catalog aliases), preserving
 /// punctuation and accents so different editions are not silently merged.
@@ -39,7 +50,7 @@ List<MediaEntry> exactMangaHandoffTitleMatches(
   if (requested.kind != MediaKind.book || requested.id != 'miauyomi:lookup') {
     return const [];
   }
-  final title = requested.title.trim().toLowerCase();
+  final title = normalizeMangaTitleForMatch(requested.title);
   if (title.isEmpty) return const [];
   return library
       .where(
@@ -48,7 +59,7 @@ List<MediaEntry> exactMangaHandoffTitleMatches(
             [
               entry.title,
               ...entry.comicCatalogTitles,
-            ].any((value) => value.trim().toLowerCase() == title),
+            ].any((value) => normalizeMangaTitleForMatch(value) == title),
       )
       .toList();
 }

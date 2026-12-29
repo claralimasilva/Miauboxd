@@ -152,6 +152,29 @@ void main() {
       ], noFetch);
       expect(unavailable.existing, isEmpty);
       expect(unavailable.candidate, isNull);
+
+      final curvedRequest = parseSharedWorkLink(
+        Uri(
+          scheme: 'miauboxd',
+          host: 'work',
+          queryParameters: {
+            'w': 'miauyomi:lookup',
+            'k': 'book',
+            't': 'Baby Dragon to the Duke\u2019s Rescue',
+          },
+        ).toString(),
+      )!;
+      final straightSaved = MediaEntry(
+        id: 'custom:5',
+        kind: MediaKind.book,
+        title: "Baby Dragon to the Duke's Rescue",
+        platforms: ['Manhwa'],
+      );
+      final apostropheMatch = await resolveMangaWorkLink(curvedRequest, [
+        straightSaved,
+      ], noFetch);
+      expect(apostropheMatch.existing, [straightSaved]);
+      expect(apostropheMatch.candidate, isNull);
     },
   );
 
