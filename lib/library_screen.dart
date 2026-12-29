@@ -656,8 +656,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           'consumeWorkLink',
         );
         if (incoming != null) {
-          _pendingWorkLink = parseMiauyomiDraftLink(incoming) ??
-              parseSharedWorkLink(incoming);
+          _pendingWorkLink =
+              parseMiauyomiDraftLink(incoming) ?? parseSharedWorkLink(incoming);
           _pendingDraftOwner = _pendingWorkLink?.id == miauyomiDraftId
               ? MiauCloud.localAccountRevision.value
               : null;
@@ -706,23 +706,38 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   bool _sameDraftTitle(MediaEntry a, MediaEntry b) =>
-      isDiscoverComic(a) && isDiscoverComic(b) &&
-      normalizeMangaTitleForMatch(a.title) == normalizeMangaTitleForMatch(b.title);
+      isDiscoverComic(a) &&
+      isDiscoverComic(b) &&
+      normalizeMangaTitleForMatch(a.title) ==
+          normalizeMangaTitleForMatch(b.title);
 
   Future<void> _openMiauyomiDraft(MediaEntry draft, int owner) async {
-    bool active() => mounted && owner == MiauCloud.localAccountRevision.value &&
-        !_openingEntry && !savingProgress && !settingsOpen && !_settingsRouteOpen;
+    bool active() =>
+        mounted &&
+        owner == MiauCloud.localAccountRevision.value &&
+        !_openingEntry &&
+        !savingProgress &&
+        !settingsOpen &&
+        !_settingsRouteOpen;
     if (!active()) return;
     final reviewed = await showMiauyomiCustomDraft(
-      context: context, revision: MiauCloud.localAccountRevision,
-      owner: owner, active: active, draft: draft,
+      context: context,
+      revision: MiauCloud.localAccountRevision,
+      owner: owner,
+      active: active,
+      draft: draft,
     );
     if (!active() || reviewed == null) return;
-    final matches = items.where((item) => _sameDraftTitle(item, reviewed)).toList();
+    final matches = items
+        .where((item) => _sameDraftTitle(item, reviewed))
+        .toList();
     if (matches.isNotEmpty) {
       final selected = await showMiauyomiSameTitleChoice(
-        context: context, revision: MiauCloud.localAccountRevision,
-        owner: owner, active: active, matches: matches,
+        context: context,
+        revision: MiauCloud.localAccountRevision,
+        owner: owner,
+        active: active,
+        matches: matches,
       );
       if (!active() || selected == null) return;
       if (!selected.createDistinct) {

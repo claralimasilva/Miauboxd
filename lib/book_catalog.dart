@@ -337,25 +337,32 @@ class BookCatalog {
         }),
       ),
       if (isbn.isNotEmpty)
-        _json(Uri.https('openlibrary.org', '/api/books', {
-          'bibkeys': 'ISBN:$isbn',
-          'jscmd': 'data',
-          'format': 'json',
-        }))
+        _json(
+          Uri.https('openlibrary.org', '/api/books', {
+            'bibkeys': 'ISBN:$isbn',
+            'jscmd': 'data',
+            'format': 'json',
+          }),
+        )
       else
-        _json(Uri.https('openlibrary.org', '/search.json', {
-          'q': value,
-          'limit': '20',
-          'fields': 'key,title,author_name,cover_i,first_publish_year,subject',
-        })),
+        _json(
+          Uri.https('openlibrary.org', '/search.json', {
+            'q': value,
+            'limit': '20',
+            'fields':
+                'key,title,author_name,cover_i,first_publish_year,subject',
+          }),
+        ),
     ]);
     ensureActive();
     final google = results[0];
     final open = results[1];
-    final googleAvailable = google != null &&
+    final googleAvailable =
+        google != null &&
         (google['items'] is List ||
             (google['totalItems'] == 0 && !google.containsKey('items')));
-    final openAvailable = open != null &&
+    final openAvailable =
+        open != null &&
         (isbn.isNotEmpty
             ? open.isEmpty || open['ISBN:$isbn'] is Map
             : open['docs'] is List);
@@ -369,13 +376,15 @@ class BookCatalog {
         ? const <BookEdition>[]
         : isbn.isNotEmpty
         ? [
-            if (_openEdition(_map(open?['ISBN:$isbn']), isbn) case final edition?)
+            if (_openEdition(_map(open?['ISBN:$isbn']), isbn)
+                case final edition?)
               edition,
           ]
         : _list(open?['docs']).take(20).map(_openWork).whereType<BookEdition>();
-    return [...googleBooks, ...openBooks]
-        .where((book) => matchesSearchQuery(book, value))
-        .toList();
+    return [
+      ...googleBooks,
+      ...openBooks,
+    ].where((book) => matchesSearchQuery(book, value)).toList();
   }
 
   static bool _exactTitleWithOptionalAuthor(

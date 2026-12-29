@@ -471,18 +471,22 @@ class Catalog {
 
     final results = await Future.wait<List<MediaEntry>?>([
       if (isbn.isEmpty)
-        attempt(() => _mangaCatalog.search(
-          term,
-          page: page,
-          requireAvailable: true,
-        )),
+        attempt(
+          () => _mangaCatalog.search(term, page: page, requireAvailable: true),
+        ),
       if (page == 1)
-        attempt(() async => _bookEntries(
-              await _books(() => _bookCatalog.searchComicMetadata(term)),
-            )
-            .where((entry) =>
-                discoverComicSubtypes(entry).contains(DiscoverComicSubtype.hq))
-            .toList()),
+        attempt(
+          () async =>
+              _bookEntries(
+                    await _books(() => _bookCatalog.searchComicMetadata(term)),
+                  )
+                  .where(
+                    (entry) =>
+                        discoverComicSubtypes(entry)
+                            .contains(DiscoverComicSubtype.hq),
+                  )
+                  .toList(),
+        ),
     ]);
     ensureActive();
     if (results.every((result) => result == null)) {

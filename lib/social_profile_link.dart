@@ -139,7 +139,9 @@ String? _draftText(Object? value, int max, {bool multiline = false}) {
       : RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029\ufffd]');
   if (invalid.hasMatch(value) ||
       value.runes.any((r) => r >= 0xd800 && r <= 0xdfff) ||
-      value.runes.length > max) return null;
+      value.runes.length > max) {
+    return null;
+  }
   // All fields are rendered as plain text. Strip HTML tags defensively;
   // the sender should already have converted its synopsis to plain text.
   return value.replaceAll(RegExp(r'<[^>]*>'), '').trim();
@@ -149,22 +151,39 @@ MediaEntry? parseMiauyomiDraftLink(String raw) {
   if (raw.length > 16384 || utf8.encode(raw).length > 16384) return null;
   try {
     final uri = Uri.tryParse(raw);
-    if (uri == null || uri.scheme != 'miauboxd' || uri.host != 'work' ||
-        uri.hasPort || uri.userInfo.isNotEmpty || uri.path.isNotEmpty ||
-        uri.hasFragment) return null;
+    if (uri == null ||
+        uri.scheme != 'miauboxd' ||
+        uri.host != 'work' ||
+        uri.hasPort ||
+        uri.userInfo.isNotEmpty ||
+        uri.path.isNotEmpty ||
+        uri.hasFragment) {
+      return null;
+    }
     final params = uri.queryParametersAll;
     const keys = ['w', 'k', 't', 'v', 'm'];
     if (params.length != keys.length ||
         keys.any((key) => params[key]?.length != 1) ||
         params['w']!.single != miauyomiDraftId ||
-        params['k']!.single != 'book' || params['v']!.single != '1') return null;
+        params['k']!.single != 'book' ||
+        params['v']!.single != '1') {
+      return null;
+    }
     final title = _draftText(params['t']!.single, 160);
     if (title == null || title.isEmpty) return null;
     final data = jsonDecode(params['m']!.single);
     if (data is! Map<String, dynamic> ||
-        data.keys.any((key) => !const {
-          'author', 'artist', 'synopsis', 'genres', 'cover',
-        }.contains(key))) return null;
+        data.keys.any(
+          (key) => !const {
+            'author',
+            'artist',
+            'synopsis',
+            'genres',
+            'cover',
+          }.contains(key),
+        )) {
+      return null;
+    }
     final author = _draftText(data['author'] ?? '', 160);
     final artist = _draftText(data['artist'] ?? '', 160);
     final synopsis = _draftText(data['synopsis'] ?? '', 2400, multiline: true);
