@@ -38,19 +38,23 @@ class KoSyncCredentials {
     required this.user,
     required this.key,
     this.autoResumeToken,
+    this.sendOnClose = false,
   });
 
   final Uri server;
   final String user;
   final String key;
   final String? autoResumeToken;
+  final bool sendOnClose;
 
-  KoSyncCredentials withAutoResume(String? token) => KoSyncCredentials(
-    server: server,
-    user: user,
-    key: key,
-    autoResumeToken: token,
-  );
+  KoSyncCredentials withAutoResume(String? token, {bool? send}) =>
+      KoSyncCredentials(
+        server: server,
+        user: user,
+        key: key,
+        autoResumeToken: token,
+        sendOnClose: token != null && (send ?? sendOnClose),
+      );
 
   bool sameConnection(KoSyncCredentials other) =>
       server == other.server && user == other.user && key == other.key;
@@ -169,7 +173,8 @@ class KoSyncLocalSettings {
       ? second == null
       : second != null &&
             first.sameConnection(second) &&
-            first.autoResumeToken == second.autoResumeToken;
+            first.autoResumeToken == second.autoResumeToken &&
+            first.sendOnClose == second.sendOnClose;
 
   /// Random local pseudonym for this installation and owner, never a device
   /// serial, account identifier, or KOSync username.
@@ -202,15 +207,17 @@ class KoSyncLocalSettings {
           !RegExp(r'^[a-f0-9]{32}$').hasMatch(key)) {
         return null;
       }
-      final token = value['autoResumeToken'];
+      final rawToken = value['autoResumeToken'];
+      final token =
+          rawToken is String && RegExp(r'^[a-f0-9]{32}$').hasMatch(rawToken)
+          ? rawToken
+          : null;
       return KoSyncCredentials(
         server: server,
         user: user,
         key: key,
-        autoResumeToken:
-            token is String && RegExp(r'^[a-f0-9]{32}$').hasMatch(token)
-            ? token
-            : null,
+        autoResumeToken: token,
+        sendOnClose: token != null && value['sendOnClose'] == true,
       );
     } on FormatException {
       return null;
@@ -227,6 +234,7 @@ class KoSyncLocalSettings {
       'key': config.key,
       if (config.autoResumeToken != null)
         'autoResumeToken': config.autoResumeToken,
+      if (config.sendOnClose) 'sendOnClose': true,
     }),
   );
 
@@ -240,10 +248,10 @@ class KoSyncLocalSettings {
   ) => _mutate(() async {
     final fresh = await read();
     if (!_sameSnapshot(fresh, captured)) return null;
+    final same = fresh != null && fresh.sameConnection(verified);
     final next = verified.withAutoResume(
-      fresh != null && fresh.sameConnection(verified)
-          ? fresh.autoResumeToken
-          : null,
+      same ? fresh.autoResumeToken : null,
+      send: same && fresh.sendOnClose,
     );
     await _saveUnlocked(next);
     return next;
@@ -264,6 +272,21 @@ class KoSyncLocalSettings {
               ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()
         : null;
     final updated = fresh.withAutoResume(token);
+    await _saveUnlocked(updated);
+    return updated;
+  });
+
+  Future<KoSyncCredentials?> setAutoSend(
+    KoSyncCredentials captured,
+    bool enabled,
+  ) => _mutate(() async {
+    final fresh = await read();
+    if (fresh == null ||
+        fresh.autoResumeToken == null ||
+        !_sameSnapshot(fresh, captured)) {
+      return null;
+    }
+    final updated = fresh.withAutoResume(fresh.autoResumeToken, send: enabled);
     await _saveUnlocked(updated);
     return updated;
   });

@@ -1,8 +1,8 @@
 // Fixed top document. It owns the only native message port and one sandboxed
 // iframe per book. Nothing here is generated from the EPUB.
 const MAX_MESSAGE = 6_000_000;
-const TO_READER = new Set(['font', 'open', 'chapter', 'look', 'turn', 'go', 'close']);
-const FROM_READER = new Set(['ready', 'need', 'place', 'tap', 'edge', 'failed', 'closed']);
+const TO_READER = new Set(['font', 'open', 'chapter', 'look', 'turn', 'go', 'capture', 'close']);
+const FROM_READER = new Set(['ready', 'need', 'place', 'tap', 'edge', 'captured', 'failed', 'closed']);
 
 const source = async (name) => {
   const url = new URL(name, location.href);

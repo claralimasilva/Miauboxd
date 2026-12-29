@@ -571,6 +571,7 @@ class EpubShelf {
                 return fresh != null &&
                     fresh.sameConnection(credentials) &&
                     fresh.autoResumeToken == token &&
+                    fresh.sendOnClose == credentials.sendOnClose &&
                     live();
               }
 
@@ -585,7 +586,7 @@ class EpubShelf {
                     final client = http.Client();
                     try {
                       return await KoSyncProgressPreview(client)
-                          .fetch(credentials, document);
+                          .fetch(credentials, document, fresh: true);
                     } finally {
                       client.close();
                     }
@@ -600,6 +601,25 @@ class EpubShelf {
                     epub.spine,
                     anchor,
                   )),
+                  sendOnClose: !credentials.sendOnClose
+                      ? null
+                      : (pointer, fraction, validate, active) async {
+                          final id = await settings.deviceId();
+                          if (!await validate()) return KoSyncPushStatus.stale;
+                          final client = http.Client();
+                          try {
+                            return await KoSyncProgressPush(client).send(
+                              credentials,
+                              document,
+                              pointer: pointer,
+                              fraction: fraction,
+                              deviceId: id,
+                              stillValid: active,
+                            );
+                          } finally {
+                            client.close();
+                          }
+                        },
                 );
               }
             }

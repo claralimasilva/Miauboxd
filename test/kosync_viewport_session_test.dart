@@ -151,4 +151,79 @@ void main() {
     expect(decision.initial, local);
     expect(decision.remote, isNull);
   });
+
+  test(
+    'closing refuses a newer server marker and a revoked local session',
+    () async {
+      var remote = fresh;
+      var active = true;
+      var staleOnFetch = false;
+      var reads = 0;
+      var sends = 0;
+      final access = KoSyncViewportAccess(
+        token: token,
+        document: document,
+        current: () async => active,
+        active: () => active,
+        resolve: (_) async => null,
+        encode: (at) async => pointer(at),
+        fetch: () async {
+          reads++;
+          if (staleOnFetch) active = false;
+          return remote;
+        },
+        sendOnClose: (_, _, _, _) async {
+          sends++;
+          return KoSyncPushStatus.sent;
+        },
+      );
+      Future<KoSyncViewportFinish> close() => finishKoSyncViewport(
+        access: access,
+        opening: old,
+        anchor: earlier,
+        fraction: .2,
+        markerCurrent: () async => true,
+        sessionActive: () => active,
+      );
+      expect((await close()).notice, contains('remota mudou'));
+      remote = old;
+      staleOnFetch = true;
+      expect((await close()).confirmed, isNull);
+      expect(reads, 2);
+      expect(sends, 0);
+    },
+  );
+
+  test('closing never retries an uncertain send', () async {
+    var reads = 0;
+    var sends = 0;
+    final access = KoSyncViewportAccess(
+      token: token,
+      document: document,
+      current: () async => true,
+      active: () => true,
+      resolve: (_) async => null,
+      encode: (at) async => pointer(at),
+      fetch: () async {
+        reads++;
+        return old;
+      },
+      sendOnClose: (_, _, _, _) async {
+        sends++;
+        return KoSyncPushStatus.unconfirmed;
+      },
+    );
+    final result = await finishKoSyncViewport(
+      access: access,
+      opening: old,
+      anchor: earlier,
+      fraction: .2,
+      markerCurrent: () async => true,
+      sessionActive: () => true,
+    );
+    expect(result.confirmed, isNull);
+    expect(result.notice, contains('envio não confirmado'));
+    expect(reads, 2);
+    expect(sends, 1);
+  });
 }

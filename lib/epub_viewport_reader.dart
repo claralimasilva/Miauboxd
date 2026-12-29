@@ -20,6 +20,8 @@ typedef EpubViewportPlace = ({
   bool confirmed,
 });
 
+typedef EpubViewportCapture = ({EpubAnchor anchor, double fraction});
+
 /// A bounded diagnostic, not a trace: neither EPUB text nor arbitrary
 /// renderer strings may appear in the QA notice.
 String epubViewportFailureDiagnostic({
@@ -52,9 +54,11 @@ String epubViewportFailureDiagnostic({
 class EpubViewportController {
   _EpubViewportReaderState? _state;
 
+  Future<EpubViewportCapture?> capturePlace() async => _state?._capturePlace();
+
   void turn(int delta) {
     final state = _state;
-    if (state == null || !state._ready) return;
+    if (state == null || !state._ready || state._capture != null) return;
     state._send(
       EpubViewportBook.turnMessage(
         delta.sign,
@@ -66,7 +70,7 @@ class EpubViewportController {
   void go(EpubAnchor at) {
     final state = _state;
     // Before the book is on screen there is nothing to leave.
-    if (state == null || !state._ready) return;
+    if (state == null || !state._ready || state._capture != null) return;
     final message = state.widget.book.goMessage(at, seq: state._seq + 1);
     if (message == null) return;
     state._seq++;
@@ -125,6 +129,37 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
   /// Jumps and looks sent. A position reported before the last one was applied
   /// is obsolete.
   int _seq = 0;
+
+  int _captureId = 0;
+  Completer<EpubViewportCapture?>? _capture;
+
+  Future<EpubViewportCapture?> _capturePlace() async {
+    final channel = _channel;
+    if (!_ready || _failed || channel == null || _capture != null) {
+      return null;
+    }
+    final id = ++_captureId;
+    final pending = Completer<EpubViewportCapture?>();
+    _capture = pending;
+    unawaited(
+      channel
+          .invokeMethod<void>(
+            'send',
+            jsonEncode({'type': 'capture', 'id': id, 'seq': _seq}),
+          )
+          .catchError((Object _) {
+            if (!pending.isCompleted) pending.complete(null);
+          }),
+    );
+    try {
+      return await pending.future.timeout(
+        const Duration(milliseconds: 400),
+        onTimeout: () => null,
+      );
+    } finally {
+      _capture = null;
+    }
+  }
 
   /// The page reports its first position before Android has drawn it.
   (int, EpubViewportPlace)? _early;
@@ -267,6 +302,34 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
         } else {
           _early = (seq, place);
         }
+      case {
+        'type': 'captured',
+        'id': final int id,
+        'seq': final int seq,
+        'at': final Object? at,
+      }:
+        final pending = _capture;
+        if (pending == null ||
+            pending.isCompleted ||
+            id != _captureId ||
+            seq != _seq) {
+          return;
+        }
+        if (at case {
+          'chapter': final int chapter,
+          'block': final int block,
+          'offset': final int offset,
+        }) {
+          final anchor = widget.book.anchorAt(chapter, block, offset);
+          if (anchor != null) {
+            pending.complete((
+              anchor: anchor,
+              fraction: widget.book.fractionAt(chapter, block, offset),
+            ));
+            return;
+          }
+        }
+        pending.complete(null);
       case {'type': 'tap', 'x': final num x, 'y': final num y}:
         widget.onTap?.call(Offset(x.toDouble(), y.toDouble()));
       case {'type': 'edge', 'direction': final int direction}:
@@ -279,6 +342,8 @@ class _EpubViewportReaderState extends State<EpubViewportReader> {
   @override
   void dispose() {
     _guard?.cancel();
+    final pending = _capture;
+    if (pending != null && !pending.isCompleted) pending.complete(null);
     _channel?.setMethodCallHandler(null);
     if (identical(widget.controller._state, this)) {
       widget.controller._state = null;

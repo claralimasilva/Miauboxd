@@ -62,6 +62,7 @@ class EpubViewportPage extends StatefulWidget {
     this.choices = defaultEpubViewportChoices,
     this.onPlace,
     this.onNavigation,
+    this.onClosing,
     this.initialFallback,
     this.onInitialConfirmed,
     this.onChoices,
@@ -80,6 +81,7 @@ class EpubViewportPage extends StatefulWidget {
   final EpubViewportChoices choices;
   final ValueChanged<EpubAnchor>? onPlace;
   final ValueChanged<EpubAnchor>? onNavigation;
+  final ValueChanged<EpubViewportCapture>? onClosing;
   final EpubAnchor? initialFallback;
   final bool Function(EpubAnchor)? onInitialConfirmed;
   final ValueChanged<EpubViewportChoices>? onChoices;
@@ -109,6 +111,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   bool _bars = false;
   int _missingFonts = 0;
   bool _left = false;
+  bool _closing = false;
+  bool _navigated = false;
   bool _checkedInitial = false;
   bool _returningToLocal = false;
   bool _overlayOpen = false;
@@ -331,6 +335,16 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     }
   }
 
+  Future<void> _closeFromUser() async {
+    if (_left || _closing) return;
+    _closing = true;
+    if (_navigated) {
+      final marker = await _controller.capturePlace();
+      if (marker != null && mounted && !_left) widget.onClosing?.call(marker);
+    }
+    _leave(true);
+  }
+
   void _leave(bool result) {
     if (_left || !mounted) return;
     final route = ModalRoute.of(context);
@@ -365,7 +379,15 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: widget.onClosing == null,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && widget.onClosing != null) unawaited(_closeFromUser());
+    },
+    child: _buildScaffold(context),
+  );
+
+  Widget _buildScaffold(BuildContext context) {
     final theme = Theme.of(context);
     final (ink, paper, dark) = _colors(theme);
     return Scaffold(
@@ -421,7 +443,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                     onFonts: _fonts,
                     onTap: _tap,
                     onFailureDiagnostic: widget.onFailureDiagnostic,
-                    onFailed: (_) => _leave(false),
+                    onFailed: (_) => _leave(_closing),
                     viewForTesting: widget.viewForTesting,
                   ),
                   // Bars float inside the unchanged reader viewport.
@@ -523,6 +545,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     _syncVolume();
     widget.onPlace?.call(place.anchor);
     if (place.navigation && !returningToLocal) {
+      _navigated = true;
       widget.onNavigation?.call(place.anchor);
     }
   }

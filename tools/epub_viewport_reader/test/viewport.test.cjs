@@ -171,7 +171,7 @@ test('justificação mantém a âncora e a virada instantânea não recarrega fo
   })), {at: result.page + 1, instant: true, same: true, fonts: true});
 });
 
-test('confirma o glifo EPUB exato na abertura', opts, async (t) => {
+test('confirma o glifo EPUB exato na abertura e ao fechar', opts, async (t) => {
   const text = 'A😺 e\u0301 texto da edição sintética.';
   const first = JSON.parse(book.chapters[0]);
   first.blocks[0][0] = text;
@@ -192,10 +192,20 @@ test('confirma o glifo EPUB exato na abertura', opts, async (t) => {
   const after = (await valid.log()).find((m) => m.type === 'place' && m.seq === 1);
   assert.deepEqual([after.offset, after.navigation, after.confirmed], [1, false, false]);
 
+  await valid.idle();
+  await valid.tell({type: 'capture', id: 1, seq: 0});
+  await valid.tell({type: 'capture', id: 2, seq: 1});
+  await valid.page.waitForFunction(() => log.some((m) => m.type === 'captured' && m.id === 2));
+  const captures = (await valid.log()).filter((m) => m.type === 'captured');
+  assert.deepEqual(captures.map((m) => m.at), [null, at]);
+
   // The accent is inside a grapheme, and the space is not a visible glyph.
   for (const offset of [3, 5]) {
     const ambiguous = await reader(t, {book: synthetic, at: {...at, offset}});
     assert.equal((await ambiguous.log()).find((m) => m.type === 'place').confirmed, false);
+    await ambiguous.tell({type: 'capture', id: 1, seq: 0});
+    await ambiguous.page.waitForFunction(() => log.some((m) => m.type === 'captured'));
+    assert.equal((await ambiguous.log()).find((m) => m.type === 'captured').at, null);
   }
 });
 

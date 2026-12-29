@@ -41,11 +41,9 @@ dois aparelhos ao mesmo tempo.
 
 Quando o ponteiro estrutural não puder ser validado, o app oferece apenas
 o percentual aproximado, com confirmação separada. A rolagem dentro do
-trecho não é enviada. O envio automático ao fechar permanece desativado.
-Mesmo uma consulta antes do PUT não impede que outro aparelho atualize o marcador entre as
-requisições. Para habilitar o envio automático com segurança, o servidor
-precisa oferecer uma atualização condicional e atômica do marcador. Até lá,
-a leitura salva localmente ao sair e o envio exige confirmação explícita.
+trecho não é enviada. No leitor anterior, a saída salva a posição no
+aparelho e o envio exige confirmação explícita. Uma consulta antes do PUT
+ainda permite que outro aparelho atualize o marcador entre as requisições.
 Não há repetição silenciosa em caso de falha. Se o resultado não for
 confirmado, consulte o marcador antes de tentar novamente.
 
@@ -75,7 +73,14 @@ visível no EPUB aberto. O checkpoint fica vinculado à revisão local do
 anexo e à autorização da conexão. Ele é consumido ao abrir, de modo que
 uma sessão interrompida preserva a posição local na próxima abertura.
 
-Ao fechar, a posição é salva no aparelho. O envio automático fica
-desativado porque o PUT do KOSync padrão é incondicional. Uma consulta nova
-não impede gravações simultâneas entre a leitura e o envio. O envio manual
-continua disponível no leitor anterior e o app não enfileira envios offline.
+Nos ajustes do KOSync, ative **Enviar posição ao fechar** junto com a
+retomada automática. Ao voltar à ficha depois de mudar de trecho, o app
+confirma o trecho visível e salva primeiro no aparelho. Se a posição remota
+continuar igual à da abertura, faz um único envio e confere o resultado.
+Em caso de divergência, posição ambígua ou falha, a posição do aparelho
+é preservada. A troca de fonte ou de margem, por si só, não gera envio.
+
+O KOSync padrão aceita gravações incondicionais. Dois aparelhos ainda podem
+gravar entre a consulta e o envio. Evite fechar leituras simultâneas do
+mesmo EPUB. O envio manual segue disponível no leitor anterior. O app
+não enfileira envios offline.

@@ -14,6 +14,7 @@ class KoSyncViewportAccess {
     required this.fetch,
     required this.resolve,
     required this.encode,
+    this.sendOnClose,
   });
 
   final String token, document;
@@ -22,6 +23,13 @@ class KoSyncViewportAccess {
   final Future<KoSyncPreview> Function() fetch;
   final Future<EpubAnchor?> Function(String pointer) resolve;
   final Future<String?> Function(EpubAnchor anchor) encode;
+  final Future<KoSyncPushStatus> Function(
+    String pointer,
+    double fraction,
+    Future<bool> Function() current,
+    bool Function() active,
+  )?
+  sendOnClose;
 }
 
 class KoSyncViewportCheckpoint {
@@ -141,7 +149,7 @@ Future<KoSyncViewportDecision> startKoSyncViewport({
       return hold('KOSync: posição local preservada.');
     }
     if (remote.status == KoSyncPreviewStatus.empty) {
-      return KoSyncViewportDecision(local, null, null);
+      return KoSyncViewportDecision(local, remote, null);
     }
     if (remote.status != KoSyncPreviewStatus.found ||
         remote.pointer == null ||
@@ -152,10 +160,9 @@ Future<KoSyncViewportDecision> startKoSyncViewport({
     // KOReader permits omitting [1] on any step. Compare normalized
     // structural pointers rather than accepting a rounded/clamped anchor.
     final encoded = target == null ? null : await access.encode(target);
-    String canonical(String pointer) => pointer.replaceAll('[1]', '');
     if (target == null ||
         encoded == null ||
-        canonical(encoded) != canonical(remote.pointer!) ||
+        _pointer(encoded) != _pointer(remote.pointer) ||
         !visible(target) ||
         !await access.current() ||
         !await markerCurrent()) {
@@ -178,5 +185,69 @@ Future<KoSyncViewportDecision> startKoSyncViewport({
     return hold('KOSync: conflito de posição. Mantida a posição local.');
   } catch (_) {
     return hold('KOSync indisponível. Posição local preservada.');
+  }
+}
+
+String? _pointer(String? value) => value?.replaceAll('[1]', '');
+
+typedef KoSyncViewportFinish = ({KoSyncPreview? confirmed, String? notice});
+
+/// One online attempt against the marker observed on open. Stock servers
+/// still have a race between the GET and the unconditional PUT.
+Future<KoSyncViewportFinish> finishKoSyncViewport({
+  required KoSyncViewportAccess access,
+  required KoSyncPreview opening,
+  required EpubAnchor anchor,
+  required double fraction,
+  required Future<bool> Function() markerCurrent,
+  required bool Function() sessionActive,
+}) async {
+  const held = (confirmed: null, notice: 'KOSync: posição local preservada.');
+  bool active() => sessionActive() && access.active();
+  Future<bool> current() async =>
+      active() && await access.current() && await markerCurrent() && active();
+  final send = access.sendOnClose;
+  if (send == null || !fraction.isFinite || fraction < 0 || fraction > 1) {
+    return held;
+  }
+  try {
+    if (!await current()) return held;
+    final pointer = await access.encode(anchor);
+    if (pointer == null || !await current()) return held;
+    final fresh = await access.fetch();
+    if (!await current()) return held;
+    if (fresh.status != KoSyncPreviewStatus.found &&
+        fresh.status != KoSyncPreviewStatus.empty) {
+      return held;
+    }
+    if (fresh != opening) {
+      return (
+        confirmed: null,
+        notice: 'KOSync: a posição remota mudou. Posição local preservada.',
+      );
+    }
+    if (_pointer(fresh.pointer) == _pointer(pointer)) {
+      return (confirmed: fresh, notice: null);
+    }
+
+    final status = await send(pointer, fraction, current, active);
+    if (status != KoSyncPushStatus.sent &&
+        status != KoSyncPushStatus.unconfirmed) {
+      return held;
+    }
+    if (!await current()) return held;
+    final received = await access.fetch();
+    if (!await current()) return held;
+    if (received.status != KoSyncPreviewStatus.found ||
+        received.updatedAt == null ||
+        _pointer(received.pointer) != _pointer(pointer)) {
+      return (
+        confirmed: null,
+        notice: 'KOSync: envio não confirmado. Posição local preservada.',
+      );
+    }
+    return (confirmed: received, notice: null);
+  } catch (_) {
+    return held;
   }
 }
