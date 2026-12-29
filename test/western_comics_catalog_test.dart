@@ -55,9 +55,7 @@ void main() {
                 'Comics & Graphic Novels',
               ]),
               volume('first', 'Kleos', firstVolume, ['Bandes dessinées']),
-              volume('novel', 'Kleos', '9780140328721', [
-                'Historical Fiction',
-              ]),
+              volume('novel', 'Kleos', '9780140328721', ['Historical Fiction']),
               volume('criticism', 'Kleos', '9780140328714', [
                 'Graphic novels -- History and criticism',
               ]),
@@ -115,9 +113,7 @@ void main() {
           expect(request.url.queryParameters['q'], 'isbn:$complete');
           return _jsonResponse({
             'items': [
-              volume('wrong-edition', 'Kleos', firstVolume, [
-                'Graphic novels',
-              ]),
+              volume('wrong-edition', 'Kleos', firstVolume, ['Graphic novels']),
             ],
           });
         }
@@ -188,9 +184,7 @@ void main() {
       if (request.url.host == 'www.googleapis.com') {
         return _jsonResponse({
           'items': [
-            volume('integrale', 'Kleos', complete, [
-              'Comics & Graphic Novels',
-            ]),
+            volume('integrale', 'Kleos', complete, ['Comics & Graphic Novels']),
           ],
         });
       }
@@ -274,9 +268,7 @@ void main() {
         cancelled = true;
         return _jsonResponse({
           'items': [
-            volume('integrale', 'Kleos', complete, [
-              'Comics & Graphic Novels',
-            ]),
+            volume('integrale', 'Kleos', complete, ['Comics & Graphic Novels']),
           ],
         });
       });
