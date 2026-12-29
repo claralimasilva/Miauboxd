@@ -216,11 +216,10 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
           if (_saved != null)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Sincronizar leitura automaticamente'),
+              title: const Text('Retomar leitura pelo KOSync'),
               subtitle: const Text(
-                'No leitor EPUB Android, retoma a posição confirmada e envia ao '
-                'fechar, se não houve conflito. O servidor não garante proteção '
-                'contra gravações simultâneas.',
+                'No leitor EPUB Android, busca a posição confirmada ao abrir. '
+                'Ao fechar, salva no aparelho.',
               ),
               value: _saved?.autoResumeToken != null,
               onChanged: _busy ? null : _setAutoResume,

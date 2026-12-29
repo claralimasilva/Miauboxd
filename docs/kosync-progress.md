@@ -55,10 +55,9 @@ instalação por conta. Não envia livro, título, anotações ou metadados.
 O identificador amostrado serve para interoperabilidade, não comprova a
 igualdade integral dos arquivos. O fluxo não atende a PDF ou HTML avulso.
 
-
 ## Novo leitor EPUB Android: sincronização automática opcional
 
-Nos ajustes da conexão KOSync, **Sincronizar leitura automaticamente** está
+Nos ajustes da conexão KOSync, **Retomar leitura pelo KOSync** está
 desativado por padrão. Ao ativar, o novo leitor EPUB no Android consulta o
 marcador autenticado uma vez ao abrir. Um marcador estrutural inequívoco
 pode ser retomado sem perguntar, inclusive atrás da porcentagem local, se
@@ -69,20 +68,14 @@ identidade incompatível, alterações locais não confirmadas ou ausência de
 rede preservam a posição local. A interface informa conflito em uma mensagem
 breve e não usa porcentagem como posição exata.
 
-A posição continua salva no aparelho em âncora de parágrafo/rune e marcador
-legado com revisão local. O checkpoint de sincronização é local, vinculado
-ao anexo e à autorização da conexão; não é exportado. É consumido ao abrir,
-evitando retomar automaticamente diante de uma sessão interrompida.
-Ao fechar depois de uma navegação estabilizada e salva, o leitor compara
-uma consulta nova ao marcador recebido na abertura. Se mudou, não envia.
-Se não mudou, pode fazer **um** PUT exato; confirma o resultado por GET,
-inclusive após uma resposta incerta. Não envia durante viradas de página,
-não repete um PUT automaticamente e não acumula fila offline. Apenas abrir,
-alterar aparência ou fechar sem navegar não envia.
+O marcador local exato usa capítulo, parágrafo e rune (epub-v2). O
+leitor anterior continua lendo seu marcador por trecho (epub-v1). Antes de
+salvar a retomada do KOSync, o leitor confirma que a posição do texto está
+visível no EPUB aberto. O checkpoint fica vinculado à revisão local do
+anexo e à autorização da conexão. Ele é consumido ao abrir, de modo que
+uma sessão interrompida preserva a posição local na próxima abertura.
 
-O servidor KOSync padrão registra a hora de recebimento, não o momento em
-que um aparelho leu offline. O PUT é incondicional: outra gravação pode
-acontecer entre a consulta e o envio, e segundos iguais não ordenam duas
-gravações. O recurso é uma sincronização sequencial online de melhor esforço,
-não uma garantia de concorrência atômica. Use a mesma cópia do EPUB nos
-dois aparelhos. Os fluxos manuais do leitor anterior não mudam.
+Ao fechar, a posição é salva no aparelho. O envio automático fica
+desativado porque o PUT do KOSync padrão é incondicional. Uma consulta nova
+não impede gravações simultâneas entre a leitura e o envio. O envio manual
+continua disponível no leitor anterior e o app não enfileira envios offline.

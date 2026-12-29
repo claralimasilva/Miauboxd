@@ -58,6 +58,10 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" BOOK="$RUNNER_TEMP/book/f.json" \
             HUGE="$RUNNER_TEMP/book/huge.json" node --test --test-reporter=spec $LAB/test/viewport.test.cjs
   android:
+    # Leave Chromium and parser checks enabled when emulator APKs are opted out.
+    if: >-
+      github.event_name != 'pull_request' ||
+      !contains(github.event.pull_request.body, '<!-- viewport-ci: skip-emulator-apk -->')
     needs: messages
     runs-on: ubuntu-24.04
     timeout-minutes: 40

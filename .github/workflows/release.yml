@@ -6,6 +6,10 @@ on:
       - '**/*.md'
       - 'docs/**'
       - '.github/workflows/screenshots.yml'
+      # CI-only files do not change the packaged app. Mixed pushes still release.
+      - '.github/workflows/quality-checks.yml'
+      - 'scripts/ci_decisions.py'
+      - 'scripts/test_ci_decisions.py'
   workflow_dispatch:
 permissions:
   actions: read

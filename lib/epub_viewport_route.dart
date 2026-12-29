@@ -7,11 +7,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'epub_anchor_codec.dart';
 import 'epub_viewport_book.dart';
 import 'epub_viewport_page.dart';
-import 'local_epub.dart';
 import 'kosync_viewport_session.dart';
-import 'kosync_progress_preview.dart';
+import 'local_epub.dart';
 
 /// Enabled explicitly by the Android app build. Other builds keep the old
 /// reader; no preference can turn this flag on.
@@ -51,33 +51,37 @@ class EpubViewportMemory {
     _ => (chapter: 0, paragraph: 0, offset: 0),
   };
 
-  EpubAnchor? matchingPlace(String? location, String? revision) =>
-      switch (_read(placesKey)[_scope]) {
-        {
-          'legacy': final String legacy,
-          'revision': final String savedRevision,
-          'anchor': [final int chapter, final int paragraph, final int offset],
-        }
-            when legacy == location &&
-                savedRevision == revision &&
-                chapter >= 0 &&
-                paragraph >= 0 &&
-                offset >= 0 =>
-          (chapter: chapter, paragraph: paragraph, offset: offset),
+  EpubAnchor? matchingPlace(
+    String? location,
+    String? revision,
+    EpubAnchorCodec codec,
+  ) => switch (_read(placesKey)[_scope]) {
+    {
+      'legacy': final String legacy,
+      'revision': final String savedRevision,
+      'anchor': final Object? anchor,
+    }
+        when legacy == location && savedRevision == revision =>
+      switch (anchor) {
+        final String value => codec.decode(value)?.anchor,
+        [final int chapter, final int paragraph, final int offset] =>
+          codec.decode('epub-v2:$chapter:$paragraph:$offset')?.anchor,
         _ => null,
-      };
+      },
+    _ => null,
+  };
 
   Future<void> savePlace(EpubAnchor at) =>
       _savePlace([at.chapter, at.paragraph, at.offset]);
 
   Future<void> saveBridgedPlace(
-    EpubAnchor at,
+    String semantic,
     String location,
     String revision,
   ) => _savePlace({
     'legacy': location,
     'revision': revision,
-    'anchor': [at.chapter, at.paragraph, at.offset],
+    'anchor': semantic,
   });
 
   Future<void> _savePlace(Object value) async {
@@ -299,7 +303,8 @@ Future<bool> openEpubViewport(
 
   var legacy = bridge?.location;
   var markerRevision = bridge?.revision;
-  final exact = memory.matchingPlace(legacy, markerRevision);
+  final codec = EpubAnchorCodec(book.book);
+  final exact = memory.matchingPlace(legacy, markerRevision, codec);
   final local = bridge == null
       ? memory.place
       : exact != null &&
@@ -316,7 +321,7 @@ Future<bool> openEpubViewport(
   KoSyncViewportDecision? sync;
   String? syncNotice;
   var initial = local;
-  EpubAnchor? lastNavigation, savedAnchor;
+  EpubAnchor? savedAnchor;
   var initialObserved = false;
   var sawNavigation = false;
   try {
@@ -331,8 +336,7 @@ Future<bool> openEpubViewport(
         revision: markerRevision,
         checkpoint: checkpoint,
         visible: (anchor) =>
-            book.goMessage(anchor) != null &&
-            bridge?.locationFor(anchor) != null,
+            codec.encode(anchor) != null && bridge?.locationFor(anchor) != null,
         markerCurrent: markerCurrent,
       );
       initial = sync.initial;
@@ -350,27 +354,35 @@ Future<bool> openEpubViewport(
     memory.releaseSyncLease(lease);
     return true;
   }
-  final places = EpubViewportSaver<EpubAnchor>((anchor) async {
+  final places = EpubViewportSaver<({EpubAnchor at, bool fromSync})>((
+    place,
+  ) async {
+    final (at: anchor, :fromSync) = place;
     if (bridge == null) {
       await memory.savePlace(anchor);
       return;
     }
-    if (koSync != null && !await markerCurrent()) {
+    if (bridge.markerCurrent != null && !await markerCurrent()) {
       refused.value = true;
       throw StateError('Posição local não confirmada.');
     }
+    if (fromSync && (koSync == null || !await koSync.current())) return;
+    final semantic = codec.encode(anchor);
     final location = bridge.locationFor(anchor);
-    final revision = location == null
+    final revision = location == null || semantic == null
         ? null
         : await bridge.write(location, legacy, markerRevision);
-    if (location == null || revision == null) {
+    if (location == null || revision == null || semantic == null) {
       refused.value = true;
       throw StateError('Posição local não salva.');
     }
     legacy = location;
     markerRevision = revision;
     if (!await confirmed()) throw StateError('Posição local não confirmada.');
-    await memory.saveBridgedPlace(anchor, location, revision);
+    if (!memory.hasSyncLease(lease)) {
+      throw StateError('Sessão de leitura substituída.');
+    }
+    await memory.saveBridgedPlace(semantic, location, revision);
     savedAnchor = anchor;
   }, confirmed);
   final choices = EpubViewportSaver(memory.saveChoices, confirmed);
@@ -389,21 +401,29 @@ Future<bool> openEpubViewport(
           initialNotice: openingNotice,
           choices: memory.choices,
           onPlace: bridge == null
-              ? places.save
+              ? (anchor) => places.save((at: anchor, fromSync: false))
+              : null,
+          initialFallback: initial == local ? null : local,
+          onInitialConfirmed: sync?.remote == null || koSync == null
+              ? null
               : (anchor) {
-                  if (!initialObserved && !sawNavigation && anchor == initial) {
-                    initialObserved = true;
-                    if (sync?.canSend == true && initial != local) {
-                      unawaited(places.save(anchor));
-                    }
+                  if (anchor != initial ||
+                      sawNavigation ||
+                      !koSync.active() ||
+                      !memory.hasSyncLease(lease)) {
+                    return false;
                   }
+                  initialObserved = true;
+                  if (initial != local) {
+                    unawaited(places.save((at: anchor, fromSync: true)));
+                  }
+                  return true;
                 },
           onNavigation: bridge == null
               ? null
               : (anchor) {
                   sawNavigation = true;
-                  lastNavigation = anchor;
-                  unawaited(places.save(anchor));
+                  unawaited(places.save((at: anchor, fromSync: false)));
                 },
           volumeKeysAvailable: androidControls,
           fullscreenAvailable: androidControls,
@@ -426,65 +446,32 @@ Future<bool> openEpubViewport(
         ),
       );
     }
-    final accepted = sync;
-    final remote = accepted?.remote;
+    // Stock KOSync cannot make a conditional write. Closing only commits
+    // locally and can retain proof of the marker already read at opening.
+    final remote = sync?.remote;
+    final location = legacy;
+    final revision = markerRevision;
     if (koSync != null &&
-        accepted?.canSend == true &&
         remote != null &&
         shown != false &&
         placeSaved &&
+        !sawNavigation &&
+        initialObserved &&
+        (savedAnchor == initial || exact == initial) &&
+        location != null &&
+        revision != null &&
+        await koSync.current() &&
         await markerCurrent()) {
-      var checkpointRemote = remote;
-      final nav = lastNavigation;
-      EpubAnchor? cleanAnchor;
-      if (nav != null && savedAnchor == nav) {
-        final go = book.goMessage(nav);
-        // Use the same validated rune -> UTF-16 conversion as the renderer.
-        final message = go == null ? null : jsonDecode(go) as Map;
-        final at = message?['at'] as Map?;
-        if (at != null) {
-          final result = await finishKoSyncViewport(
-            access: koSync,
-            opening: remote,
-            anchor: nav,
-            fraction: book.fractionAt(
-              nav.chapter,
-              nav.paragraph,
-              at['offset'] as int,
-            ),
-            markerCurrent: markerCurrent,
-            sessionActive: () => memory.hasSyncLease(lease) && !refused.value,
-          );
-          syncNotice = result.notice ?? syncNotice;
-          if (result.confirmed != null) {
-            checkpointRemote = result.confirmed!;
-            cleanAnchor = nav;
-          }
-        }
-      } else if (!sawNavigation &&
-          initialObserved &&
-          (initial == local || savedAnchor == initial)) {
-        cleanAnchor = initial;
-      }
-      final location = legacy;
-      final revision = markerRevision;
-      if (cleanAnchor != null &&
-          location != null &&
-          revision != null &&
-          checkpointRemote.status == KoSyncPreviewStatus.found &&
-          await markerCurrent() &&
-          await koSync.current()) {
-        await memory.saveSyncCheckpoint(
-          KoSyncViewportCheckpoint(
-            token: koSync.token,
-            document: koSync.document,
-            location: location,
-            revision: revision,
-            anchor: cleanAnchor,
-            remote: checkpointRemote,
-          ),
-        );
-      }
+      await memory.saveSyncCheckpoint(
+        KoSyncViewportCheckpoint(
+          token: koSync.token,
+          document: koSync.document,
+          location: location,
+          revision: revision,
+          anchor: initial,
+          remote: remote,
+        ),
+      );
     }
   } catch (_) {
     if (koSync != null && routeReturned) {

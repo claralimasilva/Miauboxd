@@ -4,30 +4,24 @@ import 'kosync_progress_preview.dart';
 import 'local_epub.dart';
 
 /// Server timestamps order accepted updates, not offline reading time.
-/// The stock KOSync PUT is unconditional. These callbacks never retry a PUT.
+/// The stock KOSync protocol offers no conditional write.
 class KoSyncViewportAccess {
   const KoSyncViewportAccess({
     required this.token,
     required this.document,
     required this.current,
+    required this.active,
     required this.fetch,
     required this.resolve,
     required this.encode,
-    required this.send,
   });
 
   final String token, document;
   final Future<bool> Function() current;
+  final bool Function() active;
   final Future<KoSyncPreview> Function() fetch;
   final Future<EpubAnchor?> Function(String pointer) resolve;
   final Future<String?> Function(EpubAnchor anchor) encode;
-  final Future<KoSyncPushStatus> Function(
-    String pointer,
-    double fraction,
-    Future<bool> Function() stillCurrent,
-    bool Function() sessionActive,
-  )
-  send;
 }
 
 class KoSyncViewportCheckpoint {
@@ -119,15 +113,9 @@ class KoSyncViewportCheckpoint {
 }
 
 class KoSyncViewportDecision {
-  const KoSyncViewportDecision(
-    this.initial,
-    this.remote,
-    this.canSend,
-    this.notice,
-  );
+  const KoSyncViewportDecision(this.initial, this.remote, this.notice);
   final EpubAnchor initial;
   final KoSyncPreview? remote;
-  final bool canSend;
   final String? notice;
 }
 
@@ -143,17 +131,17 @@ Future<KoSyncViewportDecision> startKoSyncViewport({
   required Future<bool> Function() markerCurrent,
 }) async {
   KoSyncViewportDecision hold(String notice) =>
-      KoSyncViewportDecision(local, null, false, notice);
-  if (!await access.current() || !await markerCurrent()) {
-    return hold('KOSync: posição local preservada.');
-  }
+      KoSyncViewportDecision(local, null, notice);
   try {
+    if (!await access.current() || !await markerCurrent()) {
+      return hold('KOSync: posição local preservada.');
+    }
     final remote = await access.fetch();
     if (!await access.current() || !await markerCurrent()) {
       return hold('KOSync: posição local preservada.');
     }
     if (remote.status == KoSyncPreviewStatus.empty) {
-      return KoSyncViewportDecision(local, remote, true, null);
+      return KoSyncViewportDecision(local, null, null);
     }
     if (remote.status != KoSyncPreviewStatus.found ||
         remote.pointer == null ||
@@ -175,85 +163,20 @@ Future<KoSyncViewportDecision> startKoSyncViewport({
         'KOSync: posição diferente ou incompatível. Mantida a posição local.',
       );
     }
-    if (target == local) {
-      return KoSyncViewportDecision(local, remote, true, null);
+    final clean =
+        checkpoint != null &&
+        checkpoint.matches(access, location, revision, local);
+    final previous = clean ? checkpoint.remote.updatedAt : null;
+    if (previous != null && remote.updatedAt!.isBefore(previous)) {
+      return hold('KOSync: posição remota anterior. Mantida a posição local.');
     }
-    if (location == null ||
-        (checkpoint != null &&
-            checkpoint.matches(access, location, revision, local) &&
-            remote.updatedAt!.isAfter(checkpoint.remote.updatedAt!))) {
-      return KoSyncViewportDecision(target, remote, true, null);
+    if (target == local ||
+        location == null ||
+        (previous != null && remote.updatedAt!.isAfter(previous))) {
+      return KoSyncViewportDecision(target, remote, null);
     }
     return hold('KOSync: conflito de posição. Mantida a posição local.');
   } catch (_) {
     return hold('KOSync indisponível. Posição local preservada.');
-  }
-}
-
-typedef KoSyncViewportFinish = ({KoSyncPreview? confirmed, String? notice});
-
-/// A close after a settled navigation can make one best-effort PUT, only
-/// after a fresh GET of the same opening marker. No timer or offline replay.
-/// Read back the marker even when the result of the PUT was uncertain.
-Future<KoSyncViewportFinish> finishKoSyncViewport({
-  required KoSyncViewportAccess access,
-  required KoSyncPreview opening,
-  required EpubAnchor anchor,
-  required double fraction,
-  required Future<bool> Function() markerCurrent,
-  required bool Function() sessionActive,
-}) async {
-  const localOnly = (
-    confirmed: null,
-    notice: 'KOSync: posição local preservada.',
-  );
-  const conflict = (
-    confirmed: null,
-    notice: 'KOSync: posição remota mudou. Mantida a posição local.',
-  );
-  Future<bool> current() async =>
-      sessionActive() &&
-      await access.current() &&
-      await markerCurrent() &&
-      await access.current() &&
-      sessionActive();
-  try {
-    if (!await current()) return localOnly;
-    final pointer = await access.encode(anchor);
-    if (pointer == null ||
-        !fraction.isFinite ||
-        fraction < 0 ||
-        fraction > 1 ||
-        !await current()) {
-      return localOnly;
-    }
-    final remote = await access.fetch();
-    if (remote != opening || !await current()) return conflict;
-    if (remote.status == KoSyncPreviewStatus.found &&
-        remote.pointer == pointer &&
-        remote.fraction == fraction) {
-      return (confirmed: remote, notice: null);
-    }
-    final status = await access.send(pointer, fraction, current, sessionActive);
-    if (!await current()) return localOnly;
-    if (status != KoSyncPushStatus.sent &&
-        status != KoSyncPushStatus.unconfirmed) {
-      return localOnly;
-    }
-    // The server response contains only a receipt, not the actual position.
-    final checked = await access.fetch();
-    if (!await current() ||
-        checked.status != KoSyncPreviewStatus.found ||
-        checked.pointer != pointer ||
-        checked.fraction != fraction ||
-        checked.updatedAt == null) {
-      return (
-        confirmed: null,
-        notice: 'KOSync: envio não confirmado. Posição local preservada.',
-      );
-    }
-    return (confirmed: checked, notice: 'Posição sincronizada com o KOSync.');
-  } catch (_) {
-    return localOnly;
   }
 }

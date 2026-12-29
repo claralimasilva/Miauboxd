@@ -27,6 +27,7 @@ let count = 0, theme = null, styles = [], asked = 'pages', mode = 'pages';
 let width = 0, height = 0;
 let loaded = [];          // chapters in reading order, always contiguous
 const requested = new Set();
+let confirmInitial = false;
 let anchor = null;        // {chapter, block, offset, top}: the reader's position
 let shown = 0;            // global page (pages) or scrollTop (scroll) of anchor
 let wanted = null;        // destination of an animated turn
@@ -187,10 +188,31 @@ function restore() {
   }
 }
 
+// The requested coordinate alone is not evidence of a rendered position.
+const segmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
+function visibleAnchor(chapter) {
+  const node = chapter.blocks[anchor.block]?.firstChild;
+  if (!node || !segmenter || moving || touching || jump) return false;
+  const cluster = segmenter.segment(node.data).containing(anchor.offset);
+  if (!cluster || cluster.index !== anchor.offset || !/[^\s\p{C}]/u.test(cluster.segment)) return false;
+  range.setStart(node, cluster.index);
+  range.setEnd(node, cluster.index + cluster.segment.length);
+  const rects = range.getClientRects();
+  if (rects.length !== 1) return false;
+  const rect = rects[0];
+  const bounds = view.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 &&
+    rect.left >= bounds.left && rect.right <= bounds.right &&
+    rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+}
+
 function report(navigation = false) {
   const chapter = find(anchor.chapter);
+  const confirmed = confirmInitial && !navigation && visibleAnchor(chapter);
+  confirmInitial = false;
   send('place', {
-    seq: jumped, navigation,
+    seq: jumped, navigation, confirmed,
     chapter: anchor.chapter, block: anchor.block, offset: anchor.offset, mode,
     page: mode === 'pages' ? shown - chapter.start : null,
     pages: mode === 'pages' ? chapter.pages : null,
@@ -437,6 +459,7 @@ const commands = {
         !['pages', 'scroll'].includes(m.mode)) return send('failed', {reason: 'open'});
     ({count, theme, styles, mode: asked} = m);
     if (!validPlace(m.at)) return send('failed', {reason: 'open'});
+    confirmInitial = m.confirmInitial === true;
     if (faces.length) await session.open(faces, true);
     if (closed) return;
     document.body.append(view);

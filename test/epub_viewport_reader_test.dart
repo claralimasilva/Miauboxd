@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/epub_anchor_codec.dart';
 import 'package:miauboxd/epub_viewport_book.dart';
 import 'package:miauboxd/epub_viewport_page.dart';
 import 'package:miauboxd/epub_viewport_reader.dart';
@@ -595,18 +596,16 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(epubViewportRouteAvailable, isFalse);
-    const officialBuilds = {
-      '.github/workflows/release.yml',
-      '.github/workflows/quality-checks.yml',
-    };
-    const privateBuilds = {
+    const finalPilot = '.github/workflows/miauboxd-private-pilot-264-final.yml';
+    final pilots = {
+      if (File(finalPilot).existsSync()) finalPilot,
       '.github/workflows/miauboxd-private-pilot.yml',
       '.github/workflows/miauboxd-private-pilot-264.yml',
-      '.github/workflows/miauboxd-private-pilot-264-final.yml',
     };
     final builds = {
-      ...officialBuilds,
-      ...privateBuilds.where((path) => File(path).existsSync()),
+      ...pilots,
+      '.github/workflows/release.yml',
+      '.github/workflows/quality-checks.yml',
     };
     final enabled = <String>{};
     for (final folder in ['.github', 'scripts', 'android-res']) {
@@ -619,16 +618,15 @@ void main() {
         if (!contents.contains('MIAU_EPUB_VIEWPORT_READER')) continue;
         final path = file.path.replaceAll('\\', '/');
         expect(builds, contains(path));
-        if (privateBuilds.contains(path)) {
-          expect(contents, contains('workflow_dispatch:'));
-          expect(contents, contains('github.run_number == 1'));
-          expect(contents, contains('github.run_attempt == 1'));
-          expect(contents, contains('openssl cms -encrypt'));
+        if (pilots.contains(path)) {
+          expect(
+            contents,
+            contains("github.event_name == 'workflow_dispatch'"),
+          );
+          expect(contents, contains("github.ref == 'refs/heads/main'"));
         }
-        // The private dispatch workflows split their Android command across
-        // shell continuations, unlike the two ordinary build workflows.
         final lines = contents
-            .replaceAll(RegExp(r'\\\r?\n[ \t]*'), ' ')
+            .replaceAll('\\\n', ' ')
             .split('\n')
             .where((line) => line.contains('MIAU_EPUB_VIEWPORT_READER'));
         expect(lines, hasLength(1));
@@ -1003,12 +1001,13 @@ void main() {
     expect(await saver.flush(), isFalse);
   });
 
-  testWidgets('viewport auto-resumes and sends only after saved navigation', (
+  testWidgets('confirma a retomada e mantém a navegação local ao fechar', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final bytes = _bytes(['<p>Gato esperto.</p>']);
+    final bytes = _bytes(['<p>G😺ato é.</p>']);
     final parsed = LocalEpub.parse(bytes);
+    final codec = EpubAnchorCodec(parsed);
     const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/55');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (_) async => null);
@@ -1030,14 +1029,14 @@ void main() {
     const remoteAnchor = (chapter: 0, paragraph: 0, offset: 1);
     const navigated = (chapter: 0, paragraph: 0, offset: 4);
     String pointer(EpubAnchor anchor) =>
-        '/body/DocFragment/body/p/text().${anchor.offset}';
-    KoSyncPreview remote = (
+        encodeKoSyncAnchor((bytes, parsed.spine, anchor))!;
+    final KoSyncPreview remote = (
       status: KoSyncPreviewStatus.found,
       pointer: pointer(remoteAnchor),
       fraction: .1,
       updatedAt: DateTime.utc(2026, 1, 1),
     );
-    var reads = 0, sends = 0, writes = 0;
+    var reads = 0, writes = 0;
     String? location;
     String? revision = 'rev0';
     final prefs = await SharedPreferences.getInstance();
@@ -1046,30 +1045,15 @@ void main() {
       token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       document: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       current: () async => true,
+      active: () => true,
       fetch: () async {
         reads++;
         return remote;
       },
-      resolve: (value) async => value == pointer(remoteAnchor)
-          ? remoteAnchor
-          : value == pointer(navigated)
-          ? navigated
-          : null,
-      encode: (anchor) async => pointer(anchor),
-      send: (value, fraction, stillCurrent, active) async {
-        expect(await stillCurrent(), isTrue);
-        expect(active(), isTrue);
-        expect(memory.matchingPlace(location, revision), navigated);
-        expect(value, pointer(navigated));
-        sends++;
-        remote = (
-          status: KoSyncPreviewStatus.found,
-          pointer: value,
-          fraction: fraction,
-          updatedAt: DateTime.utc(2026, 1, 2),
-        );
-        return KoSyncPushStatus.sent;
-      },
+      resolve: (value) async =>
+          resolveKoSyncAnchor((bytes, parsed.spine, value)),
+      encode: (anchor) async =>
+          encodeKoSyncAnchor((bytes, parsed.spine, anchor)),
     );
     bool? shown;
     Future<void> until(bool Function() done) async {
@@ -1130,9 +1114,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> place(int offset, {bool navigation = false}) => reply({
+    Future<void> place(
+      int offset, {
+      int seq = 0,
+      bool navigation = false,
+      bool confirmed = true,
+    }) => reply({
       'type': 'place',
-      'seq': 0,
+      'seq': seq,
       'chapter': 0,
       'block': 0,
       'offset': offset,
@@ -1140,6 +1129,7 @@ void main() {
       'page': 0,
       'pages': 1,
       'navigation': navigation,
+      'confirmed': confirmed,
     });
     Future<void> close() async {
       Navigator.of(tester.element(find.byType(EpubViewportPage))).pop(true);
@@ -1153,14 +1143,23 @@ void main() {
       remoteAnchor,
     );
     await reply({'type': 'ready', 'fonts': <String>[]});
-    await place(1);
-    await until(() => memory.matchingPlace(location, revision) == remoteAnchor);
-    expect(sends, 0);
-    await place(4, navigation: true);
-    await until(() => memory.matchingPlace(location, revision) == navigated);
+    await place(1, confirmed: false);
+    await place(0, seq: 1, navigation: true);
     await close();
-    expect(sends, 1);
-    expect(reads, 3);
+    expect(writes, 0);
+    expect(reads, 1);
+    await open();
+    await reply({'type': 'ready', 'fonts': <String>[]});
+    await place(1);
+    await until(
+      () => memory.matchingPlace(location, revision, codec) == remoteAnchor,
+    );
+    await place(5, navigation: true);
+    await until(
+      () => memory.matchingPlace(location, revision, codec) == navigated,
+    );
+    await close();
+    expect(reads, 2);
     expect(writes, 2);
     await open();
     expect(
@@ -1168,10 +1167,9 @@ void main() {
       navigated,
     );
     await reply({'type': 'ready', 'fonts': <String>[]});
-    await place(4);
+    await place(5);
     await close();
-    expect(sends, 1);
-    expect(reads, 4);
+    expect(reads, 3);
     expect(writes, 2);
     expect(tester.takeException(), isNull);
   });

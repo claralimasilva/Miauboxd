@@ -171,6 +171,34 @@ test('justificação mantém a âncora e a virada instantânea não recarrega fo
   })), {at: result.page + 1, instant: true, same: true, fonts: true});
 });
 
+test('confirma o glifo EPUB exato na abertura', opts, async (t) => {
+  const text = 'A😺 e\u0301 texto da edição sintética.';
+  const first = JSON.parse(book.chapters[0]);
+  first.blocks[0][0] = text;
+  const synthetic = {
+    ...book,
+    open: JSON.stringify({...JSON.parse(book.open), confirmInitial: true}),
+    chapters: [JSON.stringify(first), ...book.chapters.slice(1)],
+  };
+  const at = {chapter: 0, block: 0, offset: 1};
+  const valid = await reader(t, {book: synthetic, at});
+  const receipt = (await valid.log()).find((m) => m.type === 'place');
+  assert.equal(receipt.confirmed, true);
+  assert.equal(receipt.offset, 1);
+
+  const look = JSON.parse(book.looks['34/52/pages']);
+  await valid.tell({...look, seq: 1});
+  await valid.page.waitForFunction(() => log.some((m) => m.type === 'place' && m.seq === 1));
+  const after = (await valid.log()).find((m) => m.type === 'place' && m.seq === 1);
+  assert.deepEqual([after.offset, after.navigation, after.confirmed], [1, false, false]);
+
+  // The accent is inside a grapheme, and the space is not a visible glyph.
+  for (const offset of [3, 5]) {
+    const ambiguous = await reader(t, {book: synthetic, at: {...at, offset}});
+    assert.equal((await ambiguous.log()).find((m) => m.type === 'place').confirmed, false);
+  }
+});
+
 test('mantém a mesma posição ao mudar letra, margem, orientação e modo', opts, async (t) => {
   const r = await reader(t, {at: {chapter: 4, block: 11, offset: 40}});
   for (let i = 0; i < 3; i++) await r.turn(1);

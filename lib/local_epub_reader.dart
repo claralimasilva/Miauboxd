@@ -580,6 +580,7 @@ class EpubShelf {
                   token: token,
                   document: document,
                   current: eligible,
+                  active: live,
                   fetch: () async {
                     final client = http.Client();
                     try {
@@ -599,25 +600,6 @@ class EpubShelf {
                     epub.spine,
                     anchor,
                   )),
-                  send: (pointer, fraction, stillCurrent, sessionActive) async {
-                    final id = await settings.deviceId();
-                    if (!await stillCurrent() || !live() || !sessionActive()) {
-                      return KoSyncPushStatus.stale;
-                    }
-                    final client = http.Client();
-                    try {
-                      return await KoSyncProgressPush(client).send(
-                        credentials,
-                        document,
-                        pointer: pointer,
-                        fraction: fraction,
-                        deviceId: id,
-                        stillValid: () => live() && sessionActive(),
-                      );
-                    } finally {
-                      client.close();
-                    }
-                  },
                 );
               }
             }

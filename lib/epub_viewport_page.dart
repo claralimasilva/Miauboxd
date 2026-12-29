@@ -62,6 +62,8 @@ class EpubViewportPage extends StatefulWidget {
     this.choices = defaultEpubViewportChoices,
     this.onPlace,
     this.onNavigation,
+    this.initialFallback,
+    this.onInitialConfirmed,
     this.onChoices,
     this.onFailureDiagnostic,
     this.initialNotice,
@@ -78,6 +80,8 @@ class EpubViewportPage extends StatefulWidget {
   final EpubViewportChoices choices;
   final ValueChanged<EpubAnchor>? onPlace;
   final ValueChanged<EpubAnchor>? onNavigation;
+  final EpubAnchor? initialFallback;
+  final bool Function(EpubAnchor)? onInitialConfirmed;
   final ValueChanged<EpubViewportChoices>? onChoices;
   final ValueChanged<String>? onFailureDiagnostic;
   final String? initialNotice;
@@ -105,6 +109,8 @@ class _EpubViewportPageState extends State<EpubViewportPage>
   bool _bars = false;
   int _missingFonts = 0;
   bool _left = false;
+  bool _checkedInitial = false;
+  bool _returningToLocal = false;
   bool _overlayOpen = false;
   ModalRoute<dynamic>? _route;
   static const _volumeChannel = MethodChannel(
@@ -394,6 +400,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                     book: widget.book,
                     controller: _controller,
                     initial: widget.initial,
+                    confirmInitial: widget.onInitialConfirmed != null,
                     look: EpubViewportLook(
                       mode: _choices.mode,
                       font: _choices.font,
@@ -410,15 +417,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
                       paper: paper.toARGB32() | 0xff000000,
                       dark: dark,
                     ),
-                    onPlace: (place) {
-                      if (_left) return;
-                      _place.value = place;
-                      _syncVolume();
-                      widget.onPlace?.call(place.anchor);
-                      if (place.navigation) {
-                        widget.onNavigation?.call(place.anchor);
-                      }
-                    },
+                    onPlace: _onPlace,
                     onFonts: _fonts,
                     onTap: _tap,
                     onFailureDiagnostic: widget.onFailureDiagnostic,
@@ -491,13 +490,72 @@ class _EpubViewportPageState extends State<EpubViewportPage>
     );
   }
 
-  String _positionLabel(EpubViewportPlace? place) {
-    if (place == null) return '';
-    return [
-      widget.book.chapterLabel(place.anchor.chapter),
-      if (place.page case final page?) 'página ${page + 1} de ${place.pages}',
-      '${(place.fraction * 100).floor()}%',
-    ].join(' · ');
+  void _onPlace(EpubViewportPlace place) {
+    if (_left) return;
+    if (!_checkedInitial) {
+      _checkedInitial = true;
+      final confirmed =
+          !place.navigation &&
+          place.confirmed &&
+          place.anchor == widget.initial &&
+          widget.onInitialConfirmed?.call(place.anchor) == true;
+      final fallback = widget.initialFallback;
+      if (!place.navigation && !confirmed && fallback != null) {
+        _returningToLocal = true;
+        _controller.go(fallback);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _left) return;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'KOSync: posição indisponível. Posição local preservada.',
+              ),
+            ),
+          );
+        });
+        return;
+      }
+    }
+
+    final returningToLocal = _returningToLocal;
+    _returningToLocal = false;
+    _place.value = place;
+    _syncVolume();
+    widget.onPlace?.call(place.anchor);
+    if (place.navigation && !returningToLocal) {
+      widget.onNavigation?.call(place.anchor);
+    }
+  }
+
+  Widget _positionLabel(BuildContext context, EpubViewportPlace? place) {
+    if (place == null) return const SizedBox.shrink();
+    final percent = '${(place.fraction * 100).floor()}%';
+    final page = place.page;
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.book.chapterLabel(place.anchor.chapter),
+          style: theme.bodySmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            Text(
+              page == null ? percent : 'página ${page + 1} de ${place.pages}',
+              style: theme.titleSmall,
+              textAlign: TextAlign.center,
+            ),
+            if (page != null) Text(percent, style: theme.bodySmall),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _top(BuildContext context) => Material(
@@ -547,8 +605,7 @@ class _EpubViewportPageState extends State<EpubViewportPage>
           Expanded(
             child: ValueListenableBuilder(
               valueListenable: _place,
-              builder: (context, place, _) =>
-                  Text(_positionLabel(place), textAlign: TextAlign.center),
+              builder: (context, place, _) => _positionLabel(context, place),
             ),
           ),
           const SizedBox(width: MiauSpacing.buttonGap),

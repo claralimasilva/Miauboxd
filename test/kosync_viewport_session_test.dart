@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/kosync_progress_preview.dart';
 import 'package:miauboxd/kosync_viewport_session.dart';
@@ -39,10 +41,10 @@ void main() {
         token: token,
         document: document,
         current: () async => valid,
+        active: () => true,
         fetch: () async => remote,
         resolve: (value) async => value == pointer(earlier) ? earlier : local,
         encode: (anchor) async => pointer(anchor),
-        send: (_, _, _, _) async => throw StateError('No PUT on open'),
       );
       Future<KoSyncViewportDecision> open({
         String? location = 'epub-v1:0',
@@ -60,108 +62,93 @@ void main() {
       final restored = KoSyncViewportCheckpoint.decode(checkpoint.toJson());
       expect(restored, isNotNull);
       expect((await open(clean: restored)).initial, earlier);
-      expect((await open(clean: restored)).canSend, isTrue);
+      expect((await open(clean: restored)).remote, fresh);
       expect((await open()).initial, local);
-      expect((await open()).canSend, isFalse);
+      expect((await open()).remote, isNull);
       expect((await open(location: null)).initial, earlier);
       expect(
         (await open(clean: restored, revision: 'newRevision')).initial,
         local,
       );
+      remote = marker(local, 9, .9);
+      expect((await open(clean: restored)).remote, isNull);
       remote = marker(earlier, 9, .9);
-      expect((await open(clean: restored)).canSend, isFalse);
+      expect((await open(clean: restored)).remote, isNull);
       remote = marker(earlier, 10, .4);
-      expect((await open(clean: restored)).canSend, isFalse);
+      expect((await open(clean: restored)).remote, isNull);
       remote = (
         status: KoSyncPreviewStatus.found,
         pointer: '/ambiguous',
         fraction: .3,
         updatedAt: DateTime.utc(2026),
       );
-      expect((await open(clean: restored)).canSend, isFalse);
+      expect((await open(clean: restored)).remote, isNull);
       valid = false;
-      expect((await open(clean: restored)).canSend, isFalse);
+      expect((await open(clean: restored)).remote, isNull);
     },
   );
 
   test(
-    'close does one PUT, read-back verifies exact marker without retry',
+    'in-flight GET is discarded when another session replaces the marker',
     () async {
-      var reads = 0, sends = 0;
-      var current = true;
-      KoSyncPreview remote = old;
+      final response = Completer<KoSyncPreview>();
+      final requested = Completer<void>();
+      var currentMarker = true;
       final access = KoSyncViewportAccess(
         token: token,
         document: document,
-        current: () async => current,
-        fetch: () async {
-          reads++;
-          return remote;
+        current: () async => true,
+        active: () => true,
+        fetch: () {
+          requested.complete();
+          return response.future;
         },
-        resolve: (_) async => null,
-        encode: (anchor) async => pointer(anchor),
-        send: (value, fraction, stillCurrent, active) async {
-          expect(await stillCurrent(), isTrue);
-          expect(active(), isTrue);
-          sends++;
-          expect(value, pointer(earlier));
-          expect(fraction, .2);
-          remote = fresh;
-          // Timeout does not mean PUT failed. Readback may still prove it.
-          return KoSyncPushStatus.unconfirmed;
-        },
+        resolve: (_) async => fail('a stale session cannot resolve a pointer'),
+        encode: (_) async => fail('a stale session cannot encode a pointer'),
       );
-      Future<KoSyncViewportFinish> close() => finishKoSyncViewport(
+      final pending = startKoSyncViewport(
         access: access,
-        opening: old,
-        anchor: earlier,
-        fraction: .2,
-        markerCurrent: () async => current,
-        sessionActive: () => current,
+        local: local,
+        location: checkpoint.location,
+        revision: checkpoint.revision,
+        checkpoint: checkpoint,
+        visible: (_) => true,
+        markerCurrent: () async => currentMarker,
       );
-      final sent = await close();
-      expect(sent.confirmed, fresh);
-      expect(sends, 1);
-      expect(reads, 2);
-      final conflicted = await close();
-      expect(conflicted.confirmed, isNull);
-      expect(sends, 1);
-      expect(reads, 3);
-      current = false;
-      await close();
-      expect(reads, 3);
-      expect(sends, 1);
+      await requested.future;
+      currentMarker = false;
+      response.complete(fresh);
+      final decision = await pending;
+      expect(decision.initial, local);
+      expect(decision.remote, isNull);
     },
   );
 
-  test('uncertain write with different readback never retries', () async {
-    var reads = 0, sends = 0;
+  test('failed GET preserves local progress without retry', () async {
+    var reads = 0;
     final access = KoSyncViewportAccess(
       token: token,
       document: document,
       current: () async => true,
+      active: () => true,
       fetch: () async {
         reads++;
-        return old;
+        throw StateError('offline');
       },
-      resolve: (_) async => null,
-      encode: (anchor) async => pointer(anchor),
-      send: (_, _, _, _) async {
-        sends++;
-        return KoSyncPushStatus.unconfirmed;
-      },
+      resolve: (_) async => fail('there is no pointer'),
+      encode: (_) async => fail('there is no pointer'),
     );
-    final result = await finishKoSyncViewport(
+    final decision = await startKoSyncViewport(
       access: access,
-      opening: old,
-      anchor: earlier,
-      fraction: .2,
+      local: local,
+      location: checkpoint.location,
+      revision: checkpoint.revision,
+      checkpoint: checkpoint,
+      visible: (_) => true,
       markerCurrent: () async => true,
-      sessionActive: () => true,
     );
-    expect(result.confirmed, isNull);
-    expect(result.notice, contains('não confirmado'));
-    expect(reads, 2);
-    expect(sends, 1);
+    expect(reads, 1);
+    expect(decision.initial, local);
+    expect(decision.remote, isNull);
   });
 }
