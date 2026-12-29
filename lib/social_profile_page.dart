@@ -305,6 +305,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Excluir'),
           ),
@@ -336,9 +340,12 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 child: Text('Atualizar perfil'),
               ),
               if (!widget.privacyOnly && _exists)
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'remove',
-                  child: Text('Excluir perfil online'),
+                  child: Text(
+                    'Excluir perfil online',
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
                 ),
             ],
           ),
