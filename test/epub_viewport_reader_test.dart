@@ -1001,7 +1001,7 @@ void main() {
     expect(await saver.flush(), isFalse);
   });
 
-  testWidgets('confirma a retomada e mantém a navegação local ao fechar', (
+  testWidgets('envia ao voltar só a posição confirmada e salva', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -1010,7 +1010,15 @@ void main() {
     final codec = EpubAnchorCodec(parsed);
     const channel = MethodChannel('com.clara.miauboxd/epub_viewport_view/55');
     final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    Map<String, Object?>? capture;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'send') {
+        final sent = (jsonDecode(call.arguments as String) as Map)
+            .cast<String, Object?>();
+        if (sent['type'] == 'capture') capture = sent;
+      }
+      return null;
+    });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     late BuildContext context;
     await tester.pumpWidget(
@@ -1030,13 +1038,13 @@ void main() {
     const navigated = (chapter: 0, paragraph: 0, offset: 4);
     String pointer(EpubAnchor anchor) =>
         encodeKoSyncAnchor((bytes, parsed.spine, anchor))!;
-    final KoSyncPreview remote = (
+    KoSyncPreview remote = (
       status: KoSyncPreviewStatus.found,
       pointer: pointer(remoteAnchor),
       fraction: .1,
       updatedAt: DateTime.utc(2026, 1, 1),
     );
-    var reads = 0, writes = 0;
+    var reads = 0, writes = 0, sends = 0;
     String? location;
     String? revision = 'rev0';
     final prefs = await SharedPreferences.getInstance();
@@ -1054,6 +1062,20 @@ void main() {
           resolveKoSyncAnchor((bytes, parsed.spine, value)),
       encode: (anchor) async =>
           encodeKoSyncAnchor((bytes, parsed.spine, anchor)),
+      sendOnClose: (value, fraction, current, active) async {
+        expect(await current(), isTrue);
+        expect(active(), isTrue);
+        expect(memory.matchingPlace(location, revision, codec), navigated);
+        expect(value, pointer(navigated));
+        sends++;
+        remote = (
+          status: KoSyncPreviewStatus.found,
+          pointer: value,
+          fraction: fraction,
+          updatedAt: DateTime.utc(2026, 1, 2),
+        );
+        return KoSyncPushStatus.sent;
+      },
     );
     bool? shown;
     Future<void> until(bool Function() done) async {
@@ -1131,8 +1153,19 @@ void main() {
       'navigation': navigation,
       'confirmed': confirmed,
     });
-    Future<void> close() async {
-      Navigator.of(tester.element(find.byType(EpubViewportPage))).pop(true);
+    Future<void> close({int? capturedOffset}) async {
+      capture = null;
+      await Navigator.of(tester.element(find.byType(EpubViewportPage)))
+          .maybePop();
+      if (capturedOffset != null) {
+        await until(() => capture != null);
+        await reply({
+          'type': 'captured',
+          'id': capture!['id'],
+          'seq': capture!['seq'],
+          'at': {'chapter': 0, 'block': 0, 'offset': capturedOffset},
+        });
+      }
       await tester.pumpAndSettle();
       await until(() => shown != null);
     }
@@ -1158,9 +1191,10 @@ void main() {
     await until(
       () => memory.matchingPlace(location, revision, codec) == navigated,
     );
-    await close();
-    expect(reads, 2);
+    await close(capturedOffset: 5);
+    expect(reads, 4);
     expect(writes, 2);
+    expect(sends, 1);
     await open();
     expect(
       tester.widget<EpubViewportPage>(find.byType(EpubViewportPage)).initial,
@@ -1169,8 +1203,9 @@ void main() {
     await reply({'type': 'ready', 'fonts': <String>[]});
     await place(5);
     await close();
-    expect(reads, 3);
+    expect(reads, 5);
     expect(writes, 2);
+    expect(sends, 1);
     expect(tester.takeException(), isNull);
   });
 

@@ -117,7 +117,13 @@ void main() {
       expect((await settings.read())!.autoResumeToken, isNull);
       final enabled = (await settings.setAutoResume(config, true))!;
       expect(enabled.autoResumeToken, hasLength(32));
-      final disabled = (await settings.setAutoResume(enabled, false))!;
+      expect(enabled.sendOnClose, isFalse);
+      final sending = (await settings.setAutoSend(enabled, true))!;
+      expect((await settings.read())!.sendOnClose, isTrue);
+      expect(await settings.setAutoSend(enabled, false), isNull);
+      final disabled = (await settings.setAutoResume(sending, false))!;
+      expect(disabled.sendOnClose, isFalse);
+      expect(await settings.setAutoSend(disabled, true), isNull);
       expect(disabled.autoResumeToken, isNull);
       expect(await settings.setAutoResume(enabled, true), isNull);
       final again = (await settings.setAutoResume(disabled, true))!;

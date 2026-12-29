@@ -43,6 +43,7 @@ void main() {
           expect(request.followRedirects, false);
           expect(request.bodyBytes, isEmpty);
           expect(request.headers['x-auth-user'], 'synthetic');
+          expect(request.headers['cache-control'], 'no-cache, no-store');
           return http.Response(
             jsonEncode({
               'document': document,
@@ -54,7 +55,7 @@ void main() {
           );
         }),
       );
-      final preview = await service.fetch(config, document);
+      final preview = await service.fetch(config, document, fresh: true);
       expect(calls, 1);
       expect(preview.status, KoSyncPreviewStatus.found);
       expect(preview.fraction, .74);

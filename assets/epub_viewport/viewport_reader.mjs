@@ -192,7 +192,7 @@ function restore() {
 const segmenter = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
 function visibleAnchor(chapter) {
-  const node = chapter.blocks[anchor.block]?.firstChild;
+  const node = chapter?.blocks[anchor.block]?.firstChild;
   if (!node || !segmenter || moving || touching || jump) return false;
   const cluster = segmenter.segment(node.data).containing(anchor.offset);
   if (!cluster || cluster.index !== anchor.offset || !/[^\s\p{C}]/u.test(cluster.segment)) return false;
@@ -493,6 +493,17 @@ const commands = {
     if (!chapter) return request(jump.chapter);
     if (!holds(chapter.blocks.map((b) => b.firstChild.data), jump)) return refuse();
     land(); tidy(); report(true);
+  },
+  capture({id, seq}) {
+    if (!whole(id, 1, 1e9) || !whole(seq, 0, 1e9)) return;
+    const settled = mode === 'pages'
+      ? Math.abs(view.scrollLeft - shown * width) <= 1
+      : Math.abs(view.scrollTop - shown) <= 1;
+    const at = ready && seq === jumped && settled && wanted === null && !owed &&
+      visibleAnchor(find(anchor.chapter))
+      ? {chapter: anchor.chapter, block: anchor.block, offset: anchor.offset}
+      : null;
+    send('captured', {id, seq, at});
   },
   close() {
     closed = true;

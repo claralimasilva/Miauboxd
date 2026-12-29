@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'epub_anchor_codec.dart';
 import 'epub_viewport_book.dart';
 import 'epub_viewport_page.dart';
+import 'epub_viewport_reader.dart';
+import 'kosync_progress_preview.dart';
 import 'kosync_viewport_session.dart';
 import 'local_epub.dart';
 
@@ -322,6 +324,7 @@ Future<bool> openEpubViewport(
   String? syncNotice;
   var initial = local;
   EpubAnchor? savedAnchor;
+  EpubViewportCapture? closingMarker;
   var initialObserved = false;
   var sawNavigation = false;
   try {
@@ -386,6 +389,8 @@ Future<bool> openEpubViewport(
     savedAnchor = anchor;
   }, confirmed);
   final choices = EpubViewportSaver(memory.saveChoices, confirmed);
+  final opening = sync?.remote;
+  final maySendOnClose = koSync?.sendOnClose != null && opening != null;
   final openingNotice = syncNotice;
   syncNotice = null;
   bool? shown;
@@ -404,7 +409,8 @@ Future<bool> openEpubViewport(
               ? (anchor) => places.save((at: anchor, fromSync: false))
               : null,
           initialFallback: initial == local ? null : local,
-          onInitialConfirmed: sync?.remote == null || koSync == null
+          onInitialConfirmed:
+              opening?.status != KoSyncPreviewStatus.found || koSync == null
               ? null
               : (anchor) {
                   if (anchor != initial ||
@@ -419,6 +425,7 @@ Future<bool> openEpubViewport(
                   }
                   return true;
                 },
+          onClosing: maySendOnClose ? (marker) => closingMarker = marker : null,
           onNavigation: bridge == null
               ? null
               : (anchor) {
@@ -446,18 +453,42 @@ Future<bool> openEpubViewport(
         ),
       );
     }
-    // Stock KOSync cannot make a conditional write. Closing only commits
-    // locally and can retain proof of the marker already read at opening.
-    final remote = sync?.remote;
+    KoSyncPreview? checkpointRemote;
+    EpubAnchor? checkpointAnchor;
+    final captured = closingMarker;
+    if (koSync != null && opening != null && shown != false && placeSaved) {
+      if (maySendOnClose &&
+          sawNavigation &&
+          captured != null &&
+          captured.anchor == savedAnchor &&
+          (opening.status == KoSyncPreviewStatus.empty || initialObserved)) {
+        final result = await finishKoSyncViewport(
+          access: koSync,
+          opening: opening,
+          anchor: captured.anchor,
+          fraction: captured.fraction,
+          markerCurrent: markerCurrent,
+          sessionActive: () => memory.hasSyncLease(lease) && !refused.value,
+        );
+        syncNotice = result.notice;
+        checkpointRemote = result.confirmed;
+        checkpointAnchor = captured.anchor;
+      } else if (!sawNavigation &&
+          initialObserved &&
+          (savedAnchor == initial || exact == initial)) {
+        checkpointRemote = opening;
+        checkpointAnchor = initial;
+      } else if (maySendOnClose && sawNavigation) {
+        syncNotice =
+            'KOSync: posição exata indisponível. Posição local preservada.';
+      }
+    }
+
     final location = legacy;
     final revision = markerRevision;
     if (koSync != null &&
-        remote != null &&
-        shown != false &&
-        placeSaved &&
-        !sawNavigation &&
-        initialObserved &&
-        (savedAnchor == initial || exact == initial) &&
+        checkpointAnchor != null &&
+        checkpointRemote?.status == KoSyncPreviewStatus.found &&
         location != null &&
         revision != null &&
         await koSync.current() &&
@@ -468,8 +499,8 @@ Future<bool> openEpubViewport(
           document: koSync.document,
           location: location,
           revision: revision,
-          anchor: initial,
-          remote: remote,
+          anchor: checkpointAnchor,
+          remote: checkpointRemote!,
         ),
       );
     }

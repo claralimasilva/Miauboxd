@@ -121,12 +121,14 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
     }
   }
 
-  Future<void> _setAutoResume(bool enabled) async {
+  Future<void> _setAutomatic(bool enabled, {bool send = false}) async {
     final captured = _saved;
     if (captured == null || _busy) return;
     setState(() => _busy = true);
     try {
-      final updated = await _settings.setAutoResume(captured, enabled);
+      final updated = send
+          ? await _settings.setAutoSend(captured, enabled)
+          : await _settings.setAutoResume(captured, enabled);
       if (!mounted) return;
       setState(() {
         _saved = updated ?? _saved;
@@ -218,11 +220,23 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Retomar leitura pelo KOSync'),
               subtitle: const Text(
-                'No leitor EPUB Android, busca a posição confirmada ao abrir. '
-                'Ao fechar, salva no aparelho.',
+                'Busca a posição confirmada ao abrir um EPUB no Android.',
               ),
               value: _saved?.autoResumeToken != null,
-              onChanged: _busy ? null : _setAutoResume,
+              onChanged: _busy ? null : _setAutomatic,
+            ),
+          if (_saved?.autoResumeToken != null)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Enviar posição ao fechar'),
+              subtitle: const Text(
+                'Confere o servidor antes de enviar. Gravações simultâneas '
+                'em dois aparelhos ainda podem se sobrepor.',
+              ),
+              value: _saved!.sendOnClose,
+              onChanged: _busy
+                  ? null
+                  : (enabled) => _setAutomatic(enabled, send: true),
             ),
           if (_saved != null)
             TextButton(
