@@ -656,4 +656,152 @@ void main() {
       expect(requests, greaterThanOrEqualTo(1));
     },
   );
+
+  testWidgets(
+    'confirming profile deletion revokes local consent and notifies listeners',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      SharedPreferences.setMockInitialValues({'social_auto_sync_owner': true});
+      final prefs = await SharedPreferences.getInstance();
+      var deleted = false;
+      var socialChangedCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MySocialProfileTab(
+              active: true,
+              entries: const [],
+              prefs: prefs,
+              onOpen: (_) async {},
+              onSettings: () {},
+              onSocialChanged: () => socialChangedCalls++,
+              clientFactory: () => MockClient((request) async {
+                if (request.method == 'DELETE') {
+                  deleted = true;
+                  return http.Response('', 204);
+                }
+                return http.Response(
+                  jsonEncode([
+                    {
+                      ...SocialProfileDraft(
+                        username: 'clara',
+                        displayName: 'Clara',
+                        biography: 'Leitora',
+                      ).toJson(create: false),
+                      'user_id': 'owner',
+                      'auto_sync_social': true,
+                    },
+                  ]),
+                  200,
+                );
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('@clara'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Opções do perfil'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir perfil online'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+
+      expect(deleted, isTrue);
+      expect(socialChangedCalls, 1);
+      expect(find.text('@clara'), findsNothing);
+      expect(find.text('Perfil removido.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'account switch during delete dialog aborts deletion and clears stale profile',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var deleted = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MySocialProfileTab(
+              active: true,
+              entries: const [],
+              prefs: prefs,
+              onOpen: (_) async {},
+              onSettings: () {},
+              clientFactory: () => MockClient((request) async {
+                if (request.method == 'DELETE') {
+                  deleted = true;
+                  return http.Response('', 204);
+                }
+                return http.Response(
+                  jsonEncode([
+                    {
+                      ...SocialProfileDraft(
+                        username: 'clara',
+                        displayName: 'Clara',
+                        biography: 'Leitora',
+                      ).toJson(create: false),
+                      'user_id': 'owner',
+                      'auto_sync_social': true,
+                    },
+                  ]),
+                  200,
+                );
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('@clara'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Opções do perfil'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir perfil online'));
+      await tester.pumpAndSettle();
+
+      // Switch account while the confirmation dialog is open.
+      await const FlutterSecureStorage().write(
+        key: MiauCloud.sessionKey,
+        value: jsonEncode({
+          'user': {'id': 'other'},
+          'access_token': 'other-access',
+          'refresh_token': 'other-refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+
+      expect(deleted, isFalse);
+      expect(find.text('@clara'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

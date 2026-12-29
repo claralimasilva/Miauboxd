@@ -727,6 +727,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   }
 
   Future<void> _confirmRemoval() async {
+    final user = _user;
+    final generation = _generation;
+    if (user == null || _busy) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -751,35 +754,73 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         ],
       ),
     );
-    if (mounted && confirmed == true) await _removeProfile();
+    if (!mounted ||
+        confirmed != true ||
+        generation != _generation ||
+        _user != user ||
+        _busy) {
+      return;
+    }
+    await _removeProfile(user);
   }
 
-  Future<void> _removeProfile() async {
-    final user = _user;
-    if (user == null || _busy) return;
+  Future<void> _removeProfile(String user) async {
+    if (_busy || _user != user) return;
+    final generation = ++_generation;
     setState(() {
       _busy = true;
       _error = null;
     });
     final client = widget.clientFactory?.call() ?? http.Client();
+    final cloud = MiauCloud(client);
     try {
-      await SocialProfiles(MiauCloud(client)).remove(expectedUser: user);
-      if (!mounted) return;
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || generation != _generation) return;
+      await SocialProfiles(cloud).remove(expectedUser: user);
+      await cloud.requireAccount(expectedUser: user);
+      await SocialLibrary.applyAutoConsent(
+        widget.prefs,
+        user,
+        null,
+        invalidate: true,
+        explicitDeviceConsent: false,
+      );
+      widget.onSocialChanged?.call();
+      if (!mounted || generation != _generation) return;
       setState(() {
         _profile = null;
         _feedCache.clear();
         _hiddenCache.clear();
       });
-      widget.onSocialChanged?.call();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Perfil online excluído.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Perfil removido.')));
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = AppFailure.describe(error));
+      if (!mounted || generation != _generation) return;
+      // Never leave another account's profile editable after a session change.
+      try {
+        await cloud.requireAccount(expectedUser: user);
+      } catch (_) {
+        if (mounted && generation == _generation) {
+          setState(() {
+            _feedCache.clear();
+            _hiddenCache.clear();
+            _user = null;
+            _profile = null;
+            _lastLoaded = null;
+            _loadedConnectionRevision = null;
+          });
+        }
+      }
+      if (mounted && generation == _generation) {
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : AppFailure.describe(error),
+        );
+      }
     } finally {
       client.close();
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 
