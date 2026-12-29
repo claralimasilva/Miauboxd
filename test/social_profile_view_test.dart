@@ -13,6 +13,7 @@ import 'package:miauboxd/cloud_backup_panel.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/social_library.dart';
 import 'package:miauboxd/social_profile_view.dart';
 import 'package:miauboxd/social_profiles.dart';
 
@@ -670,7 +671,11 @@ void main() {
               .millisecondsSinceEpoch,
         }),
       });
-      SharedPreferences.setMockInitialValues({'social_auto_sync_owner': true});
+      SharedPreferences.setMockInitialValues({
+        cloudLocalOwnerKey: 'owner',
+        SocialLibrary.autoOwnerKey: 'owner',
+        SocialLibrary.syncedLocalKey('owner'): 'synthetic-digest-owner',
+      });
       final prefs = await SharedPreferences.getInstance();
       var deleted = false;
       var socialChangedCalls = 0;
@@ -710,6 +715,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('@clara'), findsOneWidget);
+      expect(prefs.getString(SocialLibrary.autoOwnerKey), 'owner');
+      expect(
+        prefs.getString(SocialLibrary.syncedLocalKey('owner')),
+        'synthetic-digest-owner',
+      );
 
       await tester.tap(find.byTooltip('Opções do perfil'));
       await tester.pumpAndSettle();
@@ -720,8 +730,12 @@ void main() {
 
       expect(deleted, isTrue);
       expect(socialChangedCalls, 1);
+      expect(prefs.containsKey(SocialLibrary.autoOwnerKey), isFalse);
+      expect(prefs.containsKey(SocialLibrary.syncedLocalKey('owner')), isFalse);
+      expect(prefs.getString(cloudLocalOwnerKey), 'owner');
       expect(find.text('@clara'), findsNothing);
       expect(find.text('Perfil removido.'), findsOneWidget);
+      expect(find.text('Biblioteca'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
