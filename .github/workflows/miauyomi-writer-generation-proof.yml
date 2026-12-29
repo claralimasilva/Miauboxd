@@ -15,6 +15,10 @@ permissions:
 jobs:
   pg17-postgrest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [fresh, upgrade]
     timeout-minutes: 8
     services:
       postgres:
@@ -42,4 +46,8 @@ jobs:
           PGDATABASE: chapter_fixture
         run: |
           psql -X -v ON_ERROR_STOP=1 -v MIAU_HOSTED_FIXTURE=1 -f fixture.sql
-          python3 test_writer_generation.py
+          if [[ '${{ matrix.proof }}' == 'upgrade' ]]; then
+            python3 test_hosted_catalog_upgrade.py
+          else
+            python3 test_writer_generation.py
+          fi

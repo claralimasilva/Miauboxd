@@ -32,7 +32,7 @@ def literal(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def install_writer():
+def install_writer(history_candidate='hosted_history_candidate.sql'):
     source = SOURCE.read_text()
     def exact_function(name):
         starts = list(re.finditer(r'^create function ' + re.escape(name) + r'\(', source, re.M))
@@ -66,7 +66,7 @@ def install_writer():
     """)
     # Exercise the actual proposed SQL, not another generation substitute.
     before = sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)")
-    for candidate in ('hosted_writer_candidate.sql', 'hosted_history_candidate.sql'):
+    for candidate in ('hosted_writer_candidate.sql', history_candidate):
         subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
             '-c','set role fixture_host_postgres','-f',str(HERE / candidate)],
             check=True, timeout=30)
