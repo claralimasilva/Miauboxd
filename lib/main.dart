@@ -38,6 +38,8 @@ import 'book_gallery_cover.dart';
 import 'cover_image_cache.dart';
 import 'cover_repair_notification.dart';
 import 'kosync_settings_tile.dart';
+import 'local_comic_actions.dart';
+import 'local_comic_store.dart';
 import 'local_epub.dart' show LocalBookFileMetadata;
 import 'local_epub_reader.dart';
 import 'gutenberg_catalog_widgets.dart';

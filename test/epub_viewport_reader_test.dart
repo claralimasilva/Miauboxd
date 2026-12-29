@@ -596,16 +596,18 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(epubViewportRouteAvailable, isFalse);
-    const finalPilot = '.github/workflows/miauboxd-private-pilot-264-final.yml';
-    final pilots = {
-      if (File(finalPilot).existsSync()) finalPilot,
-      '.github/workflows/miauboxd-private-pilot.yml',
-      '.github/workflows/miauboxd-private-pilot-264.yml',
-    };
-    final builds = {
-      ...pilots,
+    const officialBuilds = {
       '.github/workflows/release.yml',
       '.github/workflows/quality-checks.yml',
+    };
+    const privateBuilds = {
+      '.github/workflows/miauboxd-private-pilot.yml',
+      '.github/workflows/miauboxd-private-pilot-264.yml',
+      '.github/workflows/miauboxd-private-pilot-264-final.yml',
+    };
+    final builds = {
+      ...officialBuilds,
+      ...privateBuilds.where((path) => File(path).existsSync()),
     };
     final enabled = <String>{};
     for (final folder in ['.github', 'scripts', 'android-res']) {
@@ -618,15 +620,21 @@ void main() {
         if (!contents.contains('MIAU_EPUB_VIEWPORT_READER')) continue;
         final path = file.path.replaceAll('\\', '/');
         expect(builds, contains(path));
-        if (pilots.contains(path)) {
+        if (privateBuilds.contains(path)) {
+          expect(contents, contains('workflow_dispatch:'));
           expect(
             contents,
             contains("github.event_name == 'workflow_dispatch'"),
           );
           expect(contents, contains("github.ref == 'refs/heads/main'"));
+          expect(contents, contains('github.run_number == 1'));
+          expect(contents, contains('github.run_attempt == 1'));
+          expect(contents, contains('openssl cms -encrypt'));
         }
+        // The private dispatch workflows split their Android command across
+        // shell continuations, unlike the two ordinary build workflows.
         final lines = contents
-            .replaceAll('\\\n', ' ')
+            .replaceAll(RegExp(r'\\\r?\n[ \t]*'), ' ')
             .split('\n')
             .where((line) => line.contains('MIAU_EPUB_VIEWPORT_READER'));
         expect(lines, hasLength(1));

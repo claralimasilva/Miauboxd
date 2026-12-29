@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -18,8 +19,19 @@ class LibraryStore {
   static const migrationKey = 'library_migrated_v1';
   Map<String, ({int position, String payload})> _saved = {};
   bool _loaded = false;
-  int _revision = 0;
-  int get revision => _revision;
+  final _changes = ValueNotifier<int>(0);
+  int get revision => _changes.value;
+  ValueListenable<int> get changes => _changes;
+
+  MediaEntry? storedEntry(String id) {
+    final saved = _saved[id];
+    return saved == null
+        ? null
+        : MediaEntry.fromJson(
+            jsonDecode(saved.payload) as Map<String, dynamic>,
+          );
+  }
+
   Future<void> _tail = Future.value();
 
   static Future<LibraryStore> open(
@@ -194,7 +206,7 @@ class LibraryStore {
         }
       });
       _saved = next;
-      _revision++;
+      _changes.value++;
     });
     _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
@@ -283,7 +295,7 @@ class LibraryStore {
         }
       });
       _saved[id] = (position: old.position, payload: payload);
-      _revision++;
+      _changes.value++;
     });
     _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
@@ -373,8 +385,49 @@ class LibraryStore {
     return task;
   }
 
+  /// Assign a local identity only to the exact legacy row the caller observed.
+  Future<String?> claimIncarnation(
+    String id, {
+    required int expectedRevision,
+    required bool Function() current,
+  }) {
+    final task = _tail.then((_) async {
+      if (!_loaded || revision != expectedRevision || !current()) return null;
+      final stored = _saved[id];
+      final entry = storedEntry(id);
+      if (stored == null || entry == null || entry.incarnationId != null) {
+        return null;
+      }
+      entry.ensureIncarnationId();
+      final payload = jsonEncode({
+        ...jsonDecode(stored.payload) as Map<String, dynamic>,
+        incarnationIdKey: entry.incarnationId,
+      });
+      final changed = await db.transaction((txn) async {
+        if (!current()) return false;
+        final count = await txn.update(
+          'library',
+          {'payload': payload},
+          where: 'id = ? AND payload = ?',
+          whereArgs: [id, stored.payload],
+        );
+        if (!current()) throw StateError('A obra ou a conta mudou.');
+        return count == 1;
+      });
+      if (!changed) return null;
+      _saved[id] = (position: stored.position, payload: payload);
+      _changes.value++;
+      return entry.incarnationId;
+    });
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return task;
+  }
+
   Future<void> close() async {
     await _tail;
     await db.close();
+    _saved.clear();
+    _changes.value++;
+    _changes.dispose();
   }
 }
