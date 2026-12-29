@@ -379,3 +379,192 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
     );
   }
 }
+
+/// One explicit, editable preview; no persistence or provider identity here.
+Future<MediaEntry?> showMiauyomiCustomDraft({
+  required BuildContext context,
+  required ValueNotifier<int> revision,
+  required int owner,
+  required bool Function() active,
+  required MediaEntry draft,
+}) => _showOwnerScopedMangaDialog<MediaEntry>(
+  context: context,
+  revision: revision,
+  owner: owner,
+  active: active,
+  builder: (_) => _MiauyomiDraftReview(draft: draft, active: active),
+);
+
+class _MiauyomiDraftReview extends StatefulWidget {
+  const _MiauyomiDraftReview({required this.draft, required this.active});
+  final MediaEntry draft;
+  final bool Function() active;
+
+  @override
+  State<_MiauyomiDraftReview> createState() => _MiauyomiDraftReviewState();
+}
+
+class _MiauyomiDraftReviewState extends State<_MiauyomiDraftReview> {
+  late final title = TextEditingController(text: widget.draft.title);
+  late final author = TextEditingController(text: widget.draft.bookAuthor);
+  late final artist = TextEditingController(
+    text: widget.draft.bookImportDetails['draftArtist'],
+  );
+  late final synopsis = TextEditingController(text: widget.draft.synopsis);
+  late final genres = TextEditingController(
+    text: widget.draft.genres.join(', '),
+  );
+
+  @override
+  void dispose() {
+    for (final controller in [title, author, artist, synopsis, genres]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Criar quadrinho personalizado'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Revise os dados recebidos do Miauyomi. Nada foi salvo.'),
+          TextField(
+            controller: title,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Título'),
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            controller: author,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Autor(a)'),
+          ),
+          TextField(
+            controller: artist,
+            maxLength: 160,
+            decoration: const InputDecoration(labelText: 'Arte'),
+          ),
+          TextField(
+            controller: synopsis,
+            maxLength: 2400,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Sinopse'),
+          ),
+          TextField(
+            controller: genres,
+            maxLength: 732,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Gêneros (separados por vírgula)',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: title.text.trim().isEmpty
+            ? null
+            : () {
+                if (!widget.active()) return;
+                // There is only one author/artist field in the current schema.
+                // Preserve both as explicitly reviewed credit, not as catalog IDs.
+                final credit = [
+                  if (author.text.trim().isNotEmpty) author.text.trim(),
+                  if (artist.text.trim().isNotEmpty)
+                    'Arte: ${artist.text.trim()}',
+                ].join(' · ');
+                Navigator.pop(
+                  context,
+                  MediaEntry(
+                    id: DateTime.now().microsecondsSinceEpoch.toString(),
+                    kind: MediaKind.book,
+                    title: title.text.trim(),
+                    bookAuthor: credit,
+                    synopsis: synopsis.text.trim(),
+                    genres: genres.text
+                        .split(',')
+                        .map((s) => s.trim())
+                        .where((s) => s.isNotEmpty)
+                        .toSet()
+                        .take(12)
+                        .toList(),
+                    platforms: const ['Quadrinhos'],
+                  ),
+                );
+              },
+        child: const Text('Continuar'),
+      ),
+    ],
+  );
+}
+
+/// A matching title is a hint, never proof that two editions are identical.
+typedef MiauyomiSameTitleChoice = ({MediaEntry? existing, bool createDistinct});
+
+Future<MiauyomiSameTitleChoice?> showMiauyomiSameTitleChoice({
+  required BuildContext context,
+  required ValueNotifier<int> revision,
+  required int owner,
+  required bool Function() active,
+  required List<MediaEntry> matches,
+}) => _showOwnerScopedMangaDialog<MiauyomiSameTitleChoice>(
+  context: context,
+  revision: revision,
+  owner: owner,
+  active: active,
+  builder: (context) => SimpleDialog(
+    title: const Text('Título já presente na biblioteca'),
+    children: [
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        child: Text(
+          'Abra uma obra existente ou confirme que é uma edição ou obra diferente.',
+        ),
+      ),
+      for (final entry in matches)
+        SimpleDialogOption(
+          onPressed: () {
+            if (active() && revision.value == owner) {
+              Navigator.pop<MiauyomiSameTitleChoice>(context, (
+                existing: entry,
+                createDistinct: false,
+              ));
+            }
+          },
+          child: Text(
+            [
+              entry.title,
+              entry.bookAuthor,
+              entry.source,
+            ].where((value) => value.isNotEmpty).join(' · '),
+          ),
+        ),
+      const Divider(),
+      SimpleDialogOption(
+        onPressed: () {
+          if (active() && revision.value == owner) {
+            Navigator.pop<MiauyomiSameTitleChoice>(context, (
+              existing: null,
+              createDistinct: true,
+            ));
+          }
+        },
+        child: const Text('Confirmo que é outra obra ou edição'),
+      ),
+      SimpleDialogOption(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+    ],
+  ),
+);

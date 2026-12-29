@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'library.dart';
 import 'book_catalog.dart';
+import 'discover_comics.dart';
 import 'catalog_synopsis.dart';
 import 'gutenberg_catalog.dart';
 import 'mal_catalog_api.dart';
@@ -441,10 +442,63 @@ class Catalog {
       )
       .toList();
 
-  Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) =>
-      query.isEmpty
-      ? _mangaCatalog.popular(page: page)
-      : _mangaCatalog.search(query, page: page);
+  Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
+    final term = query.trim();
+    if (term.isEmpty) return _mangaCatalog.popular(page: page);
+    final isbn = BookCatalog.normalizedIsbn(term);
+    if (page < 1 || page > 5 || term.length < 2 || term.length > 160) {
+      return const [];
+    }
+    if (isbn.isNotEmpty && page != 1) return const [];
+    final managed = client is ApiCacheClient ? client as ApiCacheClient : null;
+    void ensureActive() {
+      if (managed?.cancelled ?? false) {
+        throw CatalogException(AppFailure.message(FailureKind.connection));
+      }
+    }
+
+    ensureActive();
+    Future<List<MediaEntry>?> attempt(
+      Future<List<MediaEntry>> Function() search,
+    ) async {
+      try {
+        return await search();
+      } on Exception {
+        ensureActive();
+        return null;
+      }
+    }
+
+    final results = await Future.wait<List<MediaEntry>?>([
+      if (isbn.isEmpty)
+        attempt(
+          () => _mangaCatalog.search(term, page: page, requireAvailable: true),
+        ),
+      if (page == 1)
+        attempt(
+          () async =>
+              _bookEntries(
+                    await _books(() => _bookCatalog.searchComicMetadata(term)),
+                  )
+                  .where(
+                    (entry) =>
+                        discoverComicSubtypes(entry)
+                            .contains(DiscoverComicSubtype.hq),
+                  )
+                  .toList(),
+        ),
+    ]);
+    ensureActive();
+    if (results.every((result) => result == null)) {
+      throw const CatalogException(
+        'Catálogos de quadrinhos indisponíveis no momento.',
+      );
+    }
+    // ISBN is an edition identity; no fuzzy manga lookup or title merging.
+    return uniqueCatalogWorks(
+      results.whereType<List<MediaEntry>>().expand((result) => result),
+    );
+  }
 
   Future<List<MediaEntry>> _discoverBooks(BookDiscovery chart, int page) async {
     try {

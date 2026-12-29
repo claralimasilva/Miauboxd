@@ -190,6 +190,17 @@ class MainActivity : FlutterActivity() {
             uri.path == "/miauboxd/abrir" && (uri.port == -1 || uri.port == 443)
         val customWork = uri.scheme == "miauboxd" && uri.host == "work" &&
             uri.path.isNullOrEmpty()
+        if (customWork && uri.port == -1 && uri.userInfo == null &&
+            uri.queryParameterNames == setOf("w", "k", "t", "v", "m")) {
+            val valid = uri.toString().toByteArray(Charsets.UTF_8).size <= 16384 &&
+                listOf("w", "k", "t", "v", "m").all { uri.getQueryParameters(it).size == 1 } &&
+                uri.getQueryParameter("w") == "miauyomi:draft" &&
+                uri.getQueryParameter("k") == "book" && uri.getQueryParameter("v") == "1"
+            if (valid) pendingWorkLink = uri.toString()
+            // Consume malformed drafts too, never forward to a generic route.
+            incoming.data = null
+            return
+        }
         if ((https || customWork) && uri.queryParameterNames == setOf("w", "k", "t")) {
             if (uri.toString().length <= 2400 && listOf("w", "k", "t").all {
                     uri.getQueryParameters(it).size == 1

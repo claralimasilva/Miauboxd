@@ -294,7 +294,7 @@ class MiauyomiMonitorSummary extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Monitoramento pelo Miauyomi',
+                  'Monitoramento pelo Miauyomi [BETA]',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),

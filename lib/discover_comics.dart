@@ -25,6 +25,12 @@ const _hqFormats = {
   'historias em quadrinhos',
   'hq',
   'hqs',
+  'bandes dessinées',
+  'bande dessinée',
+  'bandes dessinees',
+  'bande dessinee',
+  'romans graphiques',
+  'roman graphique',
 };
 const _genericComicFormats = {'quadrinhos', 'one-shot', 'doujinshi', 'oel'};
 final _whitespace = RegExp(r'\s+');
@@ -71,6 +77,11 @@ bool _isTextualSubject(String label) {
           'how to draw',
           'como desenhar',
           'art techniques',
+          'histoire et critique',
+          'étude et enseignement',
+          'etude et enseignement',
+          'techniques de dessin',
+          'critique littéraire',
         }.contains(part),
   );
 }

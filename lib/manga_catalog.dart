@@ -171,7 +171,11 @@ class MangaCatalog {
           ?.group(1) ??
       '';
 
-  Future<List<MediaEntry>> search(String query, {int page = 1}) async {
+  Future<List<MediaEntry>> search(
+    String query, {
+    int page = 1,
+    bool requireAvailable = false,
+  }) async {
     final managed = switch (_client) {
       final ApiCacheClient client => client,
       _ => null,
@@ -231,6 +235,9 @@ class MangaCatalog {
         result = const [];
       }
       ensureActive();
+    }
+    if (requireAvailable && anilistFailed && tenraiFailed && kitsuFailed) {
+      throw http.ClientException('Catálogos de mangá indisponíveis');
     }
     // Never memoize an empty result if a provider was unavailable.
     if (result.isNotEmpty ||

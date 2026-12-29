@@ -312,6 +312,77 @@ class BookCatalog {
     });
   }
 
+  /// Dedicated comic metadata search. The caller classifies explicit subjects
+  /// before deduplication, avoiding the general book search's title-based
+  /// edition collapsing. No paid providers or extra pages are requested.
+  Future<List<BookEdition>> searchComicMetadata(String query) async {
+    final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (value.length < 2 || value.length > 160) return const [];
+    void ensureActive() {
+      if (_managed?.cancelled ?? false) {
+        throw http.ClientException('Consulta cancelada');
+      }
+    }
+
+    ensureActive();
+    final isbn = normalizedIsbn(value);
+    // _json returns null for an unavailable or invalid response. A successful
+    // empty result has a valid provider-specific response shape instead.
+    final results = await Future.wait([
+      _json(
+        Uri.https('www.googleapis.com', '/books/v1/volumes', {
+          'q': isbn.isEmpty ? value : 'isbn:$isbn',
+          'maxResults': '20',
+          'printType': 'books',
+        }),
+      ),
+      if (isbn.isNotEmpty)
+        _json(
+          Uri.https('openlibrary.org', '/api/books', {
+            'bibkeys': 'ISBN:$isbn',
+            'jscmd': 'data',
+            'format': 'json',
+          }),
+        )
+      else
+        _json(
+          Uri.https('openlibrary.org', '/search.json', {
+            'q': value,
+            'limit': '20',
+            'fields':
+                'key,title,author_name,cover_i,first_publish_year,subject',
+          }),
+        ),
+    ]);
+    ensureActive();
+    final google = results[0];
+    final open = results[1];
+    final googleAvailable =
+        google != null &&
+        (google['items'] is List ||
+            (google['totalItems'] == 0 && !google.containsKey('items')));
+    final openAvailable =
+        open != null &&
+        (isbn.isNotEmpty
+            ? open.isEmpty || open['ISBN:$isbn'] is Map
+            : open['docs'] is List);
+    if (!googleAvailable && !openAvailable) {
+      throw const BookDiscoveryUnavailable();
+    }
+    final googleBooks = googleAvailable
+        ? _list(google['items']).take(20).map(_google).whereType<BookEdition>()
+        : const <BookEdition>[];
+    final openBooks = !openAvailable
+        ? const <BookEdition>[]
+        : isbn.isNotEmpty
+        ? [?_openEdition(_map(open['ISBN:$isbn']), isbn)]
+        : _list(open['docs']).take(20).map(_openWork).whereType<BookEdition>();
+    return [
+      ...googleBooks,
+      ...openBooks,
+    ].where((book) => matchesSearchQuery(book, value)).toList();
+  }
+
   static bool _exactTitleWithOptionalAuthor(
     BookEdition book,
     String title,

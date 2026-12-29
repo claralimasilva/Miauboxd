@@ -65,7 +65,7 @@ void main() {
       expect(group, findsOneWidget);
       expect(monitor, findsOneWidget);
       expect(find.text('Ativar'), findsOneWidget);
-      expect(find.text('Monitoramento pelo Miauyomi'), findsOneWidget);
+      expect(find.text('Monitoramento pelo Miauyomi [BETA]'), findsOneWidget);
       expect(search, findsOneWidget);
       expect(presenceCalls, hasLength(1));
       expect(presenceCalls.single.arguments, {

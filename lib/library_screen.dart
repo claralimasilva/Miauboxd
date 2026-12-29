@@ -643,6 +643,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       ? null
       : parseSharedWorkLink(widget.sharedDestination.toString());
   bool _readingWorkLink = false;
+  int? _pendingDraftOwner;
 
   Future<void> openSharedWorkLink() async {
     if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink) {
@@ -654,7 +655,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         final incoming = await androidServices.invokeMethod<String>(
           'consumeWorkLink',
         );
-        if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+        if (incoming != null) {
+          _pendingWorkLink =
+              parseMiauyomiDraftLink(incoming) ?? parseSharedWorkLink(incoming);
+          _pendingDraftOwner = _pendingWorkLink?.id == miauyomiDraftId
+              ? MiauCloud.localAccountRevision.value
+              : null;
+        }
       }
       final work = _pendingWorkLink;
       if (!mounted ||
@@ -667,7 +674,13 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       _pendingWorkLink = null;
       widget.onSharedDestinationConsumed?.call();
-      if (work.kind == MediaKind.book &&
+      if (work.id == miauyomiDraftId) {
+        final owner = _pendingDraftOwner;
+        _pendingDraftOwner = null;
+        if (owner != null && owner == MiauCloud.localAccountRevision.value) {
+          await _openMiauyomiDraft(work, owner);
+        }
+      } else if (work.kind == MediaKind.book &&
           (isMangaWorkLinkId(work.id) || work.id == 'miauyomi:lookup')) {
         await _openMangaWorkLink(work);
       } else {
@@ -690,6 +703,53 @@ class _LibraryScreenState extends State<LibraryScreen>
     } finally {
       _readingWorkLink = false;
     }
+  }
+
+  bool _sameDraftTitle(MediaEntry a, MediaEntry b) =>
+      isDiscoverComic(a) &&
+      isDiscoverComic(b) &&
+      normalizeMangaTitleForMatch(a.title) ==
+          normalizeMangaTitleForMatch(b.title);
+
+  Future<void> _openMiauyomiDraft(MediaEntry draft, int owner) async {
+    bool active() =>
+        mounted &&
+        owner == MiauCloud.localAccountRevision.value &&
+        !_openingEntry &&
+        !savingProgress &&
+        !settingsOpen &&
+        !_settingsRouteOpen;
+    if (!active()) return;
+    final reviewed = await showMiauyomiCustomDraft(
+      context: context,
+      revision: MiauCloud.localAccountRevision,
+      owner: owner,
+      active: active,
+      draft: draft,
+    );
+    if (!active() || reviewed == null) return;
+    final matches = items
+        .where((item) => _sameDraftTitle(item, reviewed))
+        .toList();
+    if (matches.isNotEmpty) {
+      if (!mounted) return;
+      final selected = await showMiauyomiSameTitleChoice(
+        context: context,
+        revision: MiauCloud.localAccountRevision,
+        owner: owner,
+        active: active,
+        matches: matches,
+      );
+      if (!active() || selected == null) return;
+      if (!selected.createDistinct) {
+        final existing = selected.existing;
+        if (existing == null) return;
+        final current = currentMangaHandoffLocal(items, existing);
+        if (current != null) await edit(current);
+        return;
+      }
+    }
+    await edit(reviewed);
   }
 
   Future<void> _openMangaWorkLink(MediaEntry work) async {
