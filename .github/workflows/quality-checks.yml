@@ -9,23 +9,54 @@ concurrency:
   group: quality-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  format:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'main'
+  scope:
+    name: Documentation scope
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.changes.outcome == 'success' && steps.changes.outputs.docs_only == 'true' }}
     steps:
       - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Detect documentation-only changes
+        id: changes
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/ci_decisions.py docs-only
+
+  format:
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Documentation-only validation
+        if: needs.scope.outputs.docs_only == 'true'
+        run: echo 'Documentation-only PR; Dart sources are unchanged.'
+      - uses: actions/checkout@v4
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: subosito/flutter-action@v2
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
+        if: needs.scope.outputs.docs_only != 'true'
       - run: dart fix --apply --code=curly_braces_in_flow_control_structures
+        if: needs.scope.outputs.docs_only != 'true'
       - run: dart format lib test
+        if: needs.scope.outputs.docs_only != 'true'
       - name: Commit formatting changes to PR branch
         id: commit
+        if: needs.scope.outputs.docs_only != 'true'
         env:
           GH_TOKEN: ${{ secrets.MIAU_FORMAT_TOKEN }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -47,7 +78,7 @@ jobs:
           git push origin "HEAD:refs/heads/$PR_BRANCH"
           echo 'pushed=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && needs.scope.outputs.docs_only != 'true'
         with:
           name: dart-format-patch
           path: ${{ runner.temp }}/dart-format.patch
@@ -63,49 +94,64 @@ jobs:
           echo '::error::The corrected commit did not start a new validation. Check MIAU_FORMAT_TOKEN and run the checks on the updated commit.'
           exit 1
   quality:
-    needs: format
+    needs: [scope, format]
     if: always() && (needs.format.result == 'success' || needs.format.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      docs_only: ${{ steps.changes.outputs.docs_only }}
+      docs_only: ${{ needs.scope.outputs.docs_only }}
     steps:
+      - name: Documentation-only validation
+        if: needs.scope.outputs.docs_only == 'true'
+        run: echo 'Documentation-only PR; full quality evidence is not issued.'
       - uses: actions/checkout@v4
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           fetch-depth: 2
-      - name: Detect documentation-only changes
-        id: changes
-        run: python3 scripts/ci_decisions.py docs-only
       - uses: subosito/flutter-action@v2
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
+        if: needs.scope.outputs.docs_only != 'true'
       - name: Identify the content under test
         id: content
+        if: needs.scope.outputs.docs_only != 'true'
         continue-on-error: true
         run: python3 scripts/ci_decisions.py name
-      - run: dart format --output=none --set-exit-if-changed lib test
-      - run: flutter analyze
-      - run: flutter test --coverage
-      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Verify Dart formatting
+        if: needs.scope.outputs.docs_only != 'true'
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze Flutter
+        if: needs.scope.outputs.docs_only != 'true'
+        run: flutter analyze
+      - name: Test Flutter with coverage
+        if: needs.scope.outputs.docs_only != 'true'
+        run: flutter test --coverage
+      - name: Test CI scripts
+        if: needs.scope.outputs.docs_only != 'true'
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Record resolved dependencies
+        if: needs.scope.outputs.docs_only != 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/dependency-audit"
           flutter pub deps --json > "$RUNNER_TEMP/dependency-audit/dependencies.json"
           cp pubspec.lock "$RUNNER_TEMP/dependency-audit/pubspec.lock"
           python3 scripts/dependency_audit.py --dependencies "$RUNNER_TEMP/dependency-audit/dependencies.json" --output "$RUNNER_TEMP/dependency-audit/security-licenses.json"
       - uses: actions/upload-artifact@v4
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           name: dependency-audit
           path: ${{ runner.temp }}/dependency-audit/
       - uses: actions/upload-artifact@v4
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           name: coverage
           path: coverage/lcov.info
       # Keep this last: release.yml reads it as proof that every step above passed.
       - name: Record the approved content
-        if: success() && steps.content.outputs.name != ''
+        if: success() && needs.scope.outputs.docs_only != 'true' && steps.content.outputs.name != ''
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -120,12 +166,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
+      - name: Documentation-only validation
+        if: needs.quality.outputs.docs_only == 'true'
+        run: echo 'Documentation-only PR; Android APK is unchanged.'
       - uses: actions/checkout@v4
+        if: needs.quality.outputs.docs_only != 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Detect native changes
         id: native
+        if: needs.quality.outputs.docs_only != 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT: ${{ github.event_name }}
@@ -218,17 +269,31 @@ jobs:
 
   catalog-service:
     name: Shared catalog route checks
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Documentation-only validation
+        if: needs.scope.outputs.docs_only == 'true'
+        run: echo 'Documentation-only PR; backend and browser scripts are unchanged.'
       - uses: actions/checkout@v4
+        if: needs.scope.outputs.docs_only != 'true'
       - uses: denoland/setup-deno@v2
+        if: needs.scope.outputs.docs_only != 'true'
         with:
           deno-version: v2.x
       - run: deno check supabase/functions/miau-catalog/index.ts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: deno test supabase/functions/miau-catalog/routes_test.ts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: deno check supabase/functions/miau-android-social-push/index.ts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: deno check supabase/functions/miau-web-push/index.ts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: deno check supabase/functions/miau-web-push-schedule/index.ts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: deno test supabase/functions/miau-web-push/rules_test.ts
+        if: needs.scope.outputs.docs_only != 'true'
       - run: node --check web/miau-sw.js && node --check web/miau-push.js
+        if: needs.scope.outputs.docs_only != 'true'

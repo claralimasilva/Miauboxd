@@ -15,8 +15,21 @@ from urllib.parse import quote
 
 WORKFLOW = ".github/workflows/quality-checks.yml"
 JOB = "quality"
-PREFIX = "verified-tree-"
-DOCS_ONLY = re.compile(r"docs/.+|[^/]+\.md")
+PREFIX = "verified-tree-full-"
+# Only ordinary Markdown documentation, not arbitrary contents of docs/.
+# Root files other than README may affect releases or tooling.
+DOCS_ONLY = re.compile(r"docs/(?:[A-Za-z0-9][A-Za-z0-9_.-]*/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.md")
+NON_DOC_DIRECTORIES = {
+    "assets", "config", "configs", "fixtures", "scripts", "sql", "test", "tests", "tools",
+}
+FULL_PROOF_STEPS = {
+    "Verify Dart formatting",
+    "Analyze Flutter",
+    "Test Flutter with coverage",
+    "Test CI scripts",
+    "Record resolved dependencies",
+    "Record the approved content",
+}
 
 
 def _run(*command, env=None):
@@ -64,9 +77,14 @@ def _proves(run, jobs, repository):
         run["head_repository"]["full_name"],
     } != {repository}:
         return "another repository or fork"
-    results = [job["conclusion"] for job in jobs if job["name"] == JOB]
-    if results != ["success"]:
+    passed = [job for job in jobs if job["name"] == JOB]
+    if len(passed) != 1 or passed[0]["conclusion"] != "success":
         return "quality job was not approved"
+    # A green documentation-only job is not evidence of tested app code.
+    steps = passed[0].get("steps", [])
+    for name in FULL_PROOF_STEPS:
+        if [step["conclusion"] for step in steps if step["name"] == name] != ["success"]:
+            return "full quality validation was not proved"
     return None
 
 
@@ -109,18 +127,51 @@ def can_reuse(event, repository, find=verified_run, compute=content_hash):
 
 
 def docs_only(event, changed):
-    """True only for a PR whose files are all under docs/ or root Markdown."""
-    return (
-        event == "pull_request"
-        and bool(changed)
-        and all(DOCS_ONLY.fullmatch(path) for path in changed)
+    """True only for nonempty PR changes to ordinary documentation paths."""
+    return event == "pull_request" and bool(changed) and all(
+        path == "README.md"
+        or (
+            DOCS_ONLY.fullmatch(path)
+            and not NON_DOC_DIRECTORIES.intersection(
+                part.lower() for part in path.split("/")[:-1]
+            )
+        )
+        for path in changed
     )
 
 
-def changed_files():
-    # The PR checkout is the merge commit; its first parent is the base.
-    output = _run("git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD")
-    return [path for path in output.split("\0") if path]
+def changed_files(base_sha, head_sha, merge_sha):
+    """Classify the exact synthesized PR merge, including both sides of renames."""
+    expected = (merge_sha, base_sha, head_sha)
+    if not all(re.fullmatch(r"[0-9a-f]{40}", sha or "") for sha in expected):
+        raise ValueError("Missing or invalid PR commit identity")
+    parents = _run("git", "rev-list", "--parents", "-n", "1", "HEAD").split()
+    if tuple(parents) != expected:
+        raise ValueError("Checkout is not the expected PR merge")
+    output = _run(
+        "git", "diff", "--raw", "--no-renames", "-z", base_sha, merge_sha, "--"
+    )
+    if not output:
+        return []
+    if not output.endswith("\0"):
+        raise ValueError("Incomplete diff")
+    fields = output[:-1].split("\0")
+    if len(fields) % 2:
+        raise ValueError("Unexpected diff record")
+    changed = []
+    modes = {
+        "A": (":000000", "100644"),
+        "D": (":100644", "000000"),
+        "M": (":100644", "100644"),
+    }
+    for header, path in zip(fields[::2], fields[1::2]):
+        parts = header.split()
+        if len(parts) != 5 or tuple(parts[:2]) != modes.get(parts[4]):
+            # Reject symlinks, executable files, submodules, type changes and
+            # every unexpected Git status rather than treating them as docs.
+            raise ValueError("Not an ordinary documentation file change")
+        changed.append(path)
+    return changed
 
 
 def main(argv=None):
@@ -134,8 +185,15 @@ def main(argv=None):
         value = can_reuse(event, os.environ.get("GITHUB_REPOSITORY", ""))
     else:
         try:
-            value = docs_only(event, changed_files() if event == "pull_request" else [])
-        except (OSError, subprocess.SubprocessError):
+            value = docs_only(
+                event,
+                changed_files(
+                    os.environ.get("PR_BASE_SHA"),
+                    os.environ.get("PR_HEAD_SHA"),
+                    os.environ.get("GITHUB_SHA"),
+                ) if event == "pull_request" else [],
+            )
+        except (OSError, ValueError, subprocess.SubprocessError):
             value = False
     line = f"{command.replace('-', '_')}={str(value).lower()}\n"
     sys.stdout.write(line)
