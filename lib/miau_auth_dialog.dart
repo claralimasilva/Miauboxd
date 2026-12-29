@@ -21,10 +21,12 @@ class MiauAuthDialog extends StatefulWidget {
     required this.cloud,
     required this.mode,
     this.centralOnly = false,
-  });
+    this.reconnectUser,
+  }) : assert(reconnectUser == null || centralOnly);
   final MiauCloud cloud;
   final MiauAuthMode mode;
   final bool centralOnly;
+  final String? reconnectUser;
 
   static bool centralAvailable(MiauCloud cloud) =>
       cloud.oauth != null &&
@@ -34,6 +36,39 @@ class MiauAuthDialog extends StatefulWidget {
           : defaultTargetPlatform == TargetPlatform.android);
   @override
   State<MiauAuthDialog> createState() => _MiauAuthDialogState();
+}
+
+/// Opens the approved same-account flow without first-login or backup actions.
+/// Callers guard concurrent sync and report the result in their own UI.
+Future<bool> showMiauReconnectDialog(
+  BuildContext context,
+  MiauCloud cloud,
+) async {
+  final user = await cloud.requireAccount();
+  if (!context.mounted ||
+      !cloud.canReconnectOAuth ||
+      !MiauAuthDialog.centralAvailable(cloud)) {
+    return false;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => MiauAuthDialog(
+      cloud: cloud,
+      mode: MiauAuthMode.signIn,
+      centralOnly: true,
+      reconnectUser: user,
+    ),
+  );
+  if (ok != true) return false;
+  final verifiedRevision = MiauCloud.localAccountRevision.value;
+  await cloud.requireAccount(expectedUser: user);
+  if (verifiedRevision != MiauCloud.localAccountRevision.value ||
+      cloud.oauth == null ||
+      cloud.session?['oauth_client_id'] != cloud.oauth!.clientId) {
+    throw const CloudFailure('Não foi possível confirmar a reconexão.');
+  }
+  return context.mounted;
 }
 
 class _MiauAuthDialogState extends State<MiauAuthDialog>
@@ -71,7 +106,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
       if (!kIsWeb) {
         await _channel.invokeMethod<String>('consumeOAuthCallback');
       }
-      final uri = await widget.cloud.beginOAuth();
+      final uri = await widget.cloud.beginOAuth(
+        reconnectUser: widget.reconnectUser,
+      );
       if (!mounted) {
         await widget.cloud.cancelOAuth();
         return;
@@ -87,12 +124,14 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         throw const CloudFailure('Não foi possível abrir a Conta Miau.');
       }
-    } catch (_) {
+    } catch (error) {
       await widget.cloud.cancelOAuth();
       if (mounted) {
         setState(() {
           _waitingOAuth = false;
-          _error = 'Não foi possível abrir a Conta Miau. Tente novamente.';
+          _error = error is CloudFailure
+              ? error.message
+              : 'Não foi possível abrir a Conta Miau. Tente novamente.';
         });
       }
     } finally {
@@ -299,13 +338,17 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
     return PopScope(
       canPop: !_busy && !_waitingOAuth,
       child: AlertDialog(
-        title: const Text('Conta Miau'),
+        title: Text(
+          widget.reconnectUser == null ? 'Conta Miau' : 'Reconectar Conta Miau',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Entre ou crie sua conta com Google ou e-mail no navegador.',
+            Text(
+              widget.reconnectUser == null
+                  ? 'Entre ou crie sua conta com Google ou e-mail no navegador.'
+                  : 'Entre com a mesma Conta Miau. Sua biblioteca e seu acesso anterior permanecem até confirmar a reconexão.',
             ),
             if (_busy) ...[
               const SizedBox(height: 12),

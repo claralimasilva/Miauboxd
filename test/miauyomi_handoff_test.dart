@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -29,6 +31,155 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     messenger.setMockMethodCallHandler(channel, null);
   });
+
+  test('consulta de presença só aceita o resultado autorizado', () async {
+    final calls = <MethodCall>[];
+    Object? response = 'unique';
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return response;
+    });
+    expect(
+      await queryMiauyomiPresence(channel, title),
+      MiauyomiPresence.unique,
+    );
+    expect(calls.single.method, miauyomiPresenceMethod);
+    expect(calls.single.arguments, {'kind': 'title', 'value': title.value});
+    for (final unavailable in [
+      null,
+      true,
+      'not_found',
+      {'result': 'unique'},
+    ]) {
+      response = unavailable;
+      expect(
+        await queryMiauyomiPresence(channel, title),
+        MiauyomiPresence.unavailable,
+      );
+    }
+    response = 'absent_or_ambiguous';
+    expect(
+      await queryMiauyomiPresence(channel, id),
+      MiauyomiPresence.absentOrAmbiguous,
+    );
+    final count = calls.length;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(
+      await queryMiauyomiPresence(channel, title),
+      MiauyomiPresence.unavailable,
+    );
+    expect(calls, hasLength(count));
+  });
+
+  testWidgets('prova atrasada não muda outra ficha ou outra conta', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final owner = ValueNotifier<int>(0);
+    final requests = <Completer<Object?>>[];
+    messenger.setMockMethodCallHandler(channel, (call) {
+      expect(call.method, miauyomiPresenceMethod);
+      final answer = Completer<Object?>();
+      requests.add(answer);
+      return answer.future;
+    });
+    Widget screen(MiauyomiHandoff request, String identity) => MaterialApp(
+      home: Scaffold(
+        body: MiauyomiHandoffButton(
+          request: request,
+          workIdentity: identity,
+          channel: channel,
+          accountRevision: owner,
+        ),
+      ),
+    );
+    await tester.pumpWidget(screen(title, 'old'));
+    await tester.pump();
+    expect(requests, hasLength(1));
+    expect(find.text(miauyomiButtonLabel), findsOneWidget);
+    await tester.pumpWidget(screen(id, 'new'));
+    await tester.pump();
+    expect(requests, hasLength(2));
+    requests.first.complete('unique');
+    await tester.pumpAndSettle();
+    expect(find.text(miauyomiOpenButtonLabel), findsNothing);
+    requests.last.complete('unique');
+    // Completion of the asynchronous platform reply schedules a new frame.
+    // Wait for both the reply and that frame rather than a single pump.
+    await tester.pumpAndSettle();
+    expect(find.text(miauyomiOpenButtonLabel), findsOneWidget);
+    await tester.pumpWidget(screen(id, 'new'));
+    await tester.pump();
+    expect(requests, hasLength(2));
+    owner.value++;
+    await tester.pump();
+    expect(find.text(miauyomiButtonLabel), findsOneWidget);
+    expect(find.text(miauyomiOpenButtonLabel), findsNothing);
+    expect(requests, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    owner.dispose();
+  });
+
+  for (final covered in [false, true]) {
+    testWidgets('confirmação antiga não abre Miauyomi (covered=$covered)', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final owner = ValueNotifier<int>(0);
+      final nested = GlobalKey<NavigatorState>();
+      final launches = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == miauyomiPresenceMethod) return 'unique';
+        launches.add(call);
+        return 'dispatched';
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Navigator(
+            key: nested,
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                body: MiauyomiHandoffButton(
+                  request: title,
+                  workIdentity: 'saved',
+                  channel: channel,
+                  accountRevision: owner,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(miauyomiOpenButtonLabel));
+      await tester.pumpAndSettle();
+      final confirm = find.widgetWithText(FilledButton, 'Abrir');
+      expect(confirm, findsOneWidget);
+      if (covered) {
+        // The confirmation belongs to the root navigator. Cover its originating
+        // details route in the nested navigator before accepting it.
+        unawaited(
+          nested.currentState!.push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('Outra tela')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      } else {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+      }
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(launches, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      owner.dispose();
+    });
+  }
 
   test('sem rota nativa não simula busca', () async {
     expect(await launchMiauyomi(channel, title, confirmed: true), isFalse);

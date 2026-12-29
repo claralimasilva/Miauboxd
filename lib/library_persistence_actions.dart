@@ -280,20 +280,27 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       // Do not discard the only scheduled sync during a save, modal, or
       // another backup. Waiting locally avoids repeated network requests.
+      final writerOnly =
+          _openingEntry && ModalRoute.of(context)?.isCurrent != true;
       if (savingProgress ||
           rewardsBusy ||
           syncingSteam ||
           syncingPlayStation ||
           cloudOperationBusy ||
-          _openingEntry ||
-          ModalRoute.of(context)?.isCurrent != true) {
+          (_openingEntry && !writerOnly) ||
+          (ModalRoute.of(context)?.isCurrent != true && !writerOnly)) {
         scheduleCloudBackup(
           delay: const Duration(seconds: 5),
           revisionCheckFirst: revisionCheckFirst,
         );
         return;
       }
-      unawaited(runAutomaticCloudSync(revisionCheckFirst: revisionCheckFirst));
+      unawaited(
+        runAutomaticCloudSync(
+          revisionCheckFirst: revisionCheckFirst,
+          allowEntryWrite: writerOnly,
+        ),
+      );
     });
   }
 
@@ -333,22 +340,27 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     return lifecycle == null || lifecycle == AppLifecycleState.resumed;
   }
 
-  Future<void> runAutomaticCloudSync({bool revisionCheckFirst = false}) async {
+  Future<void> runAutomaticCloudSync({
+    bool revisionCheckFirst = false,
+    bool allowEntryWrite = false,
+  }) async {
+    final writerOnly = allowEntryWrite && _openingEntry;
     if (!mounted ||
         !cloudForeground ||
         cloudSyncBlocked ||
-        ModalRoute.of(context)?.isCurrent != true) {
+        (!writerOnly && ModalRoute.of(context)?.isCurrent != true)) {
       return;
     }
     await automaticCloudBackup(
       List.of(items),
       view.prefs,
-      applyRemote: applyAutomaticCloud,
+      applyRemote: writerOnly ? null : applyAutomaticCloud,
+      deferRemoteApply: writerOnly,
       revisionCheckFirst: revisionCheckFirst,
       canContinue: () =>
           mounted && cloudForeground && cloudAutomaticEnabled(view.prefs),
     );
-    if (!mounted) return;
+    if (!mounted || writerOnly) return;
     final status = view.prefs.getString(cloudStatusKey) ?? '';
     if (!status.contains('Use Mesclar dispositivos.')) {
       cloudConflictNotified = false;

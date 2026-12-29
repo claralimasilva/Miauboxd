@@ -19,6 +19,7 @@ MediaEntry? currentMangaHandoffLocal(
     return null;
   }
   final current = matches.single;
+  if (current.incarnationId != selected.incarnationId) return null;
   final identities = catalogIdentifiers(selected);
   if (identities.isNotEmpty) {
     return catalogIdentifiers(current).intersection(identities).isNotEmpty
@@ -156,16 +157,31 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
   bool _busy = false;
   bool _searched = false;
   bool _failed = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.title.trim().isNotEmpty && widget.active()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active()) {
+          _search();
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _generation++;
     _query.dispose();
     super.dispose();
   }
 
   Future<void> _search() async {
     final term = _query.text.trim();
-    if (term.isEmpty || _busy || !widget.active()) return;
+    if (term.isEmpty || !widget.active()) return;
+    final generation = ++_generation;
     setState(() {
       _busy = true;
       _failed = false;
@@ -185,13 +201,20 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
     } catch (_) {
       failed = true;
     }
-    if (!mounted || !widget.active()) return;
+    if (!mounted || !widget.active() || generation != _generation) return;
+    final normalizedTerm = normalizeMangaTitleForMatch(term);
     final local = widget
         .library()
         .where(
           (entry) =>
               (isDiscoverComic(entry) &&
-                  entry.title.toLowerCase().contains(term.toLowerCase())) ||
+                  (normalizeMangaTitleForMatch(entry.title)
+                          .contains(normalizedTerm) ||
+                      entry.comicCatalogTitles.any(
+                        (alias) =>
+                            normalizeMangaTitleForMatch(alias)
+                                .contains(normalizedTerm),
+                      ))) ||
               remote.any((candidate) => sameCatalogWork(entry, candidate)),
         )
         .toList();
@@ -210,9 +233,43 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
     });
   }
 
+  Widget _coverThumbnail(MediaEntry entry) {
+    final theme = Theme.of(context);
+    final placeholder = Container(
+      width: 40,
+      height: 56,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.menu_book_rounded,
+        size: 18,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    final cover = entry.poster.trim();
+    final uri = Uri.tryParse(cover);
+    if (cover.isEmpty || uri == null || uri.scheme != 'https') {
+      return placeholder;
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.network(
+        cover,
+        width: 40,
+        height: 56,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => placeholder,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.active()) return const SizedBox.shrink();
+    final theme = Theme.of(context);
     return AlertDialog(
       actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       title: const Text('Encontrar obra no Miauboxd'),
@@ -221,32 +278,69 @@ class _MangaHandoffLookupState extends State<_MangaHandoffLookup> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
                 controller: _query,
                 maxLength: 160,
+                textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _search(),
-                decoration: const InputDecoration(labelText: 'Título da obra'),
+                decoration: InputDecoration(
+                  labelText: 'Título da obra',
+                  suffixIcon: IconButton(
+                    tooltip: 'Buscar',
+                    onPressed: _search,
+                    icon: const Icon(Icons.search),
+                  ),
+                ),
               ),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _search,
-                icon: const Icon(Icons.search),
-                label: const Text('Buscar'),
-              ),
-              if (_busy) const LinearProgressIndicator(),
-              if (_failed) const Text('Catálogo temporariamente indisponível.'),
+              if (_busy)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: LinearProgressIndicator(),
+                ),
+              if (_failed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Catálogo temporariamente indisponível.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
               if (_searched && _results.isEmpty && !_failed)
-                const Text('Nenhuma obra encontrada.'),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Nenhuma obra encontrada. Ajuste o título ou crie personalizado.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               for (final result in _results)
                 ListTile(
-                  title: Text(result.entry.title),
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  leading: _coverThumbnail(result.entry),
+                  title: Text(
+                    result.entry.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   subtitle: Text(
                     [
                       result.entry.bookAuthor,
                       result.entry.source,
-                      if (result.fromLibrary) 'Na biblioteca',
+                      result.fromLibrary ? 'Na biblioteca' : 'Catálogo',
                       if (result.fromLibrary) result.entry.id,
                     ].where((value) => value.isNotEmpty).join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   onTap: _busy
                       ? null

@@ -101,6 +101,27 @@ void main() {
     ]);
   });
 
+  test('Home includes planned comics without including planned books', () {
+    final comic = MediaEntry(
+      id: 'anilist:manga:101',
+      title: 'Comic',
+      kind: MediaKind.book,
+      status: MediaStatus.planned,
+      platforms: ['Manhwa'],
+    );
+    final book = MediaEntry(
+      id: 'book',
+      title: 'Book',
+      kind: MediaKind.book,
+      status: MediaStatus.planned,
+    );
+    final index = LibraryIndex([book, comic]);
+    expect(index.homeCandidates(), [comic]);
+    expect(index.homeCandidates(kinds: {MediaKind.book}), [comic]);
+    expect(index.homeCandidates(kinds: {MediaKind.film}), isEmpty);
+    expect(index.candidates(status: MediaStatus.planned), [book, comic]);
+  });
+
   test(
     'statistics snapshot preserves ratings and history without personal fields',
     () {

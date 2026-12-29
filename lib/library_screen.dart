@@ -12,6 +12,7 @@ class LibraryScreen extends StatefulWidget {
     this.palette = MiauPalette.original,
     this.onPaletteChanged,
     this.onAccountReset,
+    this.reconnectNoticeSession,
     this.initialTab = 0,
     this.sharedDestination,
     this.onSharedDestinationConsumed,
@@ -26,6 +27,7 @@ class LibraryScreen extends StatefulWidget {
   final MiauPalette palette;
   final ValueChanged<MiauPalette>? onPaletteChanged;
   final VoidCallback? onAccountReset;
+  final MiauReconnectNoticeSession? reconnectNoticeSession;
   final int initialTab;
   final Uri? sharedDestination;
   final VoidCallback? onSharedDestinationConsumed;
@@ -36,6 +38,8 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  late final _reconnectNoticeSession =
+      widget.reconnectNoticeSession ?? MiauReconnectNoticeSession();
   late final _friendsWorkAuto = FriendsWorkAutoSync(
     widget.prefs,
     canRetryNow: () =>
@@ -726,16 +730,19 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!active()) return;
       // Re-read the current library after the public lookup.
       final identity = resolved.candidate ?? work;
-      var matches = items
-          .where(
-            (entry) =>
-                sameCatalogWork(entry, identity) ||
-                resolved.existing.any(
-                  (known) =>
-                      entry.id == known.id && sameCatalogWork(entry, known),
-                ),
-          )
-          .toList();
+      var matches = exactMangaHandoffTitleMatches(work, items);
+      if (work.id != 'miauyomi:lookup') {
+        matches = items
+            .where(
+              (entry) =>
+                  sameCatalogWork(entry, identity) ||
+                  resolved.existing.any(
+                    (known) =>
+                        entry.id == known.id && sameCatalogWork(entry, known),
+                  ),
+            )
+            .toList();
+      }
       if (matches.length == 1) {
         final current = currentMangaHandoffLocal(items, matches.single);
         if (active() && current != null) await edit(current);
@@ -1401,6 +1408,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
   bool wishlistStreamingOnly = false;
+  bool homeComicsSelected = false;
   bool wishlistComicsSelected = false;
   DiscoverComicSubtype? wishlistComicSubtype;
   Map<String, DateTime> wishlistStreamingMatches = {};
@@ -1691,7 +1699,14 @@ class _LibraryScreenState extends State<LibraryScreen>
       await _editEntry(entry, customKind, heroTag, loadCatalogDetails);
     } finally {
       _openingEntry = false;
-      if (mounted) _scheduleWishlistStreamingRefresh();
+      if (mounted) {
+        _scheduleWishlistStreamingRefresh();
+        if ((view.prefs.getString(cloudStatusKey) ?? '').startsWith(
+          'Sincronização pendente: feche a ficha',
+        )) {
+          scheduleCloudBackup(delay: Duration.zero);
+        }
+      }
       if (mounted && _pendingWorkLink != null && !_readingWorkLink) {
         unawaited(openSharedWorkLink());
       }
@@ -1748,11 +1763,21 @@ class _LibraryScreenState extends State<LibraryScreen>
         miauyomiChapters:
             miauyomiHistoryEnabled &&
                 saved != null &&
-                MiauyomiChapterHistory.supports(saved)
+                (MiauyomiChapterHistory.supports(saved) ||
+                    (isDiscoverComic(saved) && !saved.isFanfic))
             ? (() {
                 final work = saved;
+                if (!MiauyomiChapterHistory.supports(work)) {
+                  return const MiauyomiMonitorSummary(
+                    issue: MiauyomiMonitorIssue.identityUnavailable,
+                  );
+                }
                 final owner = widget.prefs.getString(cloudLocalOwnerKey);
-                if (owner == null) return null;
+                if (owner == null) {
+                  return const MiauyomiMonitorSummary(
+                    issue: MiauyomiMonitorIssue.accountUnavailable,
+                  );
+                }
                 final identity = MiauyomiChapterHistory.editionIdentity(work);
                 return MiauyomiChapterHistoryPanel(
                   key: ValueKey((work.id, work.incarnationId, identity)),
@@ -1817,6 +1842,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                 .firstOrNull;
             final saved = savedEntry;
             deletionSnapshot = saved == null ? null : encodeLibrary([saved]);
+            // Attempt the ordinary CAS upload promptly, before an Android
+            // handoff can pause this app. Keep the scheduled backup in case
+            // another operation or temporary failure delays this attempt.
+            if (routeOpen &&
+                ownerAtOpen == MiauCloud.localAccountRevision.value &&
+                cloudAutomaticEnabled(view.prefs) &&
+                cloudForeground &&
+                !cloudOperationBusy &&
+                !cloudSyncBlocked) {
+              await runAutomaticCloudSync(allowEntryWrite: true);
+            }
           }
           return added;
         },
@@ -2228,83 +2264,105 @@ class _LibraryScreenState extends State<LibraryScreen>
                   semanticLabel: 'Miauboxd',
                 ),
         ),
-        body: Row(
+        body: Column(
           children: [
-            if (sideNavigation)
-              AdaptiveLibrarySidebar(
-                width: viewportWidth,
-                selectedIndex: settingsOpen ? null : tab,
-                onSelected: (index) {
-                  if (settingsOpen) toggleSettings(false);
-                  selectTab(index);
-                },
-                onSettings: () => openTabSettings(),
-                settingsSelected: settingsOpen,
-              ),
+            MiauLegacyReconnectNotice(
+              session: _reconnectNoticeSession,
+              visible:
+                  !settingsOpen && MediaQuery.viewInsetsOf(context).bottom == 0,
+              onConnected: () {
+                unawaited(initializeSocialSync());
+                if (cloudAutomaticEnabled(widget.prefs)) {
+                  scheduleCloudBackup(delay: Duration.zero);
+                  startCloudRevisionPolling();
+                }
+              },
+            ),
             Expanded(
-              key: const ValueKey('library-content'),
-              child: Stack(
+              child: Row(
                 children: [
-                  Offstage(
-                    offstage: settingsOpen,
-                    child: TickerMode(
-                      enabled: !settingsOpen,
-                      child: PageView.builder(
-                        controller: pages,
-                        onPageChanged: (value) {
-                          DevEvents.setTab(value);
-                          setState(() {
-                            tab = value;
-                            revealedId = null;
-                          });
-                          _scheduleWishlistStreamingRefresh();
-                          if (value == 0) {
-                            _updatePatinhasSeason();
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) {
-                                unawaited(_showPatinhasCampaignOnce());
-                              }
-                            });
-                          }
-                          final timer = _tabTimer;
-                          if (_tabTarget == value && timer != null) {
-                            _tabTimer = null;
-                            _tabTarget = null;
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              PerformanceDiagnostics.navigationMs[[
-                                    'Início',
-                                    'Descobrir',
-                                    'Lista',
-                                    'Diário',
-                                    'Perfil',
-                                  ][value]] =
-                                  timer.elapsedMilliseconds;
-                            });
-                          }
-                        },
-                        itemCount: 5,
-                        itemBuilder: (context, index) => KeyedSubtree(
-                          key: ValueKey((reloadGeneration, index)),
-                          child: buildPage(context, index),
+                  if (sideNavigation)
+                    AdaptiveLibrarySidebar(
+                      width: viewportWidth,
+                      selectedIndex: settingsOpen ? null : tab,
+                      onSelected: (index) {
+                        if (settingsOpen) toggleSettings(false);
+                        selectTab(index);
+                      },
+                      onSettings: () => openTabSettings(),
+                      settingsSelected: settingsOpen,
+                    ),
+                  Expanded(
+                    key: const ValueKey('library-content'),
+                    child: Stack(
+                      children: [
+                        Offstage(
+                          offstage: settingsOpen,
+                          child: TickerMode(
+                            enabled: !settingsOpen,
+                            child: PageView.builder(
+                              controller: pages,
+                              onPageChanged: (value) {
+                                DevEvents.setTab(value);
+                                setState(() {
+                                  tab = value;
+                                  revealedId = null;
+                                });
+                                _scheduleWishlistStreamingRefresh();
+                                if (value == 0) {
+                                  _updatePatinhasSeason();
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
+                                    if (mounted) {
+                                      unawaited(_showPatinhasCampaignOnce());
+                                    }
+                                  });
+                                }
+                                final timer = _tabTimer;
+                                if (_tabTarget == value && timer != null) {
+                                  _tabTimer = null;
+                                  _tabTarget = null;
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
+                                    PerformanceDiagnostics.navigationMs[[
+                                          'Início',
+                                          'Descobrir',
+                                          'Lista',
+                                          'Diário',
+                                          'Perfil',
+                                        ][value]] =
+                                        timer.elapsedMilliseconds;
+                                  });
+                                }
+                              },
+                              itemCount: 5,
+                              itemBuilder: (context, index) => KeyedSubtree(
+                                key: ValueKey((reloadGeneration, index)),
+                                child: buildPage(context, index),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        if (settingsVisited)
+                          Offstage(
+                            offstage: !settingsOpen,
+                            child: TickerMode(
+                              enabled: settingsOpen,
+                              child: _SettingsTab(sections: settingsSections),
+                            ),
+                          ),
+                        if (!isWebRuntime)
+                          Offstage(
+                            child: AndroidServicesPanel(
+                              prefs: widget.prefs,
+                              active: true,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (settingsVisited)
-                    Offstage(
-                      offstage: !settingsOpen,
-                      child: TickerMode(
-                        enabled: settingsOpen,
-                        child: _SettingsTab(sections: settingsSections),
-                      ),
-                    ),
-                  if (!isWebRuntime)
-                    Offstage(
-                      child: AndroidServicesPanel(
-                        prefs: widget.prefs,
-                        active: true,
-                      ),
-                    ),
                 ],
               ),
             ),

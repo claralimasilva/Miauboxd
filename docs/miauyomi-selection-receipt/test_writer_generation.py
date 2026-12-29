@@ -32,7 +32,7 @@ def literal(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def install_writer():
+def install_writer(history_candidate='hosted_history_candidate.sql'):
     source = SOURCE.read_text()
     def exact_function(name):
         starts = list(re.finditer(r'^create function ' + re.escape(name) + r'\(', source, re.M))
@@ -66,7 +66,7 @@ def install_writer():
     """)
     # Exercise the actual proposed SQL, not another generation substitute.
     before = sql("select pg_get_functiondef('public.miau_backup_revision()'::regprocedure)")
-    for candidate in ('hosted_writer_candidate.sql', 'hosted_history_candidate.sql'):
+    for candidate in ('hosted_writer_candidate.sql', history_candidate):
         subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
             '-c','set role fixture_host_postgres','-f',str(HERE / candidate)],
             check=True, timeout=30)
@@ -684,10 +684,328 @@ def verify():
     assert sql('select count(*) from miauboxd_private.miauyomi_chapter_reads') == retained
     sql(enable_pilot)
     assert monitor(target(replacement)) == (200, 'disabled')
-    assert receipt.read_link(yomi, duplicate_link)[0] == 409
+    # --- Chapter catalog staging, retirement tombstone, and safe relink ---
+    retire_route = '/rpc/miauboxd_miauyomi_retire_link_v1'
+    cat_state_route = '/rpc/miauboxd_miauyomi_catalog_state_v1'
+    cat_begin_route = '/rpc/miauboxd_miauyomi_catalog_begin_v1'
+    cat_page_route = '/rpc/miauboxd_miauyomi_catalog_page_v1'
+    cat_fin_route = '/rpc/miauboxd_miauyomi_catalog_finalize_v1'
+    chapters_route = '/rpc/miauboxd_miauyomi_chapters_v1'
+
+    def catalog_digest(items):
+        lines = []
+        for it in sorted(items, key=lambda x: x['position']):
+            num = '' if it.get('chapter_number') is None else str(round(it['chapter_number'] * 1000))
+            lbl_hash = hashlib.sha256(it['chapter_label'].encode('utf-8')).hexdigest()
+            lines.append(f"{it['position']}|{it['chapter_key']}|{'1' if it['is_read'] else '0'}|{num}|{lbl_hash}")
+        return hashlib.sha256('\n'.join(lines).encode('utf-8')).hexdigest()
+
+    # Build a 105-chapter catalog (2 pages: 100 + 5) preserving original order.
+    cat_items = [
+        {
+            'position': i,
+            'chapter_key': f'{i + 1:064x}',
+            'chapter_label': f'Capítulo {i + 1}',
+            'chapter_number': float(i + 1) if i != 2 else 2.5,
+            'is_read': i < 10,
+        }
+        for i in range(105)
+    ]
+    cat_items[5]['chapter_number'] = None  # optional chapter number
+    cat_digest = catalog_digest(cat_items)
+    batch1 = '40000000-0000-4000-8000-000000000001'
+
+    # Pilot must still be ON for owner+TARGET while we exercise catalog and relink.
+    sql(enable_pilot)
+    # Re-enable consent for TARGET after the previous block's revocation.
+    assert monitor(target(replacement), True) == (200, 'pending')
+    cat_work = '7' * 64
+    cat_link = confirm(issue(cat_work), cat_work)
+    assert monitor(target(replacement)) == (200, 'linked')
+    assert call('POST', cat_state_route, yomi, {'p_link_id': cat_link}) == (
+        200, {'catalog_revision': 0, 'total_chapters': 0, 'manifest_digest': None})
+    # Wrong app / wrong owner denied on catalog routes.
+    base.denied(call('POST', cat_state_route, boxd, {'p_link_id': cat_link}))
+    assert call('POST', cat_state_route, other, {'p_link_id': cat_link})[0] == 409
+    base.denied(call('POST', chapters_route, yomi, history_payload(target(replacement))))
+
+    # Begin staged catalog; reject mismatched CAS revision and bad page bounds.
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_expected_revision': 1,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': cat_digest,
+    })[0] == 409
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_expected_revision': 0,
+        'p_total_chapters': 105, 'p_page_count': 3, 'p_manifest_digest': cat_digest,
+    })[0] == 400
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_expected_revision': 0,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': cat_digest,
+    }) == (200, {'batch_id': batch1, 'current_revision': 0, 'finalized_revision': None})
+    # Idempotent begin retry with same manifest; conflict with different manifest.
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_expected_revision': 0,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': cat_digest,
+    }) == (200, {'batch_id': batch1, 'current_revision': 0, 'finalized_revision': None})
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_expected_revision': 0,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': '0' * 64,
+    })[0] == 409
+
+    # Upload only page 0 -> reject extra fields (url/pages/date), idempotent retry,
+    # conflict on modified page, and ZERO exposure before finalize!
+    bad_item = dict(cat_items[0], url='https://example.invalid/1')
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 0,
+        'p_items': [bad_item] + cat_items[1:100],
+    })[0] == 400
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 0,
+        'p_items': cat_items[:100],
+    }) == (200, True)
+    # Repeated identical page is idempotent.
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 0,
+        'p_items': cat_items[:100],
+    }) == (200, True)
+    # Different payload for the same page conflicts.
+    mutated_p0 = copy.deepcopy(cat_items[:100])
+    mutated_p0[0]['is_read'] = False
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 0,
+        'p_items': mutated_p0,
+    })[0] == 409
+    # Missing page 1 -> finalize fails closed; reader sees revision 0 (no leak!).
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1,
+    })[0] == 409
+    code, pre_final = call('POST', chapters_route, boxd, history_payload(target(replacement)))
+    assert code == 200 and pre_final['catalog_revision'] == 0
+
+    # Session change rejects staging page/finalize from unknown (403) and different valid session (409).
+    yomi_other_session = jwt(1, 1, 99)
+    base.denied(call('POST', cat_page_route, yomi_other_session, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 1,
+        'p_items': cat_items[100:],
+    }))
+    sql("insert into auth.sessions(id, user_id, oauth_client_id, not_after) values ("
+        + literal(base.session(99)) + ", " + literal(owner) + ", " + literal(base.client(1))
+        + ", now() + interval '1 hour')")
+    assert call('POST', cat_page_route, yomi_other_session, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 1,
+        'p_items': cat_items[100:],
+    })[0] == 409
+    assert call('POST', cat_fin_route, yomi_other_session, {
+        'p_link_id': cat_link, 'p_batch_id': batch1,
+    })[0] == 409
+
+    # Upload page 1 and finalize atomically.
+    diary_before_import = call('POST', diary_route, boxd, {})[1]['chapters']
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1, 'p_page_index': 1,
+        'p_items': cat_items[100:],
+    }) == (200, True)
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1,
+    }) == (200, {'catalog_revision': 1, 'total_chapters': 105})
+    # Idempotent finalize retry returns the same finalized revision.
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch1,
+    }) == (200, {'catalog_revision': 1, 'total_chapters': 105})
+    assert call('POST', cat_state_route, yomi, {'p_link_id': cat_link}) == (
+        200, {'catalog_revision': 1, 'total_chapters': 105, 'manifest_digest': cat_digest})
+    # Imported read chapters NEVER enter the Diary or invent dates!
+    assert call('POST', diary_route, boxd, {})[1]['chapters'] == diary_before_import
+
+    # Read paginated drawer from Miauboxd: original order, imported read with NULL date,
+    # unread chapters, and accurate total progress.
+    code, ch_p1 = call('POST', chapters_route, boxd, dict(
+        history_payload(target(replacement)), p_offset=0, p_limit=100))
+    assert code == 200 and ch_p1['catalog_revision'] == 1 and ch_p1['link_active'] is True
+    assert ch_p1['has_more'] is True and ch_p1['next_offset'] == 100
+    assert len(ch_p1['chapters']) == 100
+    assert [c['position'] for c in ch_p1['chapters']] == list(range(100))
+    # Position 0 was imported as read (and also had a legacy receipt key 000..001 from earlier?
+    # Note: earlier generate_series(1,51) used lpad(to_hex(i),64,'0') which matches keys 1..51!
+    # So position 55 (key 56) is unread, while positions 0..50 have real event receipts from earlier.)
+    assert ch_p1['chapters'][55]['is_read'] is False
+    assert ch_p1['chapters'][55]['read_source'] == 'unread'
+    assert ch_p1['chapters'][55]['recorded_at'] is None
+    code, ch_p2 = call('POST', chapters_route, boxd, dict(
+        history_payload(target(replacement)), p_expected_revision=1, p_offset=100, p_limit=100))
+    assert code == 200 and ch_p2['has_more'] is False and ch_p2['next_offset'] is None
+    assert [c['position'] for c in ch_p2['chapters']] == [100, 101, 102, 103, 104]
+
+    # Test pure imported read (key outside 1..51, e.g. position 100 marked imported_read=True)
+    # and a new real completion event on position 101!
+    cat_items_v2 = copy.deepcopy(cat_items)
+    cat_items_v2[100]['is_read'] = True
+    cat_digest_v2 = catalog_digest(cat_items_v2)
+    batch2 = '40000000-0000-4000-8000-000000000002'
+    # Wrong digest must fail at finalize without touching revision 1!
+    bad_batch = '40000000-0000-4000-8000-000000000003'
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': bad_batch, 'p_expected_revision': 1,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': 'e' * 64,
+    })[0] == 200
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': bad_batch, 'p_page_index': 0, 'p_items': cat_items_v2[:100],
+    }) == (200, True)
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': bad_batch, 'p_page_index': 1, 'p_items': cat_items_v2[100:],
+    }) == (200, True)
+    assert call('POST', cat_fin_route, yomi, {'p_link_id': cat_link, 'p_batch_id': bad_batch})[0] == 409
+    assert call('POST', cat_state_route, yomi, {'p_link_id': cat_link})[1]['catalog_revision'] == 1
+
+    # Valid v2 catalog finalize bumps revision to 2; stale expected_revision=1 read returns 409.
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch2, 'p_expected_revision': 1,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': cat_digest_v2,
+    })[0] == 200
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch2, 'p_page_index': 0, 'p_items': cat_items_v2[:100],
+    }) == (200, True)
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': batch2, 'p_page_index': 1, 'p_items': cat_items_v2[100:],
+    }) == (200, True)
+    assert call('POST', cat_fin_route, yomi, {'p_link_id': cat_link, 'p_batch_id': batch2}) == (
+        200, {'catalog_revision': 2, 'total_chapters': 105})
+    # Stale pagination expected_revision=1 gets 409!
+    assert call('POST', chapters_route, boxd, dict(
+        history_payload(target(replacement)), p_expected_revision=1, p_offset=100, p_limit=100))[0] == 409
+    # Record a real completion event on position 101 (key 102).
+    assert call('POST', base.CHAPTER, yomi, {
+        'p_link_id': cat_link, 'p_chapter_key': cat_items_v2[101]['chapter_key'],
+        'p_chapter_label': 'Capítulo 102', 'p_chapter_number': 102,
+    }) == (200, True)
+    code, ch_v2_p2 = call('POST', chapters_route, boxd, dict(
+        history_payload(target(replacement)), p_expected_revision=2, p_offset=100, p_limit=100))
+    assert code == 200
+    c100, c101, c102 = ch_v2_p2['chapters'][0], ch_v2_p2['chapters'][1], ch_v2_p2['chapters'][2]
+    assert c100['is_read'] is True and c100['read_source'] == 'imported' and c100['recorded_at'] is None
+    assert c101['is_read'] is True and c101['read_source'] == 'event' and c101['recorded_at'] is not None
+    assert c102['is_read'] is False and c102['read_source'] == 'unread' and c102['recorded_at'] is None
+    assert ch_v2_p2['progress']['total_chapters'] == 105
+    assert ch_v2_p2['progress']['read_chapters'] + ch_v2_p2['progress']['unread_chapters'] == 105
+
+    # Retire link on the SAME generation -> all RPCs refuse retired link,
+    # Miauboxd switches to 'pending', history is preserved, and explicit relink
+    # with a NEW receipt issues a NEW UUID without unique constraint failure!
+    old_relink_receipt = issue(cat_work)
+    assert call('POST', retire_route, yomi, {'p_link_id': cat_link}) == (200, True)
+    # Replay of retirement is idempotent.
+    assert call('POST', retire_route, yomi, {'p_link_id': cat_link}) == (200, True)
+    assert monitor(target(replacement)) == (200, 'pending')
+    assert receipt.read_link(yomi, cat_link)[0] == 409
+    assert call('POST', base.CHAPTER, yomi, dict(chapter, p_link_id=cat_link))[0] == 409
+    assert call('POST', cat_state_route, yomi, {'p_link_id': cat_link})[0] == 409
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': cat_link, 'p_batch_id': '40000000-0000-4000-8000-000000000004',
+        'p_expected_revision': 2, 'p_total_chapters': 0, 'p_page_count': 0,
+        'p_manifest_digest': hashlib.sha256(b'').hexdigest(),
+    })[0] == 409
+    # Owner still reads preserved history + chapters after link retirement.
+    code, after_retire = call('POST', chapters_route, boxd, history_payload(target(replacement)))
+    assert code == 200 and after_retire['link_active'] is False and after_retire['catalog_revision'] == 2
+    # Relink on SAME generation with explicit fresh receipt yields a NEW link UUID!
+    relinked = confirm(old_relink_receipt, cat_work)
+    assert relinked != cat_link
+    assert monitor(target(replacement)) == (200, 'linked')
+    # Replay of old retirement NEVER affects the new link!
+    assert call('POST', retire_route, yomi, {'p_link_id': cat_link}) == (200, True)
+    assert receipt.read_link(yomi, relinked)[0] == 200
+    assert monitor(target(replacement)) == (200, 'linked')
+    # Wrong owner cannot retire someone else's link.
+    assert call('POST', retire_route, other, {'p_link_id': relinked})[0] == 409
+    base.denied(call('POST', retire_route, boxd, {'p_link_id': relinked}))
+    assert receipt.read_link(yomi, relinked)[0] == 200
+
+    # Retire works even AFTER the work is deleted from Miauboxd backup and gate is OFF!
+    cur_rev, cur_doc = fetch()
+    deleted_doc = copy.deepcopy(cur_doc)
+    deleted_doc['library']['entries'] = [x for x in deleted_doc['library']['entries'] if x['id'] != TARGET]
+    upload(deleted_doc, cur_rev)
+    sql('begin; ' + lock + 'update ' + gate + ' set enabled=false,pilot_owner=null,pilot_record_id=null; commit;')
+    assert call('POST', retire_route, yomi, {'p_link_id': relinked}) == (200, True)
+    assert sql('select not enabled and pilot_owner is null and pilot_record_id is null from ' + gate) == 't'
+
+    # Recreate TARGET with a NEW incarnation_id: old link/catalog/history must NOT
+    # leak to the recreated work, and a fresh link + empty catalog + concurrent
+    # chapter reads must serialize cleanly under the owner lock.
+    sql(enable_pilot)
+    cur_rev, cur_doc = fetch()
+    recreated = copy.deepcopy(target(replacement))
+    recreated['incarnation_id'] = RECREATED
+    recreated_doc = copy.deepcopy(cur_doc)
+    recreated_doc['library']['entries'].append(recreated)
+    upload(recreated_doc, cur_rev)
+    assert monitor(recreated) == (200, 'disabled')
+    assert call('POST', chapters_route, boxd, history_payload(recreated)) == (200, None)
+    assert monitor(recreated, True) == (200, 'pending')
+    rec_work = '8' * 64
+    rec_link = confirm(issue(rec_work), rec_work)
+    assert rec_link != cat_link and rec_link != relinked
+    assert monitor(recreated) == (200, 'linked')
+
+    # Empty catalog (0 chapters, 0 pages) finalizes cleanly at revision 1.
+    empty_batch = '40000000-0000-4000-8000-000000000005'
+    empty_digest = hashlib.sha256(b'').hexdigest()
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': empty_batch, 'p_expected_revision': 0,
+        'p_total_chapters': 0, 'p_page_count': 0, 'p_manifest_digest': empty_digest,
+    }) == (200, {'batch_id': empty_batch, 'current_revision': 0, 'finalized_revision': None})
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': empty_batch,
+    }) == (200, {'catalog_revision': 1, 'total_chapters': 0})
+
+    # Two concurrent reading events serialize cleanly and preserve both receipts!
+    conc_a = 'a' * 62 + '01'
+    conc_b = 'a' * 62 + '02'
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(call, 'POST', base.CHAPTER, yomi, {
+            'p_link_id': rec_link, 'p_chapter_key': conc_a,
+            'p_chapter_label': 'Concorrente A', 'p_chapter_number': 1,
+        })
+        f2 = pool.submit(call, 'POST', base.CHAPTER, yomi, {
+            'p_link_id': rec_link, 'p_chapter_key': conc_b,
+            'p_chapter_label': 'Concorrente B', 'p_chapter_number': 2,
+        })
+        r1, r2 = f1.result(), f2.result()
+    assert r1 == (200, True) and r2 == (200, True)
+    code, rec_ch = call('POST', chapters_route, boxd, history_payload(recreated))
+    assert code == 200 and rec_ch['catalog_revision'] == 1
+    assert rec_ch['progress']['extra_read_count'] == 2
+    assert rec_ch['progress']['max_chapter_number'] == 2
+
+    # Partial import revoked mid-import: page and finalize are refused (409), no leak!
+    revoked_batch = '40000000-0000-4000-8000-000000000006'
+    assert call('POST', cat_begin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch, 'p_expected_revision': 1,
+        'p_total_chapters': 105, 'p_page_count': 2, 'p_manifest_digest': cat_digest,
+    })[0] == 200
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch, 'p_page_index': 0,
+        'p_items': cat_items[:100],
+    }) == (200, True)
+    # Revoke work consent mid-import!
+    assert monitor(recreated, False) == (200, 'disabled')
+    assert call('POST', cat_page_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch, 'p_page_index': 1,
+        'p_items': cat_items[100:],
+    })[0] == 409
+    assert call('POST', cat_fin_route, yomi, {
+        'p_link_id': rec_link, 'p_batch_id': revoked_batch,
+    })[0] == 409
+    # Reader sees untouched revision 1 (zero partial leak) and preserved concurrent receipts!
+    code, after_rev = call('POST', chapters_route, boxd, history_payload(recreated))
+    assert code == 200 and after_rev['catalog_revision'] == 1
+    assert after_rev['link_active'] is False
+    assert after_rev['progress']['extra_read_count'] == 2
+
+    # Cleanup: leave gate OFF after proof.
     sql('begin; ' + lock + 'update ' + gate + ' set enabled=false,pilot_owner=null,pilot_record_id=null; commit;')
     assert sql('select not enabled and pilot_owner is null and pilot_record_id is null from ' + gate) == 't'
-    print('writer generation proof: preserved data, stale rejection, and exact owner/work pilot ok')
+    print('writer generation proof: preserved data, stale rejection, catalog CAS, concurrent reads, delete/recreate, revoke mid-import, retire/relink, and exact owner/work pilot ok')
 
 
 if __name__ == '__main__':

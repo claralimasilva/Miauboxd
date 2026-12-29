@@ -3,17 +3,34 @@ package com.clara.miauboxd
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import java.security.MessageDigest
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** Local search only; no credentials, extras, fallback, or write operation. */
+/** Local search and bounded presence only; no credentials or write operation. */
 internal object MiauyomiSearchHandoff {
     private const val PACKAGE = "app.clarals.mangaswipe"
     private const val ACTION = "app.clarals.mangaswipe.action.SEARCH_FROM_MIAUBOXD"
     private val publicId = Regex("(anilist|mal|kitsu):manga:[1-9][0-9]{0,8}")
+    private const val PRESENCE_AUTHORITY = "app.clarals.mangaswipe.miauboxd-presence.v1"
+    private const val PRESENCE_UNAVAILABLE = "unavailable"
+    // At most one Binder request may be in flight; a stalled provider cannot
+    // create an unbounded queue or block the Flutter/main thread.
+    private val presenceExecutor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, SynchronousQueue<Runnable>(),
+        { task -> Thread(task, "miauyomi-presence").apply { isDaemon = true } },
+    )
     private val invalidTitle = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}\\uFFFD]")
 
     internal fun requestUri(action: String?, kind: String?, value: String?): Uri? {
@@ -70,6 +87,75 @@ internal object MiauyomiSearchHandoff {
         // Do not offer the official-update button for an untrusted signer,
         // including a malicious package that claims an old version.
         return MiauyomiReceiverTrust.status(version, fingerprints)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifiedPresenceProvider(pm: PackageManager): ComponentName? {
+        if (receiverStatus(pm) != "trusted") return null
+        val target = pm.resolveContentProvider(PRESENCE_AUTHORITY, 0) ?: return null
+        if (target.packageName != PACKAGE || target.authority != PRESENCE_AUTHORITY ||
+            !target.exported || !target.enabled || !target.applicationInfo.enabled ||
+            target.name.isNullOrBlank()) return null
+        return ComponentName(target.packageName, target.name)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readPresence(context: Context, kind: String, value: String): String {
+        return try {
+            val pm = context.packageManager
+            val trusted = verifiedPresenceProvider(pm) ?: return PRESENCE_UNAVAILABLE
+            val uri = Uri.Builder().scheme("content").authority(PRESENCE_AUTHORITY).build()
+            val client = context.contentResolver.acquireUnstableContentProviderClient(uri)
+                ?: return PRESENCE_UNAVAILABLE
+            try {
+                // Bind once to the verified authority and revalidate after
+                // acquisition and response. Never send the title to a fallback.
+                if (verifiedPresenceProvider(pm) != trusted) return PRESENCE_UNAVAILABLE
+                val response = client.call("presence", null, Bundle().apply {
+                    putString("kind", kind)
+                    putString("value", value)
+                }) ?: return PRESENCE_UNAVAILABLE
+                if (verifiedPresenceProvider(pm) != trusted ||
+                    response.keySet() != setOf("result")) return PRESENCE_UNAVAILABLE
+                val state = response.getString("result") ?: return PRESENCE_UNAVAILABLE
+                when (state) {
+                    "unique", "absent_or_ambiguous", "unavailable" -> state
+                    else -> PRESENCE_UNAVAILABLE
+                }
+            } finally {
+                client.release()
+            }
+        } catch (_: Exception) {
+            PRESENCE_UNAVAILABLE
+        }
+    }
+
+    fun queryPresence(context: Context, kind: String?, value: String?, callback: (String) -> Unit) {
+        if (kind == null || value == null || requestUri("search", kind, value) == null) {
+            callback(PRESENCE_UNAVAILABLE)
+            return
+        }
+        val appContext = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        val finished = AtomicBoolean(false)
+        val timeout = Runnable {
+            if (finished.compareAndSet(false, true)) callback(PRESENCE_UNAVAILABLE)
+        }
+        main.postDelayed(timeout, 2500L)
+        try {
+            presenceExecutor.execute {
+                val state = readPresence(appContext, kind, value)
+                main.post {
+                    if (finished.compareAndSet(false, true)) {
+                        main.removeCallbacks(timeout)
+                        callback(state)
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            main.removeCallbacks(timeout)
+            if (finished.compareAndSet(false, true)) callback(PRESENCE_UNAVAILABLE)
+        }
     }
 
     // Keep this request in Miauyomi's task. Without NEW_TASK Android adds the

@@ -93,6 +93,8 @@ Future<bool> saveHomeCategoryLayout(
 }
 
 const homeCollapsedCategoriesKey = 'home_collapsed_categories_v1';
+const homeComicsCollapsedKey = 'home_comics_collapsed_v1';
+const homeComicsOrderKey = 'home_order_v1:comics';
 
 Set<MediaKind> readHomeCollapsedCategories(SharedPreferences prefs) {
   try {
@@ -250,8 +252,14 @@ HomeOrder readWishlistOrder(SharedPreferences prefs, bool game) {
       HomeOrder.original;
 }
 
-HomeOrder readHomeOrder(SharedPreferences prefs, MediaKind kind) {
-  final value = prefs.getString(homeOrderKey(kind));
+HomeOrder readHomeOrder(
+  SharedPreferences prefs,
+  MediaKind kind, {
+  bool comics = false,
+}) {
+  final value = prefs.getString(
+    comics ? homeComicsOrderKey : homeOrderKey(kind),
+  );
   // Filmes e Livros reaproveitam os dois sentidos da sequência da biblioteca.
   // O enum já existe na Lista; as preferências de cada seção são independentes.
   if ((kind == MediaKind.film || kind == MediaKind.book) &&

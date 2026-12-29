@@ -77,6 +77,165 @@ void main() {
     );
   });
 
+  Future<String> seedLegacy({bool expired = false}) async {
+    final raw = jsonEncode({
+      'user': {'id': 'user-1', 'email': 'test@example.com'},
+      'access_token': 'legacy-access',
+      'refresh_token': 'legacy-refresh',
+      'local_expiry': expired
+          ? 0
+          : DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+    });
+    await secure.write(key: MiauCloud.sessionKey, value: raw);
+    return raw;
+  }
+
+  test(
+    'explicit reconnect survives restart and only replaces the same account',
+    () async {
+      final before = await seedLegacy();
+      final client = MockClient((request) async {
+        expect(request.url.path, startsWith('/auth/v1/oauth/'));
+        return request.method == 'POST' ? tokens() : identity();
+      });
+      addTearDown(client.close);
+      final connected = cloud(client);
+      await connected.readSession();
+      expect(connected.canReconnectOAuth, isTrue);
+      await expectLater(connected.beginOAuth(), throwsA(isA<CloudFailure>()));
+      final start = await connected.beginOAuth(reconnectUser: 'user-1');
+      expect(await secure.read(key: MiauCloud.sessionKey), before);
+      final reopened = cloud(client);
+      expect(await reopened.hasPendingReconnection(), isTrue);
+      final revision = MiauCloud.localAccountRevision.value;
+      expect(await reopened.completeOAuth(returned(start)), isTrue);
+      expect(reopened.userId, 'user-1');
+      expect(reopened.session?['oauth_client_id'], 'public-client');
+      expect(reopened.canReconnectOAuth, isFalse);
+      expect(MiauCloud.localAccountRevision.value, revision + 1);
+      expect(await secure.read(key: MiauCloud.oauthPendingKey), isNull);
+      await expectLater(
+        reopened.completeOAuth(returned(start)),
+        throwsA(isA<CloudFailure>()),
+      );
+    },
+  );
+
+  test(
+    'reconnect refuses a different verified user and keeps legacy access',
+    () async {
+      final before = await seedLegacy();
+      final client = MockClient(
+        (request) async => request.method == 'POST'
+            ? tokens()
+            : http.Response(
+                jsonEncode({
+                  'sub': 'user-2',
+                  'email': 'other@example.com',
+                  'email_verified': true,
+                }),
+                200,
+              ),
+      );
+      addTearDown(client.close);
+      final existing = cloud(client);
+      final start = await existing.beginOAuth(reconnectUser: 'user-1');
+      await expectLater(
+        existing.completeOAuth(returned(start)),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(await secure.read(key: MiauCloud.sessionKey), before);
+      expect(await secure.read(key: MiauCloud.oauthPendingKey), isNull);
+    },
+  );
+
+  test(
+    'reconnect cannot restore a session after cancellation during exchange',
+    () async {
+      final before = await seedLegacy();
+      late MiauCloud existing;
+      final client = MockClient((request) async {
+        if (request.method == 'POST') {
+          await existing.cancelOAuth();
+          return tokens();
+        }
+        return identity();
+      });
+      addTearDown(client.close);
+      existing = cloud(client);
+      final start = await existing.beginOAuth(reconnectUser: 'user-1');
+      await expectLater(
+        existing.completeOAuth(returned(start)),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(await secure.read(key: MiauCloud.sessionKey), before);
+      expect(await secure.read(key: MiauCloud.oauthPendingKey), isNull);
+    },
+  );
+
+  test(
+    'reconnect rejects stale pending state when the legacy session changed',
+    () async {
+      await seedLegacy();
+      final client = MockClient(
+        (_) async => fail('No token exchange expected'),
+      );
+      addTearDown(client.close);
+      final existing = cloud(client);
+      final start = await existing.beginOAuth(reconnectUser: 'user-1');
+      final current =
+          jsonDecode((await secure.read(key: MiauCloud.sessionKey))!) as Map;
+      current['refresh_token'] = 'changed';
+      final changed = jsonEncode(current);
+      await secure.write(key: MiauCloud.sessionKey, value: changed);
+      await expectLater(
+        existing.completeOAuth(returned(start)),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(await secure.read(key: MiauCloud.sessionKey), changed);
+    },
+  );
+
+  test(
+    'a legacy refresh in flight cannot overwrite the reconnected session',
+    () async {
+      await seedLegacy(expired: true);
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final client = MockClient((request) async {
+        if (request.url.path == '/auth/v1/token') {
+          started.complete();
+          await release.future;
+          return http.Response(
+            jsonEncode({
+              'user': {'id': 'user-1', 'email': 'test@example.com'},
+              'access_token': 'legacy-rotated',
+              'refresh_token': 'legacy-rotated-refresh',
+              'expires_in': 3600,
+            }),
+            200,
+          );
+        }
+        return request.method == 'POST' ? tokens() : identity();
+      });
+      addTearDown(client.close);
+      final old = cloud(client);
+      final refreshResult = expectLater(
+        old.headers(),
+        throwsA(isA<CloudFailure>()),
+      );
+      await started.future;
+      final reconnecting = cloud(client);
+      final start = await reconnecting.beginOAuth(reconnectUser: 'user-1');
+      expect(await reconnecting.completeOAuth(returned(start)), isTrue);
+      release.complete();
+      await refreshResult;
+      await reconnecting.readSession();
+      expect(reconnecting.session?['oauth_client_id'], 'public-client');
+      expect(reconnecting.session?['refresh_token'], 'refresh');
+    },
+  );
+
   test('cancelled callback cannot restore a session', () async {
     final client = MockClient(
       (_) async => throw StateError('Unexpected request'),

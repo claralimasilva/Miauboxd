@@ -475,6 +475,11 @@ class MainActivity : FlutterActivity() {
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "checkMiauyomiPresence" -> MiauyomiSearchHandoff.queryPresence(
+                            this,
+                            call.argument<String>("kind"),
+                            call.argument<String>("value"),
+                        ) { presence -> result.success(presence) }
                         "openMiauyomi" -> result.success(
                             MiauyomiSearchHandoff.dispatch(
                                 this,

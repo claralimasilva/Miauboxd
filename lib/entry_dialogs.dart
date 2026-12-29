@@ -1360,22 +1360,11 @@ class _EntryDialogState extends State<EntryDialog> {
     super.dispose();
   }
 
-  Widget _miauyomiButton(MiauyomiHandoff handoff) => OutlinedButton.icon(
-    key: const ValueKey('miauyomi-handoff'),
-    onPressed: () async {
-      final confirmed = await confirmMiauyomiSearch(context, handoff);
-      if (!confirmed || !mounted) return;
-      final result = await dispatchMiauyomi(
-        androidServices,
-        handoff,
-        confirmed: true,
-      );
-      if (mounted && result != MiauyomiDispatchResult.dispatched) {
-        await showMiauyomiDispatchFailure(context, result);
-      }
-    },
-    icon: const Icon(Icons.menu_book_rounded),
-    label: const Text(miauyomiButtonLabel),
+  Widget _miauyomiButton(MiauyomiHandoff handoff) => MiauyomiHandoffButton(
+    request: handoff,
+    channel: androidServices,
+    workIdentity: (currentEntry?.id, currentEntry?.incarnationId),
+    accountRevision: MiauCloud.localAccountRevision,
   );
 
   @override
@@ -1401,6 +1390,20 @@ class _EntryDialogState extends State<EntryDialog> {
     final miauyomiHandoff = miauyomiAndroidAvailable && currentEntry != null
         ? miauyomiHandoffFor(currentEntry!)
         : null;
+    final monitorMatchesSaved =
+        currentEntry != null &&
+        widget.entry != null &&
+        currentEntry!.id == widget.entry!.id &&
+        currentEntry!.incarnationId == widget.entry!.incarnationId &&
+        MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
+            MiauyomiChapterHistory.editionIdentity(widget.entry!);
+    final monitor = widget.miauyomiChapters == null
+        ? null
+        : monitorMatchesSaved
+        ? widget.miauyomiChapters
+        : const MiauyomiMonitorSummary(
+            issue: MiauyomiMonitorIssue.identityUnavailable,
+          );
     final localComicActions = isSaved && currentEntry != null && !bookFanfic
         ? widget.buildLocalComicActions?.call(currentEntry!)
         : null;
@@ -1542,6 +1545,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     runSpacing: MiauSpacing.buttonGap,
                     children: [primary, _miauyomiButton(miauyomiHandoff)],
                   ),
+                ?monitor,
                 if (localComicActions != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -2051,14 +2055,6 @@ class _EntryDialogState extends State<EntryDialog> {
                         },
                       ),
                   ],
-                  if (currentEntry != null &&
-                      widget.entry != null &&
-                      currentEntry!.id == widget.entry!.id &&
-                      currentEntry!.incarnationId ==
-                          widget.entry!.incarnationId &&
-                      MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
-                          MiauyomiChapterHistory.editionIdentity(widget.entry!))
-                    ?widget.miauyomiChapters,
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
                     TextFormField(

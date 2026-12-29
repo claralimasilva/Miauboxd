@@ -90,6 +90,94 @@ void main() {
     expect(isMangaWorkLinkId('mal:42'), isFalse);
   });
 
+  test(
+    'native title handoff opens only exact local comics without a request',
+    () async {
+      final request = parseSharedWorkLink(
+        Uri(
+          scheme: 'miauboxd',
+          host: 'work',
+          queryParameters: {
+            'w': 'miauyomi:lookup',
+            'k': 'book',
+            't': 'FOG LAND',
+          },
+        ).toString(),
+      )!;
+      final saved = MediaEntry(
+        id: 'custom:1',
+        kind: MediaKind.book,
+        title: 'Fog Land',
+        platforms: ['Manhwa'],
+        progress: 8,
+      );
+      final novel = MediaEntry(
+        id: 'custom:2',
+        kind: MediaKind.book,
+        title: 'Fog Land',
+        platforms: ['Light Novel'],
+      );
+      final sequel = MediaEntry(
+        id: 'custom:3',
+        kind: MediaKind.book,
+        title: 'Fog Land II',
+        platforms: ['Mangá'],
+      );
+      final alias = MediaEntry(
+        id: 'custom:4',
+        kind: MediaKind.book,
+        title: 'Outra edição',
+        comicCatalogTitles: ['Fog Land'],
+        platforms: ['Mangá'],
+      );
+      Future<MediaEntry> noFetch(MediaEntry _) async =>
+          fail('Title navigation must not query a catalog');
+      final result = await resolveMangaWorkLink(request, [
+        saved,
+        novel,
+        sequel,
+      ], noFetch);
+      expect(result.existing, [saved]);
+      expect(result.candidate, isNull);
+      expect(saved.progress, 8);
+      final ambiguous = await resolveMangaWorkLink(request, [
+        saved,
+        alias,
+      ], noFetch);
+      expect(ambiguous.existing, [saved, alias]);
+      expect(ambiguous.candidate, isNull);
+      final unavailable = await resolveMangaWorkLink(request, [
+        novel,
+        sequel,
+      ], noFetch);
+      expect(unavailable.existing, isEmpty);
+      expect(unavailable.candidate, isNull);
+
+      final curvedRequest = parseSharedWorkLink(
+        Uri(
+          scheme: 'miauboxd',
+          host: 'work',
+          queryParameters: {
+            'w': 'miauyomi:lookup',
+            'k': 'book',
+            't': 'Baby Dragon to the Duke\u2019s Rescue',
+          },
+        ).toString(),
+      )!;
+      final straightSaved = MediaEntry(
+        id: 'custom:5',
+        kind: MediaKind.book,
+        title: "Baby Dragon to the Duke's Rescue",
+        platforms: ['Manhwa'],
+      );
+      final apostropheMatch = await resolveMangaWorkLink(curvedRequest, [
+        straightSaved,
+      ], noFetch);
+      expect(apostropheMatch.existing, [straightSaved]);
+      expect(apostropheMatch.candidate, isNull);
+    },
+  );
+
   test('manga handoff selects saved identities before any request', () async {
     final requested = MediaEntry(
       id: 'mal:manga:42',

@@ -622,6 +622,9 @@ void main() {
         expect(builds, contains(path));
         if (privateBuilds.contains(path)) {
           expect(contents, contains('workflow_dispatch:'));
+          expect(contents, contains('github.run_number == 1'));
+          expect(contents, contains('github.run_attempt == 1'));
+          expect(contents, contains('openssl cms -encrypt'));
           expect(
             contents,
             contains("github.event_name == 'workflow_dispatch'"),
