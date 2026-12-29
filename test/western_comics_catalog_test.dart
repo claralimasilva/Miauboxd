@@ -9,6 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/discover_comics.dart';
 import 'package:miauboxd/library.dart';
 
+// Match real JSON providers: HTTP Response(String) defaults to Latin-1
+// without a JSON content type; BookCatalog reads strict UTF-8 bytes.
+http.Response _jsonResponse(Object value) => http.Response.bytes(
+  utf8.encode(jsonEncode(value)),
+  200,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
+
 Map<String, Object> volume(
   String id,
   String title,
@@ -41,42 +49,36 @@ void main() {
       final client = MockClient((request) async {
         hosts.add(request.url.host);
         if (request.url.host == 'www.googleapis.com') {
-          return http.Response(
-            jsonEncode({
-              'items': [
-                volume('integrale', 'Kleos', complete, [
-                  'Comics & Graphic Novels',
-                ]),
-                volume('first', 'Kleos', firstVolume, ['Bandes dessinées']),
-                volume('novel', 'Kleos', '9780140328721', [
-                  'Historical Fiction',
-                ]),
-                volume('criticism', 'Kleos', '9780140328714', [
-                  'Graphic novels -- History and criticism',
-                ]),
-              ],
-            }),
-            200,
-          );
+          return _jsonResponse({
+            'items': [
+              volume('integrale', 'Kleos', complete, [
+                'Comics & Graphic Novels',
+              ]),
+              volume('first', 'Kleos', firstVolume, ['Bandes dessinées']),
+              volume('novel', 'Kleos', '9780140328721', [
+                'Historical Fiction',
+              ]),
+              volume('criticism', 'Kleos', '9780140328714', [
+                'Graphic novels -- History and criticism',
+              ]),
+            ],
+          });
         }
         if (request.url.host == 'openlibrary.org') {
-          return http.Response(
-            jsonEncode({
-              'docs': [
-                {
-                  'key': '/works/OL123W',
-                  'title': 'Kleos',
-                  'subject': ['Bandes dessinées -- Histoire et critique'],
-                },
-                {
-                  'key': '/works/OL124W',
-                  'title': 'Kleos',
-                  'subject': ['Manga', 'Literary criticism'],
-                },
-              ],
-            }),
-            200,
-          );
+          return _jsonResponse({
+            'docs': [
+              {
+                'key': '/works/OL123W',
+                'title': 'Kleos',
+                'subject': ['Bandes dessinées -- Histoire et critique'],
+              },
+              {
+                'key': '/works/OL124W',
+                'title': 'Kleos',
+                'subject': ['Manga', 'Literary criticism'],
+              },
+            ],
+          });
         }
         if (request.url.host == 'graphql.anilist.co') {
           return http.Response('{"data":{"Page":{"media":[]}}}', 200);
@@ -111,39 +113,33 @@ void main() {
         hosts.add(request.url.host);
         if (request.url.host == 'www.googleapis.com') {
           expect(request.url.queryParameters['q'], 'isbn:$complete');
-          return http.Response(
-            jsonEncode({
-              'items': [
-                volume('wrong-edition', 'Kleos', firstVolume, [
-                  'Graphic novels',
-                ]),
-              ],
-            }),
-            200,
-          );
+          return _jsonResponse({
+            'items': [
+              volume('wrong-edition', 'Kleos', firstVolume, [
+                'Graphic novels',
+              ]),
+            ],
+          });
         }
         expect(request.url.host, 'openlibrary.org');
         expect(request.url.queryParameters['bibkeys'], 'ISBN:$complete');
-        return http.Response(
-          jsonEncode({
-            'ISBN:$complete': {
-              'title': 'Kleos : histoire complète',
-              'authors': [
-                {'name': 'Mark Eacersall'},
-                {'name': 'Serge Latapy'},
-              ],
-              'publishers': [
-                {'name': 'Grand Angle'},
-              ],
-              'publish_date': '2023',
-              'number_of_pages': 136,
-              'subjects': [
-                {'name': 'Bande dessinée'},
-              ],
-            },
-          }),
-          200,
-        );
+        return _jsonResponse({
+          'ISBN:$complete': {
+            'title': 'Kleos : histoire complète',
+            'authors': [
+              {'name': 'Mark Eacersall'},
+              {'name': 'Serge Latapy'},
+            ],
+            'publishers': [
+              {'name': 'Grand Angle'},
+            ],
+            'publish_date': '2023',
+            'number_of_pages': 136,
+            'subjects': [
+              {'name': 'Bande dessinée'},
+            ],
+          },
+        });
       });
       addTearDown(client.close);
       final catalog = Catalog(client);
@@ -164,23 +160,20 @@ void main() {
     () async {
       final client = MockClient((request) async {
         if (request.url.host == 'graphql.anilist.co') {
-          return http.Response(
-            jsonEncode({
-              'data': {
-                'Page': {
-                  'media': [
-                    {
-                      'id': 123,
-                      'title': {'romaji': 'Kleos'},
-                      'format': 'MANGA',
-                      'countryOfOrigin': 'JP',
-                    },
-                  ],
-                },
+          return _jsonResponse({
+            'data': {
+              'Page': {
+                'media': [
+                  {
+                    'id': 123,
+                    'title': {'romaji': 'Kleos'},
+                    'format': 'MANGA',
+                    'countryOfOrigin': 'JP',
+                  },
+                ],
               },
-            }),
-            200,
-          );
+            },
+          });
         }
         return http.Response('unavailable', 503);
       });
@@ -193,16 +186,13 @@ void main() {
   test('HQ remains visible when manga and one book provider fail', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.googleapis.com') {
-        return http.Response(
-          jsonEncode({
-            'items': [
-              volume('integrale', 'Kleos', complete, [
-                'Comics & Graphic Novels',
-              ]),
-            ],
-          }),
-          200,
-        );
+        return _jsonResponse({
+          'items': [
+            volume('integrale', 'Kleos', complete, [
+              'Comics & Graphic Novels',
+            ]),
+          ],
+        });
       }
       return http.Response('unavailable', 503);
     });
@@ -282,16 +272,13 @@ void main() {
       var cancelled = false;
       final inner = MockClient((request) async {
         cancelled = true;
-        return http.Response(
-          jsonEncode({
-            'items': [
-              volume('integrale', 'Kleos', complete, [
-                'Comics & Graphic Novels',
-              ]),
-            ],
-          }),
-          200,
-        );
+        return _jsonResponse({
+          'items': [
+            volume('integrale', 'Kleos', complete, [
+              'Comics & Graphic Novels',
+            ]),
+          ],
+        });
       });
       final client = ApiCacheClient(
         inner,

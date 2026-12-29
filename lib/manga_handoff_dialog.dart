@@ -465,6 +465,7 @@ class _MiauyomiDraftReviewState extends State<_MiauyomiDraftReview> {
         ],
       ),
     ),
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
