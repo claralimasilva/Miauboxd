@@ -302,6 +302,7 @@ class _EntryDialogState extends State<EntryDialog> {
   bool _choosingFanficFile = false;
   bool _posterActionsExpanded = false;
   bool _editingCover = false;
+  bool _repairingMiauyomiCover = false;
   final _coverAccountRevision = MiauCloud.localAccountRevision.value;
   final _epubActionsKey = GlobalKey<EpubDetailsActionsState>();
   final _miauyomiMonitorActions = MiauyomiMonitorActionsController();
@@ -754,6 +755,184 @@ class _EntryDialogState extends State<EntryDialog> {
       }
     });
     _showFeedback('Correspondência selecionada. Salve para confirmar.');
+  }
+
+  bool get _canRepairMiauyomiCover {
+    final entry = currentEntry;
+    final panel = widget.miauyomiChapters;
+    return entry != null &&
+        isSaved &&
+        !bookFanfic &&
+        widget.prefs != null &&
+        widget.onSavePosterAction != null &&
+        panel is MiauyomiChapterHistoryPanel &&
+        panel.entry.id == entry.id &&
+        panel.entry.incarnationId == entry.incarnationId &&
+        MiauyomiChapterHistory.editionIdentity(panel.entry) ==
+            MiauyomiChapterHistory.editionIdentity(entry) &&
+        _monitorActionsCurrent() &&
+        missingMiauyomiCoverIdentity(entry) != null;
+  }
+
+  Future<void> _repairCoverFromMiauyomi() async {
+    final entry = currentEntry;
+    final panel = widget.miauyomiChapters;
+    final prefs = widget.prefs;
+    final save = widget.onSavePosterAction;
+    if (!_canRepairMiauyomiCover ||
+        _adding ||
+        _editingCover ||
+        entry == null ||
+        panel is! MiauyomiChapterHistoryPanel ||
+        prefs == null ||
+        save == null) {
+      return;
+    }
+    final original = MediaEntry.fromJson(entry.toJson());
+    final snapshot = encodeLibrary([original]);
+    bool current() =>
+        mounted &&
+        _monitorActionsCurrent() &&
+        identical(widget.miauyomiChapters, panel) &&
+        panel.current() &&
+        currentEntry != null &&
+        encodeLibrary([currentEntry!]) == snapshot;
+
+    setState(() {
+      _editingCover = true;
+      _repairingMiauyomiCover = true;
+    });
+    try {
+      final result = await repairMissingMiauyomiCover(
+        entry: original,
+        current: current,
+        activeLink: () async {
+          if (!current()) return null;
+          final loader =
+              panel.loadLogicalChapters ?? fetchMiauyomiLogicalChapters;
+          final page = await loader(
+            entry: original,
+            ownerId: panel.ownerId,
+            current: current,
+            limit: 1,
+          );
+          if (!current() ||
+              page == null ||
+              !page.isLogical ||
+              page.offset != 0 ||
+              !page.linkActive ||
+              page.recordId != original.id ||
+              page.incarnationId != original.incarnationId) {
+            return null;
+          }
+          return page.linkId;
+        },
+        galleryPresence: () => GalleryBookCovers.verifiedPresence(original.id),
+        lookup: () async {
+          final client = ApiCacheClient(http.Client(), prefs);
+          try {
+            return await lookupMissingMiauyomiCover(
+              original,
+              details: MangaCatalog(client).details,
+              current: current,
+            );
+          } finally {
+            client.close();
+          }
+        },
+        confirm: (poster) async {
+          if (!current()) return false;
+          final image = ResizeImage(
+            NetworkImage(poster.url),
+            height: (160 * MediaQuery.devicePixelRatioOf(context)).round(),
+          );
+          var unavailable = false;
+          await precacheImage(
+            image,
+            context,
+            onError: (_, _) {
+              unavailable = true;
+            },
+          ).timeout(
+            const Duration(seconds: 12),
+            onTimeout: () {
+              unavailable = true;
+            },
+          );
+          if (!current()) return false;
+          if (unavailable) {
+            _showFeedback('Não foi possível carregar a prévia da capa.', error: true);
+            return false;
+          }
+          return await showDialog<bool>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Usar esta capa?'),
+                  scrollable: true,
+                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image(
+                        image: image,
+                        height: 160,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Capa de ${original.title}',
+                      ),
+                      const SizedBox(height: 8),
+                      Text(original.title, textAlign: TextAlign.center),
+                      const Text('Somente a capa será atualizada.'),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Usar capa'),
+                    ),
+                  ],
+                ),
+              ) ??
+              false;
+        },
+        save: (previous, next) async {
+          if (!current()) return false;
+          final saved = await save(previous, next);
+          if (!current() || !saved) return false;
+          setState(() => currentEntry = MediaEntry.fromJson(next.toJson()));
+          return true;
+        },
+      );
+      if (!mounted ||
+          _coverAccountRevision != MiauCloud.localAccountRevision.value) {
+        return;
+      }
+      switch (result) {
+        case MiauyomiCoverRepairResult.saved:
+          _showFeedback('Capa salva.');
+        case MiauyomiCoverRepairResult.cancelled:
+          break;
+        case MiauyomiCoverRepairResult.unavailable:
+          _showFeedback(
+            'Não há uma capa confirmada disponível. Você pode escolher outra tocando na capa.',
+            error: true,
+          );
+        case MiauyomiCoverRepairResult.stale:
+          _showFeedback('A obra ou o vínculo mudou. Abra a ficha novamente.', error: true);
+        case MiauyomiCoverRepairResult.failed:
+          _showFeedback('Não foi possível salvar a capa. Nenhum outro dado foi alterado.', error: true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _editingCover = false;
+          _repairingMiauyomiCover = false;
+        });
+      }
+    }
   }
 
   Future<void> _openCoverOptions() async {
@@ -1700,6 +1879,25 @@ class _EntryDialogState extends State<EntryDialog> {
             },
           ),
         ),
+        if (_canRepairMiauyomiCover)
+          Center(
+            child: TextButton.icon(
+              key: const ValueKey('entry-repair-miauyomi-cover'),
+              onPressed: _adding || _editingCover
+                  ? null
+                  : _repairCoverFromMiauyomi,
+              icon: _repairingMiauyomiCover
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.image_search_outlined),
+              label: Text(
+                _repairingMiauyomiCover ? 'Buscando capa…' : 'Buscar capa pelo monitorador',
+              ),
+            ),
+          ),
         const SizedBox(height: 8),
         if (book)
           EpubDetailsActions(
