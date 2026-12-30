@@ -802,8 +802,9 @@ void main() {
       await first.moveTo(center - const Offset(100, 0));
       await second.moveTo(center + const Offset(100, 0));
       await tester.pump();
-      final transform =
-          tester.widget<InteractiveViewer>(zoom).transformationController!;
+      final transform = tester
+          .widget<InteractiveViewer>(zoom)
+          .transformationController!;
       expect(transform.value.getMaxScaleOnAxis(), greaterThan(1.1));
       expect(find.text('Página 1 de 3'), findsOneWidget);
       await first.moveTo(center - const Offset(12, 0));
@@ -815,9 +816,9 @@ void main() {
       expect(transform.value.getMaxScaleOnAxis(), closeTo(1.0, .02));
       expect(find.text('Página 1 de 3'), findsOneWidget);
       expect(
-        tester.widget<PageView>(
-          find.byKey(const ValueKey('comic-paged-view')),
-        ).physics,
+        tester
+            .widget<PageView>(find.byKey(const ValueKey('comic-paged-view')))
+            .physics,
         isA<PageScrollPhysics>(),
       );
     });

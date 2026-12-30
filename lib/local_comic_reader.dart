@@ -745,6 +745,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       if (!_pinching) _scheduleDisplayProof();
     }
   }
+
   bool _trimMargins = false;
   bool _completed = false;
   bool _isProgrammaticJump = false;

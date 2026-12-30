@@ -2096,17 +2096,11 @@ class _LibraryScreenState extends State<LibraryScreen>
               localComicEdition(work) != localComicEdition(shown)) {
             return null;
           }
-          return _localComicActions(
-            work,
-            ownerAtOpen,
-            () => routeOpen,
-            () {
-              if (identical(savedEntry, work)) {
-                deletionSnapshot = encodeLibrary([work]);
-              }
-            },
-            readerHandoff: handoff == null ? null : _comicReaderHandoff,
-          );
+          return _localComicActions(work, ownerAtOpen, () => routeOpen, () {
+            if (identical(savedEntry, work)) {
+              deletionSnapshot = encodeLibrary([work]);
+            }
+          }, readerHandoff: handoff == null ? null : _comicReaderHandoff);
         },
         miauyomiChapters:
             miauyomiHistoryEnabled &&
