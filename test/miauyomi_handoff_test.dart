@@ -71,6 +71,112 @@ void main() {
     expect(calls, hasLength(count));
   });
 
+  testWidgets('vínculo exato abre sem pesquisar título ou catálogo', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final owner = ValueNotifier<int>(0);
+    const link = '11111111-1111-4111-8111-111111111111';
+    const token = '22222222-2222-4222-8222-222222222222';
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        miauyomiPresenceMethod => 'absent_or_ambiguous',
+        miauyomiLinkedOpenMethod => {'result': 'ready', 'token': token},
+        miauyomiHandoffMethod => 'dispatched',
+        _ => throw StateError('Unexpected method'),
+      };
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MiauyomiHandoffButton(
+          request: title,
+          workIdentity: 'saved-edition',
+          channel: channel,
+          accountRevision: owner,
+          lookupLinked: (current) async => current() ? link : null,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == miauyomiLinkedOpenMethod).single.arguments,
+        {'link': link});
+    expect(calls.where((call) => call.method == miauyomiHandoffMethod).single.arguments,
+        {'action': 'open_link', 'kind': 'open', 'value': token});
+    expect(find.text('Procurar'), findsNothing);
+  });
+
+  testWidgets('ausência confirmada oferece busca explícita; indisponibilidade não envia título', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final owner = ValueNotifier<int>(0);
+    const link = '11111111-1111-4111-8111-111111111111';
+    Object? reply = {'result': 'absent_or_ambiguous'};
+    final dispatches = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == miauyomiPresenceMethod) return 'absent_or_ambiguous';
+      if (call.method == miauyomiLinkedOpenMethod) return reply;
+      if (call.method == miauyomiHandoffMethod) dispatches.add(call.arguments);
+      return 'dispatched';
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MiauyomiHandoffButton(
+          request: title,
+          workIdentity: 'saved-edition',
+          channel: channel,
+          accountRevision: owner,
+          lookupLinked: (current) async => current() ? link : null,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+    await tester.pumpAndSettle();
+    expect(dispatches, isEmpty);
+    await tester.tap(find.text('Procurar'));
+    await tester.pumpAndSettle();
+    expect(dispatches.single, {'action': 'search', 'kind': 'title', 'value': title.value});
+    reply = {'result': 'unavailable'};
+    await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+    await tester.pumpAndSettle();
+    expect(dispatches, hasLength(1));
+    expect(find.text('Não foi possível abrir o Miauyomi'), findsOneWidget);
+  });
+
+  testWidgets('troca de conta impede despacho de capability atrasada', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final owner = ValueNotifier<int>(0);
+    const link = '11111111-1111-4111-8111-111111111111';
+    const token = '22222222-2222-4222-8222-222222222222';
+    final prepared = Completer<Object?>();
+    var dispatches = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == miauyomiPresenceMethod) return 'unique';
+      if (call.method == miauyomiLinkedOpenMethod) return prepared.future;
+      if (call.method == miauyomiHandoffMethod) dispatches++;
+      return 'dispatched';
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MiauyomiHandoffButton(
+          request: title,
+          workIdentity: 'saved-edition',
+          channel: channel,
+          accountRevision: owner,
+          lookupLinked: (current) async => current() ? link : null,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+    await tester.pump();
+    owner.value++;
+    prepared.complete({'result': 'ready', 'token': token});
+    await tester.pumpAndSettle();
+    expect(dispatches, 0);
+  });
+
   testWidgets('prova atrasada não muda outra ficha ou outra conta', (
     tester,
   ) async {

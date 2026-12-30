@@ -1360,12 +1360,49 @@ class _EntryDialogState extends State<EntryDialog> {
     super.dispose();
   }
 
-  Widget _miauyomiButton(MiauyomiHandoff handoff) => MiauyomiHandoffButton(
-    request: handoff,
-    channel: androidServices,
-    workIdentity: (currentEntry?.id, currentEntry?.incarnationId),
-    accountRevision: MiauCloud.localAccountRevision,
-  );
+  Widget _miauyomiButton(MiauyomiHandoff handoff) {
+    final entry = currentEntry;
+    final panel = widget.miauyomiChapters;
+    final owner = MiauCloud.localAccountRevision.value;
+    final identity = entry == null
+        ? null
+        : MiauyomiChapterHistory.editionIdentity(entry);
+    bool exactEntry() {
+      final current = currentEntry;
+      return mounted &&
+          MiauCloud.localAccountRevision.value == owner &&
+          current != null &&
+          current.id == entry?.id &&
+          current.incarnationId == entry?.incarnationId &&
+          MiauyomiChapterHistory.editionIdentity(current) == identity;
+    }
+
+    return MiauyomiHandoffButton(
+      request: handoff,
+      channel: androidServices,
+      workIdentity: (entry?.id, entry?.incarnationId, identity),
+      accountRevision: MiauCloud.localAccountRevision,
+      lookupLinked: entry != null &&
+              panel is MiauyomiChapterHistoryPanel &&
+              MiauyomiChapterHistory.editionIdentity(panel.entry) == identity &&
+              panel.entry.id == entry.id &&
+              panel.entry.incarnationId == entry.incarnationId
+          ? (live) async {
+              bool current() => live() && exactEntry() && panel.current();
+              if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
+              final loader = panel.loadChapters ?? fetchMiauyomiChapters;
+              final page = await loader(
+                entry: entry,
+                ownerId: panel.ownerId,
+                current: current,
+                limit: 1,
+              );
+              if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
+              return page?.linkActive == true ? page!.linkId : null;
+            }
+          : null,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);

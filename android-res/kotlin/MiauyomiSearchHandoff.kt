@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal object MiauyomiSearchHandoff {
     private const val PACKAGE = "app.clarals.mangaswipe"
     private const val ACTION = "app.clarals.mangaswipe.action.SEARCH_FROM_MIAUBOXD"
+    private val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     private val publicId = Regex("(anilist|mal|kitsu):manga:[1-9][0-9]{0,8}")
     private const val PRESENCE_AUTHORITY = "app.clarals.mangaswipe.miauboxd-presence.v1"
     private const val PRESENCE_UNAVAILABLE = "unavailable"
@@ -34,7 +35,12 @@ internal object MiauyomiSearchHandoff {
     private val invalidTitle = Regex("[\\p{Cc}\\p{Zl}\\p{Zp}\\uFFFD]")
 
     internal fun requestUri(action: String?, kind: String?, value: String?): Uri? {
-        if (action != "search" || value == null || kind == null) return null
+        if (value == null || kind == null) return null
+        if (action == "open_link") {
+            if (kind != "open" || !uuid.matches(value)) return null
+        } else if (action != "search" || kind == "open") {
+            return null
+        }
         when (kind) {
             "title" -> {
                 if (value.isBlank() || value != value.trim() || value.length > 200 ||
@@ -42,6 +48,7 @@ internal object MiauyomiSearchHandoff {
                     !validUtf16(value)) return null
             }
             "id" -> if (!publicId.matches(value)) return null
+            "open" -> if (!uuid.matches(value)) return null
             else -> return null
         }
         return Uri.Builder()
@@ -155,6 +162,68 @@ internal object MiauyomiSearchHandoff {
         } catch (_: RejectedExecutionException) {
             main.removeCallbacks(timeout)
             if (finished.compareAndSet(false, true)) callback(PRESENCE_UNAVAILABLE)
+        }
+    }
+
+    /** Only ask the verified provider for a one-use local capability. The caller
+     * rechecks its current entry/account before separately dispatching it. */
+    private fun readLinkedOpen(context: Context, link: String): Map<String, String> {
+        val unavailable = mapOf("result" to "unavailable")
+        return try {
+            val pm = context.packageManager
+            val trusted = verifiedPresenceProvider(pm) ?: return unavailable
+            val uri = Uri.Builder().scheme("content").authority(PRESENCE_AUTHORITY).build()
+            val client = context.contentResolver.acquireUnstableContentProviderClient(uri) ?: return unavailable
+            try {
+                if (verifiedPresenceProvider(pm) != trusted) return unavailable
+                val response = client.call("prepare_link_open", null, Bundle().apply {
+                    putString("link", link)
+                }) ?: return unavailable
+                if (verifiedPresenceProvider(pm) != trusted) return unavailable
+                val state = response.getString("result")
+                when {
+                    state == "ready" && response.keySet() == setOf("result", "token") -> {
+                        val token = response.getString("token")?.takeIf(uuid::matches) ?: return unavailable
+                        mapOf("result" to "ready", "token" to token)
+                    }
+                    state == "absent_or_ambiguous" && response.keySet() == setOf("result") ->
+                        mapOf("result" to state)
+                    else -> unavailable
+                }
+            } finally {
+                client.release()
+            }
+        } catch (_: Exception) {
+            unavailable
+        }
+    }
+
+    fun queryLinkedOpen(context: Context, link: String?, callback: (Map<String, String>) -> Unit) {
+        val unavailable = mapOf("result" to "unavailable")
+        if (link == null || !uuid.matches(link)) {
+            callback(unavailable)
+            return
+        }
+        val appContext = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        val finished = AtomicBoolean(false)
+        val timeout = Runnable {
+            if (finished.compareAndSet(false, true)) callback(unavailable)
+        }
+        main.postDelayed(timeout, 2500L)
+        try {
+            presenceExecutor.execute {
+                val state = readLinkedOpen(appContext, link)
+                main.post {
+                    if (finished.compareAndSet(false, true)) {
+                        main.removeCallbacks(timeout)
+                        callback(state)
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            main.removeCallbacks(timeout)
+            if (finished.compareAndSet(false, true)) callback(unavailable)
         }
     }
 
