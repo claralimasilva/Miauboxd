@@ -1,13 +1,21 @@
 # Capítulos locais de quadrinhos
 
-Na ficha de uma obra salva em **Quadrinhos**, use **Importar capítulo**,
-identifique o capítulo e escolha um ZIP ou CBZ. **Ler capítulos** reabre o
+Na ficha de uma obra salva em **Quadrinhos**, use **Importar ZIP ou CBZ**.
+Depois da validação, escolha **Obra completa** para ler o arquivo como uma
+única unidade ou **Separar em capítulos** para revisar as divisões.
+Pastas distintas e nomes explícitos como `chapter2-page10.png` podem sugerir
+inícios; arquivos planos numerados apenas são páginas, não capítulos. Ajuste
+os nomes e páginas iniciais, veja as prévias e confirme. Nenhuma divisão fica
+salva antes de confirmar; todas são gravadas em uma única transação. Conflito
+com nome existente cancela toda a importação sem substituir arquivos. **Ler capítulos** reabre o
 capítulo no mesmo dispositivo e retoma a última página ou posição de rolagem.
 O menu do capítulo permite substituir o arquivo após confirmação. A substituição
 bem-sucedida começa com uma nova posição de leitura.
 
-O importador de #248 valida todo o arquivo antes de salvar. O adaptador rejeita
-capítulos acima de 250 páginas, preservando os limites de tamanho e dimensões
+O importador de #248 valida todo o arquivo antes de salvar. A importação mantém
+os limites globais de 48 MiB compactados, 64 MiB expandidos, 256 páginas e 256
+milhões de pixels. O adaptador rejeita capítulos acima de 250 páginas,
+preservando os limites de tamanho e dimensões
 do importador e a ordenação natural. O arquivo escolhido fica na origem.
 
 O banco privado `miauboxd_comic_local.db` usa o mesmo caminho de armazenamento
