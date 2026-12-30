@@ -136,6 +136,7 @@ import 'external_reviews_panel.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 import 'cloud_backup_panel.dart';
+import 'cloud_foreground_refresh.dart';
 import 'miau_reconnect_notice.dart';
 import 'shared_catalog.dart';
 import 'onboarding.dart';

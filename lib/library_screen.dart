@@ -1240,6 +1240,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (state != AppLifecycleState.resumed) {
       socialTimer?.cancel();
       cloudTimer?.cancel();
+      cloudSchedulePriority.clear();
       cloudPollTimer?.cancel();
       _coverForeground = false;
       _coverRetryTimer?.cancel();
@@ -1262,14 +1263,12 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (mounted) refreshCalendar();
         }),
       );
-      scheduleCloudBackup(delay: Duration.zero, revisionCheckFirst: true);
+      unawaited(refreshCloudOnForeground());
       startCloudRevisionPolling();
       unawaited(initializeSocialSync());
       if (priceAlertsEnabled) {
         unawaited(PriceWatchCancellation.flush(widget.prefs));
       }
-      syncSteamOnOpen();
-      syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
       unawaited(WebPushDevices.syncCurrent());
       unawaited(
@@ -1521,6 +1520,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     rebuild(() => savingProgress = true);
     cloudTimer?.cancel();
+    cloudSchedulePriority.clear();
     cloudPollTimer?.cancel();
     socialTimer?.cancel();
     try {
@@ -1798,9 +1798,16 @@ class _LibraryScreenState extends State<LibraryScreen>
         });
       }
       if (items.length != original.length) {
-        writeLibrary(items);
+        // Finish the existing local initialization before a foreground read.
+        // A subsequent normal save still uses the ordinary backup scheduler.
+        unawaited(
+          writeLibrary(items).then((_) async {
+            if (mounted) await refreshCloudOnForeground();
+          }),
+        );
+      } else {
+        unawaited(refreshCloudOnForeground());
       }
-      scheduleCloudBackup(delay: Duration.zero, revisionCheckFirst: true);
       startCloudRevisionPolling();
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
@@ -1811,8 +1818,6 @@ class _LibraryScreenState extends State<LibraryScreen>
         unawaited(PriceWatchCancellation.flush(widget.prefs));
       }
       refreshCalendar(force: true);
-      syncSteamOnOpen();
-      syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
       unawaited(WebPushDevices.syncCurrent());
       unawaited(
@@ -1834,6 +1839,8 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Timer? cloudTimer;
   Timer? cloudPollTimer;
+  final cloudSchedulePriority = CloudBackupSchedulePriority();
+  final foregroundCloudRefresh = ForegroundCloudRefresh();
   bool cloudConflictNotified = false;
   Timer? socialTimer;
   bool socialSyncBusy = false;

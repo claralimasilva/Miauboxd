@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/cloud_foreground_refresh.dart';
 import 'package:miauboxd/library.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -277,6 +279,109 @@ void main() {
       revisionCheckFirst: true,
     );
     expect(requests, 1);
+    expect(prefs.getInt(cloudRevisionKey(uid)), 7);
+  });
+
+  test('foreground receives a new comic before game integration starts', () async {
+    final prefs = await device();
+    final entries = [film('same')];
+    await recordCloudSync(prefs, uid, 7, cloudPayload(entries, prefs));
+    final newWork = MediaEntry(
+      id: 'native-new-comic',
+      incarnationId: '40000000-0000-4000-8000-000000000001',
+      title: 'Quadrinho vinculado',
+      kind: MediaKind.book,
+      platforms: const ['Quadrinhos'],
+      status: MediaStatus.active,
+    );
+    final remote = cloudPayload([...entries, newWork], prefs);
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      if (request.url.path == '/rest/v1/miau_backups') {
+        calls.add('revision');
+        expect(request.url.queryParameters, {
+          'user_id': 'eq.$uid',
+          'app_id': 'eq.miauboxd',
+          'select': 'revision',
+        });
+        return http.Response('[{"revision":8}]', 200);
+      }
+      if (request.url.path == '/rest/v1/rpc/miauboxd_books_backup_fetch') {
+        calls.add('snapshot');
+        return http.Response(
+          jsonEncode([{'revision': 8, 'payload': remote}]),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('miauboxd_credential_backups')) {
+        return http.Response('[]', 200);
+      }
+      fail('Unexpected request: ${request.url.path}');
+    });
+    addTearDown(client.close);
+    final foreground = ForegroundCloudRefresh();
+    List<MediaEntry>? received;
+    Future<void> request() => foreground.request(
+      key: (1, 1),
+      current: () => true,
+      canCheck: () => !cloudOperationBusy,
+      check: () => automaticCloudBackup(
+        entries,
+        prefs,
+        client: client,
+        revisionCheckFirst: true,
+        applyRemote: (payload, _) async {
+          calls.add('apply');
+          received = validateCloudPayload(payload);
+          return true;
+        },
+      ),
+      defer: () => fail('Unexpected deferral'),
+      startIntegrations: () {
+        expect(received?.any((entry) => entry.id == newWork.id), isTrue);
+        calls.add('games');
+      },
+    );
+    await Future.wait([request(), request()]);
+    expect(calls, ['revision', 'snapshot', 'apply', 'games']);
+    expect(prefs.getInt(cloudRevisionKey(uid)), 8);
+  });
+
+  test('stale foreground account generation cannot apply a new snapshot', () async {
+    final prefs = await device();
+    final entries = [film('same')];
+    await recordCloudSync(prefs, uid, 7, cloudPayload(entries, prefs));
+    final requested = Completer<void>();
+    final response = Completer<http.Response>();
+    final client = MockClient((request) async {
+      expect(request.url.path, '/rest/v1/miau_backups');
+      requested.complete();
+      return response.future;
+    });
+    addTearDown(client.close);
+    final foreground = ForegroundCloudRefresh();
+    final revision = MiauCloud.localAccountRevision.value;
+    bool current() => MiauCloud.localAccountRevision.value == revision;
+    final sync = foreground.request(
+      key: (1, revision),
+      current: current,
+      canCheck: () => true,
+      check: () => automaticCloudBackup(
+        entries,
+        prefs,
+        client: client,
+        revisionCheckFirst: true,
+        canContinue: current,
+        applyRemote: (_, _) async => fail('Stale account must not apply'),
+      ),
+      defer: () => fail('Unexpected deferral'),
+      startIntegrations: () => fail('Stale account must not start integrations'),
+    );
+    await requested.future;
+    MiauCloud.localAccountRevision.value++;
+    response.complete(http.Response('[{"revision":8}]', 200));
+    await sync;
     expect(prefs.getInt(cloudRevisionKey(uid)), 7);
   });
 
