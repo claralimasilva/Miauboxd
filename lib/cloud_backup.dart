@@ -977,17 +977,25 @@ class MiauCloud {
     }
     final response = await IntegrationHttp(client, const Duration(seconds: 30))
         .post(
-          Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_prepare_native_removals_v1'),
+          Uri.parse(
+            '$cloudUrl/rest/v1/rpc/miauboxd_books_prepare_native_removals_v1',
+          ),
           headers: h,
-          body: jsonEncode({'p_expected_revision': revision, 'p_records': records}),
+          body: jsonEncode({
+            'p_expected_revision': revision,
+            'p_records': records,
+          }),
         );
     await requireAccount(expectedUser: expectedUser);
-    if (generation != localAccountRevision.value || response.statusCode != 200) {
+    if (generation != localAccountRevision.value ||
+        response.statusCode != 200) {
       throw const CloudFailure('O backup mudou. Revise as obras a excluir.');
     }
     final receipt = jsonDecode(response.body);
     if (receipt is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(receipt)) {
-      throw const CloudFailure('Não foi possível confirmar a exclusão na nuvem.');
+      throw const CloudFailure(
+        'Não foi possível confirmar a exclusão na nuvem.',
+      );
     }
     return receipt;
   }
@@ -1001,15 +1009,21 @@ class MiauCloud {
       if (token is! String) return null;
       final segments = token.split('.');
       if (segments.length != 3) return null;
-      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(segments[1]))));
-      if (claims is! Map || claims['sub'] != expectedUser ||
-          claims['client_id'] is! String || claims['session_id'] is! String) {
+      final claims = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(segments[1]))),
+      );
+      if (claims is! Map ||
+          claims['sub'] != expectedUser ||
+          claims['client_id'] is! String ||
+          claims['session_id'] is! String) {
         return null;
       }
       final clientId = claims['client_id'] as String;
       final sessionId = claims['session_id'] as String;
       if (clientId.isEmpty || sessionId.isEmpty) return null;
-      return sha256.convert(utf8.encode('$expectedUser|$clientId|$sessionId')).toString();
+      return sha256
+          .convert(utf8.encode('$expectedUser|$clientId|$sessionId'))
+          .toString();
     } catch (_) {
       return null;
     }
@@ -1027,7 +1041,9 @@ class MiauCloud {
     }
     final response = await IntegrationHttp(client, const Duration(seconds: 30))
         .post(
-          Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_prepare_native_adoption_v1'),
+          Uri.parse(
+            '$cloudUrl/rest/v1/rpc/miauboxd_books_prepare_native_adoption_v1',
+          ),
           headers: h,
           body: jsonEncode({
             'p_expected_revision': revision,
@@ -1047,7 +1063,9 @@ class MiauCloud {
     }
     final receipt = jsonDecode(response.body);
     if (receipt is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(receipt)) {
-      throw const CloudFailure('Não foi possível confirmar a recriação do backup.');
+      throw const CloudFailure(
+        'Não foi possível confirmar a recriação do backup.',
+      );
     }
     return receipt;
   }
@@ -1099,7 +1117,8 @@ class MiauCloud {
         );
       }
       if (error is Map &&
-          error['message'] == 'Protected Miauyomi additions require explicit removal') {
+          error['message'] ==
+              'Protected Miauyomi additions require explicit removal') {
         throw const CloudFailure(
           'Há obras vinculadas pelo Miauyomi neste backup. Receba as alterações e exclua essas obras individualmente antes de substituí-lo.',
           code: 'native_removal_required',
@@ -1158,11 +1177,14 @@ class MiauCloud {
       if (generation != localAccountRevision.value) {
         throw const CloudFailure('A Conta Miau mudou.');
       }
-      final response = await IntegrationHttp(client, const Duration(seconds: 20))
-          .post(
+      final response =
+          await IntegrationHttp(client, const Duration(seconds: 20)).post(
             Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_delete_v61'),
             headers: h,
-            body: jsonEncode({'p_expected_revision': revision, 'p_confirm': true}),
+            body: jsonEncode({
+              'p_expected_revision': revision,
+              'p_confirm': true,
+            }),
           );
       await requireAccount(expectedUser: user);
       if (generation != localAccountRevision.value ||
@@ -1488,9 +1510,9 @@ Future<Map<String, dynamic>?> readCloudBase(
 
 // Explicit deletion intents for native-added books are device-local and
 // account-scoped. Never persisted in the backup nor inferred from omission.
-bool isNativeMiauyomiRecord(String id) =>
-    RegExp(r'^miauyomi-native:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
-        .hasMatch(id);
+bool isNativeMiauyomiRecord(String id) => RegExp(
+  r'^miauyomi-native:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+).hasMatch(id);
 String nativeRemovalKey(String user) => 'miauboxd_cloud_native_removal_$user';
 String nativeRestartKey(String user) => 'miauboxd_cloud_native_restart_$user';
 Map<String, String> nativeRemovalIntents(SharedPreferences prefs, String user) {
@@ -1498,15 +1520,23 @@ Map<String, String> nativeRemovalIntents(SharedPreferences prefs, String user) {
   if (raw == null) return {};
   try {
     final data = Map<String, String>.from(jsonDecode(raw) as Map);
-    if (data.length > 1000 || data.keys.any((key) => !isNativeMiauyomiRecord(key)) ||
-        data.values.any((value) => !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$').hasMatch(value))) {
+    if (data.length > 1000 ||
+        data.keys.any((key) => !isNativeMiauyomiRecord(key)) ||
+        data.values.any(
+          (value) => !RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ).hasMatch(value),
+        )) {
       throw const FormatException('Invalid removal intent');
     }
     return data;
   } catch (_) {
-    throw const CloudFailure('Não foi possível recuperar as exclusões pendentes.');
+    throw const CloudFailure(
+      'Não foi possível recuperar as exclusões pendentes.',
+    );
   }
 }
+
 Future<bool> saveNativeRemovalIntents(
   SharedPreferences prefs,
   String user,
@@ -1589,7 +1619,8 @@ Future<int> sendCloudBackup(
   int? expectedAccountRevision,
 }) async {
   final generation = MiauCloud.localAccountRevision.value;
-  if (expectedAccountRevision != null && expectedAccountRevision != generation) {
+  if (expectedAccountRevision != null &&
+      expectedAccountRevision != generation) {
     throw const CloudFailure('A Conta Miau mudou.');
   }
   await _writeCopy(
@@ -1610,23 +1641,34 @@ Future<int> sendCloudBackup(
       throw const CloudFailure('A Conta Miau mudou.');
     }
   }
-  final restart = remote == null && restartFence != null &&
+  final restart =
+      remote == null &&
+      restartFence != null &&
       restartFence == cloud.nativeSessionFence(user);
   final adoption = nativeAdoptionRecords(
-    prefs, user, payload, remote,
+    prefs,
+    user,
+    payload,
+    remote,
     explicit: allowNativeAdoption || restart,
   );
   final adoptionReceipt = adoption.isEmpty
       ? null
       : await cloud.prepareNativeAdoption(
-          remote?.revision, adoption, expectedUser: user);
+          remote?.revision,
+          adoption,
+          expectedUser: user,
+        );
   if (generation != MiauCloud.localAccountRevision.value) {
     throw const CloudFailure('A Conta Miau mudou.');
   }
   final receipt = removals.isEmpty
       ? null
       : await cloud.prepareNativeRemovals(
-          remote!.revision, removals, expectedUser: user);
+          remote!.revision,
+          removals,
+          expectedUser: user,
+        );
   if (generation != MiauCloud.localAccountRevision.value) {
     throw const CloudFailure('A Conta Miau mudou.');
   }
@@ -2266,7 +2308,8 @@ Future<void> automaticCloudBackup(
         user != null &&
         prefs.getString(cloudLocalOwnerKey) == user) {
       if (error is CloudFailure &&
-          (error.code == 'native_removal_required' || error.code == 'native_adoption_required')) {
+          (error.code == 'native_removal_required' ||
+              error.code == 'native_adoption_required')) {
         await cloudConflict(prefs, user);
         await prefs.setString(cloudStatusKey, error.message);
       } else {

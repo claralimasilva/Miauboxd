@@ -27,29 +27,61 @@ MediaEntry entry(String incarnation) => MediaEntry(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('native removals require explicit local owner and exact incarnation', () async {
-    SharedPreferences.setMockInitialValues({cloudLocalOwnerKey: 'a'});
-    final prefs = await SharedPreferences.getInstance();
-    final remote = CloudSnapshot(7, payload([entry(first)]));
-    final empty = payload([]);
-    expect(nativeRemovalRecords(prefs, 'a', empty, remote), isEmpty);
-    expect(await saveNativeRemovalIntents(prefs, 'a', {recordId: first}), isTrue);
-    expect(nativeRemovalRecords(prefs, 'b', empty, remote), isEmpty);
-    expect(nativeRemovalRecords(prefs, 'a', payload([entry(first)]), remote), isEmpty);
-    expect(nativeRemovalRecords(prefs, 'a', empty, CloudSnapshot(8, payload([entry(second)]))), isEmpty);
-    expect(nativeRemovalRecords(prefs, 'a', empty, remote), [
-      {'record_id': recordId, 'incarnation_id': first},
-    ]);
-  });
+  test(
+    'native removals require explicit local owner and exact incarnation',
+    () async {
+      SharedPreferences.setMockInitialValues({cloudLocalOwnerKey: 'a'});
+      final prefs = await SharedPreferences.getInstance();
+      final remote = CloudSnapshot(7, payload([entry(first)]));
+      final empty = payload([]);
+      expect(nativeRemovalRecords(prefs, 'a', empty, remote), isEmpty);
+      expect(
+        await saveNativeRemovalIntents(prefs, 'a', {recordId: first}),
+        isTrue,
+      );
+      expect(nativeRemovalRecords(prefs, 'b', empty, remote), isEmpty);
+      expect(
+        nativeRemovalRecords(prefs, 'a', payload([entry(first)]), remote),
+        isEmpty,
+      );
+      expect(
+        nativeRemovalRecords(
+          prefs,
+          'a',
+          empty,
+          CloudSnapshot(8, payload([entry(second)])),
+        ),
+        isEmpty,
+      );
+      expect(nativeRemovalRecords(prefs, 'a', empty, remote), [
+        {'record_id': recordId, 'incarnation_id': first},
+      ]);
+    },
+  );
 
   test('explicit adoption preserves local identity and refuses automatic or foreign adoption', () async {
     SharedPreferences.setMockInitialValues({cloudLocalOwnerKey: 'a'});
     final prefs = await SharedPreferences.getInstance();
     final original = entry(first);
     final local = payload([original]);
-    expect(nativeAdoptionRecords(prefs, 'a', local, null, explicit: false), isEmpty);
-    expect(nativeAdoptionRecords(prefs, 'b', local, null, explicit: true), isEmpty);
-    expect(nativeAdoptionRecords(prefs, 'a', local, CloudSnapshot(1, local), explicit: true), isEmpty);
+    expect(
+      nativeAdoptionRecords(prefs, 'a', local, null, explicit: false),
+      isEmpty,
+    );
+    expect(
+      nativeAdoptionRecords(prefs, 'b', local, null, explicit: true),
+      isEmpty,
+    );
+    expect(
+      nativeAdoptionRecords(
+        prefs,
+        'a',
+        local,
+        CloudSnapshot(1, local),
+        explicit: true,
+      ),
+      isEmpty,
+    );
     expect(nativeAdoptionRecords(prefs, 'a', local, null, explicit: true), [
       {'record_id': recordId, 'incarnation_id': first},
     ]);

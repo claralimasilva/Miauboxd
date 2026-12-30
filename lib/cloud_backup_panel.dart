@@ -478,11 +478,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!await confirm(
       'Enviar backup?',
       (snapshot == null
-          ? 'Uma cópia da biblioteca, metas, coleções e medalhas será guardada na sua conta. Integrações são sincronizadas separadamente.'
-          : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Conflitos de integrações são decididos separadamente.') +
-      (widget.entries.any((e) => isNativeMiauyomiRecord(e.id))
-          ? '\n\nObras do Miauyomi mantidas neste aparelho podem voltar ao backup, sem reativar os vínculos anteriores.'
-          : ''),
+              ? 'Uma cópia da biblioteca, metas, coleções e medalhas será guardada na sua conta. Integrações são sincronizadas separadamente.'
+              : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Conflitos de integrações são decididos separadamente.') +
+          (widget.entries.any((e) => isNativeMiauyomiRecord(e.id))
+              ? '\n\nObras do Miauyomi mantidas neste aparelho podem voltar ao backup, sem reativar os vínculos anteriores.'
+              : ''),
     )) {
       return;
     }
@@ -608,7 +608,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                     'Escolha a versão de cada registro em conflito. Exclusões são respeitadas quando existe uma base de sincronização comum.',
                   ),
                   if (widget.entries.any((e) => isNativeMiauyomiRecord(e.id)))
-                    const Text('Obras locais do Miauyomi podem voltar ao backup, sem reativar vínculos anteriores.'),
+                    const Text(
+                      'Obras locais do Miauyomi podem voltar ao backup, sem reativar vínculos anteriores.',
+                    ),
                   for (final id in conflicts)
                     SwitchListTile(
                       title: Text(plan.label(id)),
@@ -1019,29 +1021,57 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                       : (value) async {
                           await run(() async {
                             final prefs = await SharedPreferences.getInstance();
-                            if (value && widget.entries.any((e) => isNativeMiauyomiRecord(e.id))) {
+                            if (value &&
+                                widget.entries.any(
+                                  (e) => isNativeMiauyomiRecord(e.id),
+                                )) {
                               final user = await cloud.requireAccount();
-                              final generation = MiauCloud.localAccountRevision.value;
+                              final generation =
+                                  MiauCloud.localAccountRevision.value;
                               if (prefs.getString(cloudLocalOwnerKey) == user &&
-                                  prefs.getInt(cloudRevisionKey(user)) == null) {
-                                final remote = await cloud.fetch(expectedUser: user);
-                                if (!mounted || generation != MiauCloud.localAccountRevision.value) return;
+                                  prefs.getInt(cloudRevisionKey(user)) ==
+                                      null) {
+                                final remote = await cloud.fetch(
+                                  expectedUser: user,
+                                );
+                                if (!mounted ||
+                                    generation !=
+                                        MiauCloud.localAccountRevision.value)
+                                  return;
                                 if (remote == null) {
                                   if (!await confirm(
                                     'Recriar backup da nuvem?',
                                     'As obras, os anexos e o histórico deste aparelho ficam como estão. O backup volta a existir, mas vínculos antigos do Miauyomi não serão retomados sem nova autorização.',
-                                  )) return;
-                                  await cloud.requireAccount(expectedUser: user);
-                                  if (!mounted || generation != MiauCloud.localAccountRevision.value) return;
+                                  )) {
+                                    return;
+                                  }
+                                  await cloud.requireAccount(
+                                    expectedUser: user,
+                                  );
+                                  if (!mounted ||
+                                      generation !=
+                                          MiauCloud.localAccountRevision.value)
+                                    return;
                                   final fence = cloud.nativeSessionFence(user);
-                                  if (fence == null || !await prefs.setBool(cloudFirstPendingKey(user), true) ||
-                                      !await prefs.setString(nativeRestartKey(user), fence)) {
-                                    throw const CloudFailure('Não foi possível salvar a autorização de novo backup.');
+                                  if (fence == null ||
+                                      !await prefs.setBool(
+                                        cloudFirstPendingKey(user),
+                                        true,
+                                      ) ||
+                                      !await prefs.setString(
+                                        nativeRestartKey(user),
+                                        fence,
+                                      )) {
+                                    throw const CloudFailure(
+                                      'Não foi possível salvar a autorização de novo backup.',
+                                    );
                                   }
                                 }
                               }
                             } else if (!value && cloud.userId != null) {
-                              await prefs.remove(nativeRestartKey(cloud.userId!));
+                              await prefs.remove(
+                                nativeRestartKey(cloud.userId!),
+                              );
                             }
                             if (!await prefs.setBool(cloudAutoKey, value)) {
                               throw const CloudFailure(
