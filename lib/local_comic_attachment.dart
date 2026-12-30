@@ -305,19 +305,26 @@ Future<PreparedComicArchive?> prepareLocalComicArchive(
       fileSize: file.size,
       stream: _currentStream(stream, stillCurrent),
       current: stillCurrent,
-      progress: (done, total) => progress?.call('Copiando arquivo', done, total),
+      progress: (done, total) =>
+          progress?.call('Copiando arquivo', done, total),
     );
     if (!stillCurrent()) return null;
     if (backing != null) {
       final staged = await validateStagedLocalComicArchive(
         backing,
         current: stillCurrent,
-        progress: (done, total) => progress?.call('Verificando páginas', done, total),
+        headerProgress: (done, total) =>
+            progress?.call('Conferindo dimensões', done, total),
+        progress: (done, total) =>
+            progress?.call('Verificando páginas', done, total),
       );
       if (!stillCurrent()) return null;
       final result = PreparedComicArchive._(
-        staged.pages, stillCurrent, staged.loadPage,
-        staged.checkCommitSpace, staged.dispose,
+        staged.pages,
+        stillCurrent,
+        staged.loadPage,
+        staged.checkCommitSpace,
+        staged.dispose,
       );
       handedOff = true;
       return result;
@@ -331,9 +338,11 @@ Future<PreparedComicArchive?> prepareLocalComicArchive(
     );
     if (!stillCurrent()) return null;
     return PreparedComicArchive._(
-      archive.pages, stillCurrent,
+      archive.pages,
+      stillCurrent,
       (index) async => archive.pages[index].bytes,
-      () async {}, () async {},
+      () async {},
+      () async {},
     );
   } on _SelectionCancelled {
     return null;

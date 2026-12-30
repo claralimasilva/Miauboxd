@@ -208,7 +208,10 @@ class _LocalComicActionsState extends State<LocalComicActions> {
         scope ??= await widget.prepare();
         if (!importCurrent() || scope == null) {
           if (importCurrent()) {
-            _showImportError('A obra mudou. Abra a ficha novamente.', replacing);
+            _showImportError(
+              'A obra mudou. Abra a ficha novamente.',
+              replacing,
+            );
           }
           return;
         }
@@ -428,10 +431,12 @@ class _LocalComicActionsState extends State<LocalComicActions> {
                   ),
                   IconButton(
                     tooltip: 'Fechar aviso',
-                    onPressed: _busy ? null : () => setState(() {
-                      _importError = null;
-                      _retryReplacing = null;
-                    }),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _importError = null;
+                            _retryReplacing = null;
+                          }),
                     icon: const Icon(Icons.close),
                   ),
                 ],

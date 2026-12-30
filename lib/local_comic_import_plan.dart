@@ -69,25 +69,30 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
         // Do not render a previous future's snapshot during a page switch.
         if (snapshot.connectionState != ConnectionState.done) {
           return const SizedBox(
-            width: 46, height: 64,
+            width: 46,
+            height: 64,
             child: Center(child: CircularProgressIndicator()),
           );
         }
         if (!snapshot.hasData) {
           return const SizedBox(
-            width: 46, height: 64,
+            width: 46,
+            height: 64,
             child: Icon(Icons.image_not_supported_outlined),
           );
         }
         final provider = _previewProvider ??= ResizeImage.resizeIfNeeded(
-          120, null, MemoryImage(snapshot.data!),
+          120,
+          null,
+          MemoryImage(snapshot.data!),
         );
         return Image(
           image: provider,
           width: 46,
           height: 64,
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const Icon(Icons.image_not_supported_outlined),
+          errorBuilder: (_, _, _) =>
+              const Icon(Icons.image_not_supported_outlined),
         );
       },
     );

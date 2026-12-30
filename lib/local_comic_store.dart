@@ -189,17 +189,21 @@ CREATE TABLE comic_page_chunks (
     final chapterId = replacing?.id ?? _newChapterId();
     try {
       archive = await prepareLocalComicArchive(
-        selected, stillCurrent: current, progress: progress,
+        selected,
+        stillCurrent: current,
+        progress: progress,
       );
       if (archive == null || !current()) return false;
-      final imported = archive.buildSources(
-        ownerScope: scope.owner,
-        workId: scope.incarnationId,
-        editionId: scope.editionId,
-        chapters: [(start: 1, title: label)],
-        stillCurrent: current,
-        singleChapterId: chapterId,
-      ).single;
+      final imported = archive
+          .buildSources(
+            ownerScope: scope.owner,
+            workId: scope.incarnationId,
+            editionId: scope.editionId,
+            chapters: [(start: 1, title: label)],
+            stillCurrent: current,
+            singleChapterId: chapterId,
+          )
+          .single;
       await archive.checkCommitSpace();
       if (!current()) return false;
       final db = await _open();
@@ -221,8 +225,12 @@ CREATE TABLE comic_page_chunks (
           );
         }
         await _insertChapter(
-          txn, scope, imported, current,
-          progress: (page) => progress?.call('Salvando páginas', page, imported.pageCount),
+          txn,
+          scope,
+          imported,
+          current,
+          progress: (page) =>
+              progress?.call('Salvando páginas', page, imported.pageCount),
         );
         _requireCurrent(current);
       });
@@ -257,7 +265,10 @@ CREATE TABLE comic_page_chunks (
       );
       await archive.checkCommitSpace();
       if (!current()) return false;
-      final total = sources.fold<int>(0, (sum, source) => sum + source.pageCount);
+      final total = sources.fold<int>(
+        0,
+        (sum, source) => sum + source.pageCount,
+      );
       var completed = 0;
       final db = await _open();
       progress?.call('Salvando páginas', 0, total);
@@ -274,8 +285,12 @@ CREATE TABLE comic_page_chunks (
         }
         for (final source in sources) {
           await _insertChapter(
-            txn, scope, source, current,
-            progress: (page) => progress?.call('Salvando páginas', completed + page, total),
+            txn,
+            scope,
+            source,
+            current,
+            progress: (page) =>
+                progress?.call('Salvando páginas', completed + page, total),
           );
           completed += source.pageCount;
         }

@@ -15,6 +15,11 @@ const _maxEntries = 512;
 const _maxSide = 8192;
 const _maxPagePixels = 12 * 1000 * 1000;
 const _maxChapterPixels = 256 * 1000 * 1000;
+// Android's private disk staging uses at most one encoded image and decoded
+// image at a time. Cap total decode work at twice the old memory-only budget;
+// 134 normal 1500×2200 scans fit while malformed huge aggregate headers fail
+// before decoding any page. Web and desktop retain the original 256 MP cap.
+const _maxStagedChapterPixels = 512 * 1000 * 1000;
 
 enum LocalComicImageFormat { jpeg, png, webp }
 
@@ -142,7 +147,12 @@ class _MemoryComicArchive implements ComicArchiveBacking {
 /// A validated archive stores metadata only. Every read returns one encoded
 /// page from the private, immutable ZIP and checks the directory's CRC again.
 class StagedLocalComicArchive {
-  StagedLocalComicArchive._(this._backing, this._zip, this._entries, this.pages);
+  StagedLocalComicArchive._(
+    this._backing,
+    this._zip,
+    this._entries,
+    this.pages,
+  );
 
   final ComicArchiveBacking _backing;
   final _ComicZip _zip;
@@ -176,6 +186,7 @@ class StagedLocalComicArchive {
 Future<StagedLocalComicArchive> validateStagedLocalComicArchive(
   ComicArchiveBacking backing, {
   required bool Function() current,
+  void Function(int, int)? headerProgress,
   void Function(int, int)? progress,
 }) async {
   if (!backing.diskBacked) {
@@ -192,15 +203,45 @@ Future<StagedLocalComicArchive> validateStagedLocalComicArchive(
   final entries = zip.readDirectory()
     ..sort((a, b) => _comparePageNames(a.name, b.name));
   await backing.checkCommitSpace(zip.expandedBytes);
-  final pages = <LocalComicPageInfo>[];
+  // Preflight every page header before decoding any full raster. Retain
+  // only two integers per page; reread bounded encoded bytes in the decoding
+  // pass. The backing checks size and CRC on both reads.
+  final dimensions = <(int, int)>[];
+  var pixels = 0;
   for (final entry in entries) {
     if (!current()) throw const ComicArchiveSelectionCancelled();
+    (int, int) size;
+    try {
+      size = _inspectImage(zip.readPage(entry), entry.format!);
+    } on FormatException catch (error) {
+      throw FormatException(
+        'Página ${dimensions.length + 1}: ${error.message} '
+        'O limite é 12 MiB de imagem e 12 megapixels por página.',
+      );
+    }
+    pixels += size.$1 * size.$2;
+    if (pixels > _maxStagedChapterPixels) {
+      throw const FormatException(
+        'O arquivo ultrapassa o limite de 512 megapixels somados. '
+        'Divida a obra em arquivos menores.',
+      );
+    }
+    dimensions.add(size);
+    headerProgress?.call(dimensions.length, entries.length);
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  final pages = <LocalComicPageInfo>[];
+  for (var index = 0; index < entries.length; index++) {
+    if (!current()) throw const ComicArchiveSelectionCancelled();
+    final entry = entries[index];
     try {
       final image = zip.readPage(entry);
-      final header = _inspectImage(image, entry.format!);
-      final size = await _verifyImage(image, entry.format!, header);
+      final size = await _verifyImage(image, entry.format!, dimensions[index]);
       if (!current()) throw const ComicArchiveSelectionCancelled();
-      pages.add(LocalComicPageInfo(entry.name, entry.format!, size.$1, size.$2));
+      pages.add(
+        LocalComicPageInfo(entry.name, entry.format!, size.$1, size.$2),
+      );
     } on FormatException catch (error) {
       throw FormatException(
         'Página ${pages.length + 1}: ${error.message} '
@@ -214,7 +255,10 @@ Future<StagedLocalComicArchive> validateStagedLocalComicArchive(
   }
   if (!current()) throw const ComicArchiveSelectionCancelled();
   return StagedLocalComicArchive._(
-    backing, zip, List.unmodifiable(entries), List.unmodifiable(pages),
+    backing,
+    zip,
+    List.unmodifiable(entries),
+    List.unmodifiable(pages),
   );
 }
 

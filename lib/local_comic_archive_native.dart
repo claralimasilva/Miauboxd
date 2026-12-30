@@ -32,7 +32,9 @@ Future<ComicArchiveBacking?> stagePlatformComicArchive({
     current: current,
     progress: progress,
     availableBytes: () async {
-      final bytes = await _channel.invokeMethod<int>('comicImportAvailableBytes');
+      final bytes = await _channel.invokeMethod<int>(
+        'comicImportAvailableBytes',
+      );
       if (bytes == null || bytes < 0) {
         throw const FormatException(
           'Não foi possível verificar o espaço livre para o arquivo.',
@@ -60,8 +62,8 @@ Future<ComicArchiveBacking> stageComicArchiveAt(
   if (fileSize > comicDiskArchiveBytes) {
     throw comicArchiveSizeError(fileSize, comicDiskArchiveBytes);
   }
-  await _requireSpace(availableBytes, fileSize + comicDiskReserveBytes);
-  if (!current()) throw const ComicArchiveSelectionCancelled();
+  // Recover private stale spool space before rejecting a new valid file.
+  // File-size and cancellation guards above still run before touching disk.
   await root.create(recursive: true);
   // One cleanup per process/root: any previous private staging directories
   // are incomplete imports from a prior process. Wait before starting any
@@ -69,7 +71,10 @@ Future<ComicArchiveBacking> stageComicArchiveAt(
   final cleanup = _cleanupByRoot.putIfAbsent(root.path, () async {
     await for (final entity in root.list(followLinks: false)) {
       if (entity is Directory &&
-          entity.path.split(Platform.pathSeparator).last.startsWith(_stagePrefix)) {
+          entity.path
+              .split(Platform.pathSeparator)
+              .last
+              .startsWith(_stagePrefix)) {
         await entity.delete(recursive: true);
       }
     }
@@ -84,6 +89,8 @@ Future<ComicArchiveBacking> stageComicArchiveAt(
       'Não foi possível limpar uma importação anterior. Confira o espaço livre e tente novamente.',
     );
   }
+  if (!current()) throw const ComicArchiveSelectionCancelled();
+  await _requireSpace(availableBytes, fileSize + comicDiskReserveBytes);
   if (!current()) throw const ComicArchiveSelectionCancelled();
   final directory = await root.createTemp(_stagePrefix);
   final file = File('${directory.path}/archive.zip');
@@ -103,7 +110,11 @@ Future<ComicArchiveBacking> stageComicArchiveAt(
       }
       for (var offset = 0; offset < chunk.length; offset += 128 * 1024) {
         if (!current()) throw const ComicArchiveSelectionCancelled();
-        await writer.writeFrom(chunk, offset, math.min(offset + 128 * 1024, chunk.length));
+        await writer.writeFrom(
+          chunk,
+          offset,
+          math.min(offset + 128 * 1024, chunk.length),
+        );
       }
       received += chunk.length;
       progress?.call(received, fileSize);
@@ -120,7 +131,12 @@ Future<ComicArchiveBacking> stageComicArchiveAt(
     }
     if (!current()) throw const ComicArchiveSelectionCancelled();
     reader = await file.open();
-    final backing = _DiskComicArchive(directory, reader, fileSize, availableBytes);
+    final backing = _DiskComicArchive(
+      directory,
+      reader,
+      fileSize,
+      availableBytes,
+    );
     handedOff = true;
     return backing;
   } on FileSystemException {
@@ -166,7 +182,12 @@ Future<void> _requireSpace(
 }
 
 class _DiskComicArchive implements ComicArchiveBacking {
-  _DiskComicArchive(this._directory, this._file, this.length, this._availableBytes);
+  _DiskComicArchive(
+    this._directory,
+    this._file,
+    this.length,
+    this._availableBytes,
+  );
   final Directory _directory;
   final RandomAccessFile _file;
   final Future<int> Function() _availableBytes;
@@ -179,8 +200,11 @@ class _DiskComicArchive implements ComicArchiveBacking {
 
   @override
   Uint8List readAt(int offset, int length) {
-    if (_closed || offset < 0 || length < 0 ||
-        length > comicDiskReadBytes || offset > this.length - length) {
+    if (_closed ||
+        offset < 0 ||
+        length < 0 ||
+        length > comicDiskReadBytes ||
+        offset > this.length - length) {
       throw const FormatException('Trecho inválido no ZIP.');
     }
     try {
@@ -200,7 +224,10 @@ class _DiskComicArchive implements ComicArchiveBacking {
     if (_closed) throw const ComicArchiveSelectionCancelled();
     // Spool already exists; reserve for SQLite writes/journal overhead and
     // a margin. A disk-full exception still rolls the transaction back.
-    return _requireSpace(_availableBytes, 2 * expandedBytes + comicDiskReserveBytes);
+    return _requireSpace(
+      _availableBytes,
+      2 * expandedBytes + comicDiskReserveBytes,
+    );
   }
 
   @override

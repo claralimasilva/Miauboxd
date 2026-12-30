@@ -38,6 +38,7 @@ Uint8List _syntheticPng({int side = 535}) {
       ...(ByteData(4)..setUint32(0, getCrc32(body))).buffer.asUint8List(),
     ];
   }
+
   return (BytesBuilder(copy: false)
         ..add([137, 80, 78, 71, 13, 10, 26, 10])
         ..add(chunk('IHDR', header.buffer.asUint8List()))
@@ -192,68 +193,88 @@ void main() {
     readStream: file.openRead(),
   );
 
-  test('134 flat PNG pages over 102 MiB import without a full archive read', () async {
-    final page = _syntheticPng();
-    final file = _storedZip(
-      File('${temp.path}/large.cbz'),
-      page,
-      [for (var i = 134; i >= 1; i--) '$i.png'],
-    );
-    expect(file.lengthSync(), greaterThan(102 * 1024 * 1024));
-    // A stale private staging directory from a previous process is reclaimed.
-    final stale = Directory('${stageRoot.path}/stage-stale')..createSync(recursive: true);
-    File('${stale.path}/archive.zip').writeAsBytesSync([1, 2, 3]);
-    var samples = 0;
-    var maxRss = ProcessInfo.currentRss;
-    final archive = (await prepareLocalComicArchive(
-      pick(file), stillCurrent: active, stageFactory: factory,
-      progress: (phase, done, total) {
-        if (phase == 'Verificando páginas') {
-          samples++;
-          maxRss = max(maxRss, ProcessInfo.currentRss);
-        }
-      },
-    ))!;
-    try {
-      expect(stale.existsSync(), isFalse);
-      expect(archive.pageCount, 134);
-      expect(archive.pageName(1), '2.png');
-      expect(archive.pageName(9), '10.png');
-      expect(archive.suggestChapters(), isEmpty);
-      expect(await archive.previewPage(0), page);
-      expect(observed!.peakRead, lessThan(2 * 1024 * 1024));
-      expect(samples, 134);
-      // Actual RSS sampling is diagnostic (VM/codec allocator varies); the
-      // hard assertion is the maximum region the ZIP backing ever returns.
-      expect(maxRss, greaterThan(0));
-      final scope = _scope();
-      expect(await store.saveArchive(
-        scope, archive: archive,
-        chapters: [(start: 1, title: 'Obra completa')],
-        current: active,
-      ), isTrue);
-      final chapter = (await store.chapters(scope)).single;
-      expect(chapter.pages, 134);
-      final reopened = (await store.openChapter(scope, chapter, current: active))!;
-      expect(await reopened.loadPage(133), page);
-      expect(observed!.peakRead, lessThan(2 * 1024 * 1024));
-      expect(observed!.reads, greaterThan(134));
-    } finally {
-      await archive.dispose();
-    }
-    expect(observed!.disposed, 1);
-    expect(stageRoot.listSync(), isEmpty);
-    expect(file.existsSync(), isTrue);
-  });
+  test(
+    '134 flat PNG pages over 102 MiB import without a full archive read',
+    () async {
+      final page = _syntheticPng();
+      final file = _storedZip(File('${temp.path}/large.cbz'), page, [
+        for (var i = 134; i >= 1; i--) '$i.png',
+      ]);
+      expect(file.lengthSync(), greaterThan(102 * 1024 * 1024));
+      // A stale private staging directory from a previous process is reclaimed.
+      final stale = Directory('${stageRoot.path}/stage-stale')
+        ..createSync(recursive: true);
+      File('${stale.path}/archive.zip').writeAsBytesSync([1, 2, 3]);
+      var samples = 0;
+      var maxRss = ProcessInfo.currentRss;
+      final archive = (await prepareLocalComicArchive(
+        pick(file),
+        stillCurrent: active,
+        stageFactory: factory,
+        progress: (phase, done, total) {
+          if (phase == 'Verificando páginas') {
+            samples++;
+            maxRss = max(maxRss, ProcessInfo.currentRss);
+          }
+        },
+      ))!;
+      try {
+        expect(stale.existsSync(), isFalse);
+        expect(archive.pageCount, 134);
+        expect(archive.pageName(1), '2.png');
+        expect(archive.pageName(9), '10.png');
+        expect(archive.suggestChapters(), isEmpty);
+        expect(await archive.previewPage(0), page);
+        expect(observed!.peakRead, lessThan(2 * 1024 * 1024));
+        expect(samples, 134);
+        // Actual RSS sampling is diagnostic (VM/codec allocator varies); the
+        // hard assertion is the maximum region the ZIP backing ever returns.
+        expect(maxRss, greaterThan(0));
+        final scope = _scope();
+        expect(
+          await store.saveArchive(
+            scope,
+            archive: archive,
+            chapters: [(start: 1, title: 'Obra completa')],
+            current: active,
+          ),
+          isTrue,
+        );
+        final chapter = (await store.chapters(scope)).single;
+        expect(chapter.pages, 134);
+        final reopened = (await store.openChapter(
+          scope,
+          chapter,
+          current: active,
+        ))!;
+        expect(await reopened.loadPage(133), page);
+        expect(observed!.peakRead, lessThan(2 * 1024 * 1024));
+        expect(observed!.reads, greaterThan(134));
+      } finally {
+        await archive.dispose();
+      }
+      expect(observed!.disposed, 1);
+      expect(stageRoot.listSync(), isEmpty);
+      expect(file.existsSync(), isTrue);
+    },
+  );
 
   test('cancel copy, reject bad CRC, traversal and duplicate names; clean private stage', () async {
     final page = _syntheticPng(side: 32);
-    final valid = _storedZip(File('${temp.path}/first.cbz'), page, ['1.png','2.png']);
+    final valid = _storedZip(File('${temp.path}/first.cbz'), page, [
+      '1.png',
+      '2.png',
+    ]);
     var current = true;
-    expect(await prepareLocalComicArchive(
-      pick(valid), stillCurrent: () => current, stageFactory: factory,
-      progress: (_, _, _) => current = false,
-    ), isNull);
+    expect(
+      await prepareLocalComicArchive(
+        pick(valid),
+        stillCurrent: () => current,
+        stageFactory: factory,
+        progress: (_, _, _) => current = false,
+      ),
+      isNull,
+    );
     expect(stageRoot.listSync(), isEmpty);
     expect(valid.existsSync(), isTrue);
     for (final (names, badCrc) in <(List<String>, bool)>[
@@ -262,46 +283,164 @@ void main() {
       (['a.png', 'A.png'], false),
     ]) {
       final file = _storedZip(
-        File('${temp.path}/bad.cbz'), page, names, badCrc: badCrc,
+        File('${temp.path}/bad.cbz'),
+        page,
+        names,
+        badCrc: badCrc,
       );
       await expectLater(
-        prepareLocalComicArchive(pick(file), stillCurrent: active, stageFactory: factory),
+        prepareLocalComicArchive(
+          pick(file),
+          stillCurrent: active,
+          stageFactory: factory,
+        ),
         throwsFormatException,
       );
       expect(stageRoot.listSync(), isEmpty);
     }
   });
 
-  test('actual stream size disagreement or insufficient disk leaves no stage', () async {
+  test('stale private stages are cleaned before checking free space', () async {
     final page = _syntheticPng(side: 16);
-    final file = _storedZip(File('${temp.path}/test.cbz'), page, ['1.png']);
-    available = 0;
-    await expectLater(
-      prepareLocalComicArchive(pick(file), stillCurrent: active, stageFactory: factory),
-      throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('Espaço livre insuficiente'))),
+    final file = _storedZip(File('${temp.path}/recover.cbz'), page, ['1.png']);
+    final stale = Directory('${stageRoot.path}/stage-crashed')
+      ..createSync(recursive: true);
+    File('${stale.path}/archive.zip').writeAsBytesSync([1, 2, 3]);
+    final unrelated = File('${stageRoot.path}/keep.txt')
+      ..writeAsStringSync('keep');
+    var checks = 0;
+    Future<ComicArchiveBacking?> reclaimFactory({
+      required int fileSize,
+      required Stream<List<int>> stream,
+      required bool Function() current,
+      void Function(int, int)? progress,
+    }) async => stageComicArchiveAt(
+      stageRoot,
+      fileSize: fileSize,
+      stream: stream,
+      current: current,
+      availableBytes: () async {
+        checks++;
+        return stale.existsSync() ? 0 : available;
+      },
+      progress: progress,
     );
-    available = 4 * comicDiskExpandedBytes;
-    await expectLater(
-      prepareLocalComicArchive((
-        name: 'fixture.cbz', size: file.lengthSync() + 1, readStream: file.openRead(),
-      ), stillCurrent: active, stageFactory: factory),
-      throwsFormatException,
-    );
-    expect(stageRoot.listSync(), isEmpty);
-    await expectLater(
-      prepareLocalComicArchive((
-        name: 'fixture.cbz', size: file.lengthSync() - 1, readStream: file.openRead(),
-      ), stillCurrent: active, stageFactory: factory),
-      throwsFormatException,
-    );
-    expect(stageRoot.listSync(), isEmpty);
+    final archive = (await prepareLocalComicArchive(
+      pick(file),
+      stillCurrent: active,
+      stageFactory: reclaimFactory,
+    ))!;
+    try {
+      expect(stale.existsSync(), isFalse);
+      expect(unrelated.readAsStringSync(), 'keep');
+      expect(checks, 2);
+      expect(await archive.previewPage(0), page);
+    } finally {
+      await archive.dispose();
+    }
+    expect(stageRoot.listSync().map((entity) => entity.path), [unrelated.path]);
   });
+
+  test(
+    'staged aggregate pixel budget is rejected before decoding any page',
+    () async {
+      // Valid 12MP PNG headers with deliberately invalid image payloads for
+      // those dimensions. 43 × 12MP = 516MP exceeds Android's 512MP total.
+      // If the importer decodes even one page before finishing the aggregate
+      // preflight, this would fail with a different invalid-image error.
+      final page = _syntheticPng(side: 16);
+      final data = ByteData.sublistView(page)
+        ..setUint32(16, 4000)
+        ..setUint32(20, 3000)
+        ..setUint32(29, getCrc32(Uint8List.sublistView(page, 12, 29)));
+      expect(data.getUint32(16), 4000);
+      final file = _storedZip(File('${temp.path}/aggregate.cbz'), page, [
+        for (var i = 1; i <= 43; i++) '$i.png',
+      ]);
+      var headers = 0;
+      var decoded = 0;
+      await expectLater(
+        prepareLocalComicArchive(
+          pick(file),
+          stillCurrent: active,
+          stageFactory: factory,
+          progress: (phase, done, total) {
+            if (phase == 'Conferindo dimensões') headers = done;
+            if (phase == 'Verificando páginas') decoded = done;
+          },
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('512 megapixels somados'),
+          ),
+        ),
+      );
+      expect(headers, 42);
+      expect(decoded, 0);
+      expect(stageRoot.listSync(), isEmpty);
+    },
+  );
+
+  test(
+    'actual stream size disagreement or insufficient disk leaves no stage',
+    () async {
+      final page = _syntheticPng(side: 16);
+      final file = _storedZip(File('${temp.path}/test.cbz'), page, ['1.png']);
+      available = 0;
+      await expectLater(
+        prepareLocalComicArchive(
+          pick(file),
+          stillCurrent: active,
+          stageFactory: factory,
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('Espaço livre insuficiente'),
+          ),
+        ),
+      );
+      available = 4 * comicDiskExpandedBytes;
+      await expectLater(
+        prepareLocalComicArchive(
+          (
+            name: 'fixture.cbz',
+            size: file.lengthSync() + 1,
+            readStream: file.openRead(),
+          ),
+          stillCurrent: active,
+          stageFactory: factory,
+        ),
+        throwsFormatException,
+      );
+      expect(stageRoot.listSync(), isEmpty);
+      await expectLater(
+        prepareLocalComicArchive(
+          (
+            name: 'fixture.cbz',
+            size: file.lengthSync() - 1,
+            readStream: file.openRead(),
+          ),
+          stillCurrent: active,
+          stageFactory: factory,
+        ),
+        throwsFormatException,
+      );
+      expect(stageRoot.listSync(), isEmpty);
+    },
+  );
 
   test('deflated page works and post-copy disk budget is checked', () async {
     final page = _syntheticPng(side: 20);
     final file = File('${temp.path}/compressed.cbz')
-      ..writeAsBytesSync(ZipEncoder().encode(Archive()
-        ..addFile(ArchiveFile.bytes('1.png', page))));
+      ..writeAsBytesSync(
+        ZipEncoder().encode(
+          Archive()..addFile(ArchiveFile.bytes('1.png', page)),
+        ),
+      );
     var checks = 0;
     Future<ComicArchiveBacking?> lowAfterCopy({
       required int fileSize,
@@ -309,26 +448,45 @@ void main() {
       required bool Function() current,
       void Function(int, int)? progress,
     }) async => stageComicArchiveAt(
-      stageRoot, fileSize: fileSize, stream: stream, current: current,
+      stageRoot,
+      fileSize: fileSize,
+      stream: stream,
+      current: current,
       availableBytes: () async => ++checks == 1 ? available : 0,
       progress: progress,
     );
     await expectLater(
-      prepareLocalComicArchive(pick(file), stillCurrent: active, stageFactory: lowAfterCopy),
-      throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('Espaço livre insuficiente'))),
+      prepareLocalComicArchive(
+        pick(file),
+        stillCurrent: active,
+        stageFactory: lowAfterCopy,
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('Espaço livre insuficiente'),
+        ),
+      ),
     );
     expect(checks, 2);
     expect(stageRoot.listSync(), isEmpty);
     final archive = (await prepareLocalComicArchive(
-      pick(file), stillCurrent: active, stageFactory: factory,
+      pick(file),
+      stillCurrent: active,
+      stageFactory: factory,
     ))!;
     try {
       expect(await archive.previewPage(0), page);
       final scope = _scope();
       available = 0;
       await expectLater(
-        store.saveArchive(scope, archive: archive,
-          chapters: [(start: 1, title: 'Não salvar')], current: active),
+        store.saveArchive(
+          scope,
+          archive: archive,
+          chapters: [(start: 1, title: 'Não salvar')],
+          current: active,
+        ),
         throwsFormatException,
       );
       expect(await store.chapters(scope), isEmpty);
@@ -340,42 +498,66 @@ void main() {
 
   test('cancel in validation or SQL insert preserves previous chapter and cleans stage', () async {
     final page = _syntheticPng(side: 16);
-    final file = _storedZip(
-      File('${temp.path}/valid.cbz'), page, ['1.png','2.png','3.png'],
-    );
+    final file = _storedZip(File('${temp.path}/valid.cbz'), page, [
+      '1.png',
+      '2.png',
+      '3.png',
+    ]);
     var current = true;
-    expect(await prepareLocalComicArchive(
-      pick(file), stillCurrent: () => current, stageFactory: factory,
-      progress: (phase, done, _) {
-        if (phase == 'Verificando páginas' && done == 1) current = false;
-      },
-    ), isNull);
+    expect(
+      await prepareLocalComicArchive(
+        pick(file),
+        stillCurrent: () => current,
+        stageFactory: factory,
+        progress: (phase, done, _) {
+          if (phase == 'Verificando páginas' && done == 1) current = false;
+        },
+      ),
+      isNull,
+    );
     expect(stageRoot.listSync(), isEmpty);
     current = true;
     final scope = _scope();
     final old = (await prepareLocalComicArchive(
-      pick(file), stillCurrent: active, stageFactory: factory,
+      pick(file),
+      stillCurrent: active,
+      stageFactory: factory,
     ))!;
     try {
-      expect(await store.saveArchive(
-        scope, archive: old, chapters: [(start: 1, title: 'Anterior')], current: active,
-      ), isTrue);
+      expect(
+        await store.saveArchive(
+          scope,
+          archive: old,
+          chapters: [(start: 1, title: 'Anterior')],
+          current: active,
+        ),
+        isTrue,
+      );
     } finally {
       await old.dispose();
     }
     final token = (await store.chapters(scope)).single.token;
     final next = (await prepareLocalComicArchive(
-      pick(file), stillCurrent: () => current, stageFactory: factory,
+      pick(file),
+      stillCurrent: () => current,
+      stageFactory: factory,
     ))!;
     try {
-      expect(await store.saveArchive(
-        scope, archive: next,
-        chapters: [(start: 1, title: 'Primeiro'), (start: 2, title: 'Segundo')],
-        current: () => current,
-        progress: (phase, done, _) {
-          if (phase == 'Salvando páginas' && done == 1) current = false;
-        },
-      ), isFalse);
+      expect(
+        await store.saveArchive(
+          scope,
+          archive: next,
+          chapters: [
+            (start: 1, title: 'Primeiro'),
+            (start: 2, title: 'Segundo'),
+          ],
+          current: () => current,
+          progress: (phase, done, _) {
+            if (phase == 'Salvando páginas' && done == 1) current = false;
+          },
+        ),
+        isFalse,
+      );
       expect((await store.chapters(scope)).single.token, token);
       await expectLater(next.previewPage(0), throwsA(anything));
     } finally {
@@ -384,35 +566,48 @@ void main() {
     expect(stageRoot.listSync(), isEmpty);
   });
 
-  testWidgets('narrow details shows inline size error and explicit retry', (tester) async {
+  testWidgets('narrow details shows inline size error and explicit retry', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(320, 680));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final changes = ValueNotifier(0);
     addTearDown(changes.dispose);
     var picks = 0;
     var reads = 0;
-    await tester.pumpWidget(MaterialApp(
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
-        child: child!,
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LocalComicActions(
+              store: store,
+              changes: changes,
+              contextCurrent: active,
+              scope: () => null,
+              authorize: () async => true,
+              prepare: () async => _scope(),
+              picker: () async {
+                picks++;
+                if (picks != 1) return null;
+                return (
+                  name: 'large.cbz',
+                  size: 102 * 1024 * 1024,
+                  readStream: Stream<List<int>>.multi((controller) {
+                    reads++;
+                    controller.close();
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
       ),
-      home: Scaffold(body: SingleChildScrollView(child: LocalComicActions(
-        store: store,
-        changes: changes,
-        contextCurrent: active,
-        scope: () => null,
-        authorize: () async => true,
-        prepare: () async => _scope(),
-        picker: () async {
-          picks++;
-          if (picks != 1) return null;
-          return (name: 'large.cbz', size: 102 * 1024 * 1024, readStream: Stream<List<int>>.multi((controller) {
-            reads++;
-            controller.close();
-          }));
-        },
-      ))),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Importar ZIP ou CBZ'));
     await tester.pumpAndSettle();

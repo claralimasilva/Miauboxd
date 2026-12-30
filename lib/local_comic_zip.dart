@@ -55,7 +55,9 @@ class _ComicZip {
       _windowStart = offset;
     }
     return Uint8List.sublistView(
-      _window, offset - _windowStart, offset - _windowStart + length,
+      _window,
+      offset - _windowStart,
+      offset - _windowStart + length,
     );
   }
 
@@ -94,7 +96,8 @@ class _ComicZip {
     var pageCount = 0;
     var totalSize = 0;
     final expandedLimit = backing.diskBacked
-        ? comicDiskExpandedBytes : comicMemoryExpandedBytes;
+        ? comicDiskExpandedBytes
+        : comicMemoryExpandedBytes;
     for (var index = 0; index < count; index++) {
       if (offset + 46 > eocd || _u32(offset) != 0x02014b50) {
         _invalidZip();
