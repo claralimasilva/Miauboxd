@@ -94,6 +94,7 @@ void main() {
           channel: channel,
           accountRevision: owner,
           lookupLinked: (current) async => current() ? link : null,
+          linkedScopeCurrent: () => true,
         ),
       ),
     ));
@@ -127,6 +128,7 @@ void main() {
           channel: channel,
           accountRevision: owner,
           lookupLinked: (current) async => current() ? link : null,
+          linkedScopeCurrent: () => true,
         ),
       ),
     ));
@@ -165,6 +167,7 @@ void main() {
           channel: channel,
           accountRevision: owner,
           lookupLinked: (current) async => current() ? link : null,
+          linkedScopeCurrent: () => true,
         ),
       ),
     ));
@@ -176,6 +179,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(dispatches, 0);
   });
+
+  for (final invalidation in ['lifecycle', 'scope']) {
+    testWidgets('capability atrasada não abre após invalidar $invalidation', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final owner = ValueNotifier<int>(0);
+      const link = '11111111-1111-4111-8111-111111111111';
+      const token = '22222222-2222-4222-8222-222222222222';
+      final prepared = Completer<Object?>();
+      var scopeLive = true;
+      var prepares = 0;
+      var dispatches = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == miauyomiPresenceMethod) return 'unique';
+        if (call.method == miauyomiLinkedOpenMethod) {
+          prepares++;
+          return prepared.future;
+        }
+        if (call.method == miauyomiHandoffMethod) dispatches++;
+        return 'dispatched';
+      });
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: MiauyomiHandoffButton(
+            request: title,
+            workIdentity: 'saved-edition',
+            channel: channel,
+            accountRevision: owner,
+            lookupLinked: (current) async => current() ? link : null,
+            linkedScopeCurrent: () => scopeLive,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+      await tester.pump();
+      expect(prepares, 1);
+      if (invalidation == 'lifecycle') {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      } else {
+        // Parent's entry/panel scope can change before a widget rebuild.
+        scopeLive = false;
+      }
+      prepared.complete({'result': 'ready', 'token': token});
+      await tester.pumpAndSettle();
+      expect(dispatches, 0);
+    });
+  }
 
   testWidgets('prova atrasada não muda outra ficha ou outra conta', (
     tester,

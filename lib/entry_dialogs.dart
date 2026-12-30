@@ -1377,18 +1377,27 @@ class _EntryDialogState extends State<EntryDialog> {
           MiauyomiChapterHistory.editionIdentity(current) == identity;
     }
 
+    final exactPanel = entry != null &&
+        panel is MiauyomiChapterHistoryPanel &&
+        MiauyomiChapterHistory.editionIdentity(panel.entry) == identity &&
+        panel.entry.id == entry.id &&
+        panel.entry.incarnationId == entry.incarnationId;
+    bool scopeCurrent() =>
+        exactPanel &&
+        exactEntry() &&
+        identical(widget.miauyomiChapters, panel) &&
+        panel is MiauyomiChapterHistoryPanel &&
+        panel.current();
+
     return MiauyomiHandoffButton(
       request: handoff,
       channel: androidServices,
       workIdentity: (entry?.id, entry?.incarnationId, identity),
       accountRevision: MiauCloud.localAccountRevision,
-      lookupLinked: entry != null &&
-              panel is MiauyomiChapterHistoryPanel &&
-              MiauyomiChapterHistory.editionIdentity(panel.entry) == identity &&
-              panel.entry.id == entry.id &&
-              panel.entry.incarnationId == entry.incarnationId
+      linkedScopeCurrent: exactPanel ? scopeCurrent : null,
+      lookupLinked: exactPanel && entry != null && panel is MiauyomiChapterHistoryPanel
           ? (live) async {
-              bool current() => live() && exactEntry() && panel.current();
+              bool current() => live() && scopeCurrent();
               if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
               final loader = panel.loadChapters ?? fetchMiauyomiChapters;
               final page = await loader(

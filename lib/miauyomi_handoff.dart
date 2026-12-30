@@ -165,6 +165,7 @@ class MiauyomiHandoffButton extends StatefulWidget {
     required this.workIdentity,
     required this.accountRevision,
     this.lookupLinked,
+    this.linkedScopeCurrent,
   });
 
   final MiauyomiHandoff request;
@@ -174,6 +175,7 @@ class MiauyomiHandoffButton extends StatefulWidget {
   // Exact authenticated projection for this saved entry; null means no link.
   // Exceptions mean unavailable, never a title fallback.
   final Future<String?> Function(bool Function() current)? lookupLinked;
+  final bool Function()? linkedScopeCurrent;
 
   @override
   State<MiauyomiHandoffButton> createState() => _MiauyomiHandoffButtonState();
@@ -186,6 +188,7 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
   bool _scheduled = false;
   bool _opening = false;
   int _generation = 0;
+  int _openEpoch = 0;
   bool _foreground = true;
   bool _ownerInvalidated = false;
 
@@ -225,6 +228,8 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
 
   void _invalidate() {
     _generation++;
+    _openEpoch++;
+    _opening = false;
     _presence = MiauyomiPresence.unavailable;
   }
 
@@ -278,6 +283,7 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
   @override
   void dispose() {
     _generation++;
+    _openEpoch++;
     widget.accountRevision.removeListener(_ownerChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -294,26 +300,33 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
           : () async {
               final request = widget.request;
               final identity = widget.workIdentity;
+              final channel = widget.channel;
               final lookup = widget.lookupLinked;
+              final linkedScopeCurrent = widget.linkedScopeCurrent;
+              final openEpoch = ++_openEpoch;
               bool current() =>
                   mounted &&
+                  openEpoch == _openEpoch &&
                   _foreground &&
                   _routeCurrent &&
                   _ownerCurrent &&
                   widget.workIdentity == identity &&
-                  widget.request == request;
+                  widget.channel == channel &&
+                  widget.request == request &&
+                  (lookup == null || linkedScopeCurrent?.call() == true);
               if (lookup != null) {
+                if (!current()) return;
                 setState(() => _opening = true);
                 String? link;
                 try {
                   link = await lookup(current);
                   if (!current()) return;
                   if (link != null) {
-                    final prepared = await prepareMiauyomiLinkedOpen(widget.channel, link);
+                    final prepared = await prepareMiauyomiLinkedOpen(channel, link);
                     if (!current()) return;
                     if (prepared.state == MiauyomiLinkedOpenState.ready) {
                       final result = await dispatchMiauyomiLinkedOpen(
-                        widget.channel, prepared.token!,
+                        channel, prepared.token!,
                       );
                       if (current() && result != MiauyomiDispatchResult.dispatched) {
                         await showMiauyomiDispatchFailure(context, result);
@@ -336,36 +349,28 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                   }
                   return;
                 } finally {
-                  if (mounted) setState(() => _opening = false);
+                  if (mounted && openEpoch == _openEpoch) {
+                    setState(() => _opening = false);
+                  }
                 }
                 if (!current()) return;
+                // A linked absence offers only the explicitly displayed title.
+                // Production entry handoffs always carry that validated title.
+                if (request.kind != MiauyomiSearchKind.title) return;
               }
               final confirmed = await confirmMiauyomiSearch(
                 context,
                 request,
                 knownPresent: present && lookup == null,
               );
-              if (!confirmed ||
-                  !mounted ||
-                  !_foreground ||
-                  !_routeCurrent ||
-                  !_ownerCurrent ||
-                  widget.workIdentity != identity ||
-                  widget.request != request) {
-                return;
-              }
+              if (!confirmed || !current()) return;
               final result = await dispatchMiauyomi(
-                widget.channel,
+                channel,
                 request,
                 confirmed: true,
               );
               if (context.mounted &&
-                  mounted &&
-                  _foreground &&
-                  _routeCurrent &&
-                  _ownerCurrent &&
-                  widget.workIdentity == identity &&
-                  widget.request == request &&
+                  current() &&
                   result != MiauyomiDispatchResult.dispatched) {
                 await showMiauyomiDispatchFailure(context, result);
               }
