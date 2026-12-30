@@ -399,7 +399,7 @@ void main() {
           'artistName': 'Serge Latapy',
           'trackViewUrl': 'https://books.apple.com/us/book/kleos/id$id',
           'genres': ['Comics & Graphic Novels'],
-          if (isbn != null) 'isbn': isbn,
+          'isbn': ?isbn,
         };
         return _jsonResponse({
           'results': [
