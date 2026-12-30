@@ -1,0 +1,28 @@
+name: Warm handoff focused QA (one use)
+on:
+  push:
+    branches: ['qa/warm-handoff-focused-20261230']
+permissions:
+  contents: read
+jobs:
+  warm-handoff:
+    if: github.repository == 'claralimasilva/Miauboxd' && github.ref == 'refs/heads/qa/warm-handoff-focused-20261230' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD^)" == 99739f8f96a93e943761bd24908cff8f43821fd5 ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == .github/workflows/warm-handoff-focused.yml ]]
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+      - name: Run the two warm handoff regressions
+        run: flutter test test/work_handoff_warm_test.dart --name 'clean card closes only itself|dirty card preserves text until explicit discard'
