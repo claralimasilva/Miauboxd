@@ -341,26 +341,29 @@ Future<bool> openEpubViewport(
         markerCurrent: markerCurrent,
         confirmMove: (fraction) async {
           if (!context.mounted) return false;
-          final percent = (100 * fraction).toStringAsFixed(1).replaceAll('.', ',');
+          final percent = (100 * fraction)
+              .toStringAsFixed(1)
+              .replaceAll('.', ',');
           return await showDialog<bool>(
-            context: context,
-            builder: (dialog) => AlertDialog(
-              title: const Text('Continuar de onde parou?'),
-              content: Text(
-                'KOSync em $percent%. Ir para a posição exata no leitor?',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialog, false),
-                  child: const Text('Ficar aqui'),
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Continuar de onde parou?'),
+                  content: Text(
+                    'KOSync em $percent%. Ir para a posição exata no leitor?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Ficar aqui'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Ir para a posição'),
+                    ),
+                  ],
                 ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialog, true),
-                  child: const Text('Ir para a posição'),
-                ),
-              ],
-            ),
-          ) ?? false;
+              ) ??
+              false;
         },
       );
       initial = sync.initial;
@@ -429,7 +432,8 @@ Future<bool> openEpubViewport(
   }, confirmed);
   final choices = EpubViewportSaver(memory.saveChoices, confirmed);
   final opening = sync?.remote;
-  final maySendOnClose = koSync?.sendOnClose != null &&
+  final maySendOnClose =
+      koSync?.sendOnClose != null &&
       opening != null &&
       (manualKoSync == null || opening.updatedAt != null);
   final openingNotice = syncNotice;

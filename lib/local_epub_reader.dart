@@ -343,8 +343,7 @@ class EpubShelf {
     KoSyncCredentials? requestedConnection,
     int? requestedConnectionRevision,
     bool useLegacyReader = false,
-    @visibleForTesting
-    KoSyncViewportManualAccess? manualKoSyncForTesting,
+    @visibleForTesting KoSyncViewportManualAccess? manualKoSyncForTesting,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
     @visibleForTesting
     Widget Function(ValueChanged<int> created)? viewportViewForTesting,
@@ -589,6 +588,7 @@ class EpubShelf {
                     fresh.sameConnection(credentials) &&
                     liveManual();
               }
+
               final document = await compute(koSyncDocumentId, saved.bytes);
               if (document == requestedPosition.$1 && await eligibleManual()) {
                 manualKoSync = KoSyncViewportManualAccess(
@@ -596,10 +596,14 @@ class EpubShelf {
                   current: eligibleManual,
                   active: liveManual,
                   resolve: (pointer) => compute(resolveKoSyncAnchor, (
-                    saved.bytes, epub.spine, pointer,
+                    saved.bytes,
+                    epub.spine,
+                    pointer,
                   )),
                   encode: (anchor) => compute(encodeKoSyncAnchor, (
-                    saved.bytes, epub.spine, anchor,
+                    saved.bytes,
+                    epub.spine,
+                    anchor,
                   )),
                 );
               }
@@ -674,9 +678,11 @@ class EpubShelf {
         if (!await unchanged() || !context.mounted) return null;
         if (requestedPosition != null && manualKoSync == null) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            const SnackBar(content: Text(
-              'KOSync: a conexão ou a posição mudou. Posição local preservada.',
-            )),
+            const SnackBar(
+              content: Text(
+                'KOSync: a conexão ou a posição mudou. Posição local preservada.',
+              ),
+            ),
           );
           return null;
         }
@@ -738,9 +744,11 @@ class EpubShelf {
         }
         if (requestedPosition != null) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            const SnackBar(content: Text(
-              'Não foi possível abrir a posição KOSync no leitor novo.',
-            )),
+            const SnackBar(
+              content: Text(
+                'Não foi possível abrir a posição KOSync no leitor novo.',
+              ),
+            ),
           );
           return null;
         }
@@ -764,9 +772,11 @@ class EpubShelf {
             viewportViewForTesting != null)) {
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text(
-            'Não foi possível abrir a posição KOSync no leitor novo.',
-          )),
+          const SnackBar(
+            content: Text(
+              'Não foi possível abrir a posição KOSync no leitor novo.',
+            ),
+          ),
         );
       }
       return null;
@@ -1716,7 +1726,9 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-    if (!mounted || !stillCurrent() || !settings.isStableAt(connectionRevision)) {
+    if (!mounted ||
+        !stillCurrent() ||
+        !settings.isStableAt(connectionRevision)) {
       return;
     }
     final freshConnection = await settings.read();

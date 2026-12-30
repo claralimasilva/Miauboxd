@@ -1717,9 +1717,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         // Only the explicit old-reader action keeps lookup/send on legacy.
-        Future<void> verifyLegacy({
-          bool useLegacyReader = false,
-        }) async {
+        Future<void> verifyLegacy({bool useLegacyReader = false}) async {
           done = false;
           sent.clear();
           await tester.runAsync(() async {
@@ -1765,18 +1763,26 @@ void main() {
           done = false;
           sent.clear();
           await tester.runAsync(() async {
-            unawaited(EpubShelf.open(
-              context,
-              bookId: 'livro',
-              title: 'Livro',
-              requestedPosition: (koSyncDocumentId(bytes), preview),
-              manualKoSyncForTesting: manual,
-              viewportViewForTesting: (created) => _View(() => created(79)),
-            ).then((_) => done = true));
+            unawaited(
+              EpubShelf.open(
+                context,
+                bookId: 'livro',
+                title: 'Livro',
+                requestedPosition: (koSyncDocumentId(bytes), preview),
+                manualKoSyncForTesting: manual,
+                viewportViewForTesting: (created) => _View(() => created(79)),
+              ).then((_) => done = true),
+            );
           });
-          await until(() => find.text('Continuar de onde parou?').evaluate().isNotEmpty);
-          await tester.tap(find.text(accept ? 'Ir para a posição' : 'Ficar aqui'));
-          await until(() => find.byType(EpubViewportPage).evaluate().isNotEmpty);
+          await until(
+            () => find.text('Continuar de onde parou?').evaluate().isNotEmpty,
+          );
+          await tester.tap(
+            find.text(accept ? 'Ir para a posição' : 'Ficar aqui'),
+          );
+          await until(
+            () => find.byType(EpubViewportPage).evaluate().isNotEmpty,
+          );
           await tester.pumpAndSettle();
           expect(find.byType(EpubReadingPage), findsNothing);
           expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
@@ -1788,6 +1794,7 @@ void main() {
           await reply(place(accept ? 2 : 1, 0));
           await close();
         }
+
         await openManual(false);
         expect(
           (await tester.runAsync(() => EpubShelf.store.read(key)))?.location,
