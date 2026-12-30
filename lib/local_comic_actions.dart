@@ -518,8 +518,12 @@ Future<void> openStoredComicReader(
     },
   );
   final detach = handoff?.attach((requestCurrent) async {
-    if (!requestCurrent() || !current() || !navigator.mounted ||
-        !route.isCurrent) return false;
+    if (!requestCurrent() ||
+        !current() ||
+        !navigator.mounted ||
+        !route.isCurrent) {
+      return false;
+    }
     navigator.pop();
     await route.completed;
     // The reader's normal disposal serializes the final marker save. Wait

@@ -168,7 +168,8 @@ class EntryHandoffCloseController {
     final close = _close;
     if (!current() || close == null) return EntryHandoffCloseResult.deferred;
     if (!await reader.closeForHandoff(current) ||
-        !current() || !identical(close, _close)) {
+        !current() ||
+        !identical(close, _close)) {
       return EntryHandoffCloseResult.deferred;
     }
     return close(current, beforeClose);

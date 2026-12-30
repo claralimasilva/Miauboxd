@@ -128,58 +128,70 @@ void main() {
     },
   );
 
-  testWidgets('handoff waits for the registered reader and does not pop a newer route', (tester) async {
-    mockMiauyomiPresence();
-    final nav = GlobalKey<NavigatorState>();
-    final controller = EntryHandoffCloseController();
-    await tester.pumpWidget(MaterialApp(
-      navigatorKey: nav,
-      home: const Scaffold(body: Text('Home')),
-    ));
-    unawaited(nav.currentState!.push<void>(MaterialPageRoute(
-      builder: (_) => EntryDialog(
-        kind: MediaKind.book,
-        entry: work('First comic'),
-        handoffCloseController: controller,
-      ),
-    )));
-    await tester.pumpAndSettle();
-    final flush = Completer<void>();
-    final reader = MaterialPageRoute<void>(
-      builder: (_) => const Scaffold(body: Text('Reader')),
-    );
-    final detach = controller.reader.attach((current) async {
-      if (!current() || !reader.isCurrent) return false;
+  testWidgets(
+    'handoff waits for the registered reader and does not pop a newer route',
+    (tester) async {
+      mockMiauyomiPresence();
+      final nav = GlobalKey<NavigatorState>();
+      final controller = EntryHandoffCloseController();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: nav,
+          home: const Scaffold(body: Text('Home')),
+        ),
+      );
+      unawaited(
+        nav.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => EntryDialog(
+              kind: MediaKind.book,
+              entry: work('First comic'),
+              handoffCloseController: controller,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final flush = Completer<void>();
+      final reader = MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Reader')),
+      );
+      final detach = controller.reader.attach((current) async {
+        if (!current() || !reader.isCurrent) return false;
+        nav.currentState!.pop();
+        await reader.completed;
+        await flush.future;
+        return current();
+      });
+      unawaited(nav.currentState!.push(reader));
+      await tester.pumpAndSettle();
+      final overlay = MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Other route')),
+      );
+      unawaited(nav.currentState!.push(overlay));
+      await tester.pumpAndSettle();
+      expect(
+        await controller.closeForHandoff(() => true),
+        EntryHandoffCloseResult.deferred,
+      );
+      expect(find.text('Other route'), findsOneWidget);
       nav.currentState!.pop();
-      await reader.completed;
-      await flush.future;
-      return current();
-    });
-    unawaited(nav.currentState!.push(reader));
-    await tester.pumpAndSettle();
-    final overlay = MaterialPageRoute<void>(
-      builder: (_) => const Scaffold(body: Text('Other route')),
-    );
-    unawaited(nav.currentState!.push(overlay));
-    await tester.pumpAndSettle();
-    expect(await controller.closeForHandoff(() => true), EntryHandoffCloseResult.deferred);
-    expect(find.text('Other route'), findsOneWidget);
-    nav.currentState!.pop();
-    await tester.pumpAndSettle();
-    var finished = false;
-    final closing = controller.closeForHandoff(() => true).then((result) {
-      finished = true;
-      return result;
-    });
-    await tester.pumpAndSettle();
-    expect(finished, isFalse);
-    expect(find.byType(EntryDialog), findsOneWidget);
-    flush.complete();
-    await tester.pumpAndSettle();
-    expect(await closing, EntryHandoffCloseResult.closed);
-    expect(find.text('Home'), findsOneWidget);
-    detach();
-  });
+      await tester.pumpAndSettle();
+      var finished = false;
+      final closing = controller.closeForHandoff(() => true).then((result) {
+        finished = true;
+        return result;
+      });
+      await tester.pumpAndSettle();
+      expect(finished, isFalse);
+      expect(find.byType(EntryDialog), findsOneWidget);
+      flush.complete();
+      await tester.pumpAndSettle();
+      expect(await closing, EntryHandoffCloseResult.closed);
+      expect(find.text('Home'), findsOneWidget);
+      detach();
+    },
+  );
 
   testWidgets('clean card closes only itself; another card starts from home', (
     tester,
