@@ -169,19 +169,58 @@ def verify_native_cover_and_initial_status():
         '-c','set role fixture_host_postgres','-f',
         str(HERE/'native_add_public_metadata_initial_status_candidate.sql')],
         check=True,timeout=30)
-    # The same exact v2 SQL and OAuth guard delta, with only the fixture's
-    # own immutable fingerprints substituted, as in the preceding guard proof.
+    # Hosted has a standalone chapters_v1 route; this disposable history
+    # fixture installs one shared Boxd history/chapters/consent/diary block.
+    # Keep the production migration byte-for-byte unchanged. Adapt the
+    # full, exact fixture block (including its authorization predicate),
+    # not a guessed substring or a permissive hash. PG computes the exact
+    # before/after fingerprints of this freshly installed fixture only.
     migration=(HERE/'native_logical_chapters_v2_candidate.sql').read_text()
     old=re.search(r'old_block constant text:=\$old\$([\s\S]*?)\$old\$;',migration).group(1)
     new=re.search(r'new_block constant text:=\$new\$([\s\S]*?)\$new\$;',migration).group(1)
+    assert old=="if route = '/rpc/miauboxd_miauyomi_chapters_v1' then"
+    assert new=="if route in ('/rpc/miauboxd_miauyomi_chapters_v1','/rpc/miauboxd_miauyomi_chapters_v2') then"
+    fixture_old=""" if route in ('/rpc/miauboxd_miauyomi_history_v1','/rpc/miauboxd_miauyomi_chapters_v1','/rpc/miauboxd_miauyomi_work_consent_v1','/rpc/miauboxd_miauyomi_diary_v1') then
+   if auth.uid() is not null and auth.jwt()->>'role'='authenticated'
+      and auth.jwt()->>'client_id' is not null
+      and current_setting('request.method',true)='POST'
+      and miau_oauth_private.app_allowed('miauboxd') then return; end if;
+   raise insufficient_privilege using message='Monitor permission denied';
+ end if;"""
+    fixture_new=fixture_old.replace(
+        "'/rpc/miauboxd_miauyomi_chapters_v1',",
+        "'/rpc/miauboxd_miauyomi_chapters_v1','/rpc/miauboxd_miauyomi_chapters_v2',")
+    assert (HERE/'hosted_history_candidate.sql').read_text().count(fixture_old)==1
     definition="pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure)"
+    assert sql("select (length("+definition+")-length(replace("+definition+","+
+        literal(fixture_old)+",'')))=length("+literal(fixture_old)+")")=='t'
+    assert sql("select strpos("+definition+","+literal(old)+")=0 and strpos("+definition+
+        ",'/rpc/miauboxd_miauyomi_chapters_v2')=0")=='t'
+    acl_query=("select jsonb_build_array(proowner,proacl::text) from pg_proc "
+        "where oid='miau_oauth_private.pre_request()'::regprocedure")
+    acl_before=sql(acl_query)
     before_guard=sql("select md5("+definition+")")
-    after_guard=sql("select md5(replace("+definition+","+literal(old)+","+literal(new)+"))")
+    after_guard=sql("select md5(replace("+definition+","+literal(fixture_old)+","+literal(fixture_new)+"))")
+    # Pin the full fixture definition observed in failing native CI job
+    # 163037690901, not any function that happens to contain this block.
+    assert before_guard=='0cc1265351987a99c7cbbdcab73d1fec'
+    assert re.fullmatch(r'[0-9a-f]{32}',after_guard) and before_guard!=after_guard
+    assert migration.count('ef9b50c830e1df12b195fc781ff6530b')==1
+    assert migration.count('2848ee8d12e95b6db6ce565e7a826c26')==1
+    migration=migration.replace('$old$'+old+'$old$','$old$'+fixture_old+'$old$')
+    migration=migration.replace('$new$'+new+'$new$','$new$'+fixture_new+'$new$')
     migration=migration.replace('ef9b50c830e1df12b195fc781ff6530b',before_guard)
     migration=migration.replace('2848ee8d12e95b6db6ce565e7a826c26',after_guard)
     subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-c','set role fixture_host_postgres',
         '-f','-'],input=migration,text=True,check=True,timeout=30)
     assert sql("select md5("+definition+")")==after_guard
+    assert sql(acl_query)==acl_before
+    assert sql("select (length("+definition+")-length(replace("+definition+","+
+        literal(fixture_new)+",'')))=length("+literal(fixture_new)+")")=='t'
+    assert sql("select strpos("+definition+","+literal(fixture_old)+")=0")=='t'
+    assert sql("select not has_function_privilege('service_role','miau_oauth_private.app_allowed(text)','execute') "
+        "and not has_function_privilege('anon','miau_oauth_private.app_allowed(text)','execute') "
+        "and has_function_privilege('authenticated','miau_oauth_private.app_allowed(text)','execute')")=='t'
     assert sql("select count(*) from miauboxd_private.miauyomi_native_protection where initial_status_pending")== '0'
     assert sql("select count(*) from miauboxd_private.miauyomi_native_protection")==before
     # Defensive SQL verification even for malformed service cache metadata.
