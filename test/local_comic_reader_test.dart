@@ -344,6 +344,8 @@ void main() {
       await _settleReader(tester);
       expect(tester.widget<RawImage>(raw).fit, BoxFit.fill);
       expect(find.text('Página 1 de 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('comic-finish')), findsNothing);
+      expect(find.text('Capítulo concluído'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('comic-mode-toggle')));
       await _settleReader(tester);
       await tester.tap(toggle);
@@ -352,6 +354,11 @@ void main() {
       expect(tester.widget<RawImage>(raw).fit, BoxFit.contain);
       expect(cache.imageFor(0), same(decoded));
       expect(find.text('Página 1 de 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('comic-finish')), findsOneWidget);
+      expect(find.text('Capítulo concluído'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('comic-finish')));
+      await _settleReader(tester);
+      expect(find.text('Capítulo concluído'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

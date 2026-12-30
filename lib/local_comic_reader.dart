@@ -747,6 +747,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   final _imageKeys = <int, GlobalKey>{};
   final _cropKeys = <int, GlobalKey>{};
   bool _displayProofPending = false;
+  bool _canFinishAtBuild = false;
   final _viewportKey = GlobalKey();
   ModalRoute<dynamic>? _route;
   bool _restorePending = false;
@@ -1011,13 +1012,16 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     _displayProofPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _displayProofPending = false;
-      if (!mounted ||
-          _sourceChanged ||
-          !_pageIsDisplayed(_currentPageIndex) ||
-          !_displayedPages.add(_currentPageIndex)) {
-        return;
+      if (!mounted || _sourceChanged) return;
+      final displayed =
+          _pageIsDisplayed(_currentPageIndex) &&
+          _displayedPages.add(_currentPageIndex);
+      // Crop changes can replace render geometry for an already proven page.
+      // Reconcile the finish button with the new post-layout proof even if
+      // the displayed-page set did not change.
+      if (displayed || _canFinish != _canFinishAtBuild) {
+        setState(() {});
       }
-      setState(() {});
     });
   }
 
@@ -1287,6 +1291,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         body: Center(child: Text('O capítulo mudou. Feche e abra novamente.')),
       );
     }
+    _canFinishAtBuild = _canFinish;
     _scheduleDisplayProof();
 
     return Scaffold(
@@ -1382,19 +1387,22 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
           : const ClampingScrollPhysics(),
       itemBuilder: (context, index) => Padding(
         padding: const EdgeInsets.only(bottom: _verticalPageGap),
-        child: _ComicZoomablePage(
-          key: ValueKey('comic-vpage-$index-$_trimResetToken'),
-          cache: _cache,
-          index: index,
-          fit: BoxFit.contain,
-          width: viewportSize.width,
-          height: _pageHeight(index, viewportSize.width),
-          onTapUp: (details) => _handleTapUp(details, viewportSize.width),
-          onZoomChanged: (zoomed) {
-            if (index == _currentPageIndex && zoomed != _isZoomed) {
-              setState(() => _isZoomed = zoomed);
-            }
-          },
+        child: KeyedSubtree(
+          key: ValueKey('comic-vpage-$index'),
+          child: _ComicZoomablePage(
+            key: ValueKey(_trimResetToken),
+            cache: _cache,
+            index: index,
+            fit: BoxFit.contain,
+            width: viewportSize.width,
+            height: _pageHeight(index, viewportSize.width),
+            onTapUp: (details) => _handleTapUp(details, viewportSize.width),
+            onZoomChanged: (zoomed) {
+              if (index == _currentPageIndex && zoomed != _isZoomed) {
+                setState(() => _isZoomed = zoomed);
+              }
+            },
+          ),
         ),
       ),
     );
@@ -1437,6 +1445,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
                 selectedIcon: const Icon(Icons.crop_rounded),
                 onPressed: _toggleTrimMargins,
               ),
+              const SizedBox(width: MiauSpacing.buttonGap),
               IconButton.filledTonal(
                 key: const ValueKey('comic-mode-toggle'),
                 tooltip: isPaged
@@ -1548,7 +1557,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
               if (_mode == ComicReadingMode.paged)
                 SizedBox(
                   height: 56,
-                  child: _canFinish && !_completed
+                  child: _canFinishAtBuild && !_completed
                       ? FilledButton(
                           key: const ValueKey('comic-finish'),
                           onPressed: _finish,
