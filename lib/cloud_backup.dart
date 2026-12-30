@@ -1095,10 +1095,8 @@ class MiauCloud {
           body: jsonEncode({
             'snapshot': cloudSnapshot(payload),
             'expected_revision': expectedRevision,
-            if (nativeRemovalReceipt != null)
-              'p_removal_receipt': nativeRemovalReceipt,
-            if (nativeAdoptionReceipt != null)
-              'p_adoption_receipt': nativeAdoptionReceipt,
+            'p_removal_receipt': ?nativeRemovalReceipt,
+            'p_adoption_receipt': ?nativeAdoptionReceipt,
           }),
         );
     if (generation != localAccountRevision.value) {

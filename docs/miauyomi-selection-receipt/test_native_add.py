@@ -60,6 +60,15 @@ def upload(boxd, revision, doc):
        'snapshot':doc,'expected_revision':revision
     },books_client=True)
 
+def account_consent(owner):
+    # Read both actual persisted rows from the disposable fixture, not the
+    # response or a fabricated grant. NULL represents an absent consent row.
+    return json.loads(sql(
+        "select jsonb_build_array("
+        "(select jsonb_build_array(epoch,enabled) from miauboxd_private.miauyomi_match_consent where user_id="+literal(owner)+"),"
+        "(select jsonb_build_array(epoch,enabled) from miauboxd_private.miauyomi_progress_consent where user_id="+literal(owner)+"))"
+    ))
+
 def verify():
     yomi, boxd = jwt(2,1,4), jwt(2,2,6)
     other_yomi, other_boxd = jwt(1,1,1), jwt(1,2,2)
@@ -97,6 +106,8 @@ def verify():
     sql("delete from public.miau_backups where user_id="+literal(owner)+" and app_id='miauboxd'")
     sql("update miauboxd_private.miauyomi_match_consent set enabled=false where user_id="+literal(owner))
     sql("update miauboxd_private.miauyomi_progress_consent set enabled=false where user_id="+literal(owner))
+    initial_consent=account_consent(owner)
+    assert all(c is None or c[1] is False for c in initial_consent),initial_consent
     req=request('1'*64,{'kind':'custom','title':'Baby Dragon to the Duke’s Rescue',
       'author':'Autor','artist':'Artista','synopsis':'Exemplo','genres':['Drama']})
     code,body=call('POST',PREP,yomi,req)
@@ -105,10 +116,17 @@ def verify():
     choice=prepare(yomi,req)
     assert not choice['existing']
     assert sql("select count(*) from public.miau_backups where user_id="+literal(owner)+" and app_id='miauboxd'")=='0'
+    assert account_consent(owner)==initial_consent  # prepare is not an opt-in
     assert commit(other_yomi,req,choice)[0]==409
+    denied=dict(req,p_enable_account_consent=False)
+    assert commit(yomi,denied,choice)[0]==409
+    assert account_consent(owner)==initial_consent  # rejected commit changes nothing
     code,result=commit(yomi,req,choice)
     assert code==200 and result['state']=='linked',(code,result)
+    committed_consent=account_consent(owner)
+    assert all(c is not None and c[1] is True for c in committed_consent),committed_consent
     assert commit(yomi,req,choice)==(200,result)
+    assert account_consent(owner)==committed_consent  # exact replay doesn't regrant
     assert call('POST',READ,yomi,{'p_link_id':result['link_id']})[0]==200
     rev,doc=fetch(boxd)
     assert doc['library']['format']=='miauboxd-library' and doc['library']['version']==1
@@ -124,6 +142,10 @@ def verify():
     # this parent lifetime boundary. A fresh link and later removal work.
     stale_add=request('9'*64,{'kind':'custom','title':'Stale add ABA'})
     stale_choice=prepare(yomi,stale_add)
+    assert account_consent(owner)==committed_consent
+    redundant=dict(stale_add,p_request_id=str(uuid.uuid4()),p_enable_account_consent=True)
+    assert call('POST',PREP,yomi,redundant)[0]==400
+    assert account_consent(owner)==committed_consent
     exact=[{'record_id':row['id'],'incarnation_id':row['incarnation_id']}]
     code,stale_remove=call('POST',REMOVE_PREP,boxd,{'p_expected_revision':rev,'p_records':exact},books_client=True)
     assert code==200

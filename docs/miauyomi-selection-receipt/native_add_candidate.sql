@@ -253,9 +253,9 @@ begin
  perform miauboxd_private.native_take_quota(owner_id);
  select jsonb_build_array(c.epoch,c.enabled) into mt from miauboxd_private.miauyomi_match_consent c where c.user_id=owner_id;
  select jsonb_build_array(c.epoch,c.enabled) into pt from miauboxd_private.miauyomi_progress_consent c where c.user_id=owner_id;
- if (mt->>'1' is distinct from 'true' or pt->>'1' is distinct from 'true')
+ if (mt->>1 is distinct from 'true' or pt->>1 is distinct from 'true')
     and not p_enable_account_consent then return jsonb_build_object('state','account_consent_required','candidates','[]'::jsonb); end if;
- if p_enable_account_consent and mt->>'1'='true' and pt->>'1'='true' then raise invalid_parameter_value; end if;
+ if p_enable_account_consent and mt->>1='true' and pt->>1='true' then raise invalid_parameter_value; end if;
  if exists(select 1 from miauboxd_private.miauyomi_native_receipts r where r.user_id=owner_id and r.request_id=p_request_id and r.link_id is not null)
  then raise sqlstate 'PT409' using message='Monitor selection unavailable'; end if;
  delete from miauboxd_private.miauyomi_native_receipts r where r.user_id=owner_id and r.link_id is null
@@ -395,7 +395,7 @@ begin
  select jsonb_build_array(c.epoch,c.enabled) into mt from miauboxd_private.miauyomi_match_consent c where c.user_id=owner_id;
  select jsonb_build_array(c.epoch,c.enabled) into pt from miauboxd_private.miauyomi_progress_consent c where c.user_id=owner_id;
  if mt is distinct from r.match_state or pt is distinct from r.progress_state
-  or ((mt->>'1' is distinct from 'true' or pt->>'1' is distinct from 'true') and not p_enable_account_consent)
+  or ((mt->>1 is distinct from 'true' or pt->>1 is distinct from 'true') and not p_enable_account_consent)
  then raise sqlstate 'PT409' using message='Monitor consent changed'; end if;
  select b.revision,b.payload into current_revision,parent_payload from public.miau_backups b
   where b.user_id=owner_id and b.app_id='miauboxd' for update;

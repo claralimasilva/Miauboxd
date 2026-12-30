@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/cloud_backup.dart';
-import '../lib/library.dart';
-import '../lib/library_backup.dart';
+import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/library_backup.dart';
 
 const recordId = 'miauyomi-native:30000000-0000-4000-8000-000000000001';
 const first = '30000000-0000-4000-8000-000000000002';
