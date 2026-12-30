@@ -1,0 +1,303 @@
+"""Native add proof; synthetic PG17/PostgREST loopback only, never hosted.
+Run with the same fixture and environment as test_writer_generation.py.
+The migration must also be reviewed against the hosted upgrade layout.
+"""
+from pathlib import Path
+import copy
+import json
+import subprocess
+import time
+import http.client
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import test_writer_generation as writer
+from test_writer_generation import base, call, sql, jwt, literal
+
+HERE = Path(__file__).resolve().parent
+ROOT = '/rpc/'
+PREP = ROOT + 'miauboxd_miauyomi_prepare_add_v1'
+COMMIT = ROOT + 'miauboxd_miauyomi_commit_add_v1'
+VERIFY = ROOT + 'miauboxd_miauyomi_verify_catalog_v1'
+READ = ROOT + 'miauboxd_miauyomi_read_link_v1'
+FETCH = ROOT + 'miauboxd_books_backup_fetch'
+UPLOAD = ROOT + 'miauboxd_books_backup_upload'
+REMOVE_PREP = ROOT + 'miauboxd_books_prepare_native_removals_v1'
+UPLOAD61 = ROOT + 'miauboxd_books_backup_upload_v61'
+DELETE61 = ROOT + 'miauboxd_books_backup_delete_v61'
+ADOPT_PREP = ROOT + 'miauboxd_books_prepare_native_adoption_v1'
+UPLOAD62 = ROOT + 'miauboxd_books_backup_upload_v62'
+NATIVE = 'miauboxd_private.miauyomi_native_gate'
+GEN = 'miauboxd_private.miauyomi_generation_gate'
+
+def fetch(boxd):
+    code, rows = call('POST', FETCH, boxd, {}, books_client=True)
+    assert code == 200 and len(rows) == 1, (code, rows)
+    return rows[0]['revision'], rows[0]['payload']
+
+def request(key, selection, enable=False, distinct=False):
+    return {'p_request_id':str(uuid.uuid4()), 'p_work_key':key,
+            'p_selection':selection, 'p_confirm_distinct':distinct,
+            'p_enable_account_consent':enable}
+
+def prepare(tok, req):
+    code, result = call('POST', PREP, tok, req)
+    assert code == 200 and result['state'] == 'ready', (code,result)
+    assert len(result['candidates']) == 1
+    return result['candidates'][0]
+
+def commit(tok, req, candidate):
+    return call('POST', COMMIT, tok, {
+        'p_request_id':req['p_request_id'],
+        'p_work_key':req['p_work_key'],
+        'p_receipt':candidate['receipt'],
+        'p_consent':True,
+        'p_enable_account_consent':req['p_enable_account_consent'],
+    })
+
+def upload(boxd, revision, doc):
+    return call('POST', UPLOAD, boxd, {
+       'snapshot':doc,'expected_revision':revision
+    },books_client=True)
+
+def account_consent(owner):
+    # Read both actual persisted rows from the disposable fixture, not the
+    # response or a fabricated grant. NULL represents an absent consent row.
+    return json.loads(sql(
+        "select jsonb_build_array("
+        "(select jsonb_build_array(epoch,enabled) from miauboxd_private.miauyomi_match_consent where user_id="+literal(owner)+"),"
+        "(select jsonb_build_array(epoch,enabled) from miauboxd_private.miauyomi_progress_consent where user_id="+literal(owner)+"))"
+    ))
+
+def verify():
+    yomi, boxd = jwt(2,1,4), jwt(2,2,6)
+    other_yomi, other_boxd = jwt(1,1,1), jwt(1,2,2)
+    until = time.monotonic()+35
+    while True:
+        try:
+            initial = call('POST', VERIFY, yomi, {})
+            if initial[0] != 503: break
+        except (OSError,http.client.HTTPException):
+            pass
+        assert time.monotonic()<until
+        time.sleep(.5)
+    assert initial[0] == 409, initial
+    sql(f'update {GEN} set enabled=true; update {NATIVE} set enabled=true')
+    assert call('POST',VERIFY,yomi,{}) == (200,True)
+    base.denied(call('POST',VERIFY,boxd,{}))
+    base.denied(call('POST',VERIFY,jwt(2,1,1),{}))
+    # A permitted legacy DELETE (no protected native rows yet) also fences
+    # an unused add receipt across delete/recreate ABA of parent revision 1.
+    legacy_rev,legacy_doc=fetch(other_boxd)
+    legacy_req=request('a'*64,{'kind':'custom','title':'Stale legacy receipt'})
+    status,legacy_state=call('POST',PREP,other_yomi,legacy_req)
+    assert status==200
+    if legacy_state['state']=='account_consent_required':
+        legacy_req['p_enable_account_consent']=True
+    legacy_choice=prepare(other_yomi,legacy_req)
+    legacy_path='/miau_backups?user_id=eq.'+base.owner(1)+'&app_id=eq.miauboxd'
+    assert call('DELETE',legacy_path,other_boxd)[0] in (200,204)
+    assert upload(other_boxd,None,legacy_doc)[0]==200
+    recreated_legacy_rev,_=fetch(other_boxd)
+    assert recreated_legacy_rev==legacy_rev==1
+    assert commit(other_yomi,legacy_req,legacy_choice)[0]==409
+    # Existing empty absent parent, no app switch and no pre-existing Boxd record.
+    owner=base.owner(2)
+    sql("delete from public.miau_backups where user_id="+literal(owner)+" and app_id='miauboxd'")
+    sql("update miauboxd_private.miauyomi_match_consent set enabled=false where user_id="+literal(owner))
+    sql("update miauboxd_private.miauyomi_progress_consent set enabled=false where user_id="+literal(owner))
+    initial_consent=account_consent(owner)
+    assert all(c is None or c[1] is False for c in initial_consent),initial_consent
+    req=request('1'*64,{'kind':'custom','title':'Baby Dragon to the Duke’s Rescue',
+      'author':'Autor','artist':'Artista','synopsis':'Exemplo','genres':['Drama']})
+    code,body=call('POST',PREP,yomi,req)
+    assert code==200 and body=={'state':'account_consent_required','candidates':[]},(code,body)
+    req['p_enable_account_consent']=True
+    choice=prepare(yomi,req)
+    assert not choice['existing']
+    assert sql("select count(*) from public.miau_backups where user_id="+literal(owner)+" and app_id='miauboxd'")=='0'
+    assert account_consent(owner)==initial_consent  # prepare is not an opt-in
+    assert commit(other_yomi,req,choice)[0]==409
+    denied=dict(req,p_enable_account_consent=False)
+    assert commit(yomi,denied,choice)[0]==409
+    assert account_consent(owner)==initial_consent  # rejected commit changes nothing
+    code,result=commit(yomi,req,choice)
+    assert code==200 and result['state']=='linked',(code,result)
+    committed_consent=account_consent(owner)
+    assert all(c is not None and c[1] is True for c in committed_consent),committed_consent
+    assert commit(yomi,req,choice)==(200,result)
+    assert account_consent(owner)==committed_consent  # exact replay doesn't regrant
+    assert call('POST',READ,yomi,{'p_link_id':result['link_id']})[0]==200
+    rev,doc=fetch(boxd)
+    assert doc['library']['format']=='miauboxd-library' and doc['library']['version']==1
+    assert doc['preferences']=={}
+    rows=doc['library']['entries']
+    assert len(rows)==1 and rows[0]['id']==result['record_id'] and rows[0]['title']==choice['title']
+    row=rows[0]
+    assert row['incarnation_id'] and row['progress']==0 and row['history']==[]
+    assert row['externalIds']==[] and row['sourceUrl']=='' and row['poster']==''
+    assert sql("select generation from "+writer.G+" where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='1'
+    # Cloud delete/re-adopt can reuse revision 1 and the original local
+    # incarnation. Neither old add nor old removal receipt may survive
+    # this parent lifetime boundary. A fresh link and later removal work.
+    stale_add=request('9'*64,{'kind':'custom','title':'Stale add ABA'})
+    stale_choice=prepare(yomi,stale_add)
+    assert account_consent(owner)==committed_consent
+    redundant=dict(stale_add,p_request_id=str(uuid.uuid4()),p_enable_account_consent=True)
+    assert call('POST',PREP,yomi,redundant)[0]==400
+    assert account_consent(owner)==committed_consent
+    exact=[{'record_id':row['id'],'incarnation_id':row['incarnation_id']}]
+    code,stale_remove=call('POST',REMOVE_PREP,boxd,{'p_expected_revision':rev,'p_records':exact},books_client=True)
+    assert code==200
+    assert call('POST',DELETE61,boxd,{'p_expected_revision':rev,'p_confirm':True},books_client=True)==(200,True)
+    code,restart=call('POST',ADOPT_PREP,boxd,{'p_expected_revision':None,'p_records':exact,'p_confirm':True},books_client=True)
+    assert code==200
+    assert call('POST',UPLOAD62,boxd,{'snapshot':doc,'expected_revision':None,'p_adoption_receipt':restart},books_client=True)[0]==200
+    rev,recovered=fetch(boxd)
+    assert rev==1 and recovered==doc
+    assert commit(yomi,stale_add,stale_choice)[0]==409
+    omitted_aba=copy.deepcopy(doc)
+    omitted_aba['library']['entries']=[]
+    assert call('POST',UPLOAD61,boxd,{'snapshot':omitted_aba,'expected_revision':rev,'p_removal_receipt':stale_remove},books_client=True)[0]==409
+    assert fetch(boxd)==(rev,doc)
+    assert call('POST',READ,yomi,{'p_link_id':result['link_id']})[0]==409
+    fresh=request('1'*64,{'kind':'custom','title':row['title']})
+    fresh_choice=prepare(yomi,fresh)
+    assert fresh_choice['existing']
+    code,fresh_result=commit(yomi,fresh,fresh_choice)
+    assert code==200 and fresh_result['record_id']==row['id'] and fresh_result['link_id']!=result['link_id']
+    result=fresh_result
+    # Public result is not accepted from Kotlin unless server verified cache.
+    cat=request('2'*64,{'kind':'catalog','provider':'anilist','id':'123'})
+    assert call('POST',PREP,yomi,cat)[1]=={'state':'unavailable','candidates':[]}
+    # Direct callers cannot use the custom-only flag to bypass catalog matching.
+    malicious=dict(cat,p_confirm_distinct=True)
+    assert call('POST',PREP,yomi,malicious)[0]==400
+    meta={'provider':'anilist','id':'123','title':'Verified fictional comic',
+          'author':'Public author','artist':'','synopsis':'','genres':['Drama']}
+    sql("insert into public.miauyomi_verified_manga_cache values('anilist','123',"+
+        literal(json.dumps(meta))+"::jsonb,now()+interval '10 minutes')")
+    assert call('POST',PREP,yomi,malicious)[0]==400  # even with fresh verified metadata
+    cand=prepare(yomi,cat)
+    cat_result=commit(yomi,cat,cand)
+    assert cat_result[0]==200,cat_result
+    rev2,doc2=fetch(boxd)
+    assert rev2==rev+1 and doc2['library']['entries'][0]==row
+    assert doc2['library']['entries'][1]['externalIds']==['anilist:manga:123']
+    # Reusing existing public row must not append another.
+    again=request('3'*64,{'kind':'catalog','provider':'anilist','id':'123'})
+    found=prepare(yomi,again)
+    assert found['existing']
+    assert commit(yomi,again,found)[0]==200
+    assert fetch(boxd)==(rev2,doc2)
+    # Parent mutation and stale/omitting uploads cannot silently alter order.
+    before=fetch(boxd)
+    path='/miau_backups?user_id=eq.'+owner+'&app_id=eq.miauboxd'
+    parent_payload=copy.deepcopy(doc2)
+    parent_payload['library']['entries']=[{'id':'legacy-dml','kind':'film','title':'Synthetic legacy row'}]
+    assert call('PATCH',path,boxd,{'payload':parent_payload})[0] not in (200,201,204)
+    connection=http.client.HTTPConnection('127.0.0.1',3000,timeout=10)
+    try:
+        connection.request('POST','/miau_backups?on_conflict=user_id,app_id',
+            body=json.dumps({'user_id':owner,'app_id':'miauboxd','payload':parent_payload}),
+            headers={'Authorization':'Bearer '+boxd,'Content-Type':'application/json',
+                     'Prefer':'resolution=merge-duplicates,return=representation'})
+        response=connection.getresponse()
+        assert response.status not in (200,201,204)
+        response.read()
+    finally:
+        connection.close()
+    assert call('DELETE',path,boxd)[0] not in (200,201,204)
+    omitted=copy.deepcopy(doc2)
+    omitted['library']['entries']=omitted['library']['entries'][1:]
+    assert upload(boxd,rev2,omitted)[0]==409
+    assert fetch(boxd)==before
+    # Explicit record-specific removal consumed atomically with v61 writer.
+    code,receipt=call('POST',REMOVE_PREP,boxd,{'p_expected_revision':rev2,
+       'p_records':[{'record_id':row['id'],'incarnation_id':row['incarnation_id']}]},books_client=True)
+    assert code==200 and isinstance(receipt,str),(code,receipt)
+    p={'snapshot':omitted,'expected_revision':rev2,'p_removal_receipt':receipt}
+    assert call('POST',UPLOAD61,other_boxd,p,books_client=True)[0]==409
+    assert call('POST',UPLOAD61,boxd,p,books_client=True)[0]==200
+    rev3,doc3=fetch(boxd)
+    assert rev3==rev2+1 and len(doc3['library']['entries'])==1
+    assert call('POST',READ,yomi,{'p_link_id':result['link_id']})[0]==409
+    assert upload(boxd,rev3,doc2)[0]==409
+    assert fetch(boxd)==(rev3,doc3)
+    # Direct malformed sidecar positions must roll back even on a raw writer.
+    try:
+        sql("update miauboxd_private.backup_books set entries=jsonb_set(entries,'{0,position}','99999') where user_id="+literal(owner))
+        raise AssertionError('invalid sidecar positions accepted')
+    except subprocess.CalledProcessError:
+        pass
+    assert fetch(boxd)==(rev3,doc3)
+    # Concurrent prepare vs commit CAS and account revocation.
+    a=request('4'*64,{'kind':'custom','title':'Distinct A'})
+    b=request('5'*64,{'kind':'custom','title':'Distinct B'})
+    ac=prepare(yomi,a); bc=prepare(yomi,b)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=[pool.submit(commit,yomi,a,ac),pool.submit(commit,yomi,b,bc)]
+        statuses=sorted(f.result()[0] for f in results)
+    assert statuses==[200,409],statuses
+    revoke=request('6'*64,{'kind':'custom','title':'Revocation fixture'})
+    rc=prepare(yomi,revoke)
+    assert call('POST',ROOT+'miauboxd_miauyomi_progress_consent_v1',boxd,{'p_enabled':False})==(200,False)
+    assert commit(yomi,revoke,rc)[0]==409
+    # Re-enable account consent and explicitly link the selected catalog
+    # record before cloud-only deletion. The old link is provably active now.
+    assert call('POST',ROOT+'miauboxd_miauyomi_progress_consent_v1',boxd,{'p_enabled':True})==(200,True)
+    linked=request('7'*64,{'kind':'catalog','provider':'anilist','id':'123'})
+    nc=prepare(yomi,linked)
+    code,last_link=commit(yomi,linked,nc)
+    assert code==200 and call('POST',READ,yomi,{'p_link_id':last_link['link_id']})[0]==200
+    # Six exact-title custom records, no first-five disclosure. Exact edition
+    # qualifier returns one; matching a partial qualifier returns none.
+    rev4,retained=fetch(boxd)
+    duplicates=[]
+    for index in range(6):
+        clone=copy.deepcopy(row)
+        clone.update(id='custom:'+str(uuid.uuid4()),incarnation_id=str(uuid.uuid4()),
+            title='Ambiguous synthetic title',bookPublisher=f'Publisher {index}',bookLanguage='pt',releaseYear='2020')
+        duplicates.append(clone)
+    retained['library']['entries'].extend(duplicates)
+    assert upload(boxd,rev4,retained)[0]==200
+    ambiguity=request('8'*64,{'kind':'custom','title':'Ambiguous synthetic title'})
+    assert call('POST',PREP,yomi,ambiguity)==(200,{'state':'unavailable','reason':'refine_exact_edition','candidates':[]})
+    ambiguity['p_selection']['edition_qualifier']='Publisher 2 · pt · 2020'
+    assert prepare(yomi,ambiguity)['existing']
+    # Cloud-only delete doesn't mutate the retained local snapshot. A later
+    # explicit re-adoption preserves IDs/incarnation/history, but advances
+    # cloud lineage and generation; prior link cannot be restored.
+    rev4,retained=fetch(boxd)
+    generations=sql("select generation from "+writer.G+" where user_id="+literal(owner)+" and record_id="+literal(last_link['record_id']))
+    generation_before=int(generations)
+    assert call('POST',DELETE61,boxd,{'p_expected_revision':rev4,'p_confirm':True},books_client=True)==(200,True)
+    assert call('POST',FETCH,boxd,{},books_client=True)==(200,[])
+    assert upload(boxd,None,retained)[0]==409
+    retained_native=[{'record_id':e['id'],'incarnation_id':e['incarnation_id']}
+        for e in retained['library']['entries'] if e['id'].startswith('miauyomi-native:')]
+    adopt={'p_expected_revision':None,'p_records':retained_native,'p_confirm':True}
+    assert call('POST',ADOPT_PREP,other_boxd,adopt,books_client=True)[0]==409
+    removed={'p_expected_revision':None,'p_records':[{'record_id':row['id'],'incarnation_id':row['incarnation_id']}],'p_confirm':True}
+    assert call('POST',ADOPT_PREP,boxd,removed,books_client=True)[0]==409
+    code,adopt_receipt=call('POST',ADOPT_PREP,boxd,adopt,books_client=True)
+    assert code==200 and isinstance(adopt_receipt,str),(code,adopt_receipt)
+    body={'snapshot':retained,'expected_revision':None,'p_adoption_receipt':adopt_receipt}
+    assert call('POST',UPLOAD62,other_boxd,body,books_client=True)[0]==409
+    assert call('POST',UPLOAD62,boxd,body,books_client=True)[0]==200
+    rev_new,recovered=fetch(boxd)
+    assert rev_new==1 and recovered==retained
+    assert int(sql("select generation from "+writer.G+" where user_id="+literal(owner)+" and record_id="+literal(last_link['record_id'])))>generation_before
+    assert sql("select lineage_epoch from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(last_link['record_id']))=='2'
+    assert call('POST',READ,yomi,{'p_link_id':last_link['link_id']})[0]==409
+    assert call('POST',UPLOAD62,boxd,body,books_client=True)[0]==409
+    sql(f'update {NATIVE} set enabled=false; update {GEN} set enabled=false')
+    print('native add loopback proof: bootstrap, cache, replay, CAS, owner, explicit removal')
+
+if __name__ == '__main__':
+    writer.install_writer()
+    for name in ('native_add_candidate.sql','native_add_removal_candidate.sql','native_add_adoption_candidate.sql'):
+        subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+            '-c','set role fixture_host_postgres','-f',str(HERE / name)],check=True,timeout=30)
+    base.verify=verify
+    base.main()

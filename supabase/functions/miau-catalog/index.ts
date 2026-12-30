@@ -1,5 +1,6 @@
 import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires, type Provider } from "./routes.ts";
 import { omdbNotFound, providerFailure } from "./provider_result.ts";
+import { MangaVerifyError, boundedText, cachedManga, fetchVerifiedManga, mangaVerifyRequest, type MangaProvider, type MangaVerification } from "./manga_verify.ts";
 
 const origin = "https://miauboxd.vercel.app";
 const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400, itad: 100};
@@ -35,7 +36,7 @@ async function db(path: string, method = "GET", body?: unknown) {
   const key = config("SUPABASE_SERVICE_ROLE_KEY");
   const result = await fetch(config("SUPABASE_URL") + "/rest/v1/" + path, {
     method, headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",
-      ...(["miau_catalog_cache","miau_catalog_igdb_token"].includes(path) && method === "POST" ? {Prefer:"resolution=merge-duplicates,return=minimal"} : {})},
+      ...(["miau_catalog_cache","miau_catalog_igdb_token","miauyomi_verified_manga_cache"].includes(path) && method === "POST" ? {Prefer:"resolution=merge-duplicates,return=minimal"} : {})},
     body:body === undefined ? undefined : JSON.stringify(body),
     redirect:"error", signal:AbortSignal.timeout(8000),
   });
@@ -245,6 +246,68 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   try { return await task; } finally { pending.delete(cacheKey); }
 }
 
+// Separate verified manga route: unlike guest metadata endpoints, this must
+// authenticate the caller's live Miauyomi OAuth session in Postgres itself.
+// The caller token is forwarded only to its own Supabase project, never upstream.
+async function mangaGuard(auth:string|null,userId:string|null) {
+  if(!auth || userId===null)throw new Failure(401,"invalid_session");
+  const check=await fetch(config("SUPABASE_URL")+"/rest/v1/rpc/miauboxd_miauyomi_verify_catalog_v1",{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
+    headers:{Authorization:auth,apikey:config("SUPABASE_ANON_KEY"),"Content-Type":"application/json"},
+    body:"{}",
+  });
+  if(check.status===401)throw new Failure(401,"invalid_session");
+  if(check.status===403)throw new Failure(403,"invalid_session");
+  if(!check.ok)throw new Failure(503,"catalog_unavailable");
+  let verified:unknown;
+  try{verified=JSON.parse(await boundedText(check,128,503,"catalog_unavailable"))}catch{throw new Failure(503,"catalog_unavailable")}
+  if(verified!==true)throw new Failure(403,"invalid_session");
+}
+const mangaPending=new Map<string,Promise<MangaVerification>>();
+async function verifiedManga(provider:MangaProvider,id:string,userId:string,auth:string|null):Promise<MangaVerification>{
+  // Even a cache hit must re-check session, scope and gate; cache rows never
+  // include owner data and may not be populated by authenticated app roles.
+  await mangaGuard(auth,userId);
+  const userKey=await hash(userId);
+  await reserve("yv:um:"+userKey+":"+minuteBucket(),20,"catalog_quota",60);
+  await reserve("yv:ud:"+userKey,100,"catalog_quota",untilUtcTomorrow());
+  const cacheKey=provider+":"+id;
+  const read=async()=>{
+    const rows=await db("miauyomi_verified_manga_cache?select=metadata,expires_at&provider=eq."+provider+"&catalog_id=eq."+id+
+      "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
+    const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+    if(!row)return null;
+    const expires=Date.parse(row.expires_at);
+    if(!Number.isFinite(expires)||expires<=Date.now()||expires>Date.now()+15*60*1000)return null;
+    return cachedManga(provider,id,row.metadata);
+  };
+  const cached=await read();
+  if(cached){await mangaGuard(auth,userId);return cached;}
+  const existing=mangaPending.get(cacheKey);
+  let data:MangaVerification;
+  if(existing)data=await existing;
+  else{
+    const task=(async()=>{
+      await reserve("miauyomi-verify:provider:"+provider+":"+minuteBucket(),5,"catalog_quota",60);
+      await reserve("miauyomi-verify:provider:"+provider,300,"catalog_quota",untilUtcTomorrow());
+      const metadata=await fetchVerifiedManga(provider,id);
+      // A 200 means the verified projection exists in the server-only cache
+      // consumed by the eventual prepare RPC. Failed writes fail closed.
+      await db("miauyomi_verified_manga_cache","POST",{
+        provider,catalog_id:id,metadata,expires_at:new Date(Date.now()+15*60*1000).toISOString()
+      });
+      return metadata;
+    })();
+    mangaPending.set(cacheKey,task);
+    try{data=await task;}finally{mangaPending.delete(cacheKey)}
+  }
+  // A provider request can outlive a logout, gate change or OAuth revocation.
+  // Re-check the same caller session before delivery. The data cached above
+  // is public provider metadata, never owner information.
+  await mangaGuard(auth,userId);
+  return data;
+}
+
 // Administrative scheduler entry point. Same cache and upstream quotas as
 // interactive requests. No user token, title guesses or user-supplied IDs.
 async function runPriceAlerts() {
@@ -355,16 +418,20 @@ Deno.serve(async req => {
       if (!req.headers.get("apikey")) throw new Failure(401,"project_required");
     }
     if (Number(req.headers.get("content-length")) > 4096) throw new Failure(413,"request_size");
-    const raw = await req.text();
-    if (raw.length > 4096) throw new Failure(413,"request_size");
+    const raw = await boundedText(req,4096,413,"request_size");
     let body, target;
     try {
       body = JSON.parse(raw);
       if (!body || typeof body.provider !== "string" || typeof body.path !== "string" ||
           !body.params || typeof body.params !== "object" || Array.isArray(body.params) ||
           Object.keys(body).some(k => !["provider","path","params"].includes(k))) throw new Error("shape");
-      target = catalogRoute(body.provider,body.path,body.params);
+      if (body.path !== "/manga/verify") target = catalogRoute(body.provider,body.path,body.params);
     } catch (_) { throw new Failure(400,"invalid_catalog_request"); }
+    if (body.path === "/manga/verify") {
+      const {provider,id}=mangaVerifyRequest(body);
+      if(userId===null)throw new Failure(401,"invalid_session");
+      return reply(200,await verifiedManga(provider,id,userId,auth));
+    }
     // Cached results still count toward the global per-minute request cap,
     // but not the daily visitor upstream allowance.
     if (userId === null) {
@@ -373,10 +440,12 @@ Deno.serve(async req => {
       await reserve("user:"+await hash(userId),150);
     }
     if ((body.provider === "opencritic" || body.provider === "itad") && userId === null) throw new Failure(403,"sign_in_required");
+    if (!target) throw new Failure(400,"invalid_catalog_request");
     const data = await publicData(body.provider as Provider,target,await hash((body.provider === "opencritic" ? "oc-v1:" : body.provider === "igdb" && target.pathname === "/v4/games" && (target.searchParams.has("id") || target.searchParams.get("metadata") === "1") ? "igdb-meta-v2:" : "")+target.href),userId === null);
     return reply(200,data);
   } catch (error) {
     // Never expose an upstream URL, query, token or secret through logs/errors.
+    if(error instanceof MangaVerifyError)return reply(error.status,{error:error.code},error.status===429?60:undefined);
     return error instanceof Failure ? reply(error.status,{error:error.code},error.retryAfter) : reply(503,{error:"catalog_unavailable"});
   }
 });
