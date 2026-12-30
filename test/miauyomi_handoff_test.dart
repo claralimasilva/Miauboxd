@@ -71,7 +71,9 @@ void main() {
     expect(calls, hasLength(count));
   });
 
-  testWidgets('vínculo exato abre sem pesquisar título ou catálogo', (tester) async {
+  testWidgets('vínculo exato abre sem pesquisar título ou catálogo', (
+    tester,
+  ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final owner = ValueNotifier<int>(0);
     const link = '11111111-1111-4111-8111-111111111111';
@@ -86,67 +88,91 @@ void main() {
         _ => throw StateError('Unexpected method'),
       };
     });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: MiauyomiHandoffButton(
-          request: title,
-          workIdentity: 'saved-edition',
-          channel: channel,
-          accountRevision: owner,
-          lookupLinked: (current) async => current() ? link : null,
-          linkedScopeCurrent: () => true,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MiauyomiHandoffButton(
+            request: title,
+            workIdentity: 'saved-edition',
+            channel: channel,
+            accountRevision: owner,
+            lookupLinked: (current) async => current() ? link : null,
+            linkedScopeCurrent: () => true,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
     await tester.pumpAndSettle();
-    expect(calls.where((call) => call.method == miauyomiLinkedOpenMethod).single.arguments,
-        {'link': link});
-    expect(calls.where((call) => call.method == miauyomiHandoffMethod).single.arguments,
-        {'action': 'open_link', 'kind': 'open', 'value': token});
+    expect(
+      calls
+          .where((call) => call.method == miauyomiLinkedOpenMethod)
+          .single
+          .arguments,
+      {'link': link},
+    );
+    expect(
+      calls
+          .where((call) => call.method == miauyomiHandoffMethod)
+          .single
+          .arguments,
+      {'action': 'open_link', 'kind': 'open', 'value': token},
+    );
     expect(find.text('Procurar'), findsNothing);
   });
 
-  testWidgets('ausência confirmada oferece busca explícita; indisponibilidade não envia título', (tester) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final owner = ValueNotifier<int>(0);
-    const link = '11111111-1111-4111-8111-111111111111';
-    Object? reply = {'result': 'absent_or_ambiguous'};
-    final dispatches = <Object?>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == miauyomiPresenceMethod) return 'absent_or_ambiguous';
-      if (call.method == miauyomiLinkedOpenMethod) return reply;
-      if (call.method == miauyomiHandoffMethod) dispatches.add(call.arguments);
-      return 'dispatched';
-    });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: MiauyomiHandoffButton(
-          request: title,
-          workIdentity: 'saved-edition',
-          channel: channel,
-          accountRevision: owner,
-          lookupLinked: (current) async => current() ? link : null,
-          linkedScopeCurrent: () => true,
+  testWidgets(
+    'ausência confirmada oferece busca explícita; indisponibilidade não envia título',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final owner = ValueNotifier<int>(0);
+      const link = '11111111-1111-4111-8111-111111111111';
+      Object? reply = {'result': 'absent_or_ambiguous'};
+      final dispatches = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == miauyomiPresenceMethod) return 'absent_or_ambiguous';
+        if (call.method == miauyomiLinkedOpenMethod) return reply;
+        if (call.method == miauyomiHandoffMethod)
+          dispatches.add(call.arguments);
+        return 'dispatched';
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MiauyomiHandoffButton(
+              request: title,
+              workIdentity: 'saved-edition',
+              channel: channel,
+              accountRevision: owner,
+              lookupLinked: (current) async => current() ? link : null,
+              linkedScopeCurrent: () => true,
+            ),
+          ),
         ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
-    await tester.pumpAndSettle();
-    expect(dispatches, isEmpty);
-    await tester.tap(find.text('Procurar'));
-    await tester.pumpAndSettle();
-    expect(dispatches.single, {'action': 'search', 'kind': 'title', 'value': title.value});
-    reply = {'result': 'unavailable'};
-    await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
-    await tester.pumpAndSettle();
-    expect(dispatches, hasLength(1));
-    expect(find.text('Não foi possível abrir o Miauyomi'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+      await tester.pumpAndSettle();
+      expect(dispatches, isEmpty);
+      await tester.tap(find.text('Procurar'));
+      await tester.pumpAndSettle();
+      expect(dispatches.single, {
+        'action': 'search',
+        'kind': 'title',
+        'value': title.value,
+      });
+      reply = {'result': 'unavailable'};
+      await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
+      await tester.pumpAndSettle();
+      expect(dispatches, hasLength(1));
+      expect(find.text('Não foi possível abrir o Miauyomi'), findsOneWidget);
+    },
+  );
 
-  testWidgets('troca de conta impede despacho de capability atrasada', (tester) async {
+  testWidgets('troca de conta impede despacho de capability atrasada', (
+    tester,
+  ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final owner = ValueNotifier<int>(0);
     const link = '11111111-1111-4111-8111-111111111111';
@@ -159,18 +185,20 @@ void main() {
       if (call.method == miauyomiHandoffMethod) dispatches++;
       return 'dispatched';
     });
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: MiauyomiHandoffButton(
-          request: title,
-          workIdentity: 'saved-edition',
-          channel: channel,
-          accountRevision: owner,
-          lookupLinked: (current) async => current() ? link : null,
-          linkedScopeCurrent: () => true,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MiauyomiHandoffButton(
+            request: title,
+            workIdentity: 'saved-edition',
+            channel: channel,
+            accountRevision: owner,
+            lookupLinked: (current) async => current() ? link : null,
+            linkedScopeCurrent: () => true,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
     await tester.pump();
@@ -181,7 +209,9 @@ void main() {
   });
 
   for (final invalidation in ['lifecycle', 'scope']) {
-    testWidgets('capability atrasada não abre após invalidar $invalidation', (tester) async {
+    testWidgets('capability atrasada não abre após invalidar $invalidation', (
+      tester,
+    ) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final owner = ValueNotifier<int>(0);
       const link = '11111111-1111-4111-8111-111111111111';
@@ -199,25 +229,29 @@ void main() {
         if (call.method == miauyomiHandoffMethod) dispatches++;
         return 'dispatched';
       });
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: MiauyomiHandoffButton(
-            request: title,
-            workIdentity: 'saved-edition',
-            channel: channel,
-            accountRevision: owner,
-            lookupLinked: (current) async => current() ? link : null,
-            linkedScopeCurrent: () => scopeLive,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MiauyomiHandoffButton(
+              request: title,
+              workIdentity: 'saved-edition',
+              channel: channel,
+              accountRevision: owner,
+              lookupLinked: (current) async => current() ? link : null,
+              linkedScopeCurrent: () => scopeLive,
+            ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('miauyomi-handoff')));
       await tester.pump();
       expect(prepares, 1);
       if (invalidation == 'lifecycle') {
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
       } else {
         // Parent's entry/panel scope can change before a widget rebuild.
         scopeLive = false;

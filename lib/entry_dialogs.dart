@@ -1379,7 +1379,8 @@ class _EntryDialogState extends State<EntryDialog> {
           MiauyomiChapterHistory.editionIdentity(current) == identity;
     }
 
-    final exactPanel = entry != null &&
+    final exactPanel =
+        entry != null &&
         panel is MiauyomiChapterHistoryPanel &&
         MiauyomiChapterHistory.editionIdentity(panel.entry) == identity &&
         panel.entry.id == entry.id &&
@@ -1398,16 +1399,18 @@ class _EntryDialogState extends State<EntryDialog> {
       workIdentity: (entry?.id, entry?.incarnationId, identity),
       accountRevision: MiauCloud.localAccountRevision,
       linkedScopeCurrent: exactPanel ? scopeCurrent : null,
-      lookupLinked: exactPanel && entry != null && panel is MiauyomiChapterHistoryPanel
+      lookupLinked:
+          exactPanel && entry != null && panel is MiauyomiChapterHistoryPanel
           ? (live) async {
               bool current() => live() && scopeCurrent();
               if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
               MiauyomiChaptersPage? page;
-              var useVariants = panel.loadLogicalChapters == null &&
+              var useVariants =
+                  panel.loadLogicalChapters == null &&
                   panel.loadChapters != null;
               if (!useVariants) {
-                final loader = panel.loadLogicalChapters ??
-                    fetchMiauyomiLogicalChapters;
+                final loader =
+                    panel.loadLogicalChapters ?? fetchMiauyomiLogicalChapters;
                 try {
                   page = await loader(
                     entry: entry,
@@ -1432,7 +1435,9 @@ class _EntryDialogState extends State<EntryDialog> {
                   limit: 1,
                 );
                 if (page != null && (page.isLogical || page.offset != 0)) {
-                  throw const FormatException('Projeção de variantes inválida.');
+                  throw const FormatException(
+                    'Projeção de variantes inválida.',
+                  );
                 }
               }
               if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;

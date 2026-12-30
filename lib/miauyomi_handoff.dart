@@ -21,7 +21,9 @@ const miauyomiButtonLabel = 'Procurar no Miauyomi';
 const miauyomiOpenButtonLabel = 'Abrir no Miauyomi';
 const miauyomiPresenceMethod = 'checkMiauyomiPresence';
 const miauyomiLinkedOpenMethod = 'prepareMiauyomiLinkedOpen';
-final _linkedOpenUuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+final _linkedOpenUuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
 
 enum MiauyomiLinkedOpenState { ready, absent, unavailable }
 
@@ -36,10 +38,9 @@ Future<MiauyomiLinkedOpen> prepareMiauyomiLinkedOpen(
     return unavailable;
   }
   try {
-    final payload = await channel.invokeMethod<Object?>(
-      miauyomiLinkedOpenMethod,
-      {'link': link},
-    ).timeout(const Duration(seconds: 3));
+    final payload = await channel
+        .invokeMethod<Object?>(miauyomiLinkedOpenMethod, {'link': link})
+        .timeout(const Duration(seconds: 3));
     if (payload is! Map) return unavailable;
     if (payload.length == 1 && payload['result'] == 'absent_or_ambiguous') {
       return (state: MiauyomiLinkedOpenState.absent, token: null);
@@ -322,20 +323,26 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                   link = await lookup(current);
                   if (!current()) return;
                   if (link != null) {
-                    final prepared = await prepareMiauyomiLinkedOpen(channel, link);
+                    final prepared = await prepareMiauyomiLinkedOpen(
+                      channel,
+                      link,
+                    );
                     if (!current()) return;
                     if (prepared.state == MiauyomiLinkedOpenState.ready) {
                       final result = await dispatchMiauyomiLinkedOpen(
-                        channel, prepared.token!,
+                        channel,
+                        prepared.token!,
                       );
-                      if (current() && result != MiauyomiDispatchResult.dispatched) {
+                      if (current() &&
+                          result != MiauyomiDispatchResult.dispatched) {
                         await showMiauyomiDispatchFailure(context, result);
                       }
                       return;
                     }
                     if (prepared.state == MiauyomiLinkedOpenState.unavailable) {
                       await showMiauyomiDispatchFailure(
-                        context, MiauyomiDispatchResult.routeUnavailable,
+                        context,
+                        MiauyomiDispatchResult.routeUnavailable,
                       );
                       return;
                     }
@@ -344,7 +351,8 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                 } catch (_) {
                   if (current()) {
                     await showMiauyomiDispatchFailure(
-                      context, MiauyomiDispatchResult.launchFailed,
+                      context,
+                      MiauyomiDispatchResult.launchFailed,
                     );
                   }
                   return;
@@ -448,7 +456,10 @@ Future<MiauyomiDispatchResult> _dispatchMiauyomi(
   Map<String, String> arguments,
 ) async {
   try {
-    final result = await channel.invokeMethod<Object?>(miauyomiHandoffMethod, arguments);
+    final result = await channel.invokeMethod<Object?>(
+      miauyomiHandoffMethod,
+      arguments,
+    );
     return switch (result) {
       'dispatched' || true => MiauyomiDispatchResult.dispatched,
       'not_found' => MiauyomiDispatchResult.notFound,
