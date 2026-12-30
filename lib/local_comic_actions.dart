@@ -10,6 +10,36 @@ import 'local_comic_reader.dart';
 import 'local_comic_store.dart';
 import 'miau_spacing.dart';
 
+/// Scoped to one open work dialog. Only a registered reader may be closed
+/// by a newer work handoff; unrelated dialogs or routes are never popped.
+class ComicReaderHandoffController {
+  ComicReaderHandoffController({this.onAvailable});
+  final VoidCallback? onAvailable;
+  Object? _token;
+  Future<bool> Function(bool Function())? _close;
+
+  VoidCallback attach(Future<bool> Function(bool Function()) close) {
+    final token = Object();
+    _token = token;
+    _close = close;
+    return () {
+      if (identical(_token, token)) {
+        _token = null;
+        _close = null;
+      }
+    };
+  }
+
+  void available() => onAvailable?.call();
+
+  Future<bool> closeForHandoff(bool Function() current) async {
+    if (!current()) return false;
+    final close = _close;
+    if (close == null) return true;
+    return await close(current) && current();
+  }
+}
+
 class LocalComicActions extends StatefulWidget {
   const LocalComicActions({
     super.key,
@@ -20,6 +50,7 @@ class LocalComicActions extends StatefulWidget {
     required this.authorize,
     required this.prepare,
     this.picker,
+    this.handoff,
   });
 
   final LocalComicStore store;
@@ -29,6 +60,7 @@ class LocalComicActions extends StatefulWidget {
   final Future<bool> Function() authorize;
   final Future<ComicAttachmentScope?> Function() prepare;
   final ComicChapterFilePicker? picker;
+  final ComicReaderHandoffController? handoff;
 
   @override
   State<LocalComicActions> createState() => _LocalComicActionsState();
@@ -331,6 +363,7 @@ class _LocalComicActionsState extends State<LocalComicActions> {
         chapter: chapter,
         changes: widget.changes,
         current: () => _current && widget.scope() == scope,
+        handoff: widget.handoff,
       );
     } catch (_) {
       if (_current) _message('Não foi possível abrir o capítulo salvo.');
@@ -459,6 +492,7 @@ Future<void> openStoredComicReader(
   required Listenable changes,
   required bool Function() current,
   void Function(ComicPageMemoryCache)? onCache,
+  ComicReaderHandoffController? handoff,
 }) async {
   final source = await store.openChapter(scope, chapter, current: current);
   if (!context.mounted || !current()) return;
@@ -467,14 +501,32 @@ Future<void> openStoredComicReader(
   }
   final navigator = Navigator.of(context);
   final cache = ComicPageMemoryCache(source: source);
+  final markerFlushed = Completer<void>();
+  var built = false;
   final route = MaterialPageRoute<void>(
-    builder: (_) => ComicChapterReadingPage(
-      source: source,
-      cache: cache,
-      markerStore: source,
-      onMarkerFlushed: source.release,
-    ),
+    builder: (_) {
+      built = true;
+      return ComicChapterReadingPage(
+        source: source,
+        cache: cache,
+        markerStore: source,
+        onMarkerFlushed: () {
+          source.release();
+          if (!markerFlushed.isCompleted) markerFlushed.complete();
+        },
+      );
+    },
   );
+  final detach = handoff?.attach((requestCurrent) async {
+    if (!requestCurrent() || !current() || !navigator.mounted ||
+        !route.isCurrent) return false;
+    navigator.pop();
+    await route.completed;
+    // The reader's normal disposal serializes the final marker save. Wait
+    // before closing its parent, since the store lease belongs to that scope.
+    if (built) await markerFlushed.future;
+    return requestCurrent();
+  });
   void invalidate() {
     if (current() && store.replaced.value != chapter.token) return;
     source.revoke();
@@ -488,9 +540,16 @@ Future<void> openStoredComicReader(
   store.replaced.addListener(invalidate);
   try {
     onCache?.call(cache);
-    await navigator.push(route);
+    final opened = navigator.push(route);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isCurrent && current()) handoff?.available();
+    });
+    await opened;
     await route.completed;
+    if (built) await markerFlushed.future;
   } finally {
+    detach?.call();
+    if (!built) source.release();
     changes.removeListener(invalidate);
     store.replaced.removeListener(invalidate);
     cache.dispose();

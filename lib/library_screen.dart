@@ -1858,8 +1858,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     MediaEntry saved,
     int ownerRevision,
     bool Function() detailsOpen,
-    VoidCallback onIdentityAssigned,
-  ) {
+    VoidCallback onIdentityAssigned, {
+    ComicReaderHandoffController? readerHandoff,
+  }) {
     final store = widget.store;
     if (store == null || saved.isFanfic || !isDiscoverComic(saved)) {
       return null;
@@ -1957,6 +1958,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       },
       prepare: prepare,
+      handoff: readerHandoff,
     );
   }
 
@@ -2069,7 +2071,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             if (identical(savedEntry, work)) {
               deletionSnapshot = encodeLibrary([work]);
             }
-          });
+          }, readerHandoff: handoff?.reader);
         },
         miauyomiChapters:
             miauyomiHistoryEnabled &&
