@@ -128,10 +128,12 @@ Future<MiauyomiCoverRepairResult> repairMissingMiauyomiCover({
   required Future<VerifiedMiauyomiPoster?> Function() lookup,
   required Future<bool> Function(VerifiedMiauyomiPoster) confirm,
   required Future<bool> Function(MediaEntry previous, MediaEntry next) save,
+  void Function(MediaEntry next)? onSavedCurrent,
 }) async {
   final id = missingMiauyomiCoverIdentity(entry);
   if (id == null) return MiauyomiCoverRepairResult.unavailable;
   if (!current()) return MiauyomiCoverRepairResult.stale;
+  var committed = false;
   try {
     final link = await activeLink();
     if (!current()) return MiauyomiCoverRepairResult.stale;
@@ -160,10 +162,14 @@ Future<MiauyomiCoverRepairResult> repairMissingMiauyomiCover({
       ...entry.toJson(),
       'poster': poster.url,
     });
-    return await save(entry, next)
-        ? MiauyomiCoverRepairResult.saved
-        : MiauyomiCoverRepairResult.failed;
+    committed = await save(entry, next);
+    if (!committed) return MiauyomiCoverRepairResult.failed;
+    // A confirmed save can rebuild the parent or close the original panel.
+    // Do not overwrite the new presentation or report a false failure.
+    if (current()) onSavedCurrent?.call(next);
+    return MiauyomiCoverRepairResult.saved;
   } catch (_) {
+    if (committed) return MiauyomiCoverRepairResult.saved;
     return current()
         ? MiauyomiCoverRepairResult.unavailable
         : MiauyomiCoverRepairResult.stale;

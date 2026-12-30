@@ -898,12 +898,9 @@ class _EntryDialogState extends State<EntryDialog> {
               ) ??
               false;
         },
-        save: (previous, next) async {
-          if (!current()) return false;
-          final saved = await save(previous, next);
-          if (!current() || !saved) return false;
+        save: save,
+        onSavedCurrent: (next) {
           setState(() => currentEntry = MediaEntry.fromJson(next.toJson()));
-          return true;
         },
       );
       if (!mounted ||

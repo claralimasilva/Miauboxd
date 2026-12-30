@@ -113,6 +113,37 @@ void main() {
     expect(entry.toJson(), expected);
   });
 
+  test('confirmed save remains successful when parent rebuilds', () async {
+    final entry = work();
+    for (final rebuild in [false, true]) {
+      var current = true;
+      var presentations = 0;
+      var saves = 0;
+      final result = await repairMissingMiauyomiCover(
+        entry: entry,
+        current: () => current,
+        activeLink: () async => _linkA,
+        galleryPresence: () async => false,
+        lookup: () => verified(entry),
+        confirm: (_) async => true,
+        save: (previous, next) async {
+          saves++;
+          expect(previous.toJson(), entry.toJson());
+          expect(next.poster, _poster);
+          if (rebuild) current = false;
+          return true;
+        },
+        onSavedCurrent: (next) {
+          presentations++;
+          expect(next.poster, _poster);
+        },
+      );
+      expect(result, MiauyomiCoverRepairResult.saved);
+      expect(saves, 1);
+      expect(presentations, rebuild ? 0 : 1);
+    }
+  });
+
   test('no link, local cover or unknown gallery never performs lookup', () async {
     final entry = work();
     var lookups = 0;
