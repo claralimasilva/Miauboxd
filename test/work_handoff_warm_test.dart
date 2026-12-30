@@ -34,6 +34,45 @@ void main() {
     expect(inbox.pending, isNull);
   });
 
+  test('warm A to B to A cancels pending B and does not reopen A', () {
+    final inbox = WorkHandoffMailbox();
+    inbox.offer(work('A'), 1);
+    final active = inbox.take(1)!;
+    inbox.offer(work('B'), 1);
+    final obsolete = inbox.pending!;
+    expect(inbox.current(active, 1), isFalse);
+    expect(inbox.offer(work('A'), 1), isTrue);
+    expect(inbox.pending, isNull);
+    expect(inbox.current(active, 1), isTrue);
+    expect(inbox.offer(work('A'), 1), isFalse);
+    inbox.offer(work('C'), 1);
+    expect(identical(obsolete, inbox.pending), isFalse);
+    expect(inbox.pending?.work.title, 'C');
+    // If A already started closing before another A arrived, it must be
+    // queued to reopen rather than silently leaving the user on Home.
+    inbox.markActiveClosing();
+    expect(inbox.offer(work('A'), 1), isTrue);
+    expect(inbox.pending?.work.title, 'A');
+  });
+
+  test('suspended unshown request requeues only if still latest and owner current', () {
+    final inbox = WorkHandoffMailbox();
+    inbox.offer(work('A'), 1);
+    final first = inbox.take(1)!;
+    inbox.requeueIfCurrent(first, 1);
+    inbox.finish(first);
+    final resumed = inbox.take(1)!;
+    expect(resumed.work.title, 'A');
+    expect(identical(resumed, first), isFalse);
+    inbox.offer(work('B'), 1);
+    inbox.requeueIfCurrent(resumed, 1);
+    expect(inbox.pending?.work.title, 'B');
+    inbox.finish(resumed);
+    final second = inbox.take(1)!;
+    inbox.requeueIfCurrent(second, 2);
+    expect(inbox.pending, isNull);
+  });
+
   test('two native notifications while reading consume latest valid target', () async {
     final inbox = WorkHandoffMailbox();
     final first = Completer<String?>();
@@ -62,6 +101,7 @@ void main() {
   });
 
   testWidgets('clean card closes only itself; another card starts from home', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final controller = EntryHandoffCloseController();
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -89,9 +129,29 @@ void main() {
     expect(find.byType(EntryDialog), findsNothing);
     expect(find.text('Home'), findsOneWidget);
     expect(await controller.closeForHandoff(() => true), EntryHandoffCloseResult.deferred);
+
+    final nextController = EntryHandoffCloseController();
+    final homeContext = tester.element(find.text('Home'));
+    unawaited(showDialog<void>(
+      context: homeContext,
+      builder: (_) => EntryDialog(
+        kind: MediaKind.book,
+        entry: work('B'),
+        isSaved: true,
+        handoffCloseController: nextController,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('B'), findsWidgets);
+    expect(find.text('A'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryDialog), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
   });
 
   testWidgets('dirty card preserves text until explicit discard', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final controller = EntryHandoffCloseController();
     await tester.binding.setSurfaceSize(const Size(420, 850));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -122,6 +182,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(await first, EntryHandoffCloseResult.keepEditing);
     expect(find.text('Rascunho local'), findsOneWidget);
+    var current = true;
+    final stale = controller.closeForHandoff(() => current);
+    await tester.pumpAndSettle();
+    // The library's foreground/target epoch invalidates the open confirmation.
+    current = false;
+    await tester.tap(find.text('Abrir sem salvar'));
+    await tester.pumpAndSettle();
+    expect(await stale, EntryHandoffCloseResult.deferred);
+    expect(find.text('Rascunho local'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    expect(await controller.closeForHandoff(() => true), EntryHandoffCloseResult.deferred);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
     final second = controller.closeForHandoff(() => true);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Abrir sem salvar'));

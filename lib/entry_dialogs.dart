@@ -141,11 +141,11 @@ class EntryHandoffCloseController {
   EntryHandoffCloseController({this.onAvailable});
   final VoidCallback? onAvailable;
   Object? _token;
-  Future<EntryHandoffCloseResult> Function(bool Function())? _close;
+  Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?)? _close;
 
   void _bind(
     Object token,
-    Future<EntryHandoffCloseResult> Function(bool Function()) close,
+    Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?) close,
   ) {
     _token = token;
     _close = close;
@@ -157,10 +157,13 @@ class EntryHandoffCloseController {
     _close = null;
   }
 
-  Future<EntryHandoffCloseResult> closeForHandoff(bool Function() current) async {
+  Future<EntryHandoffCloseResult> closeForHandoff(
+    bool Function() current, {
+    VoidCallback? beforeClose,
+  }) async {
     final close = _close;
     if (!current() || close == null) return EntryHandoffCloseResult.deferred;
-    return close(current);
+    return close(current, beforeClose);
   }
 }
 
@@ -339,10 +342,13 @@ class _EntryDialogState extends State<EntryDialog> {
 
   Future<EntryHandoffCloseResult> _closeForHandoff(
     bool Function() current,
+    VoidCallback? beforeClose,
   ) async {
     bool available() =>
         mounted &&
         current() &&
+        (WidgetsBinding.instance.lifecycleState == null ||
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) &&
         ModalRoute.of(context)?.isCurrent == true &&
         !_adding &&
         !_editingCover &&
@@ -374,6 +380,7 @@ class _EntryDialogState extends State<EntryDialog> {
       if (discard != true) return EntryHandoffCloseResult.keepEditing;
     }
     if (!mounted || !available()) return EntryHandoffCloseResult.deferred;
+    beforeClose?.call();
     Navigator.of(context).pop();
     return EntryHandoffCloseResult.closed;
   }
