@@ -5,6 +5,7 @@ The migration must also be reviewed against the hosted upgrade layout.
 from pathlib import Path
 import copy
 import json
+import re
 import subprocess
 import time
 import http.client
@@ -69,6 +70,96 @@ def account_consent(owner):
         "(select jsonb_build_array(epoch,enabled) from miauboxd_private.miauyomi_progress_consent where user_id="+literal(owner)+"))"
     ))
 
+def role_only_jwt(role):
+    # Real service credentials have no end-user sub/client_id. These JWTs use
+    # only the loopback harness's random signing secret, never a real project.
+    claims={'role':role,'exp':int(time.time())+600}
+    message=b'.'.join(base.b64(json.dumps(part,separators=(',',':')).encode())
+        for part in ({'alg':'HS256','typ':'JWT'},claims))
+    signature=base.b64(base.hmac.new(base.SECRET.encode(),message,base.hashlib.sha256).digest())
+    return (message+b'.'+signature).decode()
+
+
+def apply_guard_fix_fixture():
+    # Production SQL pins the exact live pre_request before/after hashes.
+    # The fixture reconstructs the same guard on its own baseline, so replace
+    # just those two literal fingerprints with disposable fixture fingerprints.
+    # The SQL statements, full before/after block, role checks and postflight
+    # are otherwise identical to what would be reviewed for deployment.
+    migration=(HERE/'native_add_pre_request_fix.sql').read_text()
+    old=re.search(r'old_block constant text:=\$old\$([\s\S]*?)\$old\$;',migration).group(1)
+    new=re.search(r'new_block constant text:=\$new\$([\s\S]*?)\$new\$;',migration).group(1)
+    definition="pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure)"
+    before=sql("select md5("+definition+")")
+    after=sql("select md5(replace("+definition+","+literal(old)+","+literal(new)+"))")
+    assert before!=after
+    for production,fixture in (
+            ('a52f4467a9a57e5fc65fa510999bb89a',before),
+            ('ef9b50c830e1df12b195fc781ff6530b',after)):
+        assert migration.count(production)==1
+        migration=migration.replace(production,fixture)
+    result=subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+        '-c','set role fixture_host_postgres','-f','-'],input=migration,
+        text=True,check=True,timeout=30)
+    assert result.returncode==0 and sql("select md5("+definition+")")==after
+
+
+def parent_lock(role,claims,owner):
+    # Directly verify the same advisory lock for authorized OAuth and legacy
+    # writers, and no lock for a service/anonymous request without an owner.
+    # All statements and lock lifetime are inside this disposable transaction.
+    assert role in ('authenticated','service_role','anon')
+    key="hashtextextended("+literal(owner)+",2587396104)"
+    result=sql("begin; set local role "+role+"; "
+        "select set_config('request.jwt.claims',"+literal(json.dumps(claims))+",true); "
+        "select set_config('request.path','/miau_backups',true); "
+        "select set_config('request.method','PATCH',true); "
+        "select miau_oauth_private.pre_request(); "
+        "select exists(select 1 from pg_locks where pid=pg_backend_pid() "
+        "and locktype='advisory' and granted and objsubid=1 "
+        "and classid::bigint=(("+key+" >> 32) & 4294967295::bigint) "
+        "and objid::bigint=("+key+" & 4294967295::bigint)); rollback;")
+    return result.splitlines()[-1]
+
+
+def verify_service_guard_regression():
+    assert sql("select has_function_privilege('service_role','miau_oauth_private.app_allowed(text)','EXECUTE')")=='f'
+    service=role_only_jwt('service_role')
+    anon=role_only_jwt('anon')
+    yomi=jwt(2,1,4)
+    legacy=jwt(1,2,2,omit_client=True)
+    quota=ROOT+'miau_catalog_reserve'
+    payload={'p_scope':'native-guard-regression','p_limit':1}
+    # Prove the real regression first (not an untested workaround). This
+    # invokes the actual versioned reserve body through PostgREST's hook.
+    code,reason=call('POST',quota,service,payload)
+    assert code==403 and reason['code']=='42501' and 'app_allowed' in reason['message'],(code,reason)
+    assert sql("select count(*) from public.miau_catalog_quota")== '0'
+    native_before=sql('select enabled from '+NATIVE+' where singleton')
+    generation_before=sql('select enabled from '+GEN+' where singleton')
+    apply_guard_fix_fixture()
+    assert sql('select enabled from '+NATIVE+' where singleton')==native_before
+    assert sql('select enabled from '+GEN+' where singleton')==generation_before
+    assert sql("select has_function_privilege('service_role','miau_oauth_private.app_allowed(text)','EXECUTE')")=='f'
+    assert sql("select has_function_privilege('anon','miau_oauth_private.app_allowed(text)','EXECUTE')")=='f'
+    assert call('POST',quota,service,payload)==(200,True)
+    assert call('POST',quota,service,payload)==(200,False)
+    assert call('GET','/miauyomi_verified_manga_cache?select=provider',service)==(200,[])
+    for tok in (anon,yomi,legacy):
+        base.denied(call('POST',quota,tok,payload))
+    for tok in (anon,legacy,service):
+        base.denied(call('POST',VERIFY,tok,{}))
+    assert fetch(legacy)[0]==1
+    assert parent_lock('authenticated',{'role':'authenticated','sub':base.owner(1)},base.owner(1))=='t'
+    assert parent_lock('authenticated',{'role':'authenticated','sub':base.owner(1),
+        'client_id':base.client(2),'session_id':base.session(2)},base.owner(1))=='t'
+    assert parent_lock('service_role',{'role':'service_role'},base.owner(1))=='f'
+    assert parent_lock('anon',{'role':'anon'},base.owner(1))=='f'
+    base.denied(call('PATCH','/miau_backups?user_id=eq.'+base.owner(2)+'&app_id=eq.miauboxd',
+        yomi,{'payload':{}}))
+    print('Native guard proof: reserve reproduced 403, then passed; exact owner lock and ACL preserved')
+
+
 def verify():
     yomi, boxd = jwt(2,1,4), jwt(2,2,6)
     other_yomi, other_boxd = jwt(1,1,1), jwt(1,2,2)
@@ -82,6 +173,7 @@ def verify():
         assert time.monotonic()<until
         time.sleep(.5)
     assert initial[0] == 409, initial
+    verify_service_guard_regression()
     sql(f'update {GEN} set enabled=true; update {NATIVE} set enabled=true')
     assert call('POST',VERIFY,yomi,{}) == (200,True)
     base.denied(call('POST',VERIFY,boxd,{}))
@@ -296,6 +388,12 @@ def verify():
 
 if __name__ == '__main__':
     writer.install_writer()
+    # Match the hosted service role's BYPASSRLS only in this disposable PG17
+    # fixture; use the actual versioned reserve function/table, no fake RPC.
+    sql('alter role service_role bypassrls')
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-f',
+        str(HERE.parents[1]/'supabase/sql/batch_54_catalog_proxy.sql')],
+        check=True,timeout=30)
     for name in ('native_add_candidate.sql','native_add_removal_candidate.sql','native_add_adoption_candidate.sql'):
         subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
             '-c','set role fixture_host_postgres','-f',str(HERE / name)],check=True,timeout=30)
