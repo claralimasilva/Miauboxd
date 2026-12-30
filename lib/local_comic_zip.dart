@@ -32,13 +32,39 @@ class _ComicZipEntry {
 // inflate entries before applying limits. Preflight both headers and the full
 // layout, then use archive only for CRC and bounded raw DEFLATE.
 class _ComicZip {
-  _ComicZip(this.bytes) : data = ByteData.sublistView(bytes);
+  _ComicZip(this.backing);
 
-  final Uint8List bytes;
-  final ByteData data;
+  final ComicArchiveBacking backing;
+  var expandedBytes = 0;
+  Uint8List _window = Uint8List(0);
+  int _windowStart = 0;
 
-  int _u16(int offset) => data.getUint16(offset, Endian.little);
-  int _u32(int offset) => data.getUint32(offset, Endian.little);
+  // Metadata access uses a bounded window. Image payloads bypass this cache
+  // and are read individually. No full archive allocation is required.
+  Uint8List _bytesAt(int offset, int length) {
+    if (offset < 0 || length < 0 || offset > backing.length - length) {
+      _invalidZip();
+    }
+    if (offset < _windowStart ||
+        offset + length > _windowStart + _window.length) {
+      final remaining = backing.length - offset;
+      final windowSize = remaining < 64 * 1024
+          ? remaining
+          : (length > 64 * 1024 ? length : 64 * 1024);
+      _window = backing.readAt(offset, windowSize);
+      _windowStart = offset;
+    }
+    return Uint8List.sublistView(
+      _window,
+      offset - _windowStart,
+      offset - _windowStart + length,
+    );
+  }
+
+  int _u16(int offset) =>
+      ByteData.sublistView(_bytesAt(offset, 2)).getUint16(0, Endian.little);
+  int _u32(int offset) =>
+      ByteData.sublistView(_bytesAt(offset, 4)).getUint32(0, Endian.little);
 
   static final _unsafePath = RegExp(r'[\\:<>|"*?\x00-\x1f\x7f-\x9f]');
   static final _deviceName = RegExp(
@@ -54,16 +80,24 @@ class _ComicZip {
         _u16(eocd + 6) != 0 ||
         _u16(eocd + 8) != count ||
         count == 0 ||
-        count > _maxEntries ||
-        centralStart + _u32(eocd + 12) != eocd) {
+        centralStart + _u32(eocd + 12) != eocd ||
+        (backing.diskBacked && _u32(eocd + 12) > 8 * 1024 * 1024)) {
       _invalidZip();
     }
 
+    if (count > _maxEntries) {
+      throw const FormatException(
+        'O ZIP tem mais de 512 entradas. Divida-o em arquivos menores.',
+      );
+    }
     final entries = <_ComicZipEntry>[];
     final paths = <String, bool>{};
     var offset = centralStart;
     var pageCount = 0;
     var totalSize = 0;
+    final expandedLimit = backing.diskBacked
+        ? comicDiskExpandedBytes
+        : comicMemoryExpandedBytes;
     for (var index = 0; index < count; index++) {
       if (offset + 46 > eocd || _u32(offset) != 0x02014b50) {
         _invalidZip();
@@ -89,16 +123,25 @@ class _ComicZip {
           (method == 0 && compressed != size) ||
           _u16(offset + 34) != 0 ||
           nameLength == 0 ||
-          nameLength > 512 ||
-          size > _maxPageBytes) {
+          nameLength > 512) {
         _invalidZip();
+      }
+      if (size > _maxPageBytes ||
+          (backing.diskBacked && compressed > comicDiskReadBytes)) {
+        throw const FormatException(
+          'Uma página excede o limite de 12 MiB de imagem ou 16 MiB de entrada compactada. '
+          'Reduza o tamanho dessa imagem e tente novamente.',
+        );
       }
       totalSize += size;
-      if (totalSize > _maxExpandedBytes) {
-        _invalidZip();
+      if (totalSize > expandedLimit) {
+        throw FormatException(
+          'O ZIP declara mais de ${comicBytesLabel(expandedLimit)} '
+          'de páginas descompactadas. Divida-o em arquivos menores.',
+        );
       }
 
-      final nameBytes = Uint8List.sublistView(bytes, nameStart, nameEnd);
+      final nameBytes = _bytesAt(nameStart, nameLength);
       // Accept UTF-8 and ASCII. Legacy non-ASCII filenames can be repacked as
       // UTF-8 so every path has exactly one interpretation.
       if ((flags & 0x0800) == 0 && nameBytes.any((byte) => byte > 0x7f)) {
@@ -128,7 +171,12 @@ class _ComicZip {
         }
       } else {
         pageCount++;
-        if (pageCount > _maxPages || compressed == 0 || size == 0) {
+        if (pageCount > _maxPages) {
+          throw const FormatException(
+            'O ZIP tem mais de 256 páginas. Divida-o em arquivos de capítulos.',
+          );
+        }
+        if (compressed == 0 || size == 0) {
           _invalidZip();
         }
       }
@@ -149,8 +197,9 @@ class _ComicZip {
       if (dataEnd > centralStart) {
         _invalidZip();
       }
+      final localNameBytes = _bytesAt(localName, nameLength);
       for (var i = 0; i < nameLength; i++) {
-        if (bytes[localName + i] != nameBytes[i]) {
+        if (localNameBytes[i] != nameBytes[i]) {
           _invalidZip();
         }
       }
@@ -212,15 +261,21 @@ class _ComicZip {
     if (expectedOffset != centralStart) {
       _invalidZip();
     }
+    expandedBytes = totalSize;
+    _window = Uint8List(0);
+    _windowStart = 0;
     return entries.where((entry) => entry.format != null).toList();
   }
 
   int _findEnd() {
-    final last = bytes.length - 22;
+    final last = backing.length - 22;
     final first = last > 0xffff ? last - 0xffff : 0;
+    // Scan a single tail window, not one disk operation per byte.
+    _window = backing.readAt(first, backing.length - first);
+    _windowStart = first;
     int? found;
     for (var p = last; p >= first; p--) {
-      if (_u32(p) == 0x06054b50 && p + 22 + _u16(p + 20) == bytes.length) {
+      if (_u32(p) == 0x06054b50 && p + 22 + _u16(p + 20) == backing.length) {
         if (found != null) {
           _invalidZip();
         }
@@ -279,13 +334,9 @@ class _ComicZip {
   }
 
   Uint8List readPage(_ComicZipEntry entry) {
-    final compressed = Uint8List.sublistView(
-      bytes,
-      entry.dataOffset,
-      entry.dataOffset + entry.compressedSize,
-    );
+    final compressed = backing.readAt(entry.dataOffset, entry.compressedSize);
     final expanded = entry.method == 0
-        ? Uint8List.fromList(compressed)
+        ? (backing.diskBacked ? compressed : Uint8List.fromList(compressed))
         : _inflatePage(compressed, entry.size);
     if (expanded.length != entry.size || getCrc32(expanded) != entry.crc) {
       _invalidZip();

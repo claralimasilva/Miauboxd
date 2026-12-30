@@ -3,6 +3,7 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'local_comic_archive_backing.dart';
 import 'local_comic_attachment.dart';
 import 'local_comic_import_plan.dart';
 import 'local_comic_reader.dart';
@@ -41,6 +42,41 @@ class _LocalComicActionsState extends State<LocalComicActions> {
   bool _failed = false;
   bool _busy = false;
   bool _importing = false;
+  bool _cancelRequested = false;
+  bool _canCancel = false;
+  String? _importError;
+  String? _importStatus;
+  StoredComicChapter? _retryReplacing;
+  String? _phase;
+  int _done = 0;
+  int _total = 0;
+  DateTime? _lastProgress;
+
+  void _reportProgress(String phase, int done, int total) {
+    if (!_current || _cancelRequested) return;
+    final now = DateTime.now();
+    if (phase == _phase &&
+        done != total &&
+        _lastProgress != null &&
+        now.difference(_lastProgress!) < const Duration(milliseconds: 150)) {
+      return;
+    }
+    setState(() {
+      _phase = phase;
+      _done = done;
+      _total = total;
+      _lastProgress = now;
+      _canCancel = phase != 'Salvando páginas';
+    });
+  }
+
+  void _showImportError(String message, StoredComicChapter? replacing) {
+    if (!_current || _cancelRequested) return;
+    setState(() {
+      _importError = message;
+      _retryReplacing = replacing;
+    });
+  }
 
   bool get _current => mounted && !_unavailable && widget.contextCurrent();
 
@@ -100,7 +136,20 @@ class _LocalComicActionsState extends State<LocalComicActions> {
 
   Future<void> _import({StoredComicChapter? replacing}) async {
     if (!_current || !_authorized || _busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _cancelRequested = false;
+      _canCancel = false;
+      _importError = null;
+      _importStatus = null;
+      _retryReplacing = null;
+      _phase = null;
+      _done = 0;
+      _total = 0;
+      _lastProgress = null;
+    });
+    bool importCurrent() => _current && !_cancelRequested;
+    PreparedComicArchive? prepared;
     try {
       bool saved;
       var scope = widget.scope();
@@ -108,29 +157,41 @@ class _LocalComicActionsState extends State<LocalComicActions> {
         // Replacement remains a separate explicitly confirmed operation.
         final replacementScope = scope;
         if (replacementScope == null) return;
-        setState(() => _importing = true);
+        setState(() {
+          _importing = true;
+          _canCancel = true;
+        });
         saved = await widget.store.pickAndSave(
           replacementScope,
           title: replacing.title,
-          current: () => _current && widget.scope() == replacementScope,
+          current: () => importCurrent() && widget.scope() == replacementScope,
           replacing: replacing,
           picker: widget.picker,
+          progress: _reportProgress,
         );
       } else {
         final selected = await (widget.picker ?? pickComicChapterFile)();
-        if (selected == null || !_current) return;
-        setState(() => _importing = true);
+        if (selected == null || !importCurrent()) return;
+        setState(() {
+          _importing = true;
+          _canCancel = true;
+        });
         final originalScope = scope;
         bool stillReviewing() =>
-            _current &&
+            importCurrent() &&
             (originalScope == null || widget.scope() == originalScope);
         final archive = await prepareLocalComicArchive(
           selected,
           stillCurrent: stillReviewing,
+          progress: _reportProgress,
         );
+        prepared = archive;
         if (archive == null || !stillReviewing()) return;
         if (!mounted) return;
-        setState(() => _importing = false);
+        setState(() {
+          _importing = false;
+          _canCancel = false;
+        });
         final plan = await showComicImportPlan(
           context,
           archive: archive,
@@ -138,10 +199,20 @@ class _LocalComicActionsState extends State<LocalComicActions> {
           current: stillReviewing,
         );
         if (plan == null || !stillReviewing()) return;
-        setState(() => _importing = true);
+        setState(() {
+          _importing = true;
+          _canCancel = false;
+          _phase = 'Preparando gravação';
+          _total = 0;
+        });
         scope ??= await widget.prepare();
-        if (!_current || scope == null) {
-          if (_current) _message('A obra mudou. Abra a ficha novamente.');
+        if (!importCurrent() || scope == null) {
+          if (importCurrent()) {
+            _showImportError(
+              'A obra mudou. Abra a ficha novamente.',
+              replacing,
+            );
+          }
           return;
         }
         final confirmedScope = scope;
@@ -149,22 +220,36 @@ class _LocalComicActionsState extends State<LocalComicActions> {
           confirmedScope,
           archive: archive,
           chapters: plan,
-          current: () => _current && widget.scope() == confirmedScope,
+          current: () => importCurrent() && widget.scope() == confirmedScope,
+          progress: _reportProgress,
         );
       }
-      if (!saved || !_current) return;
+      if (!saved || !importCurrent()) return;
       await _refresh();
-      if (_current) _message('Arquivo salvo neste dispositivo.');
+      if (importCurrent()) {
+        setState(() => _importStatus = 'Arquivo salvo neste dispositivo.');
+      }
     } on FormatException catch (error) {
-      if (_current) _message(error.message);
+      _showImportError(error.message, replacing);
     } catch (_) {
-      if (_current) _message('Não foi possível salvar o arquivo.');
+      _showImportError(
+        'Não foi possível salvar o arquivo. Os capítulos anteriores foram preservados. Confira o espaço livre e tente novamente.',
+        replacing,
+      );
     } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _importing = false;
-        });
+      try {
+        await prepared?.dispose();
+      } finally {
+        if (mounted) {
+          setState(() {
+            if (_cancelRequested && _current) {
+              _importStatus = 'Importação cancelada.';
+            }
+            _busy = false;
+            _importing = false;
+            _canCancel = false;
+          });
+        }
       }
     }
   }
@@ -274,29 +359,93 @@ class _LocalComicActionsState extends State<LocalComicActions> {
       );
     }
     if (!_authorized) return const SizedBox.shrink();
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: MiauSpacing.buttonGap,
-      runSpacing: MiauSpacing.buttonGap,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_chapters.isNotEmpty)
-          FilledButton.icon(
-            onPressed: _busy ? null : _chooseChapter,
-            icon: const Icon(Icons.chrome_reader_mode_outlined),
-            label: const Text('Ler capítulos'),
-          ),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _import,
-          icon: _importing
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.upload_file_outlined),
-          label: Text(
-            _importing ? 'Importando quadrinhos…' : 'Importar ZIP ou CBZ',
-          ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: MiauSpacing.buttonGap,
+          runSpacing: MiauSpacing.buttonGap,
+          children: [
+            if (_chapters.isNotEmpty)
+              FilledButton.icon(
+                onPressed: _busy ? null : _chooseChapter,
+                icon: const Icon(Icons.chrome_reader_mode_outlined),
+                label: const Text('Ler capítulos'),
+              ),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => _import(replacing: _retryReplacing),
+              icon: const Icon(Icons.upload_file_outlined),
+              label: Text(
+                _importError != null
+                    ? 'Escolher outro arquivo'
+                    : 'Importar ZIP ou CBZ',
+              ),
+            ),
+          ],
         ),
+        if (_importing) ...[
+          const SizedBox(height: 8),
+          LinearProgressIndicator(value: _total > 0 ? _done / _total : null),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _cancelRequested
+                  ? 'Cancelando importação…'
+                  : _phase == 'Copiando arquivo' && _total > 0
+                  ? 'Copiando arquivo: ${comicBytesLabel(_done)} de ${comicBytesLabel(_total)}'
+                  : _total > 0
+                  ? '$_phase: $_done de $_total'
+                  : '${_phase ?? 'Importando quadrinhos'}…',
+            ),
+          ),
+          if (_canCancel && !_cancelRequested)
+            TextButton(
+              onPressed: () => setState(() => _cancelRequested = true),
+              child: const Text('Cancelar importação'),
+            ),
+        ],
+        if (_importError != null) ...[
+          const SizedBox(height: 8),
+          Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _importError!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Fechar aviso',
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _importError = null;
+                            _retryReplacing = null;
+                          }),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (_importStatus != null)
+          Semantics(liveRegion: true, child: Text(_importStatus!)),
       ],
     );
   }

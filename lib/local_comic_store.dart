@@ -174,6 +174,7 @@ CREATE TABLE comic_page_chunks (
     required bool Function() current,
     StoredComicChapter? replacing,
     ComicChapterFilePicker? picker,
+    ComicArchiveProgress? progress,
   }) async {
     final label = replacing?.title ?? title.trim();
     if (label.isEmpty ||
@@ -181,19 +182,32 @@ CREATE TABLE comic_page_chunks (
         title.contains(RegExp(r'[\x00-\x1f\x7f-\x9f]'))) {
       throw const FormatException('Informe o nome do capítulo.');
     }
+    if (!current()) return false;
+    final selected = await (picker ?? pickComicChapterFile)();
+    if (selected == null || !current()) return false;
+    PreparedComicArchive? archive;
     final chapterId = replacing?.id ?? _newChapterId();
-    final imported = await pickLocalComicChapterSource(
-      ownerScope: scope.owner,
-      workId: scope.incarnationId,
-      editionId: scope.editionId,
-      chapterId: chapterId,
-      title: label,
-      stillCurrent: current,
-      picker: picker,
-    );
-    if (imported == null || !current()) return false;
-    final db = await _open();
     try {
+      archive = await prepareLocalComicArchive(
+        selected,
+        stillCurrent: current,
+        progress: progress,
+      );
+      if (archive == null || !current()) return false;
+      final imported = archive
+          .buildSources(
+            ownerScope: scope.owner,
+            workId: scope.incarnationId,
+            editionId: scope.editionId,
+            chapters: [(start: 1, title: label)],
+            stillCurrent: current,
+            singleChapterId: chapterId,
+          )
+          .single;
+      await archive.checkCommitSpace();
+      if (!current()) return false;
+      final db = await _open();
+      progress?.call('Salvando páginas', 0, imported.pageCount);
       await db.transaction((txn) async {
         _requireCurrent(current);
         if (replacing != null) {
@@ -210,12 +224,21 @@ CREATE TABLE comic_page_chunks (
             'Já existe um capítulo com esse nome. Abra os capítulos para substituir o arquivo.',
           );
         }
-        await _insertChapter(txn, scope, imported, current);
+        await _insertChapter(
+          txn,
+          scope,
+          imported,
+          current,
+          progress: (page) =>
+              progress?.call('Salvando páginas', page, imported.pageCount),
+        );
         _requireCurrent(current);
       });
     } catch (_) {
       if (!current()) return false;
       rethrow;
+    } finally {
+      await archive?.dispose();
     }
     if (replacing != null) {
       _leases.remove(replacing.token);
@@ -229,6 +252,7 @@ CREATE TABLE comic_page_chunks (
     required PreparedComicArchive archive,
     required List<ComicArchiveChapter> chapters,
     required bool Function() current,
+    ComicArchiveProgress? progress,
   }) async {
     if (!current()) return false;
     try {
@@ -239,7 +263,15 @@ CREATE TABLE comic_page_chunks (
         chapters: chapters,
         stillCurrent: current,
       );
+      await archive.checkCommitSpace();
+      if (!current()) return false;
+      final total = sources.fold<int>(
+        0,
+        (sum, source) => sum + source.pageCount,
+      );
+      var completed = 0;
       final db = await _open();
+      progress?.call('Salvando páginas', 0, total);
       // Check every label and write every manifest in the SAME transaction.
       // No replacement/deletion path is reachable from a new archive import.
       await db.transaction((txn) async {
@@ -252,7 +284,15 @@ CREATE TABLE comic_page_chunks (
           }
         }
         for (final source in sources) {
-          await _insertChapter(txn, scope, source, current);
+          await _insertChapter(
+            txn,
+            scope,
+            source,
+            current,
+            progress: (page) =>
+                progress?.call('Salvando páginas', completed + page, total),
+          );
+          completed += source.pageCount;
         }
         _requireCurrent(current);
       });
@@ -267,8 +307,9 @@ CREATE TABLE comic_page_chunks (
     Transaction txn,
     ComicAttachmentScope scope,
     ComicChapterPageSource imported,
-    bool Function() current,
-  ) async {
+    bool Function() current, {
+    void Function(int page)? progress,
+  }) async {
     _requireCurrent(current);
     final token = imported.identity.attachmentToken;
     final chapterId = imported.identity.chapterId;
@@ -310,6 +351,8 @@ CREATE TABLE comic_page_chunks (
         });
       }
       await batch.commit(noResult: true);
+      _requireCurrent(current);
+      progress?.call(index + 1);
     }
   }
 

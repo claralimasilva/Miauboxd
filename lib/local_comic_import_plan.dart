@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -46,17 +49,52 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
   bool _suggested = false;
   int _previewStart = 1;
   ImageProvider? _previewProvider;
+  Future<Uint8List>? _previewFuture;
 
   void _clearPreviews() {
     _previewProvider?.evict();
     _previewProvider = null;
+    _previewFuture = null;
   }
 
-  ImageProvider _imageAt(int page) {
-    return _previewProvider ??= ResizeImage.resizeIfNeeded(
-      120,
-      null,
-      MemoryImage(widget.archive.previewPage(page - 1)),
+  Widget _imageAt(int page) {
+    final future = _previewFuture ??= widget.archive.previewPage(page - 1);
+    return FutureBuilder<Uint8List>(
+      key: ValueKey(page),
+      future: future,
+      builder: (context, snapshot) {
+        if (!widget.current() || page != _previewStart) {
+          return const SizedBox(width: 46, height: 64);
+        }
+        // Do not render a previous future's snapshot during a page switch.
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(
+            width: 46,
+            height: 64,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const SizedBox(
+            width: 46,
+            height: 64,
+            child: Icon(Icons.image_not_supported_outlined),
+          );
+        }
+        final provider = _previewProvider ??= ResizeImage.resizeIfNeeded(
+          120,
+          null,
+          MemoryImage(snapshot.data!),
+        );
+        return Image(
+          image: provider,
+          width: 46,
+          height: 64,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) =>
+              const Icon(Icons.image_not_supported_outlined),
+        );
+      },
     );
   }
 
@@ -85,6 +123,7 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
     // Invalidation must hide the archive preview immediately, without
     // accidentally popping a different route stacked above this dialog.
     _clearPreviews();
+    unawaited(widget.archive.dispose());
     setState(() {});
   }
 
@@ -123,14 +162,7 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
         if (start == _previewStart)
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
-            child: Image(
-              image: _imageAt(start),
-              width: 46,
-              height: 64,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) =>
-                  const Icon(Icons.image_not_supported_outlined),
-            ),
+            child: _imageAt(start),
           )
         else
           IconButton(

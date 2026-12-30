@@ -3,6 +3,10 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
+import 'local_comic_archive_backing.dart';
+import 'local_comic_archive_native.dart'
+    if (dart.library.js_interop) 'local_comic_archive_web.dart'
+    as platform;
 import 'local_comic_import.dart';
 import 'local_comic_reader.dart';
 
@@ -76,6 +80,7 @@ Future<ComicChapterPageSource?> pickLocalComicChapterSource({
       ),
       title,
       stillCurrent,
+      (index) async => chapter.pages[index].bytes,
     );
   } on _SelectionCancelled {
     return null;
@@ -98,30 +103,55 @@ void _validateIdentity(List<String> values) {
 
 typedef ComicArchiveChapter = ({int start, String title});
 
-/// An archive is decoded and validated exactly once by the existing ZIP
-/// pipeline. Chapters are only views into this bounded ordered page list.
+/// Chapters share ordered descriptors and a one-page loader. Android owns
+/// an immutable private staged ZIP until review and the SQLite commit finish.
 class PreparedComicArchive {
-  PreparedComicArchive._(this._pages, this._current);
+  PreparedComicArchive._(
+    this._pages,
+    this._current,
+    this._loadPage,
+    this._checkSpace,
+    this._dispose,
+  );
 
-  final List<LocalComicPage> _pages;
+  final List<LocalComicPageInfo> _pages;
   final bool Function() _current;
+  final Future<Uint8List> Function(int) _loadPage;
+  final Future<void> Function() _checkSpace;
+  final Future<void> Function() _dispose;
+  bool _released = false;
 
+  bool get _active => !_released && _current();
   int get pageCount => _pages.length;
 
   String pageName(int index) {
-    if (!_current()) throw const _SelectionCancelled();
+    if (!_active) throw const _SelectionCancelled();
     return _pages[index].name;
   }
 
-  Uint8List previewPage(int index) {
-    if (!_current()) throw const _SelectionCancelled();
-    return _pages[index].bytes;
+  Future<Uint8List> previewPage(int index) async {
+    if (!_active) throw const _SelectionCancelled();
+    final bytes = await _loadPage(index);
+    if (!_active) throw const _SelectionCancelled();
+    return bytes;
+  }
+
+  Future<void> checkCommitSpace() async {
+    if (!_active) throw const _SelectionCancelled();
+    await _checkSpace();
+    if (!_active) throw const _SelectionCancelled();
+  }
+
+  Future<void> dispose() async {
+    if (_released) return;
+    _released = true;
+    await _dispose();
   }
 
   /// All images must have an explicit chapter folder or explicit chapter
   /// marker in their filename. Bare numbered images never suggest chapters.
   List<ComicArchiveChapter> suggestChapters() {
-    if (!_current()) throw const _SelectionCancelled();
+    if (!_active) throw const _SelectionCancelled();
     final directories = _pages.map((page) {
       final parts = page.name.split('/');
       return parts.length > 1
@@ -165,6 +195,7 @@ class PreparedComicArchive {
   List<ComicArchiveChapter> validateChapters(
     List<ComicArchiveChapter> requested,
   ) {
+    if (!_active) throw const _SelectionCancelled();
     if (requested.isEmpty ||
         requested[0].start != 1 ||
         requested.length > pageCount) {
@@ -208,10 +239,17 @@ class PreparedComicArchive {
     required String editionId,
     required List<ComicArchiveChapter> chapters,
     required bool Function() stillCurrent,
+    String? singleChapterId,
   }) {
-    if (!_current() || !stillCurrent()) throw const _SelectionCancelled();
+    if (!_active || !stillCurrent()) throw const _SelectionCancelled();
     _validateIdentity([ownerScope, workId, editionId]);
     final groups = validateChapters(chapters);
+    if (singleChapterId != null) {
+      _validateIdentity([singleChapterId]);
+      if (groups.length != 1) {
+        throw const FormatException('Substitua apenas um capítulo por vez.');
+      }
+    }
     final sources = <ComicChapterPageSource>[];
     final random = Random.secure();
     String token() => List.generate(
@@ -228,11 +266,12 @@ class PreparedComicArchive {
             ownerScope: ownerScope,
             workId: workId,
             editionId: editionId,
-            chapterId: token(),
+            chapterId: singleChapterId ?? token(),
             attachmentToken: token(),
           ),
           group.title,
-          () => _current() && stillCurrent(),
+          () => _active && stillCurrent(),
+          (index) => previewPage(group.start - 1 + index),
         ),
       );
     }
@@ -240,16 +279,56 @@ class PreparedComicArchive {
   }
 }
 
+/// Progress is local only: byte counts while staging, pages while checking.
+typedef ComicArchiveProgress = void Function(String phase, int done, int total);
+
 Future<PreparedComicArchive?> prepareLocalComicArchive(
   PickedComicChapterFile file, {
   required bool Function() stillCurrent,
+  ComicArchiveStageFactory? stageFactory,
+  ComicArchiveProgress? progress,
 }) async {
   if (!stillCurrent()) return null;
   final stream = file.readStream;
   if (stream == null) {
     throw const FormatException('Não foi possível ler o arquivo selecionado.');
   }
+  if (!RegExp(r'\.(zip|cbz)$', caseSensitive: false).hasMatch(file.name)) {
+    throw const FormatException('Escolha um arquivo ZIP ou CBZ.');
+  }
+  ComicArchiveBacking? backing;
+  var handedOff = false;
   try {
+    // The platform function returns null on web/desktop without listening
+    // to the stream. On Android it stages privately before ZIP parsing.
+    backing = await (stageFactory ?? platform.stagePlatformComicArchive)(
+      fileSize: file.size,
+      stream: _currentStream(stream, stillCurrent),
+      current: stillCurrent,
+      progress: (done, total) =>
+          progress?.call('Copiando arquivo', done, total),
+    );
+    if (!stillCurrent()) return null;
+    if (backing != null) {
+      final staged = await validateStagedLocalComicArchive(
+        backing,
+        current: stillCurrent,
+        headerProgress: (done, total) =>
+            progress?.call('Conferindo dimensões', done, total),
+        progress: (done, total) =>
+            progress?.call('Verificando páginas', done, total),
+      );
+      if (!stillCurrent()) return null;
+      final result = PreparedComicArchive._(
+        staged.pages,
+        stillCurrent,
+        staged.loadPage,
+        staged.checkCommitSpace,
+        staged.dispose,
+      );
+      handedOff = true;
+      return result;
+    }
     final archive = await importLocalComicChapter(
       workId: 'pending-local-work',
       chapterId: 'pending-local-archive',
@@ -258,12 +337,22 @@ Future<PreparedComicArchive?> prepareLocalComicArchive(
       fileSize: file.size,
     );
     if (!stillCurrent()) return null;
-    return PreparedComicArchive._(archive.pages, stillCurrent);
+    return PreparedComicArchive._(
+      archive.pages,
+      stillCurrent,
+      (index) async => archive.pages[index].bytes,
+      () async {},
+      () async {},
+    );
   } on _SelectionCancelled {
+    return null;
+  } on ComicArchiveSelectionCancelled {
     return null;
   } catch (_) {
     if (!stillCurrent()) return null;
     rethrow;
+  } finally {
+    if (!handedOff) await backing?.dispose();
   }
 }
 
@@ -295,20 +384,20 @@ Stream<List<int>> _currentStream(
   if (!stillCurrent()) throw const _SelectionCancelled();
 }
 
-/// The validated chapter already owns ≤64 MiB of immutable encoded raster
-/// bytes. The source borrows these views; it never reopens/inflates the ZIP
-/// or decodes pixels. The reader independently rechecks sizes and decodes its
-/// bounded active window. No chapter or marker is written by this adapter.
+/// The source owns metadata and a bounded on-demand loader. No chapter or
+/// marker is written here. The stored reader retains its existing cache.
 class _ImportedComicPageSource implements ComicChapterPageSource {
   _ImportedComicPageSource(
     this._pages,
     this.identity,
     this.title,
     this._stillCurrent,
+    this._load,
   );
 
-  final List<LocalComicPage> _pages;
+  final List<LocalComicPageInfo> _pages;
   final bool Function() _stillCurrent;
+  final Future<Uint8List> Function(int) _load;
 
   @override
   final ComicChapterIdentity identity;
@@ -340,6 +429,10 @@ class _ImportedComicPageSource implements ComicChapterPageSource {
     if (!_stillCurrent()) {
       throw const FormatException('O capítulo não pertence mais à tela atual.');
     }
-    return _pages[index].bytes;
+    final bytes = await _load(index);
+    if (!_stillCurrent()) {
+      throw const FormatException('O capítulo não pertence mais à tela atual.');
+    }
+    return bytes;
   }
 }
