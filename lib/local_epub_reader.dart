@@ -779,7 +779,11 @@ class _EpubLocalCoverState extends State<EpubLocalCover> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _art = _load());
+    if (!mounted) return;
+    final art = _load();
+    setState(() {
+      _art = art;
+    });
   }
 
   @override
@@ -1054,7 +1058,11 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _available = EpubShelf.contains(widget.bookId));
+    if (!mounted) return;
+    final available = EpubShelf.contains(widget.bookId);
+    setState(() {
+      _available = available;
+    });
   }
 
   @override
