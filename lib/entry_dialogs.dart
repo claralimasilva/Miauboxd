@@ -364,6 +364,7 @@ class _EntryDialogState extends State<EntryDialog> {
         context: context,
         builder: (dialog) => AlertDialog(
           title: const Text('Abrir outra obra?'),
+          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
           content: const Text(
             'Há alterações nesta ficha. Para abrir outra obra agora, '
             'as alterações não salvas serão descartadas.',
