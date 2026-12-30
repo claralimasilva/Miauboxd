@@ -1036,8 +1036,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                                 );
                                 if (!mounted ||
                                     generation !=
-                                        MiauCloud.localAccountRevision.value)
+                                        MiauCloud.localAccountRevision.value) {
                                   return;
+                                }
                                 if (remote == null) {
                                   if (!await confirm(
                                     'Recriar backup da nuvem?',
@@ -1050,8 +1051,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                                   );
                                   if (!mounted ||
                                       generation !=
-                                          MiauCloud.localAccountRevision.value)
+                                          MiauCloud
+                                              .localAccountRevision
+                                              .value) {
                                     return;
+                                  }
                                   final fence = cloud.nativeSessionFence(user);
                                   if (fence == null ||
                                       !await prefs.setBool(
