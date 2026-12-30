@@ -1,5 +1,121 @@
 part of 'main.dart';
 
+/// One bounded, account-scoped mailbox for incoming work links. New valid
+/// requests supersede pending work, but repeated active/pending keys do not.
+class WorkHandoffRequest {
+  const WorkHandoffRequest(this.work, this.owner, this.key, this.revision);
+  final MediaEntry work;
+  final int owner;
+  final String key;
+  final int revision;
+}
+
+class WorkHandoffMailbox {
+  WorkHandoffRequest? pending;
+  WorkHandoffRequest? _active;
+  WorkHandoffRequest? _closingActive;
+  int _revision = 0;
+  bool _consuming = false;
+  bool _consumeAgain = false;
+
+  bool get consuming => _consuming;
+
+  /// Drain the one-slot native mailbox even while a route is open. A second
+  /// notification received during the async read schedules exactly one more
+  /// read; Android itself already retains only its newest pending value.
+  Future<void> drain(
+    Future<String?> Function() read, {
+    required int Function() owner,
+    required bool Function() current,
+  }) async {
+    if (_consuming) {
+      _consumeAgain = true;
+      return;
+    }
+    _consuming = true;
+    try {
+      do {
+        _consumeAgain = false;
+        final capturedOwner = owner();
+        final incoming = await read();
+        if (!current()) return;
+        if (incoming != null && capturedOwner == owner()) {
+          final work =
+              parseMiauyomiDraftLink(incoming) ?? parseSharedWorkLink(incoming);
+          if (work != null) offer(work, capturedOwner);
+        }
+      } while (_consumeAgain && current());
+    } finally {
+      _consuming = false;
+    }
+  }
+
+  bool offer(MediaEntry work, int owner) {
+    final key = jsonEncode([
+      work.kind.name,
+      work.id,
+      work.title,
+      if (work.id == miauyomiDraftId) ...[
+        work.bookAuthor,
+        work.synopsis,
+        work.genres,
+        work.bookImportDetails,
+      ],
+    ]);
+    bool same(WorkHandoffRequest? request) =>
+        request?.owner == owner && request?.key == key;
+    if (same(pending)) return false;
+    if (same(_active) && !identical(_active, _closingActive)) {
+      // A new deliberate A while A is active cancels the queued B. A repeat
+      // with no different pending request remains a no-op.
+      if (pending == null) return false;
+      pending = null;
+      return true;
+    }
+    pending = WorkHandoffRequest(work, owner, key, ++_revision);
+    return true;
+  }
+
+  WorkHandoffRequest? take(int owner) {
+    final request = pending;
+    pending = null;
+    if (request == null || request.owner != owner) return null;
+    _active = request;
+    _closingActive = null;
+    return request;
+  }
+
+  bool current(WorkHandoffRequest request, int owner) =>
+      identical(_active, request) &&
+      request.owner == owner &&
+      pending == null;
+
+  void requeueIfCurrent(WorkHandoffRequest request, int owner) {
+    if (!current(request, owner)) return;
+    pending = WorkHandoffRequest(
+      request.work,
+      owner,
+      request.key,
+      ++_revision,
+    );
+  }
+
+  void markActiveClosing() {
+    _closingActive = _active;
+  }
+
+  void finish(WorkHandoffRequest request) {
+    if (identical(_active, request)) {
+      _active = null;
+      _closingActive = null;
+    }
+  }
+
+  void rejectPending() {
+    pending = null;
+  }
+}
+
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
     super.key,
@@ -639,59 +755,145 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  late MediaEntry? _pendingWorkLink = widget.sharedDestination == null
-      ? null
-      : parseSharedWorkLink(widget.sharedDestination.toString());
+  late final WorkHandoffMailbox _workLinks = (() {
+    final mailbox = WorkHandoffMailbox();
+    final initial = widget.sharedDestination == null
+        ? null
+        : parseSharedWorkLink(widget.sharedDestination.toString());
+    if (initial != null) {
+      mailbox.offer(initial, MiauCloud.localAccountRevision.value);
+    }
+    return mailbox;
+  })();
+  MediaEntry? get _pendingWorkLink => _workLinks.pending?.work;
   bool _readingWorkLink = false;
-  int? _pendingDraftOwner;
+  bool _closingEntryForLink = false;
+  EntryHandoffCloseController? _entryHandoff;
+  bool get _workLinkForeground =>
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool _workLinkWasForeground =
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  int _workLinkLifecycleEpoch = 0;
+
+  Future<void> _consumeNativeWorkLinks() async {
+    if (!isAndroidNative) return;
+    await _workLinks.drain(
+      () => androidServices.invokeMethod<String>('consumeWorkLink'),
+      owner: () => MiauCloud.localAccountRevision.value,
+      current: () => mounted,
+    );
+  }
+
+  Future<void> _switchOpenEntry() async {
+    final controller = _entryHandoff;
+    if (controller == null || _closingEntryForLink) return;
+    final owner = MiauCloud.localAccountRevision.value;
+    final pending = _workLinks.pending;
+    final lifecycleEpoch = _workLinkLifecycleEpoch;
+    bool current() =>
+        mounted &&
+        _workLinkForeground &&
+        lifecycleEpoch == _workLinkLifecycleEpoch &&
+        identical(controller, _entryHandoff) &&
+        _openingEntry &&
+        !savingProgress &&
+        owner == MiauCloud.localAccountRevision.value &&
+        pending?.owner == owner &&
+        identical(pending, _workLinks.pending);
+    if (!current()) return;
+    _closingEntryForLink = true;
+    try {
+      final result = await controller.closeForHandoff(
+        current,
+        beforeClose: _workLinks.markActiveClosing,
+      );
+      if (result == EntryHandoffCloseResult.keepEditing && current()) {
+        _workLinks.rejectPending();
+      }
+    } finally {
+      _closingEntryForLink = false;
+      // A different request or resumed lifecycle may have arrived while the
+      // old discard prompt was awaiting a reply. Its reply cannot authorize
+      // closing for the replacement request.
+      if (mounted &&
+          _workLinkForeground &&
+          _workLinks.pending != null &&
+          (!identical(pending, _workLinks.pending) ||
+              lifecycleEpoch != _workLinkLifecycleEpoch)) {
+        unawaited(openSharedWorkLink());
+      }
+    }
+  }
 
   Future<void> openSharedWorkLink() async {
-    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink) {
-      return;
-    }
-    _readingWorkLink = true;
+    if ((!isAndroidNative && !isWebRuntime) || !mounted) return;
     try {
-      if (isAndroidNative) {
-        final incoming = await androidServices.invokeMethod<String>(
-          'consumeWorkLink',
-        );
-        if (incoming != null) {
-          _pendingWorkLink =
-              parseMiauyomiDraftLink(incoming) ?? parseSharedWorkLink(incoming);
-          _pendingDraftOwner = _pendingWorkLink?.id == miauyomiDraftId
-              ? MiauCloud.localAccountRevision.value
-              : null;
-        }
+      // Drain native events even while another work dialog is awaiting a result.
+      // Only the actual navigation remains serialized.
+      await _consumeNativeWorkLinks();
+      if (!mounted || _workLinks.consuming) return;
+      final owner = MiauCloud.localAccountRevision.value;
+      if (_workLinks.pending != null && _workLinks.pending!.owner != owner) {
+        _workLinks.rejectPending();
       }
-      final work = _pendingWorkLink;
-      if (!mounted ||
-          work == null ||
-          _openingEntry ||
+      // Drain and retain a native target while hidden. Existing resumed
+      // lifecycle handling is responsible for processing it.
+      if (_pendingWorkLink == null || !_workLinkForeground) return;
+      if (_openingEntry) {
+        await _switchOpenEntry();
+        return;
+      }
+      if (_readingWorkLink ||
           savingProgress ||
           settingsOpen ||
           _settingsRouteOpen) {
         return;
       }
-      _pendingWorkLink = null;
+      final request = _workLinks.take(owner);
+      if (request == null) return;
+      final work = request.work;
+      final lifecycleEpoch = _workLinkLifecycleEpoch;
+      var opened = false;
+      void markOpened() => opened = true;
+      bool current() =>
+          mounted &&
+          _workLinkForeground &&
+          lifecycleEpoch == _workLinkLifecycleEpoch &&
+          _workLinks.current(request, MiauCloud.localAccountRevision.value);
+      _readingWorkLink = true;
       widget.onSharedDestinationConsumed?.call();
-      if (work.id == miauyomiDraftId) {
-        final owner = _pendingDraftOwner;
-        _pendingDraftOwner = null;
-        if (owner != null && owner == MiauCloud.localAccountRevision.value) {
-          await _openMiauyomiDraft(work, owner);
+      try {
+        if (work.id == miauyomiDraftId) {
+          await _openMiauyomiDraft(work, owner, current, markOpened);
+        } else if (work.kind == MediaKind.book &&
+            (isMangaWorkLinkId(work.id) || work.id == 'miauyomi:lookup')) {
+          await _openMangaWorkLink(work, current, markOpened);
+        } else {
+          final existing = items
+              .where(
+                (item) =>
+                    item.kind == work.kind &&
+                    catalogIdentifiers(item).contains(work.id),
+              )
+              .firstOrNull;
+          if (current()) {
+            markOpened();
+            await edit(existing ?? work, null, null, existing == null);
+          }
         }
-      } else if (work.kind == MediaKind.book &&
-          (isMangaWorkLinkId(work.id) || work.id == 'miauyomi:lookup')) {
-        await _openMangaWorkLink(work);
-      } else {
-        final existing = items
-            .where(
-              (item) =>
-                  item.kind == work.kind &&
-                  catalogIdentifiers(item).contains(work.id),
-            )
-            .firstOrNull;
-        await edit(existing ?? work, null, null, existing == null);
+      } finally {
+        if (mounted &&
+            !opened &&
+            (lifecycleEpoch != _workLinkLifecycleEpoch || !_workLinkForeground)) {
+          _workLinks.requeueIfCurrent(request, MiauCloud.localAccountRevision.value);
+        }
+        _workLinks.finish(request);
+        _readingWorkLink = false;
+        if (mounted && _workLinkForeground && _pendingWorkLink != null) {
+          unawaited(openSharedWorkLink());
+        }
       }
     } on MissingPluginException {
       // Native links are unavailable in this build.
@@ -700,8 +902,6 @@ class _LibraryScreenState extends State<LibraryScreen>
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
-    } finally {
-      _readingWorkLink = false;
     }
   }
 
@@ -711,9 +911,15 @@ class _LibraryScreenState extends State<LibraryScreen>
       normalizeMangaTitleForMatch(a.title) ==
           normalizeMangaTitleForMatch(b.title);
 
-  Future<void> _openMiauyomiDraft(MediaEntry draft, int owner) async {
+  Future<void> _openMiauyomiDraft(
+    MediaEntry draft,
+    int owner,
+    bool Function() requestCurrent,
+    VoidCallback markOpened,
+  ) async {
     bool active() =>
         mounted &&
+        requestCurrent() &&
         owner == MiauCloud.localAccountRevision.value &&
         !_openingEntry &&
         !savingProgress &&
@@ -745,17 +951,28 @@ class _LibraryScreenState extends State<LibraryScreen>
         final existing = selected.existing;
         if (existing == null) return;
         final current = currentMangaHandoffLocal(items, existing);
-        if (current != null) await edit(current);
+        if (active() && current != null) {
+          markOpened();
+          await edit(current);
+        }
         return;
       }
     }
-    await edit(reviewed);
+    if (active()) {
+      markOpened();
+      await edit(reviewed);
+    }
   }
 
-  Future<void> _openMangaWorkLink(MediaEntry work) async {
+  Future<void> _openMangaWorkLink(
+    MediaEntry work,
+    bool Function() requestCurrent,
+    VoidCallback markOpened,
+  ) async {
     final owner = MiauCloud.localAccountRevision.value;
     bool active() =>
         mounted &&
+        requestCurrent() &&
         owner == MiauCloud.localAccountRevision.value &&
         !_openingEntry &&
         !savingProgress &&
@@ -777,7 +994,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       if (!active() || selected == null) return;
       final current = currentMangaHandoffLocal(items, selected);
-      if (current != null) await edit(current);
+      if (active() && current != null) {
+        markOpened();
+        await edit(current);
+      }
     }
 
     try {
@@ -805,7 +1025,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (matches.length == 1) {
         final current = currentMangaHandoffLocal(items, matches.single);
-        if (active() && current != null) await edit(current);
+        if (active() && current != null) {
+          markOpened();
+          await edit(current);
+        }
         return;
       }
       if (matches.length > 1) {
@@ -830,7 +1053,10 @@ class _LibraryScreenState extends State<LibraryScreen>
         // An explicit local row identifies one record, not a shared catalog
         // alias. Never silently select a different record or create a new one.
         final current = currentMangaHandoffLocal(items, selected.entry);
-        if (current != null) await edit(current);
+        if (active() && current != null) {
+          markOpened();
+          await edit(current);
+        }
         return;
       }
       matches = items
@@ -840,7 +1066,10 @@ class _LibraryScreenState extends State<LibraryScreen>
         await chooseLocal(matches);
         return;
       }
-      if (active()) await edit(matches.firstOrNull ?? selected.entry);
+      if (active()) {
+        markOpened();
+        await edit(matches.firstOrNull ?? selected.entry);
+      }
     } finally {
       client.close();
     }
@@ -1005,6 +1234,11 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_workLinkWasForeground != foreground) {
+      _workLinkWasForeground = foreground;
+      _workLinkLifecycleEpoch++;
+    }
     final checkOpening = _notificationOpening.onLifecycle(state);
     if (state != AppLifecycleState.resumed) {
       socialTimer?.cancel();
@@ -1755,9 +1989,18 @@ class _LibraryScreenState extends State<LibraryScreen>
   ]) async {
     if (savingProgress || _openingEntry || !mounted) return;
     _openingEntry = true;
+    final handoff = EntryHandoffCloseController(
+      onAvailable: () {
+        if (mounted && _pendingWorkLink != null) {
+          unawaited(_switchOpenEntry());
+        }
+      },
+    );
+    _entryHandoff = handoff;
     try {
-      await _editEntry(entry, customKind, heroTag, loadCatalogDetails);
+      await _editEntry(entry, customKind, heroTag, loadCatalogDetails, handoff);
     } finally {
+      if (identical(_entryHandoff, handoff)) _entryHandoff = null;
       _openingEntry = false;
       if (mounted) {
         _scheduleWishlistStreamingRefresh();
@@ -1778,6 +2021,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     MediaKind? customKind,
     String? heroTag,
     bool loadCatalogDetails,
+    EntryHandoffCloseController handoff,
   ) async {
     final initial = entry;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -1802,6 +2046,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       savedEntry = saved;
       deletionSnapshot = saved == null ? null : encodeLibrary([saved]);
       return EntryDialog(
+        handoffCloseController: handoff,
         kind: selectedKind,
         entry: saved ?? value,
         prefs: widget.prefs,
