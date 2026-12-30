@@ -133,8 +133,9 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == miauyomiPresenceMethod) return 'absent_or_ambiguous';
         if (call.method == miauyomiLinkedOpenMethod) return reply;
-        if (call.method == miauyomiHandoffMethod)
+        if (call.method == miauyomiHandoffMethod) {
           dispatches.add(call.arguments);
+        }
         return 'dispatched';
       });
       await tester.pumpWidget(
