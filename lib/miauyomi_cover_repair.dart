@@ -51,11 +51,7 @@ Future<VerifiedMiauyomiPoster?> lookupMissingMiauyomiCover(
 }) async {
   final id = missingMiauyomiCoverIdentity(entry);
   if (id == null || !current()) return null;
-  final request = MediaEntry(
-    id: id,
-    title: 'Quadrinho',
-    kind: MediaKind.book,
-  );
+  final request = MediaEntry(id: id, title: 'Quadrinho', kind: MediaKind.book);
   final fetched = await details(request);
   if (!current() ||
       fetched.kind != MediaKind.book ||
@@ -81,7 +77,8 @@ Future<VerifiedMiauyomiPoster?> lookupMissingMiauyomiCover(
       if (_catalogId.hasMatch(value)) value,
   };
   for (final provider in ['anilist', 'mal', 'kitsu']) {
-    if (identities.where((id) => id.startsWith('$provider:manga:')).length > 1) {
+    if (identities.where((id) => id.startsWith('$provider:manga:')).length >
+        1) {
       return null;
     }
   }
@@ -158,10 +155,7 @@ Future<MiauyomiCoverRepairResult> repairMissingMiauyomiCover({
     if (!current() || afterLink != link) {
       return MiauyomiCoverRepairResult.stale;
     }
-    final next = MediaEntry.fromJson({
-      ...entry.toJson(),
-      'poster': poster.url,
-    });
+    final next = MediaEntry.fromJson({...entry.toJson(), 'poster': poster.url});
     committed = await save(entry, next);
     if (!committed) return MiauyomiCoverRepairResult.failed;
     // A confirmed save can rebuild the parent or close the original panel.

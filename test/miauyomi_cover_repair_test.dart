@@ -52,66 +52,72 @@ Future<VerifiedMiauyomiPoster?> verified(MediaEntry entry) =>
     );
 
 void main() {
-  test('only verified exact ID and matching provider cover are eligible', () async {
-    final entry = work();
-    expect((await verified(entry))!.url, _poster);
-    for (final invalid in [
-      fetched(id: 'anilist:manga:43'),
-      fetched(poster: _poster.replaceFirst('bx42', 'bx43')),
-      fetched(poster: 'https://other.example.invalid/x.jpg'),
-      fetched(poster: '$_poster?key=private'),
-      fetched(externalIds: ['anilist:manga:42', 'anilist:manga:43']),
-    ]) {
+  test(
+    'only verified exact ID and matching provider cover are eligible',
+    () async {
+      final entry = work();
+      expect((await verified(entry))!.url, _poster);
+      for (final invalid in [
+        fetched(id: 'anilist:manga:43'),
+        fetched(poster: _poster.replaceFirst('bx42', 'bx43')),
+        fetched(poster: 'https://other.example.invalid/x.jpg'),
+        fetched(poster: '$_poster?key=private'),
+        fetched(externalIds: ['anilist:manga:42', 'anilist:manga:43']),
+      ]) {
+        expect(
+          await lookupMissingMiauyomiCover(
+            entry,
+            details: (_) async => invalid,
+            current: () => true,
+          ),
+          isNull,
+        );
+      }
+      expect(missingMiauyomiCoverIdentity(work(ids: [])), isNull);
       expect(
-        await lookupMissingMiauyomiCover(
-          entry,
-          details: (_) async => invalid,
-          current: () => true,
+        missingMiauyomiCoverIdentity(
+          work(ids: const ['anilist:manga:42', 'anilist:manga:43']),
         ),
         isNull,
       );
-    }
-    expect(missingMiauyomiCoverIdentity(work(ids: [])), isNull);
-    expect(
-      missingMiauyomiCoverIdentity(
-        work(ids: const ['anilist:manga:42', 'anilist:manga:43']),
-      ),
-      isNull,
-    );
-    expect(missingMiauyomiCoverIdentity(work(poster: _poster)), isNull);
-  });
+      expect(missingMiauyomiCoverIdentity(work(poster: _poster)), isNull);
+    },
+  );
 
-  test('explicit preview commits only poster and rechecks the same active link', () async {
-    final entry = work();
-    final expected = entry.toJson();
-    var links = 0;
-    var saves = 0;
-    final result = await repairMissingMiauyomiCover(
-      entry: entry,
-      current: () => true,
-      activeLink: () async {
-        links++;
-        return _linkA;
-      },
-      galleryPresence: () async => false,
-      lookup: () => verified(entry),
-      confirm: (poster) async {
-        expect(poster.url, _poster);
-        expect(links, 1);
-        return true;
-      },
-      save: (previous, next) async {
-        saves++;
-        expect(links, 2);
-        expect(previous.toJson(), expected);
-        expect(next.toJson(), {...expected, 'poster': _poster});
-        return true;
-      },
-    );
-    expect(result, MiauyomiCoverRepairResult.saved);
-    expect(saves, 1);
-    expect(entry.toJson(), expected);
-  });
+  test(
+    'explicit preview commits only poster and rechecks the same active link',
+    () async {
+      final entry = work();
+      final expected = entry.toJson();
+      var links = 0;
+      var saves = 0;
+      final result = await repairMissingMiauyomiCover(
+        entry: entry,
+        current: () => true,
+        activeLink: () async {
+          links++;
+          return _linkA;
+        },
+        galleryPresence: () async => false,
+        lookup: () => verified(entry),
+        confirm: (poster) async {
+          expect(poster.url, _poster);
+          expect(links, 1);
+          return true;
+        },
+        save: (previous, next) async {
+          saves++;
+          expect(links, 2);
+          expect(previous.toJson(), expected);
+          expect(next.toJson(), {...expected, 'poster': _poster});
+          return true;
+        },
+      );
+      expect(result, MiauyomiCoverRepairResult.saved);
+      expect(saves, 1);
+      expect(entry.toJson(), expected);
+    },
+  );
 
   test('confirmed save remains successful when parent rebuilds', () async {
     final entry = work();
@@ -144,101 +150,107 @@ void main() {
     }
   });
 
-  test('no link, local cover or unknown gallery never performs lookup', () async {
-    final entry = work();
-    var lookups = 0;
-    var previews = 0;
-    var saves = 0;
-    var galleryChecks = 0;
-    for (final gallery in [true, null]) {
-      final result = await repairMissingMiauyomiCover(
-        entry: entry,
-        current: () => true,
-        activeLink: () async => _linkA,
-        galleryPresence: () async => gallery,
-        lookup: () async {
-          lookups++;
-          return verified(entry);
-        },
-        confirm: (_) async {
-          previews++;
-          return true;
-        },
-        save: (_, _) async {
-          saves++;
-          return true;
-        },
-      );
-      expect(result, MiauyomiCoverRepairResult.unavailable);
-    }
-    expect(
-      await repairMissingMiauyomiCover(
-        entry: entry,
-        current: () => true,
-        activeLink: () async => null,
-        galleryPresence: () async {
-          galleryChecks++;
-          return false;
-        },
-        lookup: () async {
-          lookups++;
-          return verified(entry);
-        },
-        confirm: (_) async {
-          previews++;
-          return true;
-        },
-        save: (_, _) async {
-          saves++;
-          return true;
-        },
-      ),
-      MiauyomiCoverRepairResult.unavailable,
-    );
-    expect(lookups, 0);
-    expect(previews, 0);
-    expect(saves, 0);
-    expect(galleryChecks, 0);
-  });
-
-  test('cancel, changed link, stale account, and new local cover do not save', () async {
-    final entry = work();
-    for (final mode in ['cancel', 'link', 'account', 'gallery']) {
-      var current = true;
-      var links = 0;
-      var galleryChecks = 0;
+  test(
+    'no link, local cover or unknown gallery never performs lookup',
+    () async {
+      final entry = work();
+      var lookups = 0;
+      var previews = 0;
       var saves = 0;
-      final result = await repairMissingMiauyomiCover(
-        entry: entry,
-        current: () => current,
-        activeLink: () async {
-          links++;
-          return mode == 'link' && links > 1 ? _linkB : _linkA;
-        },
-        galleryPresence: () async {
-          galleryChecks++;
-          return mode == 'gallery' && galleryChecks > 1;
-        },
-        lookup: () => verified(entry),
-        confirm: (_) async {
-          if (mode == 'account') current = false;
-          return mode != 'cancel';
-        },
-        save: (_, _) async {
-          saves++;
-          return true;
-        },
-      );
+      var galleryChecks = 0;
+      for (final gallery in [true, null]) {
+        final result = await repairMissingMiauyomiCover(
+          entry: entry,
+          current: () => true,
+          activeLink: () async => _linkA,
+          galleryPresence: () async => gallery,
+          lookup: () async {
+            lookups++;
+            return verified(entry);
+          },
+          confirm: (_) async {
+            previews++;
+            return true;
+          },
+          save: (_, _) async {
+            saves++;
+            return true;
+          },
+        );
+        expect(result, MiauyomiCoverRepairResult.unavailable);
+      }
       expect(
-        result,
-        mode == 'cancel'
-            ? MiauyomiCoverRepairResult.cancelled
-            : mode == 'gallery'
-            ? MiauyomiCoverRepairResult.unavailable
-            : MiauyomiCoverRepairResult.stale,
+        await repairMissingMiauyomiCover(
+          entry: entry,
+          current: () => true,
+          activeLink: () async => null,
+          galleryPresence: () async {
+            galleryChecks++;
+            return false;
+          },
+          lookup: () async {
+            lookups++;
+            return verified(entry);
+          },
+          confirm: (_) async {
+            previews++;
+            return true;
+          },
+          save: (_, _) async {
+            saves++;
+            return true;
+          },
+        ),
+        MiauyomiCoverRepairResult.unavailable,
       );
+      expect(lookups, 0);
+      expect(previews, 0);
       expect(saves, 0);
-      expect(entry.poster, isEmpty);
-    }
-  });
+      expect(galleryChecks, 0);
+    },
+  );
+
+  test(
+    'cancel, changed link, stale account, and new local cover do not save',
+    () async {
+      final entry = work();
+      for (final mode in ['cancel', 'link', 'account', 'gallery']) {
+        var current = true;
+        var links = 0;
+        var galleryChecks = 0;
+        var saves = 0;
+        final result = await repairMissingMiauyomiCover(
+          entry: entry,
+          current: () => current,
+          activeLink: () async {
+            links++;
+            return mode == 'link' && links > 1 ? _linkB : _linkA;
+          },
+          galleryPresence: () async {
+            galleryChecks++;
+            return mode == 'gallery' && galleryChecks > 1;
+          },
+          lookup: () => verified(entry),
+          confirm: (_) async {
+            if (mode == 'account') current = false;
+            return mode != 'cancel';
+          },
+          save: (_, _) async {
+            saves++;
+            return true;
+          },
+        );
+        expect(
+          result,
+          mode == 'cancel'
+              ? MiauyomiCoverRepairResult.cancelled
+              : mode == 'gallery'
+              ? MiauyomiCoverRepairResult.unavailable
+              : MiauyomiCoverRepairResult.stale,
+        );
+        expect(saves, 0);
+        expect(entry.poster, isEmpty);
+      }
+    },
+  );
 }

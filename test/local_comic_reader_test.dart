@@ -85,10 +85,9 @@ class _SyntheticComicSource implements ComicChapterPageSource {
   ComicPageDescriptor descriptorAt(int index) => ComicPageDescriptor(
     index: index,
     label: 'pagina_${index + 1}.png',
-    width: fixturePage?.$1 ??
-        (nonuniform ? _nonuniformPages[index % 3].$1 : 1),
-    height: fixturePage?.$2 ??
-        (nonuniform ? _nonuniformPages[index % 3].$2 : 1),
+    width: fixturePage?.$1 ?? (nonuniform ? _nonuniformPages[index % 3].$1 : 1),
+    height:
+        fixturePage?.$2 ?? (nonuniform ? _nonuniformPages[index % 3].$2 : 1),
     mimeType: 'image/png',
   );
 
@@ -159,8 +158,7 @@ void main() {
       final number = (159 * 100 + 50) * 4;
       pixels[number] = pixels[number + 1] = pixels[number + 2] = 0;
       final before = Uint8List.fromList(pixels);
-      expect(detectComicSideMargins(pixels, 100, 160),
-             (left: 10, right: 11));
+      expect(detectComicSideMargins(pixels, 100, 160), (left: 10, right: 11));
       expect(pixels, before);
     });
 
@@ -168,36 +166,41 @@ void main() {
       final pixels = page();
       final ink = (147 * 100 + 2) * 4;
       pixels[ink] = pixels[ink + 1] = pixels[ink + 2] = 0;
-      expect(detectComicSideMargins(pixels, 100, 160),
-             (left: 0, right: 11));
+      expect(detectComicSideMargins(pixels, 100, 160), (left: 0, right: 11));
       final faint = page();
       faint[ink] = faint[ink + 1] = faint[ink + 2] = 250;
-      expect(detectComicSideMargins(faint, 100, 160),
-             (left: 0, right: 11));
+      expect(detectComicSideMargins(faint, 100, 160), (left: 0, right: 11));
     });
 
-    test('dark, transparent, blank, colored and rotated fields stay intact', () {
-      expect(detectComicSideMargins(page(white: 0), 100, 160), isNull);
-      expect(detectComicSideMargins(page(white: 200), 100, 160), isNull);
-      final blank = Uint8List(100 * 160 * 4)..fillRange(0, 100 * 160 * 4, 255);
-      expect(detectComicSideMargins(blank, 100, 160), isNull);
-      final alpha = page();
-      for (var y = 0; y < 160; y++) {
-        alpha[(y * 100) * 4 + 3] = 0;
-        alpha[(y * 100 + 99) * 4 + 3] = 0;
-      }
-      expect(detectComicSideMargins(alpha, 100, 160), isNull);
-      final colored = page();
-      for (var y = 0; y < 160; y++) {
-        colored[(y * 100) * 4] = 255;
-        colored[(y * 100) * 4 + 1] = 250;
-        colored[(y * 100 + 99) * 4] = 255;
-        colored[(y * 100 + 99) * 4 + 1] = 250;
-      }
-      expect(detectComicSideMargins(colored, 100, 160), isNull);
-      expect(detectComicSideMargins(page(width: 160, height: 100), 160, 100), isNull);
-      expect(detectComicSideMargins(Uint8List(4), 100, 160), isNull);
-    });
+    test(
+      'dark, transparent, blank, colored and rotated fields stay intact',
+      () {
+        expect(detectComicSideMargins(page(white: 0), 100, 160), isNull);
+        expect(detectComicSideMargins(page(white: 200), 100, 160), isNull);
+        final blank = Uint8List(100 * 160 * 4)
+          ..fillRange(0, 100 * 160 * 4, 255);
+        expect(detectComicSideMargins(blank, 100, 160), isNull);
+        final alpha = page();
+        for (var y = 0; y < 160; y++) {
+          alpha[(y * 100) * 4 + 3] = 0;
+          alpha[(y * 100 + 99) * 4 + 3] = 0;
+        }
+        expect(detectComicSideMargins(alpha, 100, 160), isNull);
+        final colored = page();
+        for (var y = 0; y < 160; y++) {
+          colored[(y * 100) * 4] = 255;
+          colored[(y * 100) * 4 + 1] = 250;
+          colored[(y * 100 + 99) * 4] = 255;
+          colored[(y * 100 + 99) * 4 + 1] = 250;
+        }
+        expect(detectComicSideMargins(colored, 100, 160), isNull);
+        expect(
+          detectComicSideMargins(page(width: 160, height: 100), 160, 100),
+          isNull,
+        );
+        expect(detectComicSideMargins(Uint8List(4), 100, 160), isNull);
+      },
+    );
 
     Future<Uint8List> syntheticPng() async {
       final recorder = ui.PictureRecorder();
@@ -277,8 +280,9 @@ void main() {
       expect(cache.bytesFor(0), png);
     });
 
-    testWidgets('optional crop keeps original image, page and fit',
-        (tester) async {
+    testWidgets('optional crop keeps original image, page and fit', (
+      tester,
+    ) async {
       TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
         AppLifecycleState.resumed,
       );
@@ -286,26 +290,32 @@ void main() {
         final recorder = ui.PictureRecorder();
         final canvas = Canvas(recorder);
         canvas.drawColor(const Color(0xfffdfdfd), BlendMode.src);
-        canvas.drawRect(const Rect.fromLTWH(14, 10, 71, 140),
-            Paint()..color = const Color(0xff202020));
+        canvas.drawRect(
+          const Rect.fromLTWH(14, 10, 71, 140),
+          Paint()..color = const Color(0xff202020),
+        );
         final picture = recorder.endRecording();
         final image = await picture.toImage(100, 160);
         picture.dispose();
         try {
           final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
           return Uint8List.fromList(
-              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+            png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          );
         } finally {
           image.dispose();
         }
       });
       expect(bytes, isNotNull);
       final source = _SyntheticComicSource(
-          pageCount: 1, fixturePage: (100, 160, bytes!));
+        pageCount: 1,
+        fixturePage: (100, 160, bytes!),
+      );
       final cache = ComicPageMemoryCache(source: source);
       addTearDown(cache.dispose);
-      await tester.pumpWidget(_wrapTestApp(
-          ComicChapterReadingPage(source: source, cache: cache)));
+      await tester.pumpWidget(
+        _wrapTestApp(ComicChapterReadingPage(source: source, cache: cache)),
+      );
       await _settleReader(tester);
       final raw = find.byKey(const ValueKey('comic-image-0'));
       final toggle = find.byKey(const ValueKey('comic-trim-margins-toggle'));

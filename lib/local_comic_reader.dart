@@ -204,7 +204,8 @@ ComicSideMargins? detectComicSideMargins(
 class _ComicMarginScan {
   _ComicMarginScan(this.rgba, this.width, this.height) {
     // Avoid guessing on landscape spreads, thumbnails or oversized rasters.
-    done = width < 64 ||
+    done =
+        width < 64 ||
         height <= width ||
         width > ComicPageMemoryCache.maxSourceDimension ||
         height > ComicPageMemoryCache.maxSourceDimension ||
@@ -934,8 +935,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       if (raster == null) return false;
       final scale = bounds.height / image.height;
       if (scale <= 0 ||
-          (raster.width -
-                      (image.width - margin.left - margin.right) * scale)
+          (raster.width - (image.width - margin.left - margin.right) * scale)
                   .abs() >
               .5 ||
           (raster.height - bounds.height).abs() > .5 ||

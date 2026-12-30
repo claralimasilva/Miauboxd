@@ -861,7 +861,10 @@ class _EntryDialogState extends State<EntryDialog> {
           );
           if (!current()) return false;
           if (unavailable) {
-            _showFeedback('Não foi possível carregar a prévia da capa.', error: true);
+            _showFeedback(
+              'Não foi possível carregar a prévia da capa.',
+              error: true,
+            );
             return false;
           }
           return await showDialog<bool>(
@@ -918,9 +921,15 @@ class _EntryDialogState extends State<EntryDialog> {
             error: true,
           );
         case MiauyomiCoverRepairResult.stale:
-          _showFeedback('A obra ou o vínculo mudou. Abra a ficha novamente.', error: true);
+          _showFeedback(
+            'A obra ou o vínculo mudou. Abra a ficha novamente.',
+            error: true,
+          );
         case MiauyomiCoverRepairResult.failed:
-          _showFeedback('Não foi possível salvar a capa. Nenhum outro dado foi alterado.', error: true);
+          _showFeedback(
+            'Não foi possível salvar a capa. Nenhum outro dado foi alterado.',
+            error: true,
+          );
       }
     } finally {
       if (mounted) {
@@ -1891,7 +1900,9 @@ class _EntryDialogState extends State<EntryDialog> {
                     )
                   : const Icon(Icons.image_search_outlined),
               label: Text(
-                _repairingMiauyomiCover ? 'Buscando capa…' : 'Buscar capa pelo monitorador',
+                _repairingMiauyomiCover
+                    ? 'Buscando capa…'
+                    : 'Buscar capa pelo monitorador',
               ),
             ),
           ),
