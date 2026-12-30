@@ -3,6 +3,7 @@ import 'dart:async';
 // EntryDialog is a legacy Flutter Material widget; match the existing tests.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart';
@@ -13,6 +14,17 @@ MediaEntry work(String title) => MediaEntry(
   title: title,
   platforms: const ['Quadrinhos'],
 );
+
+void mockMiauyomiPresence() {
+  const channel = MethodChannel('com.clara.miauboxd/app');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    if (call.method == 'checkMiauyomiPresence') return 'unavailable';
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+}
 
 void main() {
   test('cold link, active duplicate and latest warm request', () {
@@ -119,6 +131,7 @@ void main() {
   testWidgets('clean card closes only itself; another card starts from home', (
     tester,
   ) async {
+    mockMiauyomiPresence();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final controller = EntryHandoffCloseController();
     await tester.pumpWidget(
@@ -186,6 +199,7 @@ void main() {
   testWidgets('dirty card preserves text until explicit discard', (
     tester,
   ) async {
+    mockMiauyomiPresence();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final controller = EntryHandoffCloseController();
     await tester.binding.setSurfaceSize(const Size(420, 850));
@@ -238,11 +252,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(await stale, EntryHandoffCloseResult.deferred);
     expect(find.text('Rascunho local'), findsOneWidget);
+    // Android passes through inactive and hidden before the app is paused.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     expect(
       await controller.closeForHandoff(() => true),
       EntryHandoffCloseResult.deferred,
     );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     final second = controller.closeForHandoff(() => true);
