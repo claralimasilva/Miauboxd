@@ -390,6 +390,111 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testWidgets('fallback v2 apenas quando rota ausente, sem misturar uma falha', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'fallback-fixture',
+      incarnationId: '30000000-0000-4000-8000-000000000042',
+      title: 'Quadrinho sintético',
+      kind: MediaKind.book,
+      platforms: const ['Mangá'],
+    );
+    var logicalReads = 0;
+    var rawReads = 0;
+    var historyReads = 0;
+    Widget build(Object issue, int key) => MaterialApp(
+      home: Scaffold(
+        body: MiauyomiChapterHistoryPanel(
+          key: ValueKey(key),
+          entry: entry,
+          ownerId: 'fixture-owner',
+          current: () => true,
+          loadMonitoring: ({
+            required entry, required ownerId, required current,
+            bool? enabled, String? expectedRevision,
+          }) async => MiauyomiMonitoringStatus(
+            MiauyomiMonitoring.linked, 'a' * 64,
+          ),
+          loadLogicalChapters: ({
+            required entry, required ownerId, required current,
+            int? expectedRevision, String? expectedProgressDigest,
+            int offset = 0, int limit = 100,
+          }) async {
+            logicalReads++;
+            expect(offset, 0);
+            expect(expectedRevision, isNull);
+            expect(expectedProgressDigest, isNull);
+            throw issue;
+          },
+          loadChapters: ({
+            required entry, required ownerId, required current,
+            int? expectedRevision, int offset = 0, int limit = 100,
+          }) async {
+            rawReads++;
+            return MiauyomiChaptersPage.parse({
+              'record_id': entry.id,
+              'incarnation_id': entry.incarnationId,
+              'link_id': '30000000-0000-4000-8000-000000000001',
+              'link_active': true,
+              'catalog_revision': 1,
+              'updated_at': '2026-12-28T12:00:00Z',
+              'offset': 0, 'has_more': false, 'next_offset': null,
+              'progress': {
+                'total_chapters': 1, 'read_chapters': 1, 'unread_chapters': 0,
+                'max_chapter_number': 1, 'latest_chapter_label': null,
+                'extra_read_count': 0,
+              },
+              'chapters': [
+                {
+                  'position': 0, 'chapter_key': '1' * 64,
+                  'chapter_label': 'Capítulo 1', 'chapter_number': 1,
+                  'is_read': true, 'read_source': 'imported', 'recorded_at': null,
+                },
+              ],
+            }, ownerId: ownerId, entry: entry);
+          },
+          loadHistory: ({
+            required entry, required ownerId, required current,
+          }) async {
+            historyReads++;
+            return null;
+          },
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(build(
+      const MiauyomiLogicalChaptersRouteUnavailable(), 1,
+    ));
+    await tester.pumpAndSettle();
+    expect(logicalReads, 1);
+    expect(rawReads, 1);
+    expect(historyReads, 0);
+    expect(find.text('1/1 variantes lidas · 0 pendentes'), findsOneWidget);
+
+    final failures = <Object>[
+      MiauyomiMonitorIssue.accountUnavailable,
+      MiauyomiMonitorIssue.featureUnavailable,
+      const MiauyomiCatalogRevisionConflict(),
+      const FormatException('Resposta inválida'),
+      StateError('Conexão interrompida'),
+    ];
+    for (var i = 0; i < failures.length; i++) {
+      await tester.pumpWidget(build(failures[i], i + 2));
+      await tester.pumpAndSettle();
+      expect(rawReads, 1);
+      expect(historyReads, 0);
+      expect(find.text('1/1 variantes lidas · 0 pendentes'), findsNothing);
+      expect(
+        find.textContaining('Não foi possível consultar os capítulos'),
+        findsOneWidget,
+      );
+    }
+    expect(logicalReads, 1 + failures.length);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'monitor compacto mostra ações, espera e reconexão em tela estreita',
     (tester) async {

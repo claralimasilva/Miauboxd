@@ -1365,6 +1365,11 @@ class _MiauyomiChapterHistoryPanelState
             ),
           if (page != null)
             _buildChaptersDrawer(context, page)
+          else if (_loadingMore)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(minHeight: 2),
+            )
           else if (!_historyUnavailable &&
               !_busy &&
               monitoring == MiauyomiMonitoring.linked)
