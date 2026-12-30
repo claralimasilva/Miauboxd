@@ -469,24 +469,36 @@ class Catalog {
       }
     }
 
+    List<MediaEntry> hqs(List<BookEdition> books) =>
+        _bookEntries(books)
+            .where(
+              (entry) =>
+                  discoverComicSubtypes(entry).contains(DiscoverComicSubtype.hq),
+            )
+            .toList();
+
+    Future<List<MediaEntry>?> bibliography() async {
+      final primary = await attempt(
+        () async => hqs(
+          await _books(() => _bookCatalog.searchComicMetadata(term)),
+        ),
+      );
+      ensureActive();
+      if (primary != null && primary.isNotEmpty) return primary;
+      final apple = await attempt(
+        () async => hqs(
+          await _books(() => _bookCatalog.searchAppleComicMetadata(term)),
+        ),
+      );
+      return apple ?? primary;
+    }
+
     final results = await Future.wait<List<MediaEntry>?>([
       if (isbn.isEmpty)
         attempt(
           () => _mangaCatalog.search(term, page: page, requireAvailable: true),
         ),
-      if (page == 1)
-        attempt(
-          () async =>
-              _bookEntries(
-                    await _books(() => _bookCatalog.searchComicMetadata(term)),
-                  )
-                  .where(
-                    (entry) =>
-                        discoverComicSubtypes(entry)
-                            .contains(DiscoverComicSubtype.hq),
-                  )
-                  .toList(),
-        ),
+      if (page == 1) bibliography(),
     ]);
     ensureActive();
     if (results.every((result) => result == null)) {

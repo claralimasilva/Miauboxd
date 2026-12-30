@@ -1,3 +1,4 @@
+import 'book_catalog.dart';
 import 'library.dart';
 
 enum DiscoverComicSubtype {
@@ -21,6 +22,9 @@ const _hqFormats = {
   'comic books, strips, etc.',
   'comics & graphic novels',
   'comics and graphic novels',
+  'quadrinhos e graphic novels',
+  'bandes dessinées et romans graphiques',
+  'bandes dessinees et romans graphiques',
   'histórias em quadrinhos',
   'historias em quadrinhos',
   'hq',
@@ -141,8 +145,39 @@ bool isDiscoverComic(MediaEntry entry) =>
 
 final _comicTitleSeparator = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
 
-String _comicSearchTitle(String title) =>
-    title.toLowerCase().replaceAll(_comicTitleSeparator, ' ').trim();
+String _comicSearchTitle(String title) {
+  var value = title.toLowerCase();
+  for (final pair in const {
+    'a': '[áàâãä]',
+    'e': '[éèêë]',
+    'i': '[íìîï]',
+    'o': '[óòôõö]',
+    'u': '[úùûü]',
+    'c': 'ç',
+    'n': 'ñ',
+  }.entries) {
+    value = value.replaceAll(RegExp(pair.value), pair.key);
+  }
+  return value.replaceAll(_comicTitleSeparator, ' ').trim();
+}
+
+bool _comicSingleEdit(String a, String b) {
+  if (a.length < 5 ||
+      b.length < 5 ||
+      (a.length - b.length).abs() > 1 ||
+      !RegExp(r'^[a-z0-9]+$').hasMatch(a) ||
+      !RegExp(r'^[a-z0-9]+$').hasMatch(b)) {
+    return false;
+  }
+  if (a.length > b.length) return _comicSingleEdit(b, a);
+  var i = 0;
+  while (i < a.length && a[i] == b[i]) {
+    i++;
+  }
+  if (i == a.length) return a.length != b.length;
+  return a.substring(i + (a.length == b.length ? 1 : 0)) ==
+      b.substring(i + 1);
+}
 
 /// Keep provider order within each tier. Previously browsed comics may enter
 /// the results on an exact title match without another catalog request.
@@ -150,16 +185,25 @@ List<MediaEntry> rankComicSearchResults(
   String query,
   List<MediaEntry> results, {
   Iterable<MediaEntry> browsed = const [],
+  bool requireRelevance = false,
 }) {
   final term = _comicSearchTitle(query);
   if (term.isEmpty) return results;
 
+  final isbn = BookCatalog.normalizedIsbn(query);
+  final wanted = term.split(' ').toSet();
+
   int score(MediaEntry entry) {
+    if (isbn.isNotEmpty) {
+      return BookCatalog.normalizedIsbn(entry.bookIsbn) == isbn ? 2 : 0;
+    }
     var partial = false;
     for (final title in [entry.title, ...entry.comicCatalogTitles]) {
       final name = _comicSearchTitle(title);
       if (name == term) return 2;
-      if (name.contains(term)) partial = true;
+      if (name.contains(term) || _comicSingleEdit(term, name)) partial = true;
+      final words = _comicSearchTitle('$title ${entry.bookAuthor}').split(' ');
+      if (wanted.every(words.contains)) partial = true;
     }
     return partial ? 1 : 0;
   }
@@ -171,5 +215,5 @@ List<MediaEntry> rankComicSearchResults(
   for (final entry in uniqueCatalogWorks([...results, ...browsedMatches])) {
     ranked[score(entry)].add(entry);
   }
-  return [...ranked[2], ...ranked[1], ...ranked[0]];
+  return [...ranked[2], ...ranked[1], if (!requireRelevance) ...ranked[0]];
 }

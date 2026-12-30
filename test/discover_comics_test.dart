@@ -14,6 +14,54 @@ import 'package:miauboxd/manga_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+
+  testWidgets('general search loads the dedicated comic catalog and hides unrelated matches', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(420, 1400);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final catalog = _SearchComicCatalog();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            savedIds: const {},
+            deferDetails: true,
+            catalogOverride: catalog,
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'kleos');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(catalog.searched, contains('kleos'));
+    final scroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('discover')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final heading = find.text('Quadrinhos — resultados');
+    await tester.scrollUntilVisible(heading, 300, scrollable: scroll);
+    await tester.pumpAndSettle();
+    final shelf = find.byKey(
+      const ValueKey('discover-comics-section:book:false:kleos'),
+    );
+    final entries = tester.widgetList<DiscoverPosterCard>(
+      find.descendant(of: shelf, matching: find.byType(DiscoverPosterCard)),
+    );
+    expect(entries.map((entry) => entry.entry.id), ['applebooks:6449699735']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Todos advances a loaded shelf to newly appended comics', (
     tester,
   ) async {
@@ -813,6 +861,30 @@ class _PaginatedDiscoverCatalog extends _DiscoverCatalog {
           kind: MediaKind.book,
           platforms: ['Mangá'],
         ),
+    ];
+  }
+}
+
+class _SearchComicCatalog extends _DiscoverCatalog {
+  final searched = <String>[];
+
+  @override
+  Future<List<MediaEntry>> discoverComics(String query, {int page = 1}) async {
+    if (query.isEmpty) return super.discoverComics(query, page: page);
+    searched.add(query);
+    return [
+      MediaEntry(
+        id: 'mal:manga:987',
+        title: 'Unrelated Manga',
+        kind: MediaKind.book,
+        platforms: ['Mangá'],
+      ),
+      MediaEntry(
+        id: 'applebooks:6449699735',
+        title: 'Kleos',
+        kind: MediaKind.book,
+        genres: ['Comics & Graphic Novels'],
+      ),
     ];
   }
 }
