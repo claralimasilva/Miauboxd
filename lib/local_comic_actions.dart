@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'local_comic_attachment.dart';
+import 'local_comic_import_plan.dart';
 import 'local_comic_reader.dart';
 import 'local_comic_store.dart';
 import 'miau_spacing.dart';
@@ -101,35 +102,63 @@ class _LocalComicActionsState extends State<LocalComicActions> {
     if (!_current || !_authorized || _busy) return;
     setState(() => _busy = true);
     try {
-      final label = replacing?.title ?? await _askTitle();
-      if (label == null || !_current) return;
-      setState(() => _importing = true);
+      bool saved;
       var scope = widget.scope();
-      var picker = widget.picker;
-      if (scope == null) {
-        final selected = await (picker ?? pickComicChapterFile)();
+      if (replacing != null) {
+        // Replacement remains a separate explicitly confirmed operation.
+        final replacementScope = scope;
+        if (replacementScope == null) return;
+        setState(() => _importing = true);
+        saved = await widget.store.pickAndSave(
+          replacementScope,
+          title: replacing.title,
+          current: () => _current && widget.scope() == replacementScope,
+          replacing: replacing,
+          picker: widget.picker,
+        );
+      } else {
+        final selected = await (widget.picker ?? pickComicChapterFile)();
         if (selected == null || !_current) return;
-        scope = await widget.prepare();
-        picker = () async => selected;
+        setState(() => _importing = true);
+        final originalScope = scope;
+        bool stillReviewing() =>
+            _current &&
+            (originalScope == null || widget.scope() == originalScope);
+        final archive = await prepareLocalComicArchive(
+          selected,
+          stillCurrent: stillReviewing,
+        );
+        if (archive == null || !stillReviewing()) return;
+        if (!mounted) return;
+        setState(() => _importing = false);
+        final plan = await showComicImportPlan(
+          context,
+          archive: archive,
+          changes: widget.changes,
+          current: stillReviewing,
+        );
+        if (plan == null || !stillReviewing()) return;
+        setState(() => _importing = true);
+        scope ??= await widget.prepare();
+        if (!_current || scope == null) {
+          if (_current) _message('A obra mudou. Abra a ficha novamente.');
+          return;
+        }
+        final confirmedScope = scope;
+        saved = await widget.store.saveArchive(
+          confirmedScope,
+          archive: archive,
+          chapters: plan,
+          current: () => _current && widget.scope() == confirmedScope,
+        );
       }
-      if (!_current || scope == null) {
-        if (_current) _message('A obra mudou. Abra a ficha novamente.');
-        return;
-      }
-      final saved = await widget.store.pickAndSave(
-        scope,
-        title: label,
-        current: () => _current && widget.scope() == scope,
-        replacing: replacing,
-        picker: picker,
-      );
       if (!saved || !_current) return;
       await _refresh();
-      if (_current) _message('Capítulo salvo neste dispositivo.');
+      if (_current) _message('Arquivo salvo neste dispositivo.');
     } on FormatException catch (error) {
       if (_current) _message(error.message);
     } catch (_) {
-      if (_current) _message('Não foi possível salvar o capítulo.');
+      if (_current) _message('Não foi possível salvar o arquivo.');
     } finally {
       if (mounted) {
         setState(() {
@@ -138,44 +167,6 @@ class _LocalComicActionsState extends State<LocalComicActions> {
         });
       }
     }
-  }
-
-  Future<String?> _askTitle() async {
-    var label = '';
-    return showDialog<String>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Importar capítulo'),
-          content: TextField(
-            autofocus: true,
-            maxLength: 80,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Nome do capítulo',
-              hintText: 'Capítulo 12',
-            ),
-            onChanged: (value) => setDialogState(() => label = value.trim()),
-            onSubmitted: (_) {
-              if (label.isNotEmpty) Navigator.of(context).pop(label);
-            },
-          ),
-          actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: label.isEmpty
-                  ? null
-                  : () => Navigator.of(context).pop(label),
-              child: const Text('Escolher ZIP ou CBZ'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _chooseChapter() async {
@@ -303,7 +294,7 @@ class _LocalComicActionsState extends State<LocalComicActions> {
                 )
               : const Icon(Icons.upload_file_outlined),
           label: Text(
-            _importing ? 'Importando capítulo…' : 'Importar capítulo',
+            _importing ? 'Importando quadrinhos…' : 'Importar ZIP ou CBZ',
           ),
         ),
       ],
