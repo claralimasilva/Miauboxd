@@ -269,6 +269,32 @@ def verify_native_cover_and_initial_status():
         assert sql("select has_function_privilege('authenticated',"+
             "'public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)','execute')")=='t'
     check_acl()
+    # The migration runs AFTER the loopback PostgREST container has already
+    # loaded its schema. Prove the exact PostgreSQL RPC and grant exist before
+    # asking that disposable process to reload its cache.
+    signature='public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)'
+    assert sql("select pronargdefaults=4 and prosecdef "
+        "and pg_get_userbyid(proowner)='miauboxd_miauyomi_projection_reader' "
+        "and proargnames=ARRAY['p_record_id','p_incarnation_id','p_identity',"
+        "'p_expected_revision','p_offset','p_limit','p_expected_progress_digest']::text[] "
+        "from pg_proc where oid="+literal(signature)+"::regprocedure")=='t'
+    sql("select pg_notify('pgrst','reload schema')")
+
+    def first_v2_page(args):
+        # Only this initial read-only synthetic probe may wait for the exact
+        # new route to enter the schema cache. All subsequent assertions keep
+        # their original single request. A permission, contract, data, or
+        # other 404/error still fails immediately; no blind retry.
+        until=time.monotonic()+5
+        while True:
+            code,response=call('POST',chapters_v2,boxd,dict(args,p_limit=13))
+            missing=(code==404 and isinstance(response,dict)
+                and response.get('code')=='PGRST202'
+                and 'public.miauboxd_miauyomi_chapters_v2(' in response.get('message',''))
+            if not missing:
+                return code,response
+            assert time.monotonic()<until,('schema reload did not expose exact v2 RPC',code,response)
+            time.sleep(.05)
 
     def send_catalog(link,items,previous_revision=0):
         import hashlib
@@ -321,7 +347,7 @@ def verify_native_cover_and_initial_status():
     args=chapter_request(expected['library']['entries'][0])
     code,raw=call('POST',chapters_v1,boxd,args)
     assert code==200 and raw['progress']['total_chapters']==91 and raw['progress']['read_chapters']==85,(code,raw)
-    code,grouped=call('POST',chapters_v2,boxd,dict(args,p_limit=13))
+    code,grouped=first_v2_page(args)
     assert code==200,(code,grouped)
     assert grouped['progress']['total_chapters']==51
     assert grouped['progress']['raw_variant_count']==91

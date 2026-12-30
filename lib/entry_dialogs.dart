@@ -1362,12 +1362,90 @@ class _EntryDialogState extends State<EntryDialog> {
     super.dispose();
   }
 
-  Widget _miauyomiButton(MiauyomiHandoff handoff) => MiauyomiHandoffButton(
-    request: handoff,
-    channel: androidServices,
-    workIdentity: (currentEntry?.id, currentEntry?.incarnationId),
-    accountRevision: MiauCloud.localAccountRevision,
-  );
+  Widget _miauyomiButton(MiauyomiHandoff handoff) {
+    final entry = currentEntry;
+    final panel = widget.miauyomiChapters;
+    final owner = MiauCloud.localAccountRevision.value;
+    final identity = entry == null
+        ? null
+        : MiauyomiChapterHistory.editionIdentity(entry);
+    bool exactEntry() {
+      final current = currentEntry;
+      return mounted &&
+          MiauCloud.localAccountRevision.value == owner &&
+          current != null &&
+          current.id == entry?.id &&
+          current.incarnationId == entry?.incarnationId &&
+          MiauyomiChapterHistory.editionIdentity(current) == identity;
+    }
+
+    final exactPanel = entry != null &&
+        panel is MiauyomiChapterHistoryPanel &&
+        MiauyomiChapterHistory.editionIdentity(panel.entry) == identity &&
+        panel.entry.id == entry.id &&
+        panel.entry.incarnationId == entry.incarnationId;
+    bool scopeCurrent() =>
+        exactPanel &&
+        exactEntry() &&
+        _monitorActionsCurrent() &&
+        identical(widget.miauyomiChapters, panel) &&
+        panel is MiauyomiChapterHistoryPanel &&
+        panel.current();
+
+    return MiauyomiHandoffButton(
+      request: handoff,
+      channel: androidServices,
+      workIdentity: (entry?.id, entry?.incarnationId, identity),
+      accountRevision: MiauCloud.localAccountRevision,
+      linkedScopeCurrent: exactPanel ? scopeCurrent : null,
+      lookupLinked: exactPanel && entry != null && panel is MiauyomiChapterHistoryPanel
+          ? (live) async {
+              bool current() => live() && scopeCurrent();
+              if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
+              MiauyomiChaptersPage? page;
+              var useVariants = panel.loadLogicalChapters == null &&
+                  panel.loadChapters != null;
+              if (!useVariants) {
+                final loader = panel.loadLogicalChapters ??
+                    fetchMiauyomiLogicalChapters;
+                try {
+                  page = await loader(
+                    entry: entry,
+                    ownerId: panel.ownerId,
+                    current: current,
+                    limit: 1,
+                  );
+                  if (page != null && (!page.isLogical || page.offset != 0)) {
+                    throw const FormatException('Projeção lógica inválida.');
+                  }
+                } on MiauyomiLogicalChaptersRouteUnavailable {
+                  if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
+                  useVariants = true;
+                }
+              }
+              if (useVariants) {
+                final loader = panel.loadChapters ?? fetchMiauyomiChapters;
+                page = await loader(
+                  entry: entry,
+                  ownerId: panel.ownerId,
+                  current: current,
+                  limit: 1,
+                );
+                if (page != null && (page.isLogical || page.offset != 0)) {
+                  throw const FormatException('Projeção de variantes inválida.');
+                }
+              }
+              if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;
+              if (page != null &&
+                  (page.recordId != entry.id ||
+                      page.incarnationId != entry.incarnationId)) {
+                throw const FormatException('Identidade da obra inválida.');
+              }
+              return page?.linkActive == true ? page!.linkId : null;
+            }
+          : null,
+    );
+  }
 
   bool _monitorMatchesSaved() =>
       mounted &&
