@@ -138,8 +138,10 @@ enum EntryHandoffCloseResult { closed, keepEditing, deferred }
 /// Only the mounted, current EntryDialog may close itself for a new link.
 /// The library never pops an arbitrary navigator route.
 class EntryHandoffCloseController {
-  EntryHandoffCloseController({this.onAvailable});
+  EntryHandoffCloseController({this.onAvailable})
+    : reader = ComicReaderHandoffController(onAvailable: onAvailable);
   final VoidCallback? onAvailable;
+  final ComicReaderHandoffController reader;
   Object? _token;
   Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?)?
   _close;
@@ -165,6 +167,11 @@ class EntryHandoffCloseController {
   }) async {
     final close = _close;
     if (!current() || close == null) return EntryHandoffCloseResult.deferred;
+    if (!await reader.closeForHandoff(current) ||
+        !current() ||
+        !identical(close, _close)) {
+      return EntryHandoffCloseResult.deferred;
+    }
     return close(current, beforeClose);
   }
 }
