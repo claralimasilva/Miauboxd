@@ -176,7 +176,9 @@ CREATE TABLE comic_page_chunks (
     ComicChapterFilePicker? picker,
   }) async {
     final label = replacing?.title ?? title.trim();
-    if (label.isEmpty || label.length > 80) {
+    if (label.isEmpty ||
+        label.length > 80 ||
+        title.contains(RegExp(r'[\x00-\x1f\x7f-\x9f]'))) {
       throw const FormatException('Informe o nome do capítulo.');
     }
     final chapterId = replacing?.id ?? _newChapterId();
@@ -190,7 +192,6 @@ CREATE TABLE comic_page_chunks (
       picker: picker,
     );
     if (imported == null || !current()) return false;
-    final token = imported.identity.attachmentToken;
     final db = await _open();
     try {
       await db.transaction((txn) async {
@@ -209,45 +210,7 @@ CREATE TABLE comic_page_chunks (
             'Já existe um capítulo com esse nome. Abra os capítulos para substituir o arquivo.',
           );
         }
-        await txn.insert('comic_chapters', {
-          'token': token,
-          'owner': scope.owner,
-          'record_id': scope.recordId,
-          'incarnation_id': scope.incarnationId,
-          'edition_id': scope.editionId,
-          'chapter_id': chapterId,
-          'label': label,
-          'label_key': label.toLowerCase(),
-          'page_count': imported.pageCount,
-        });
-        for (var index = 0; index < imported.pageCount; index++) {
-          _requireCurrent(current);
-          final page = imported.descriptorAt(index);
-          final bytes = await imported.loadPage(index);
-          await txn.insert('comic_pages', {
-            'token': token,
-            'page': index,
-            'label': page.label,
-            'width': page.width,
-            'height': page.height,
-            'mime': page.mimeType,
-            'byte_count': bytes.length,
-          });
-          final batch = txn.batch();
-          for (var offset = 0; offset < bytes.length; offset += _chunkBytes) {
-            batch.insert('comic_page_chunks', {
-              'token': token,
-              'page': index,
-              'chunk': offset ~/ _chunkBytes,
-              'bytes': Uint8List.sublistView(
-                bytes,
-                offset,
-                math.min(offset + _chunkBytes, bytes.length),
-              ),
-            });
-          }
-          await batch.commit(noResult: true);
-        }
+        await _insertChapter(txn, scope, imported, current);
         _requireCurrent(current);
       });
     } catch (_) {
@@ -259,6 +222,97 @@ CREATE TABLE comic_page_chunks (
       _replaced.value = replacing.token;
     }
     return current();
+  }
+
+
+  Future<bool> saveArchive(
+    ComicAttachmentScope scope, {
+    required PreparedComicArchive archive,
+    required List<ComicArchiveChapter> chapters,
+    required bool Function() current,
+  }) async {
+    if (!current()) return false;
+    try {
+      final sources = archive.buildSources(
+        ownerScope: scope.owner,
+        workId: scope.incarnationId,
+        editionId: scope.editionId,
+        chapters: chapters,
+        stillCurrent: current,
+      );
+      final db = await _open();
+      // Check every label and write every manifest in the SAME transaction.
+      // No replacement/deletion path is reachable from a new archive import.
+      await db.transaction((txn) async {
+        _requireCurrent(current);
+        for (final source in sources) {
+          if (await _labelExists(txn, scope, source.title)) {
+            throw const FormatException(
+              'Já existe um capítulo com esse nome. Altere o nome ou substitua o arquivo pela lista de capítulos.',
+            );
+          }
+        }
+        for (final source in sources) {
+          await _insertChapter(txn, scope, source, current);
+        }
+        _requireCurrent(current);
+      });
+    } catch (_) {
+      if (!current()) return false;
+      rethrow;
+    }
+    return current();
+  }
+
+  Future<void> _insertChapter(
+    Transaction txn,
+    ComicAttachmentScope scope,
+    ComicChapterPageSource imported,
+    bool Function() current,
+  ) async {
+    _requireCurrent(current);
+    final token = imported.identity.attachmentToken;
+    final chapterId = imported.identity.chapterId;
+    await txn.insert('comic_chapters', {
+      'token': token,
+      'owner': scope.owner,
+      'record_id': scope.recordId,
+      'incarnation_id': scope.incarnationId,
+      'edition_id': scope.editionId,
+      'chapter_id': chapterId,
+      'label': imported.title,
+      'label_key': imported.title.toLowerCase(),
+      'page_count': imported.pageCount,
+    });
+    for (var index = 0; index < imported.pageCount; index++) {
+      _requireCurrent(current);
+      final page = imported.descriptorAt(index);
+      final bytes = await imported.loadPage(index);
+      await txn.insert('comic_pages', {
+        'token': token,
+        'page': index,
+        'label': page.label,
+        'width': page.width,
+        'height': page.height,
+        'mime': page.mimeType,
+        'byte_count': bytes.length,
+      });
+      final batch = txn.batch();
+      for (var offset = 0; offset < bytes.length; offset += _chunkBytes) {
+        batch.insert('comic_page_chunks', {
+          'token': token,
+          'page': index,
+          'chunk': offset ~/ _chunkBytes,
+          'bytes': Uint8List.sublistView(
+            bytes,
+            offset,
+            math.min(offset + _chunkBytes, bytes.length),
+          ),
+        });
+      }
+      await batch.commit(noResult: true);
+    }
+
   }
 
   Future<bool> _labelExists(
