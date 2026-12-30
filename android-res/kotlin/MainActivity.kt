@@ -503,6 +503,11 @@ class MainActivity : FlutterActivity() {
                             MiauHomeWidget.publish(this, call.argument<String>("json") ?: "{}")
                             result.success(true)
                         }
+                        "comicImportAvailableBytes" -> {
+                            // Same filesystem as the private local comic DB and staging.
+                            // StatFs requires no storage permission.
+                            result.success(android.os.StatFs(noBackupFilesDir.absolutePath).availableBytes)
+                        }
                         "processMetrics" -> {
                             val memory = android.os.Debug.MemoryInfo()
                             android.os.Debug.getMemoryInfo(memory)
