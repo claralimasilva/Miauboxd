@@ -169,6 +169,19 @@ def verify_native_cover_and_initial_status():
         '-c','set role fixture_host_postgres','-f',
         str(HERE/'native_add_public_metadata_initial_status_candidate.sql')],
         check=True,timeout=30)
+    # The same exact v2 SQL and OAuth guard delta, with only the fixture's
+    # own immutable fingerprints substituted, as in the preceding guard proof.
+    migration=(HERE/'native_logical_chapters_v2_candidate.sql').read_text()
+    old=re.search(r'old_block constant text:=\$old\$([\s\S]*?)\$old\$;',migration).group(1)
+    new=re.search(r'new_block constant text:=\$new\$([\s\S]*?)\$new\$;',migration).group(1)
+    definition="pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure)"
+    before_guard=sql("select md5("+definition+")")
+    after_guard=sql("select md5(replace("+definition+","+literal(old)+","+literal(new)+"))")
+    migration=migration.replace('ef9b50c830e1df12b195fc781ff6530b',before_guard)
+    migration=migration.replace('2848ee8d12e95b6db6ce565e7a826c26',after_guard)
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-c','set role fixture_host_postgres',
+        '-f','-'],input=migration,text=True,check=True,timeout=30)
+    assert sql("select md5("+definition+")")==after_guard
     assert sql("select count(*) from miauboxd_private.miauyomi_native_protection where initial_status_pending")== '0'
     assert sql("select count(*) from miauboxd_private.miauyomi_native_protection")==before
     # Defensive SQL verification even for malformed service cache metadata.
@@ -200,7 +213,25 @@ def verify_native_cover_and_initial_status():
         "("+literal(base.client(2))+","+literal(owner)+",null)")
     yomi,boxd=jwt(3,1,31),jwt(3,2,32)
 
-    def send_catalog(link,items):
+    chapters_v1=ROOT+'miauboxd_miauyomi_chapters_v1'
+    chapters_v2=ROOT+'miauboxd_miauyomi_chapters_v2'
+    def chapter_request(row):
+        identity=[row.get(key) for key in ('id','incarnation_id','kind','title',
+            'bookAuthor','source','bookPublisher','bookLanguage','releaseYear',
+            'externalIds','bookIsbn','bookFanfic','platforms')]
+        return {'p_record_id':row['id'],'p_incarnation_id':row['incarnation_id'],'p_identity':identity}
+    def check_acl():
+        for role in ('anon','authenticated','service_role'):
+            assert sql("select has_function_privilege("+literal(role)+
+                ",'miauboxd_private.native_initial_status_after_catalog(uuid,bigint)','execute')")=='f'
+        for role in ('anon','service_role'):
+            assert sql("select has_function_privilege("+literal(role)+
+                ",'public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)','execute')")=='f'
+        assert sql("select has_function_privilege('authenticated',"+
+            "'public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)','execute')")=='t'
+    check_acl()
+
+    def send_catalog(link,items,previous_revision=0):
         import hashlib
         from decimal import Decimal, ROUND_HALF_UP
         digest_lines=[]
@@ -214,13 +245,13 @@ def verify_native_cover_and_initial_status():
         common={'p_link_id':link,'p_batch_id':batch}
         page_count=(len(items)+99)//100
         code,begin=call('POST',ROOT+'miauboxd_miauyomi_catalog_begin_v1',yomi,dict(common,
-            p_expected_revision=0,p_total_chapters=len(items),p_page_count=page_count,p_manifest_digest=manifest))
+            p_expected_revision=previous_revision,p_total_chapters=len(items),p_page_count=page_count,p_manifest_digest=manifest))
         assert code==200,(code,begin)
         for page in range(page_count):
             assert call('POST',ROOT+'miauboxd_miauyomi_catalog_page_v1',yomi,dict(common,
                 p_page_index=page,p_items=items[page*100:(page+1)*100]))==(200,True)
         result=call('POST',ROOT+'miauboxd_miauyomi_catalog_finalize_v1',yomi,common)
-        assert result==(200,{'catalog_revision':1,'total_chapters':len(items)}),result
+        assert result==(200,{'catalog_revision':previous_revision+1,'total_chapters':len(items)}),result
         assert call('POST',ROOT+'miauboxd_miauyomi_catalog_finalize_v1',yomi,common)==result
 
     metadata={'provider':'anilist','id':'12345','title':'Cover fixture comic',
@@ -246,6 +277,38 @@ def verify_native_cover_and_initial_status():
     assert rev_after==rev+1 and after==expected,(rev_after,rev)
     assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='f'
     assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    # v1 remains raw. v2 reads the identical catalog without rewriting
+    # any raw key or emitting a reading event. 91 rows -> 51 logical chapters.
+    args=chapter_request(expected['library']['entries'][0])
+    code,raw=call('POST',chapters_v1,boxd,args)
+    assert code==200 and raw['progress']['total_chapters']==91 and raw['progress']['read_chapters']==85,(code,raw)
+    code,grouped=call('POST',chapters_v2,boxd,dict(args,p_limit=13))
+    assert code==200,(code,grouped)
+    assert grouped['progress']['total_chapters']==51
+    assert grouped['progress']['raw_variant_count']==91
+    assert grouped['progress']['read_chapters']==45
+    assert grouped['progress']['unread_chapters']==6
+    assert grouped['progress']['max_chapter_number']==45
+    assert grouped['progress']['extra_read_count']==0 and grouped['progress']['latest_chapter_label'] is None
+    digest=grouped['progress_digest']
+    assert re.fullmatch(r'[0-9a-f]{64}',digest)
+    assert call('POST',chapters_v2,boxd,dict(args,p_offset=13,p_limit=13))[0]==400
+    assert call('POST',chapters_v2,boxd,dict(args,p_offset=13,p_limit=13,
+        p_expected_revision=1,p_expected_progress_digest='0'*64))[0]==409
+    pages=grouped['chapters']
+    while grouped['has_more']:
+        code,grouped=call('POST',chapters_v2,boxd,dict(args,p_offset=grouped['next_offset'],
+            p_limit=13,p_expected_revision=1,p_expected_progress_digest=digest))
+        assert code==200 and grouped['progress_digest']==digest,(code,grouped)
+        pages.extend(grouped['chapters'])
+    assert len(pages)==51 and len({row['group_key'] for row in pages})==51
+    assert sum(row['variant_count'] for row in pages)==91
+    assert all(row['grouping']=='number' and row['recorded_at'] is None for row in pages)
+    assert all(row['chapter_key'] in {item['chapter_key'] for item in items} for row in pages)
+    assert call('POST',chapters_v2,jwt(1,2,2),args)[0]==409
+    base.denied(call('POST',chapters_v2,yomi,args))
+    base.denied(call('POST',chapters_v2,role_only_jwt('service_role'),args))
+    base.denied(call('POST',chapters_v2,role_only_jwt('anon'),args))
     # A manually changed status/cover on a new work must be left intact even
     # when its first catalog includes reads. The marker is consumed anyway.
     custom=request('e'*64,{'kind':'custom','title':'Manual choice fixture'})
@@ -259,10 +322,75 @@ def verify_native_cover_and_initial_status():
     manual_row['status']='paused'
     assert upload(boxd,base_rev,manual_doc)[0]==200
     modified_rev,modified_doc=fetch(boxd)
-    send_catalog(manual['link_id'],[dict(items[0],chapter_key='f'*64)])
+    # Mixed read scanlator variants, fractional chapters, explicit edition/part
+    # ambiguity, extras and unknown numbers. No label guesses or raw key merge.
+    mixed=[
+        ('Capítulo 1.5',1.5,False),('Chapter 1.5',1.5,True),
+        ('Volume 2 Chapter 1.5',1.5,False),('Volume 3 Chapter 1.5',1.5,True),
+        ('Extra 1.5',1.5,False),('Special 1.5',1.5,False),
+        ('Unnumbered one',None,True),('Unnumbered two',None,False),
+        ('Capítulo 2.5',2.5,False),
+    ]
+    mixed_items=[{'position':i,'chapter_key':f'{1000+i:064x}',
+        'chapter_label':label,'chapter_number':num,'is_read':read}
+        for i,(label,num,read) in enumerate(mixed)]
+    send_catalog(manual['link_id'],mixed_items)
+    manual_args=chapter_request(manual_row)
+    code,mixed_projection=call('POST',chapters_v2,boxd,manual_args)
+    assert code==200,(code,mixed_projection)
+    assert mixed_projection['progress']['raw_variant_count']==9
+    assert mixed_projection['progress']['total_chapters']==8
+    assert mixed_projection['progress']['read_chapters']==3
+    assert mixed_projection['progress']['max_chapter_number']==1.5
+    assert [g['variant_count'] for g in mixed_projection['chapters']]==[2,1,1,1,1,1,1,1]
+    assert mixed_projection['chapters'][0]['is_read'] is True
+    assert mixed_projection['chapters'][0]['grouping']=='number'
+    assert all(g['grouping']=='raw' for g in mixed_projection['chapters'][1:7])
+    assert mixed_projection['chapters'][7]['grouping']=='number'
+    assert mixed_projection['progress']['latest_chapter_label'] is None
+
     assert fetch(boxd)==(modified_rev,modified_doc)
     assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(manual['record_id']))=='f'
     assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    # Empty first catalog permanently consumes the one-time status intent;
+    # a later catalog with reads must not promote it.
+    empty_req=request('c'*64,{'kind':'custom','title':'Empty first catalog fixture'})
+    empty_choice=prepare(yomi,empty_req)
+    code,empty_link=commit(yomi,empty_req,empty_choice)
+    assert code==200
+    empty_rev,empty_doc=fetch(boxd)
+    empty_row=next(e for e in empty_doc['library']['entries'] if e['id']==empty_link['record_id'])
+    send_catalog(empty_link['link_id'],[])
+    assert fetch(boxd)==(empty_rev,empty_doc)
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(empty_row['id']))=='f'
+    send_catalog(empty_link['link_id'],[dict(items[0],chapter_key='e'*64)],previous_revision=1)
+    assert fetch(boxd)==(empty_rev,empty_doc)
+
+    # A retired original link can never hand its pending intent to a re-link.
+    retire_req=request('b'*64,{'kind':'custom','title':'Retire before catalog fixture'})
+    retire_choice=prepare(yomi,retire_req)
+    code,retire_link=commit(yomi,retire_req,retire_choice)
+    assert code==200
+    retire_rev,retire_doc=fetch(boxd)
+    assert call('POST',ROOT+'miauboxd_miauyomi_retire_link_v1',yomi,{'p_link_id':retire_link['link_id']})==(200,True)
+    relink_req=request('b'*64,{'kind':'custom','title':'Retire before catalog fixture'})
+    relink_choice=prepare(yomi,relink_req)
+    assert relink_choice['existing']
+    code,relinked=commit(yomi,relink_req,relink_choice)
+    assert code==200 and relinked['link_id']!=retire_link['link_id']
+    assert relinked['record_id']==retire_link['record_id']
+    send_catalog(relinked['link_id'],[dict(items[0],chapter_key='b'*64)])
+    assert fetch(boxd)==(retire_rev,retire_doc)
+    # Retired link yields changed projection digest (or an explicit unavailable
+    # result), not reusable pagination with the old active-link fence.
+    assert call('POST',ROOT+'miauboxd_miauyomi_retire_link_v1',yomi,{'p_link_id':linked['link_id']})==(200,True)
+    assert call('POST',chapters_v2,boxd,dict(args,p_offset=13,p_limit=13,
+        p_expected_revision=1,p_expected_progress_digest=digest))[0]==409
+    code,retired=call('POST',chapters_v2,boxd,args)
+    assert code==200 and retired['link_active'] is False
+    assert retired['progress']['total_chapters']==51 and retired['progress']['read_chapters']==45
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    print('Native logical chapters proof: 91 raw/51 logical, read ANY, editions/extras/unknown distinct, pagination and retirement fence')
     print('Native cover/status proof: exact public poster, one-time untouched promotion, manual status preserved')
 
 
