@@ -404,10 +404,19 @@ class EpubShelf {
       final prefs = await SharedPreferences.getInstance();
       final owner = prefs.getString(cloudLocalOwnerKey);
       final settings = KoSyncLocalSettings(owner ?? 'device');
+      final revision = settings.mutationRevision;
       final credentials = await settings.read();
       if (credentials == null || !current()) return null;
+      if (requested != null &&
+          (requestedConnection == null ||
+              requestedConnectionRevision != revision ||
+              !credentials.sameConnection(requestedConnection))) {
+        return null;
+      }
       bool contextValid() =>
-          current() && prefs.getString(cloudLocalOwnerKey) == owner;
+          current() &&
+          prefs.getString(cloudLocalOwnerKey) == owner &&
+          (requested == null || settings.isStableAt(revision));
       Future<bool> attachmentValid() async =>
           contextValid() &&
           await key(bookId, fresh: true) == storageKey &&
@@ -751,7 +760,8 @@ class EpubShelf {
     if (requestedPosition != null &&
         !useLegacyReader &&
         isEpub &&
-        (epubViewportRouteAvailable || viewportViewForTesting != null)) {
+        ((!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ||
+            viewportViewForTesting != null)) {
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           const SnackBar(content: Text(
