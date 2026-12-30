@@ -30,7 +30,8 @@ const requested = new Set();
 let confirmInitial = false;
 let anchor = null;        // {chapter, block, offset, top}: the reader's position
 let shown = 0;            // global page (pages) or scrollTop (scroll) of anchor
-let wanted = null;        // destination of an animated turn
+let wanted = null;        // destination page of an animated turn
+let wantedScroll = null;  // exact requested scroll offset of an animated step
 let owed = 0;             // turns waiting for a chapter that is still arriving
 let jump = null;          // destination chapter that is still arriving
 let touching = false, moving = false, settleTimer = 0;
@@ -175,6 +176,7 @@ function restore() {
   const rect = glyph(chapter.blocks[anchor.block], anchor.offset) ??
     chapter.blocks[anchor.block].getClientRects()[0];
   wanted = null;
+  wantedScroll = null;
   moving = false;
   clearTimeout(settleTimer);
   if (mode === 'pages') {
@@ -258,7 +260,8 @@ function tidy() {
 
 // Decides whether a movement is over. Old WebViews have no scrollend and slow
 // frames can be further apart than any timer, so silence is not enough: in page
-// mode the screen must be on its page, otherwise the turn would be undone.
+// mode or programmatic scrolling, the screen must reach its requested
+// destination, otherwise a quiet frame would undo an incomplete turn.
 function rest(ended = false) {
   clearTimeout(settleTimer);
   if (touching || !ready || closed) return;
@@ -266,6 +269,16 @@ function rest(ended = false) {
   if (mode === 'pages') {
     const at = view.scrollLeft;
     if (Math.abs(at - (wanted ?? Math.round(at / width)) * width) <= 1 || ++late > 8) return settle();
+    settleTimer = setTimeout(() => frame(rest), 120);
+  } else if (wantedScroll !== null) {
+    const target = Math.max(0, Math.min(wantedScroll, view.scrollHeight - view.clientHeight));
+    if (Math.abs(view.scrollTop - target) <= 1) return settle();
+    // Like a page turn, finish a requested step even when the native
+    // smooth animation was interrupted or the device has very slow frames.
+    if (++late > 8) {
+      view.scrollTo({top: target, behavior: 'instant'});
+      return settle();
+    }
     settleTimer = setTimeout(() => frame(rest), 120);
   } else if (ended) {
     settle();
@@ -283,6 +296,7 @@ function settle(navigation = true) {
   const target = wanted;
   moving = false;
   wanted = null;
+  wantedScroll = null;
   late = 0;
   if (mode === 'pages') {
     // A requested turn always ends on its page, even if its animation did not.
@@ -323,7 +337,16 @@ function turn(delta, animate) {
   const smooth = theme.animateTurns && animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (mode === 'scroll') {
     const step = Math.max(40, height - theme.top - theme.bottom - 2 * theme.leading * styles[0].size);
-    view.scrollBy({top: delta * step, behavior: smooth ? 'smooth' : 'instant'});
+    const target = Math.max(0, Math.min((wantedScroll ?? view.scrollTop) + delta * step,
+      view.scrollHeight - view.clientHeight));
+    if (smooth) {
+      wantedScroll = target;
+      moving = true;
+      late = 0;
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(rest, 400);
+    }
+    view.scrollTo({top: target, behavior: smooth ? 'smooth' : 'instant'});
     if (!smooth) settle();
     return;
   }
@@ -499,7 +522,7 @@ const commands = {
     const settled = mode === 'pages'
       ? Math.abs(view.scrollLeft - shown * width) <= 1
       : Math.abs(view.scrollTop - shown) <= 1;
-    const at = ready && seq === jumped && settled && wanted === null && !owed &&
+    const at = ready && seq === jumped && settled && wanted === null && wantedScroll === null && !owed &&
       visibleAnchor(find(anchor.chapter))
       ? {chapter: anchor.chapter, block: anchor.block, offset: anchor.offset}
       : null;
@@ -523,7 +546,7 @@ let selecting = false;
 const selected = () => getSelection()?.isCollapsed === false;
 addEventListener('touchstart', () => { touching = true; }, {passive: true});
 // A dragging finger takes over from an animated turn; a tap does not.
-addEventListener('touchmove', () => { wanted = null; }, {passive: true});
+addEventListener('touchmove', () => { wanted = null; wantedScroll = null; }, {passive: true});
 for (const type of ['touchend', 'touchcancel']) {
   addEventListener(type, (event) => {
     if (event.touches.length) return;

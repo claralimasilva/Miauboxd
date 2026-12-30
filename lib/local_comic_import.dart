@@ -15,11 +15,12 @@ const _maxEntries = 512;
 const _maxSide = 8192;
 const _maxPagePixels = 12 * 1000 * 1000;
 const _maxChapterPixels = 256 * 1000 * 1000;
-// Android's private disk staging uses at most one encoded image and decoded
-// image at a time. Cap total decode work at twice the old memory-only budget;
-// 134 normal 1500×2200 scans fit while malformed huge aggregate headers fail
-// before decoding any page. Web and desktop retain the original 256 MP cap.
-const _maxStagedChapterPixels = 512 * 1000 * 1000;
+// Android's private disk staging validates one encoded page and decoded
+// image at a time. Its maximum aggregate decode work is derived from the
+// existing page count and per-page pixel caps: 256 × 12 MP = 3,072 MP.
+// The ZIP compressed/expanded budgets, per-page codec limits and all-header
+// preflight still apply. Web and desktop retain the original 256 MP cap.
+const _maxStagedChapterPixels = _maxPages * _maxPagePixels;
 
 enum LocalComicImageFormat { jpeg, png, webp }
 
@@ -222,8 +223,8 @@ Future<StagedLocalComicArchive> validateStagedLocalComicArchive(
     pixels += size.$1 * size.$2;
     if (pixels > _maxStagedChapterPixels) {
       throw const FormatException(
-        'O arquivo ultrapassa o limite de 512 megapixels somados. '
-        'Divida a obra em arquivos menores.',
+        'O arquivo ultrapassa os limites de páginas ou dimensões. '
+        'Confira o limite de 256 páginas e 12 megapixels por página.',
       );
     }
     dimensions.add(size);

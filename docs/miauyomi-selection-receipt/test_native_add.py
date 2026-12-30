@@ -160,6 +160,327 @@ def verify_service_guard_regression():
     print('Native guard proof: reserve reproduced 403, then passed; exact owner lock and ACL preserved')
 
 
+def verify_native_cover_and_initial_status():
+    # Upgrade after existing native records already exist: no backfill of
+    # status, poster or automatic marker for any previously created work.
+    before=sql("select count(*) from miauboxd_private.miauyomi_native_protection")
+    assert int(before)>0
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+        '-c','set role fixture_host_postgres','-f',
+        str(HERE/'native_add_public_metadata_initial_status_candidate.sql')],
+        check=True,timeout=30)
+    # Hosted has a standalone chapters_v1 route; this disposable history
+    # fixture installs one shared Boxd history/chapters/consent/diary block.
+    # Keep the production migration byte-for-byte unchanged. Adapt the
+    # full, exact fixture block (including its authorization predicate),
+    # not a guessed substring or a permissive hash. PG computes the exact
+    # before/after fingerprints of this freshly installed fixture only.
+    migration=(HERE/'native_logical_chapters_v2_candidate.sql').read_text()
+    old=re.search(r'old_block constant text:=\$old\$([\s\S]*?)\$old\$;',migration).group(1)
+    new=re.search(r'new_block constant text:=\$new\$([\s\S]*?)\$new\$;',migration).group(1)
+    assert old=="if route = '/rpc/miauboxd_miauyomi_chapters_v1' then"
+    assert new=="if route in ('/rpc/miauboxd_miauyomi_chapters_v1','/rpc/miauboxd_miauyomi_chapters_v2') then"
+    fixture_old=""" if route in ('/rpc/miauboxd_miauyomi_history_v1','/rpc/miauboxd_miauyomi_chapters_v1','/rpc/miauboxd_miauyomi_work_consent_v1','/rpc/miauboxd_miauyomi_diary_v1') then
+   if auth.uid() is not null and auth.jwt()->>'role'='authenticated'
+      and auth.jwt()->>'client_id' is not null
+      and current_setting('request.method',true)='POST'
+      and miau_oauth_private.app_allowed('miauboxd') then return; end if;
+   raise insufficient_privilege using message='Monitor permission denied';
+ end if;"""
+    fixture_new=fixture_old.replace(
+        "'/rpc/miauboxd_miauyomi_chapters_v1',",
+        "'/rpc/miauboxd_miauyomi_chapters_v1','/rpc/miauboxd_miauyomi_chapters_v2',")
+    assert (HERE/'hosted_history_candidate.sql').read_text().count(fixture_old)==1
+    definition="pg_get_functiondef('miau_oauth_private.pre_request()'::regprocedure)"
+    assert sql("select (length("+definition+")-length(replace("+definition+","+
+        literal(fixture_old)+",'')))=length("+literal(fixture_old)+")")=='t'
+    assert sql("select strpos("+definition+","+literal(old)+")=0 and strpos("+definition+
+        ",'/rpc/miauboxd_miauyomi_chapters_v2')=0")=='t'
+    acl_query=("select jsonb_build_array(proowner,proacl::text) from pg_proc "
+        "where oid='miau_oauth_private.pre_request()'::regprocedure")
+    acl_before=sql(acl_query)
+    before_guard=sql("select md5("+definition+")")
+    after_guard=sql("select md5(replace("+definition+","+literal(fixture_old)+","+literal(fixture_new)+"))")
+    # Pin the full fixture definition observed in failing native CI job
+    # 163037690901, not any function that happens to contain this block.
+    assert before_guard=='0cc1265351987a99c7cbbdcab73d1fec'
+    assert re.fullmatch(r'[0-9a-f]{32}',after_guard) and before_guard!=after_guard
+    assert migration.count('ef9b50c830e1df12b195fc781ff6530b')==1
+    assert migration.count('2848ee8d12e95b6db6ce565e7a826c26')==1
+    migration=migration.replace('$old$'+old+'$old$','$old$'+fixture_old+'$old$')
+    migration=migration.replace('$new$'+new+'$new$','$new$'+fixture_new+'$new$')
+    migration=migration.replace('ef9b50c830e1df12b195fc781ff6530b',before_guard)
+    migration=migration.replace('2848ee8d12e95b6db6ce565e7a826c26',after_guard)
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1','-c','set role fixture_host_postgres',
+        '-f','-'],input=migration,text=True,check=True,timeout=30)
+    assert sql("select md5("+definition+")")==after_guard
+    assert sql(acl_query)==acl_before
+    assert sql("select (length("+definition+")-length(replace("+definition+","+
+        literal(fixture_new)+",'')))=length("+literal(fixture_new)+")")=='t'
+    assert sql("select strpos("+definition+","+literal(fixture_old)+")=0")=='t'
+    assert sql("select not has_function_privilege('service_role','miau_oauth_private.app_allowed(text)','execute') "
+        "and not has_function_privilege('anon','miau_oauth_private.app_allowed(text)','execute') "
+        "and has_function_privilege('authenticated','miau_oauth_private.app_allowed(text)','execute')")=='t'
+    assert sql("select count(*) from miauboxd_private.miauyomi_native_protection where initial_status_pending")== '0'
+    assert sql("select count(*) from miauboxd_private.miauyomi_native_protection")==before
+    # Defensive SQL verification even for malformed service cache metadata.
+    valid='https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx12345-test.jpg'
+    poster_checks=[
+        ('anilist','12345',valid,valid),
+        ('anilist','12346',valid,''),
+        ('anilist','12345',valid+'?token=not-public',''),
+        ('anilist','12345','https://private.invalid/12345.jpg',''),
+        ('mal','42','https://cdn.myanimelist.net/images/manga/1/2.jpg','https://cdn.myanimelist.net/images/manga/1/2.jpg'),
+        ('kitsu','555','https://media.kitsu.app/manga/555/large.jpg','https://media.kitsu.app/manga/555/large.jpg'),
+        ('kitsu','555','https://media.kitsu.app/manga/poster_images/555/medium.png','https://media.kitsu.app/manga/poster_images/555/medium.png'),
+        ('kitsu','555','https://media.kitsu.app/manga/556/large.jpg',''),
+    ]
+    for provider,catalog_id,poster,expected in poster_checks:
+        assert sql("select miauboxd_private.native_verified_poster("+literal(json.dumps({'poster':poster}))+"::jsonb,"+
+            literal(provider)+","+literal(catalog_id)+")")==expected
+    assert sql("select miauboxd_private.native_verified_poster('{}'::jsonb,'anilist','12345')")== ''
+    assert sql("select miauboxd_private.native_verified_poster("+literal(json.dumps({'poster':valid}))+"::jsonb,null,null)")== ''
+
+    # New isolated synthetic account, both apps, no real credentials.
+    owner=base.owner(3)
+    sql("insert into auth.users(id) values("+literal(owner)+"); "
+        "insert into auth.sessions(id,oauth_client_id,user_id,not_after) values"
+        "("+literal(base.session(31))+","+literal(base.client(1))+","+literal(owner)+",now()+interval '1 hour'),"
+        "("+literal(base.session(32))+","+literal(base.client(2))+","+literal(owner)+",now()+interval '1 hour'); "
+        "insert into auth.oauth_consents(client_id,user_id,revoked_at) values"
+        "("+literal(base.client(1))+","+literal(owner)+",null),"
+        "("+literal(base.client(2))+","+literal(owner)+",null)")
+    yomi,boxd=jwt(3,1,31),jwt(3,2,32)
+
+    chapters_v1=ROOT+'miauboxd_miauyomi_chapters_v1'
+    chapters_v2=ROOT+'miauboxd_miauyomi_chapters_v2'
+    def chapter_request(row):
+        identity=[row.get(key) for key in ('id','incarnation_id','kind','title',
+            'bookAuthor','source','bookPublisher','bookLanguage','releaseYear',
+            'externalIds','bookIsbn','bookFanfic','platforms')]
+        return {'p_record_id':row['id'],'p_incarnation_id':row['incarnation_id'],'p_identity':identity}
+    def check_acl():
+        for role in ('anon','authenticated','service_role'):
+            assert sql("select has_function_privilege("+literal(role)+
+                ",'miauboxd_private.native_initial_status_after_catalog(uuid,bigint)','execute')")=='f'
+        for role in ('anon','service_role'):
+            assert sql("select has_function_privilege("+literal(role)+
+                ",'public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)','execute')")=='f'
+        assert sql("select has_function_privilege('authenticated',"+
+            "'public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)','execute')")=='t'
+    check_acl()
+    # The migration runs AFTER the loopback PostgREST container has already
+    # loaded its schema. Prove the exact PostgreSQL RPC and grant exist before
+    # asking that disposable process to reload its cache.
+    signature='public.miauboxd_miauyomi_chapters_v2(text,text,jsonb,bigint,integer,integer,text)'
+    assert sql("select pronargdefaults=4 and prosecdef "
+        "and pg_get_userbyid(proowner)='miauboxd_miauyomi_projection_reader' "
+        "and proargnames=ARRAY['p_record_id','p_incarnation_id','p_identity',"
+        "'p_expected_revision','p_offset','p_limit','p_expected_progress_digest']::text[] "
+        "from pg_proc where oid="+literal(signature)+"::regprocedure")=='t'
+    sql("select pg_notify('pgrst','reload schema')")
+
+    def first_v2_page(args):
+        # Only this initial read-only synthetic probe may wait for the exact
+        # new route to enter the schema cache. All subsequent assertions keep
+        # their original single request. A permission, contract, data, or
+        # other 404/error still fails immediately; no blind retry.
+        until=time.monotonic()+5
+        while True:
+            code,response=call('POST',chapters_v2,boxd,dict(args,p_limit=13))
+            missing=(code==404 and isinstance(response,dict)
+                and response.get('code')=='PGRST202'
+                and 'public.miauboxd_miauyomi_chapters_v2(' in response.get('message',''))
+            if not missing:
+                return code,response
+            assert time.monotonic()<until,('schema reload did not expose exact v2 RPC',code,response)
+            time.sleep(.05)
+
+    def send_catalog(link,items,previous_revision=0):
+        import hashlib
+        from decimal import Decimal, ROUND_HALF_UP
+        digest_lines=[]
+        for item in items:
+            num=item['chapter_number']
+            canonical='' if num is None else str(int((Decimal(str(num))*1000).quantize(Decimal('1'),rounding=ROUND_HALF_UP)))
+            label_hash=hashlib.sha256(item['chapter_label'].encode()).hexdigest()
+            digest_lines.append(f"{item['position']}|{item['chapter_key']}|{'1' if item['is_read'] else '0'}|{canonical}|{label_hash}")
+        manifest=hashlib.sha256('\n'.join(digest_lines).encode()).hexdigest()
+        batch=str(uuid.uuid4())
+        common={'p_link_id':link,'p_batch_id':batch}
+        page_count=(len(items)+99)//100
+        code,begin=call('POST',ROOT+'miauboxd_miauyomi_catalog_begin_v1',yomi,dict(common,
+            p_expected_revision=previous_revision,p_total_chapters=len(items),p_page_count=page_count,p_manifest_digest=manifest))
+        assert code==200,(code,begin)
+        for page in range(page_count):
+            assert call('POST',ROOT+'miauboxd_miauyomi_catalog_page_v1',yomi,dict(common,
+                p_page_index=page,p_items=items[page*100:(page+1)*100]))==(200,True)
+        result=call('POST',ROOT+'miauboxd_miauyomi_catalog_finalize_v1',yomi,common)
+        assert result==(200,{'catalog_revision':previous_revision+1,'total_chapters':len(items)}),result
+        assert call('POST',ROOT+'miauboxd_miauyomi_catalog_finalize_v1',yomi,common)==result
+
+    metadata={'provider':'anilist','id':'12345','title':'Cover fixture comic',
+        'author':'Synthetic author','artist':'','synopsis':'','genres':['Drama'],'poster':valid}
+    sql("insert into public.miauyomi_verified_manga_cache values('anilist','12345',"+
+        literal(json.dumps(metadata))+"::jsonb,now()+interval '10 minutes')")
+    req=request('d'*64,{'kind':'catalog','provider':'anilist','id':'12345'},enable=True)
+    choice=prepare(yomi,req)
+    code,linked=commit(yomi,req,choice)
+    assert code==200 and linked['state']=='linked'
+    rev,doc=fetch(boxd)
+    row=doc['library']['entries'][0]
+    assert row['poster']==valid and row['status']=='planned' and row['history']==[]
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='t'
+    items=[{'position':i,'chapter_key':f'{i+1:064x}','chapter_label':f'Capítulo {n}',
+        'chapter_number':n,'is_read':n<=45}
+        for i,n in enumerate(list(range(1,52))+list(range(1,41)))]
+    assert len(items)==91 and sum(item['is_read'] for item in items)==85
+    send_catalog(linked['link_id'],items)
+    rev_after,after=fetch(boxd)
+    expected=copy.deepcopy(doc)
+    expected['library']['entries'][0]['status']='active'
+    assert rev_after==rev+1 and after==expected,(rev_after,rev)
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='f'
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    # v1 remains raw. v2 reads the identical catalog without rewriting
+    # any raw key or emitting a reading event. 91 rows -> 51 logical chapters.
+    args=chapter_request(expected['library']['entries'][0])
+    code,raw=call('POST',chapters_v1,boxd,args)
+    assert code==200 and raw['progress']['total_chapters']==91 and raw['progress']['read_chapters']==85,(code,raw)
+    code,grouped=first_v2_page(args)
+    assert code==200,(code,grouped)
+    assert grouped['progress']['total_chapters']==51
+    assert grouped['progress']['raw_variant_count']==91
+    assert grouped['progress']['read_chapters']==45
+    assert grouped['progress']['unread_chapters']==6
+    assert grouped['progress']['max_chapter_number']==45
+    assert grouped['progress']['extra_read_count']==0 and grouped['progress']['latest_chapter_label'] is None
+    digest=grouped['progress_digest']
+    assert re.fullmatch(r'[0-9a-f]{64}',digest)
+    assert call('POST',chapters_v2,boxd,dict(args,p_offset=13,p_limit=13))[0]==400
+    assert call('POST',chapters_v2,boxd,dict(args,p_offset=13,p_limit=13,
+        p_expected_revision=1,p_expected_progress_digest='0'*64))[0]==409
+    pages=grouped['chapters']
+    while grouped['has_more']:
+        code,grouped=call('POST',chapters_v2,boxd,dict(args,p_offset=grouped['next_offset'],
+            p_limit=13,p_expected_revision=1,p_expected_progress_digest=digest))
+        assert code==200 and grouped['progress_digest']==digest,(code,grouped)
+        pages.extend(grouped['chapters'])
+    assert len(pages)==51 and len({row['group_key'] for row in pages})==51
+    assert sum(row['variant_count'] for row in pages)==91
+    assert all(row['grouping']=='number' and row['recorded_at'] is None for row in pages)
+    assert all(row['chapter_key'] in {item['chapter_key'] for item in items} for row in pages)
+    assert call('POST',chapters_v2,jwt(1,2,2),args)[0]==409
+    base.denied(call('POST',chapters_v2,yomi,args))
+    base.denied(call('POST',chapters_v2,role_only_jwt('service_role'),args))
+    base.denied(call('POST',chapters_v2,role_only_jwt('anon'),args))
+    # A manually changed status/cover on a new work must be left intact even
+    # when its first catalog includes reads. The marker is consumed anyway.
+    custom=request('e'*64,{'kind':'custom','title':'Manual choice fixture'})
+    custom_choice=prepare(yomi,custom)
+    code,manual=commit(yomi,custom,custom_choice)
+    assert code==200
+    base_rev,manual_doc=fetch(boxd)
+    manual_row=next(e for e in manual_doc['library']['entries'] if e['id']==manual['record_id'])
+    assert manual_row['poster']=='' and manual_row['status']=='planned'
+    manual_row['poster']='https://manual.example.invalid/cover.jpg'
+    manual_row['status']='paused'
+    assert upload(boxd,base_rev,manual_doc)[0]==200
+    modified_rev,modified_doc=fetch(boxd)
+    # Mixed read scanlator variants, fractional chapters, explicit edition/part
+    # ambiguity, extras and unknown numbers. No label guesses or raw key merge.
+    mixed=[
+        ('Capítulo 1.5',1.5,False),('Chapter 1.5',1.5,True),
+        ('Capítulo 1.5 [PT-BR]',1.5,False),
+        ('Volume 2 Chapter 1.5',1.5,False),('Volume 3 Chapter 1.5',1.5,True),
+        ('Extra 1.5',1.5,False),('Special 1.5',1.5,False),
+        ('Capítulo 1.5 Pt.2',1.5,False),
+        ('Unnumbered one',None,True),('Unnumbered two',None,False),
+        ('Capítulo 2.5',2.5,False),
+    ]
+    mixed_items=[{'position':i,'chapter_key':f'{1000+i:064x}',
+        'chapter_label':label,'chapter_number':num,'is_read':read}
+        for i,(label,num,read) in enumerate(mixed)]
+    send_catalog(manual['link_id'],mixed_items)
+    manual_args=chapter_request(manual_row)
+    code,mixed_projection=call('POST',chapters_v2,boxd,manual_args)
+    assert code==200,(code,mixed_projection)
+    assert mixed_projection['progress']['raw_variant_count']==11
+    assert mixed_projection['progress']['total_chapters']==9
+    assert mixed_projection['progress']['read_chapters']==3
+    assert mixed_projection['progress']['max_chapter_number']==1.5
+    assert [g['variant_count'] for g in mixed_projection['chapters']]==[3,1,1,1,1,1,1,1,1]
+    assert mixed_projection['chapters'][0]['is_read'] is True
+    assert mixed_projection['chapters'][0]['grouping']=='number'
+    assert all(g['grouping']=='raw' for g in mixed_projection['chapters'][1:8])
+    assert mixed_projection['chapters'][8]['grouping']=='number'
+    assert mixed_projection['progress']['latest_chapter_label'] is None
+
+    assert fetch(boxd)==(modified_rev,modified_doc)
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(manual['record_id']))=='f'
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    # An actual reading event after page one changes v2's progress fence,
+    # even though the catalog revision stays 1. Do not mix versions of pages.
+    code,page_before=call('POST',chapters_v2,boxd,dict(manual_args,p_limit=2))
+    assert code==200 and page_before['has_more']
+    event_item=mixed_items[-1]
+    assert call('POST',base.CHAPTER,yomi,{
+        'p_link_id':manual['link_id'],'p_chapter_key':event_item['chapter_key'],
+        'p_chapter_label':event_item['chapter_label'],'p_chapter_number':event_item['chapter_number'],
+    })==(200,True)
+    assert call('POST',chapters_v2,boxd,dict(manual_args,p_offset=2,p_limit=2,
+        p_expected_revision=1,p_expected_progress_digest=page_before['progress_digest']))[0]==409
+    code,reloaded=call('POST',chapters_v2,boxd,manual_args)
+    assert code==200 and reloaded['catalog_revision']==1
+    assert reloaded['progress_digest']!=page_before['progress_digest']
+    assert reloaded['progress']['read_chapters']==4 and reloaded['progress']['max_chapter_number']==2.5
+    assert reloaded['progress']['latest_chapter_label']==event_item['chapter_label']
+    actual=next(ch for ch in reloaded['chapters'] if ch['chapter_key']==event_item['chapter_key'])
+    assert actual['is_read'] is True and actual['read_source']=='event' and actual['recorded_at'] is not None
+    assert all(ch['recorded_at'] is None for ch in reloaded['chapters'] if ch['chapter_key']!=event_item['chapter_key'])
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='1'
+    # Empty first catalog permanently consumes the one-time status intent;
+    # a later catalog with reads must not promote it.
+    empty_req=request('c'*64,{'kind':'custom','title':'Empty first catalog fixture'})
+    empty_choice=prepare(yomi,empty_req)
+    code,empty_link=commit(yomi,empty_req,empty_choice)
+    assert code==200
+    empty_rev,empty_doc=fetch(boxd)
+    empty_row=next(e for e in empty_doc['library']['entries'] if e['id']==empty_link['record_id'])
+    send_catalog(empty_link['link_id'],[])
+    assert fetch(boxd)==(empty_rev,empty_doc)
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(empty_row['id']))=='f'
+    send_catalog(empty_link['link_id'],[dict(items[0],chapter_key='e'*64)],previous_revision=1)
+    assert fetch(boxd)==(empty_rev,empty_doc)
+
+    # A retired original link can never hand its pending intent to a re-link.
+    retire_req=request('b'*64,{'kind':'custom','title':'Retire before catalog fixture'})
+    retire_choice=prepare(yomi,retire_req)
+    code,retire_link=commit(yomi,retire_req,retire_choice)
+    assert code==200
+    retire_rev,retire_doc=fetch(boxd)
+    assert call('POST',ROOT+'miauboxd_miauyomi_retire_link_v1',yomi,{'p_link_id':retire_link['link_id']})==(200,True)
+    relink_req=request('b'*64,{'kind':'custom','title':'Retire before catalog fixture'})
+    relink_choice=prepare(yomi,relink_req)
+    assert relink_choice['existing']
+    code,relinked=commit(yomi,relink_req,relink_choice)
+    assert code==200 and relinked['link_id']!=retire_link['link_id']
+    assert relinked['record_id']==retire_link['record_id']
+    send_catalog(relinked['link_id'],[dict(items[0],chapter_key='b'*64)])
+    assert fetch(boxd)==(retire_rev,retire_doc)
+    # Retired link yields changed projection digest (or an explicit unavailable
+    # result), not reusable pagination with the old active-link fence.
+    assert call('POST',ROOT+'miauboxd_miauyomi_retire_link_v1',yomi,{'p_link_id':linked['link_id']})==(200,True)
+    assert call('POST',chapters_v2,boxd,dict(args,p_offset=13,p_limit=13,
+        p_expected_revision=1,p_expected_progress_digest=digest))[0]==409
+    code,retired=call('POST',chapters_v2,boxd,args)
+    assert code==200 and retired['link_active'] is False
+    assert retired['progress']['total_chapters']==51 and retired['progress']['read_chapters']==45
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='1'
+    print('Native logical chapters proof: 91 raw/51 logical, read ANY, editions/extras/unknown distinct, pagination and retirement fence')
+    print('Native cover/status proof: exact public poster, one-time untouched promotion, manual status preserved')
+
+
 def verify():
     yomi, boxd = jwt(2,1,4), jwt(2,2,6)
     other_yomi, other_boxd = jwt(1,1,1), jwt(1,2,2)
@@ -383,6 +704,7 @@ def verify():
     assert sql("select lineage_epoch from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(last_link['record_id']))=='2'
     assert call('POST',READ,yomi,{'p_link_id':last_link['link_id']})[0]==409
     assert call('POST',UPLOAD62,boxd,body,books_client=True)[0]==409
+    verify_native_cover_and_initial_status()
     sql(f'update {NATIVE} set enabled=false; update {GEN} set enabled=false')
     print('native add loopback proof: bootstrap, cache, replay, CAS, owner, explicit removal')
 

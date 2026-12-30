@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart' show EntryDialog;
 import 'package:miauboxd/miauyomi_chapter_history.dart';
@@ -63,9 +64,9 @@ void main() {
       final attach = find.text('Anexar ebook');
       final monitor = find.byKey(const ValueKey('miauyomi-monitor-summary'));
       expect(group, findsOneWidget);
-      expect(monitor, findsOneWidget);
-      expect(find.text('Ativar'), findsOneWidget);
-      expect(find.text('Monitoramento pelo Miauyomi [BETA]'), findsOneWidget);
+      expect(monitor, findsNothing);
+      expect(find.text('Ativar'), findsNothing);
+      expect(find.text('Monitoramento pelo Miauyomi [BETA]'), findsNothing);
       expect(search, findsOneWidget);
       expect(presenceCalls, hasLength(1));
       expect(presenceCalls.single.arguments, {
@@ -83,13 +84,7 @@ void main() {
       await tester.ensureVisible(group);
       await tester.pumpAndSettle();
       final bounds = tester.getRect(group);
-      final monitorBounds = tester.getRect(monitor);
       expect(bounds.width, lessThanOrEqualTo(width));
-      expect(monitorBounds.top, greaterThanOrEqualTo(bounds.bottom - .01));
-      if (width == 360) {
-        final synopsis = tester.getRect(find.text('Sinopse'));
-        expect(monitorBounds.bottom, lessThanOrEqualTo(synopsis.top));
-      }
       for (final action in [search, attach]) {
         final rect = tester.getRect(action);
         expect(rect.left, greaterThanOrEqualTo(bounds.left - .01));
@@ -116,8 +111,428 @@ void main() {
         await tester.tap(find.text('OK'));
         await tester.pumpAndSettle();
       }
+      final more = find.byKey(const ValueKey('entry-more-actions'));
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final option = find.byKey(
+        const ValueKey('entry-miauyomi-monitor-option'),
+      );
+      expect(option, findsOneWidget);
+      expect(monitor, findsNothing);
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(monitor, findsOneWidget);
+      expect(find.text('Ativar'), findsOneWidget);
+      expect(find.text('Monitoramento pelo Miauyomi [BETA]'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(monitor, findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   }
+
+  testWidgets(
+    'aviso de identidade fica fora da ficha e acessível por mais opções a 320 dp texto 2x',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('com.clara.miauboxd/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => 'unavailable',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.book,
+              entry: MediaEntry(
+                id: 'identity-unavailable',
+                title: 'Quadrinho sintético',
+                kind: MediaKind.book,
+                platforms: const ['Quadrinhos'],
+              ),
+              isSaved: true,
+              miauyomiChapters: const MiauyomiMonitorSummary(
+                issue: MiauyomiMonitorIssue.identityUnavailable,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final warning = find.text(
+        MiauyomiMonitorIssue.identityUnavailable.message,
+      );
+      expect(warning, findsNothing);
+      final more = find.byKey(const ValueKey('entry-more-actions'));
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final option = find.byKey(
+        const ValueKey('entry-miauyomi-monitor-option'),
+      );
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(warning, findsOneWidget);
+      expect(find.text('Ativar'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'quadrinho vinculado mantém gaveta direta e usa o mesmo painel no menu a 320 dp texto 2x',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const channel = MethodChannel('com.clara.miauboxd/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => 'unavailable',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.binding.setSurfaceSize(const Size(320, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final accountRevision = MiauCloud.localAccountRevision;
+      final startingRevision = accountRevision.value;
+      addTearDown(() => accountRevision.value = startingRevision);
+
+      const owner = '10000000-0000-4000-8000-000000000001';
+      final entry = MediaEntry(
+        id: 'synthetic-linked-comic',
+        incarnationId: '30000000-0000-4000-8000-000000000042',
+        title: 'Quadrinho vinculado',
+        kind: MediaKind.book,
+        platforms: const ['Mangá'],
+        externalIds: const ['mal:manga:42'],
+      );
+      var statusReads = 0;
+      var chapterReads = 0;
+      var mutations = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.book,
+              entry: entry,
+              isSaved: true,
+              miauyomiChapters: MiauyomiChapterHistoryPanel(
+                key: const ValueKey('linked-fixture-panel'),
+                entry: entry,
+                ownerId: owner,
+                current: () => accountRevision.value == startingRevision,
+                loadMonitoring:
+                    ({
+                      required entry,
+                      required ownerId,
+                      required current,
+                      bool? enabled,
+                      String? expectedRevision,
+                    }) async {
+                      expect(ownerId, owner);
+                      if (enabled == null) {
+                        statusReads++;
+                      } else {
+                        mutations++;
+                      }
+                      return MiauyomiMonitoringStatus(
+                        MiauyomiMonitoring.linked,
+                        'a' * 64,
+                      );
+                    },
+                loadChapters:
+                    ({
+                      required entry,
+                      required ownerId,
+                      required current,
+                      int? expectedRevision,
+                      int offset = 0,
+                      int limit = 100,
+                    }) async {
+                      chapterReads++;
+                      return MiauyomiChaptersPage.parse(
+                        {
+                          'record_id': entry.id,
+                          'incarnation_id': entry.incarnationId,
+                          'link_id': '30000000-0000-4000-8000-000000000001',
+                          'link_active': true,
+                          'catalog_revision': 1,
+                          'updated_at': '2026-12-28T12:00:00Z',
+                          'offset': 0,
+                          'has_more': false,
+                          'next_offset': null,
+                          'progress': {
+                            'total_chapters': 2,
+                            'read_chapters': 1,
+                            'unread_chapters': 1,
+                            'max_chapter_number': 1,
+                            'latest_chapter_label': 'Capítulo 1',
+                            'extra_read_count': 0,
+                          },
+                          'chapters': [
+                            {
+                              'position': 0,
+                              'chapter_key': '1' * 64,
+                              'chapter_label': 'Capítulo 1',
+                              'chapter_number': 1,
+                              'is_read': true,
+                              'read_source': 'imported',
+                              'recorded_at': null,
+                            },
+                            {
+                              'position': 1,
+                              'chapter_key': '2' * 64,
+                              'chapter_label': 'Capítulo 2',
+                              'chapter_number': 2,
+                              'is_read': false,
+                              'read_source': 'unread',
+                              'recorded_at': null,
+                            },
+                          ],
+                        },
+                        ownerId: ownerId,
+                        entry: entry,
+                      );
+                    },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final summary = find.byKey(const ValueKey('miauyomi-monitor-summary'));
+      final card = find.byKey(const ValueKey('miauyomi-chapters-drawer'));
+      final drawer = find.byKey(
+        const ValueKey('miauyomi-chapters-drawer-toggle'),
+      );
+      expect(summary, findsNothing);
+      expect(card, findsOneWidget);
+      expect(find.text('1/2 variantes lidas · 1 pendentes'), findsOneWidget);
+      expect(statusReads, 1);
+      expect(chapterReads, 1);
+      await tester.ensureVisible(drawer);
+      await tester.tap(drawer);
+      await tester.pumpAndSettle();
+      expect(find.text('Capítulo 1'), findsOneWidget);
+      expect(find.text('Capítulo 2'), findsOneWidget);
+
+      final more = find.byKey(const ValueKey('entry-more-actions'));
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final option = find.byKey(
+        const ValueKey('entry-miauyomi-monitor-option'),
+      );
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(summary, findsOneWidget);
+      expect(find.text('Desativar'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('miauyomi-monitor-menu')),
+        findsOneWidget,
+      );
+      expect(statusReads, 1);
+      expect(chapterReads, 1);
+      expect(mutations, 0);
+      expect(tester.takeException(), isNull);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(summary, findsNothing);
+      expect(find.text('1/2 variantes lidas · 1 pendentes'), findsOneWidget);
+      expect(find.text('Capítulo 1'), findsOneWidget);
+      expect(find.text('Capítulo 2'), findsOneWidget);
+      expect(statusReads, 1);
+      expect(chapterReads, 1);
+
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      final staleToggle = tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Desativar'))
+          .onPressed;
+      expect(staleToggle, isNotNull);
+      accountRevision.value++;
+      await tester.pumpAndSettle();
+      expect(summary, findsNothing);
+      expect(
+        find.text('Monitoramento indisponível. Volte à ficha da obra.'),
+        findsOneWidget,
+      );
+      expect(find.text('Desativar'), findsNothing);
+      staleToggle?.call();
+      await tester.pumpAndSettle();
+      expect(find.text('Desativar monitoramento?'), findsNothing);
+      expect(mutations, 0);
+      expect(statusReads, 1);
+      expect(chapterReads, 1);
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'fallback v2 apenas quando rota ausente, sem misturar uma falha',
+    (tester) async {
+      final entry = MediaEntry(
+        id: 'fallback-fixture',
+        incarnationId: '30000000-0000-4000-8000-000000000042',
+        title: 'Quadrinho sintético',
+        kind: MediaKind.book,
+        platforms: const ['Mangá'],
+      );
+      var logicalReads = 0;
+      var rawReads = 0;
+      var historyReads = 0;
+      Widget build(Object issue, int key) => MaterialApp(
+        home: Scaffold(
+          body: MiauyomiChapterHistoryPanel(
+            key: ValueKey(key),
+            entry: entry,
+            ownerId: 'fixture-owner',
+            current: () => true,
+            loadMonitoring:
+                ({
+                  required entry,
+                  required ownerId,
+                  required current,
+                  bool? enabled,
+                  String? expectedRevision,
+                }) async => MiauyomiMonitoringStatus(
+                  MiauyomiMonitoring.linked,
+                  'a' * 64,
+                ),
+            loadLogicalChapters:
+                ({
+                  required entry,
+                  required ownerId,
+                  required current,
+                  int? expectedRevision,
+                  String? expectedProgressDigest,
+                  int offset = 0,
+                  int limit = 100,
+                }) async {
+                  logicalReads++;
+                  expect(offset, 0);
+                  expect(expectedRevision, isNull);
+                  expect(expectedProgressDigest, isNull);
+                  throw issue;
+                },
+            loadChapters:
+                ({
+                  required entry,
+                  required ownerId,
+                  required current,
+                  int? expectedRevision,
+                  int offset = 0,
+                  int limit = 100,
+                }) async {
+                  rawReads++;
+                  return MiauyomiChaptersPage.parse(
+                    {
+                      'record_id': entry.id,
+                      'incarnation_id': entry.incarnationId,
+                      'link_id': '30000000-0000-4000-8000-000000000001',
+                      'link_active': true,
+                      'catalog_revision': 1,
+                      'updated_at': '2026-12-28T12:00:00Z',
+                      'offset': 0,
+                      'has_more': false,
+                      'next_offset': null,
+                      'progress': {
+                        'total_chapters': 1,
+                        'read_chapters': 1,
+                        'unread_chapters': 0,
+                        'max_chapter_number': 1,
+                        'latest_chapter_label': null,
+                        'extra_read_count': 0,
+                      },
+                      'chapters': [
+                        {
+                          'position': 0,
+                          'chapter_key': '1' * 64,
+                          'chapter_label': 'Capítulo 1',
+                          'chapter_number': 1,
+                          'is_read': true,
+                          'read_source': 'imported',
+                          'recorded_at': null,
+                        },
+                      ],
+                    },
+                    ownerId: ownerId,
+                    entry: entry,
+                  );
+                },
+            loadHistory:
+                ({required entry, required ownerId, required current}) async {
+                  historyReads++;
+                  return null;
+                },
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        build(const MiauyomiLogicalChaptersRouteUnavailable(), 1),
+      );
+      await tester.pumpAndSettle();
+      expect(logicalReads, 1);
+      expect(rawReads, 1);
+      expect(historyReads, 0);
+      expect(find.text('1/1 variantes lidas · 0 pendentes'), findsOneWidget);
+
+      final failures = <Object>[
+        MiauyomiMonitorIssue.accountUnavailable,
+        MiauyomiMonitorIssue.featureUnavailable,
+        const MiauyomiCatalogRevisionConflict(),
+        const FormatException('Resposta inválida'),
+        StateError('Conexão interrompida'),
+      ];
+      for (var i = 0; i < failures.length; i++) {
+        await tester.pumpWidget(build(failures[i], i + 2));
+        await tester.pumpAndSettle();
+        expect(rawReads, 1);
+        expect(historyReads, 0);
+        expect(find.text('1/1 variantes lidas · 0 pendentes'), findsNothing);
+        expect(
+          find.textContaining('Não foi possível consultar os capítulos'),
+          findsOneWidget,
+        );
+      }
+      expect(logicalReads, 1 + failures.length);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'monitor compacto mostra ações, espera e reconexão em tela estreita',
@@ -343,34 +758,38 @@ void main() {
                       MiauyomiMonitoring.linked,
                       'a' * 64,
                     ),
-                loadChapters:
+                loadLogicalChapters:
                     ({
                       required MediaEntry entry,
                       required String ownerId,
                       required bool Function() current,
                       int? expectedRevision,
+                      String? expectedProgressDigest,
                       int offset = 0,
                       int limit = 100,
                     }) async {
                       calls.add((expectedRevision, offset));
                       if (expectedRevision != null &&
-                          expectedRevision != revision) {
+                          (expectedRevision != revision ||
+                              expectedProgressDigest != 'a' * 64)) {
                         throw const MiauyomiCatalogRevisionConflict();
                       }
                       if (revision == 1) {
-                        return MiauyomiChaptersPage.parse(
+                        return MiauyomiChaptersPage.parseLogical(
                           {
                             'record_id': entry.id,
                             'incarnation_id': entry.incarnationId,
                             'link_id': '30000000-0000-4000-8000-000000000001',
                             'link_active': true,
                             'catalog_revision': 1,
+                            'progress_digest': 'a' * 64,
                             'updated_at': '2026-12-28T12:00:00Z',
                             'offset': 0,
                             'has_more': true,
                             'next_offset': 3,
                             'progress': {
                               'total_chapters': 4,
+                              'raw_variant_count': 4,
                               'read_chapters': 2,
                               'unread_chapters': 2,
                               'max_chapter_number': 2.5,
@@ -381,6 +800,9 @@ void main() {
                               {
                                 'position': 0,
                                 'chapter_key': '1' * 64,
+                                'group_key': '5' * 64,
+                                'grouping': 'number',
+                                'variant_count': 1,
                                 'chapter_label': 'Capítulo 1',
                                 'chapter_number': 1,
                                 'is_read': true,
@@ -390,6 +812,9 @@ void main() {
                               {
                                 'position': 1,
                                 'chapter_key': '2' * 64,
+                                'group_key': '6' * 64,
+                                'grouping': 'number',
+                                'variant_count': 1,
                                 'chapter_label': 'Abertura',
                                 'chapter_number': 2.5,
                                 'is_read': true,
@@ -399,6 +824,9 @@ void main() {
                               {
                                 'position': 2,
                                 'chapter_key': '3' * 64,
+                                'group_key': '7' * 64,
+                                'grouping': 'raw',
+                                'variant_count': 1,
                                 'chapter_label': 'Extra sem número',
                                 'chapter_number': null,
                                 'is_read': false,
@@ -411,19 +839,21 @@ void main() {
                           entry: entry,
                         );
                       }
-                      return MiauyomiChaptersPage.parse(
+                      return MiauyomiChaptersPage.parseLogical(
                         {
                           'record_id': entry.id,
                           'incarnation_id': entry.incarnationId,
                           'link_id': '30000000-0000-4000-8000-000000000001',
                           'link_active': true,
                           'catalog_revision': 2,
+                          'progress_digest': 'b' * 64,
                           'updated_at': '2026-12-28T13:00:00Z',
                           'offset': 0,
                           'has_more': false,
                           'next_offset': null,
                           'progress': {
                             'total_chapters': 4,
+                            'raw_variant_count': 4,
                             'read_chapters': 3,
                             'unread_chapters': 1,
                             'max_chapter_number': 3,
@@ -434,6 +864,9 @@ void main() {
                             {
                               'position': 0,
                               'chapter_key': '1' * 64,
+                              'group_key': '5' * 64,
+                              'grouping': 'number',
+                              'variant_count': 1,
                               'chapter_label': 'Capítulo 1',
                               'chapter_number': 1,
                               'is_read': true,
@@ -443,6 +876,9 @@ void main() {
                             {
                               'position': 1,
                               'chapter_key': '2' * 64,
+                              'group_key': '6' * 64,
+                              'grouping': 'number',
+                              'variant_count': 1,
                               'chapter_label': 'Abertura',
                               'chapter_number': 2.5,
                               'is_read': true,
@@ -452,6 +888,9 @@ void main() {
                             {
                               'position': 2,
                               'chapter_key': '3' * 64,
+                              'group_key': '7' * 64,
+                              'grouping': 'raw',
+                              'variant_count': 1,
                               'chapter_label': 'Extra sem número',
                               'chapter_number': null,
                               'is_read': true,
@@ -461,6 +900,9 @@ void main() {
                             {
                               'position': 3,
                               'chapter_key': '4' * 64,
+                              'group_key': '8' * 64,
+                              'grouping': 'number',
+                              'variant_count': 1,
                               'chapter_label': 'Capítulo 4',
                               'chapter_number': 4,
                               'is_read': false,

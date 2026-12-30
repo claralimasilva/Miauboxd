@@ -1716,12 +1716,8 @@ void main() {
         expect(checkpoints, [66]);
         expect(tester.takeException(), isNull);
 
-        // Explicit KOSync destinations and the previous-reader action keep
-        // lookup/send on the legacy reader, even with the new route enabled.
-        Future<void> verifyLegacy({
-          bool useLegacyReader = false,
-          (String, KoSyncPreview)? requestedPosition,
-        }) async {
+        // Only the explicit old-reader action keeps lookup/send on legacy.
+        Future<void> verifyLegacy({bool useLegacyReader = false}) async {
           done = false;
           sent.clear();
           await tester.runAsync(() async {
@@ -1730,7 +1726,6 @@ void main() {
                 context,
                 bookId: 'livro',
                 title: 'Livro',
-                requestedPosition: requestedPosition,
                 useLegacyReader: useLegacyReader,
                 viewportViewForTesting: (created) => _View(() => created(79)),
               ).then((_) => done = true),
@@ -1750,16 +1745,83 @@ void main() {
         }
 
         await verifyLegacy(useLegacyReader: true);
-        await verifyLegacy(
-          requestedPosition: (
-            koSyncDocumentId(bytes),
-            (
-              status: KoSyncPreviewStatus.found,
-              fraction: 0.5,
-              updatedAt: null,
-              pointer: '/body/DocFragment[1]/body/p[1]/text().0',
-            ),
-          ),
+        const pointer = '/body/DocFragment[3]/body/p[1]/text().0';
+        const preview = (
+          status: KoSyncPreviewStatus.found,
+          fraction: 0.5,
+          updatedAt: null,
+          pointer: pointer,
+        );
+        final manual = KoSyncViewportManualAccess(
+          preview: preview,
+          current: () async => true,
+          active: () => true,
+          resolve: (_) async => (chapter: 2, paragraph: 0, offset: 0),
+          encode: (_) async => pointer,
+        );
+        Future<void> openManual(bool accept) async {
+          done = false;
+          sent.clear();
+          await tester.runAsync(() async {
+            unawaited(
+              EpubShelf.open(
+                context,
+                bookId: 'livro',
+                title: 'Livro',
+                requestedPosition: (koSyncDocumentId(bytes), preview),
+                manualKoSyncForTesting: manual,
+                viewportViewForTesting: (created) => _View(() => created(79)),
+              ).then((_) => done = true),
+            );
+          });
+          await until(
+            () => find.text('Continuar de onde parou?').evaluate().isNotEmpty,
+          );
+          await tester.tap(
+            find.text(accept ? 'Ir para a posição' : 'Ficar aqui'),
+          );
+          await until(
+            () => find.byType(EpubViewportPage).evaluate().isNotEmpty,
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(EpubReadingPage), findsNothing);
+          final opening = sent.firstWhere((m) => m['type'] == 'open');
+          expect(opening['at'], {
+            'chapter': accept ? 2 : 1,
+            'block': 0,
+            'offset': 0,
+          });
+          expect(opening['confirmInitial'], accept ? true : null);
+          // This session retained continuous scrolling. Model the real
+          // renderer's exact initial-place acknowledgement: pages cannot
+          // replace scroll, and unconfirmed anchors must never be persisted.
+          expect(
+            tester
+                .widget<EpubViewportPage>(find.byType(EpubViewportPage))
+                .choices
+                .mode,
+            EpubViewportMode.scroll,
+          );
+          await reply({'type': 'ready', 'fonts': <String>[]});
+          await reply({
+            ...place(accept ? 2 : 1, 0),
+            'mode': 'scroll',
+            'page': null,
+            'pages': null,
+            'confirmed': accept,
+          });
+          await close();
+        }
+
+        await openManual(false);
+        expect(
+          (await tester.runAsync(() => EpubShelf.store.read(key)))?.location,
+          'epub-v1:1',
+        );
+        await openManual(true);
+        expect(
+          (await tester.runAsync(() => EpubShelf.store.read(key)))?.location,
+          'epub-v1:2',
         );
         expect(tester.takeException(), isNull);
       },

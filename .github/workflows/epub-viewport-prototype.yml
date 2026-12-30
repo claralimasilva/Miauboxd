@@ -10,6 +10,7 @@ on:
       - 'android-res/kotlin/EpubViewportView.kt'
       - 'lib/epub_viewport_*.dart'
       - 'lib/local_epub.dart'
+      - 'lib/epub_anchor_codec.dart'
       - 'lib/local_book_css.dart'
       - '.github/workflows/epub-viewport-prototype.yml'
 permissions:

@@ -14,7 +14,8 @@ ROOT = HERE.parents[1]
 PACKAGE = 'com.clara.miauboxd.viewportqa'
 LIB = ('epub_viewport_book', 'epub_viewport_reader', 'epub_viewport_page',
        'miau_spacing', 'local_epub', 'epub_kosync_anchor', 'ao3_import_metadata',
-       'epub_embedded_font', 'epub_renderer_snapshot', 'local_book_css')
+       'epub_embedded_font', 'epub_renderer_snapshot', 'local_book_css',
+       'epub_anchor_codec')
 PUBSPEC = '''name: viewportqa
 publish_to: none
 version: 0.0.1+1

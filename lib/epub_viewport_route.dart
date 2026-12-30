@@ -14,6 +14,7 @@ import 'epub_viewport_reader.dart';
 import 'kosync_progress_preview.dart';
 import 'kosync_viewport_session.dart';
 import 'local_epub.dart';
+import 'miau_spacing.dart';
 
 /// Enabled explicitly by the Android app build. Other builds keep the old
 /// reader; no preference can turn this flag on.
@@ -280,6 +281,7 @@ Future<bool> openEpubViewport(
   required Listenable changes,
   EpubViewportLegacyBridge? bridge,
   KoSyncViewportAccess? koSync,
+  KoSyncViewportManualAccess? manualKoSync,
   bool androidControls = false,
   Widget Function(ValueChanged<int> created)? viewForTesting,
 }) async {
@@ -331,7 +333,44 @@ Future<bool> openEpubViewport(
     // Consuming before reading prevents a crash/dirty prior session from
     // masquerading as a clean checkpoint at the next open.
     final checkpoint = await memory.takeSyncCheckpoint();
-    if (koSync != null && bridge?.markerCurrent != null) {
+    if (manualKoSync != null && bridge?.markerCurrent != null) {
+      sync = await startManualKoSyncViewport(
+        access: manualKoSync,
+        local: local,
+        visible: (anchor) =>
+            codec.encode(anchor) != null && bridge?.locationFor(anchor) != null,
+        markerCurrent: markerCurrent,
+        confirmMove: (fraction) async {
+          if (!context.mounted) return false;
+          final percent = (100 * fraction)
+              .toStringAsFixed(1)
+              .replaceAll('.', ',');
+          return await showDialog<bool>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                  title: const Text('Continuar de onde parou?'),
+                  content: Text(
+                    'KOSync em $percent%. Ir para a posição exata no leitor?',
+                  ),
+                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Ficar aqui'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Ir para a posição'),
+                    ),
+                  ],
+                ),
+              ) ??
+              false;
+        },
+      );
+      initial = sync.initial;
+      syncNotice = sync.notice;
+    } else if (koSync != null && bridge?.markerCurrent != null) {
       sync = await startKoSyncViewport(
         access: koSync,
         local: local,
@@ -346,7 +385,7 @@ Future<bool> openEpubViewport(
       syncNotice = sync.notice;
     }
   } catch (_) {
-    syncNotice = koSync == null
+    syncNotice = koSync == null && manualKoSync == null
         ? null
         : 'KOSync indisponível. Posição local preservada.';
   }
@@ -369,7 +408,12 @@ Future<bool> openEpubViewport(
       refused.value = true;
       throw StateError('Posição local não confirmada.');
     }
-    if (fromSync && (koSync == null || !await koSync.current())) return;
+    if (fromSync) {
+      final valid = manualKoSync != null
+          ? await manualKoSync.current()
+          : koSync != null && await koSync.current();
+      if (!valid) return;
+    }
     final semantic = codec.encode(anchor);
     final location = bridge.locationFor(anchor);
     final revision = location == null || semantic == null
@@ -390,7 +434,10 @@ Future<bool> openEpubViewport(
   }, confirmed);
   final choices = EpubViewportSaver(memory.saveChoices, confirmed);
   final opening = sync?.remote;
-  final maySendOnClose = koSync?.sendOnClose != null && opening != null;
+  final maySendOnClose =
+      koSync?.sendOnClose != null &&
+      opening != null &&
+      (manualKoSync == null || opening.updatedAt != null);
   final openingNotice = syncNotice;
   syncNotice = null;
   bool? shown;
@@ -410,12 +457,14 @@ Future<bool> openEpubViewport(
               : null,
           initialFallback: initial == local ? null : local,
           onInitialConfirmed:
-              opening?.status != KoSyncPreviewStatus.found || koSync == null
+              opening?.status != KoSyncPreviewStatus.found ||
+                  (koSync == null && manualKoSync == null)
               ? null
               : (anchor) {
+                  final active = manualKoSync?.active() ?? koSync!.active();
                   if (anchor != initial ||
                       sawNavigation ||
-                      !koSync.active() ||
+                      !active ||
                       !memory.hasSyncLease(lease)) {
                     return false;
                   }
@@ -474,6 +523,7 @@ Future<bool> openEpubViewport(
         checkpointRemote = result.confirmed;
         checkpointAnchor = captured.anchor;
       } else if (!sawNavigation &&
+          opening.updatedAt != null &&
           initialObserved &&
           (savedAnchor == initial || exact == initial)) {
         checkpointRemote = opening;

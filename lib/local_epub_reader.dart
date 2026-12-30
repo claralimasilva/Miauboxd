@@ -340,7 +340,10 @@ class EpubShelf {
     required String title,
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
+    KoSyncCredentials? requestedConnection,
+    int? requestedConnectionRevision,
     bool useLegacyReader = false,
+    @visibleForTesting KoSyncViewportManualAccess? manualKoSyncForTesting,
     EpubIsolatedSectionHost? experimentalIsolatedHost,
     @visibleForTesting
     Widget Function(ValueChanged<int> created)? viewportViewForTesting,
@@ -400,10 +403,19 @@ class EpubShelf {
       final prefs = await SharedPreferences.getInstance();
       final owner = prefs.getString(cloudLocalOwnerKey);
       final settings = KoSyncLocalSettings(owner ?? 'device');
+      final revision = settings.mutationRevision;
       final credentials = await settings.read();
       if (credentials == null || !current()) return null;
+      if (requested != null &&
+          (requestedConnection == null ||
+              requestedConnectionRevision != revision ||
+              !credentials.sameConnection(requestedConnection))) {
+        return null;
+      }
       bool contextValid() =>
-          current() && prefs.getString(cloudLocalOwnerKey) == owner;
+          current() &&
+          prefs.getString(cloudLocalOwnerKey) == owner &&
+          (requested == null || settings.isStableAt(revision));
       Future<bool> attachmentValid() async =>
           contextValid() &&
           await key(bookId, fresh: true) == storageKey &&
@@ -538,13 +550,12 @@ class EpubShelf {
       return pending;
     }
 
-    // Explicit KOSync destinations, the legacy-reader action and other
-    // formats stay on the old reader, regardless of the Android build flag.
+    // Manual KOSync uses the new reader when available. Only the explicit
+    // old-reader action or unsupported platform/format selects the old route.
     if ((epubViewportRouteAvailable || viewportViewForTesting != null) &&
         !useLegacyReader &&
         isEpub &&
         epub != null &&
-        requestedPosition == null &&
         context.mounted) {
       final pages = _paginate(epub);
       final start = _legacyViewportStart(pages, saved.location);
@@ -552,6 +563,7 @@ class EpubShelf {
         // This opt-in applies to the official viewport only. No KOSync
         // network call is made from an inactive account/attachment session.
         KoSyncViewportAccess? koSync;
+        KoSyncViewportManualAccess? manualKoSync = manualKoSyncForTesting;
         if (viewportViewForTesting == null && epub.spine.isNotEmpty) {
           try {
             final prefs = await SharedPreferences.getInstance();
@@ -560,6 +572,42 @@ class EpubShelf {
             final settingsRevision = settings.mutationRevision;
             final credentials = await settings.read();
             final token = credentials?.autoResumeToken;
+            if (requestedPosition != null &&
+                requestedConnection != null &&
+                requestedConnectionRevision == settingsRevision &&
+                credentials != null &&
+                credentials.sameConnection(requestedConnection)) {
+              bool liveManual() =>
+                  current() &&
+                  prefs.getString(cloudLocalOwnerKey) == owner &&
+                  settings.isStableAt(settingsRevision);
+              Future<bool> eligibleManual() async {
+                if (!liveManual() || !await unchanged()) return false;
+                final fresh = await settings.read();
+                return fresh != null &&
+                    fresh.sameConnection(credentials) &&
+                    liveManual();
+              }
+
+              final document = await compute(koSyncDocumentId, saved.bytes);
+              if (document == requestedPosition.$1 && await eligibleManual()) {
+                manualKoSync = KoSyncViewportManualAccess(
+                  preview: requestedPosition.$2,
+                  current: eligibleManual,
+                  active: liveManual,
+                  resolve: (pointer) => compute(resolveKoSyncAnchor, (
+                    saved.bytes,
+                    epub.spine,
+                    pointer,
+                  )),
+                  encode: (anchor) => compute(encodeKoSyncAnchor, (
+                    saved.bytes,
+                    epub.spine,
+                    anchor,
+                  )),
+                );
+              }
+            }
             if (credentials != null && token != null) {
               bool live() =>
                   current() &&
@@ -628,6 +676,16 @@ class EpubShelf {
           }
         }
         if (!await unchanged() || !context.mounted) return null;
+        if (requestedPosition != null && manualKoSync == null) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'KOSync: a conexão ou a posição mudou. Posição local preservada.',
+              ),
+            ),
+          );
+          return null;
+        }
         final bridge = EpubViewportLegacyBridge(
           book: epub,
           location: saved.location,
@@ -675,6 +733,7 @@ class EpubShelf {
           changes: Listenable.merge([MiauCloud.localAccountRevision, revision]),
           bridge: bridge,
           koSync: koSync,
+          manualKoSync: manualKoSync,
           androidControls: viewportViewForTesting == null,
           viewForTesting: viewportViewForTesting,
         );
@@ -682,6 +741,16 @@ class EpubShelf {
         if (shown) {
           await checkpoint();
           return outcome;
+        }
+        if (requestedPosition != null) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não foi possível abrir a posição KOSync no leitor novo.',
+              ),
+            ),
+          );
+          return null;
         }
         // A failed renderer may have already saved a valid legacy checkpoint.
         // Never reopen the stale marker captured before that reading session.
@@ -696,6 +765,22 @@ class EpubShelf {
       }
     }
 
+    if (requestedPosition != null &&
+        !useLegacyReader &&
+        isEpub &&
+        ((!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ||
+            viewportViewForTesting != null)) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível abrir a posição KOSync no leitor novo.',
+            ),
+          ),
+        );
+      }
+      return null;
+    }
     final volumeKey = ReaderVolumeKeys.supported
         ? 'reader_volume_keys_v1:${await key('reader-volume-preferences')}'
         : null;
@@ -779,7 +864,11 @@ class _EpubLocalCoverState extends State<EpubLocalCover> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _art = _load());
+    if (!mounted) return;
+    final art = _load();
+    setState(() {
+      _art = art;
+    });
   }
 
   @override
@@ -1054,7 +1143,11 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _available = EpubShelf.contains(widget.bookId));
+    if (!mounted) return;
+    final available = EpubShelf.contains(widget.bookId);
+    setState(() {
+      _available = available;
+    });
   }
 
   @override
@@ -1602,8 +1695,10 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
 
     final prefs = await SharedPreferences.getInstance();
     final owner = prefs.getString(cloudLocalOwnerKey);
-    final credentials = await KoSyncLocalSettings(owner ?? 'device').read();
-    if (!stillCurrent()) return;
+    final settings = KoSyncLocalSettings(owner ?? 'device');
+    final connectionRevision = settings.mutationRevision;
+    final credentials = await settings.read();
+    if (!stillCurrent() || !settings.isStableAt(connectionRevision)) return;
     if (credentials == null) {
       setState(() => _notice = 'Conecte o KOSync nos ajustes primeiro.');
       return;
@@ -1631,7 +1726,19 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-    if (!mounted || !stillCurrent()) return;
+    if (!mounted ||
+        !stillCurrent() ||
+        !settings.isStableAt(connectionRevision)) {
+      return;
+    }
+    final freshConnection = await settings.read();
+    if (!mounted ||
+        !stillCurrent() ||
+        !settings.isStableAt(connectionRevision) ||
+        freshConnection == null ||
+        !freshConnection.sameConnection(credentials)) {
+      return;
+    }
     if (preview.status == KoSyncPreviewStatus.found &&
         preview.pointer != null) {
       await EpubShelf.open(
@@ -1640,6 +1747,8 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
         title: widget.title,
         onCheckpoint: widget.onRead,
         requestedPosition: (document, preview),
+        requestedConnection: credentials,
+        requestedConnectionRevision: connectionRevision,
       );
       return;
     }

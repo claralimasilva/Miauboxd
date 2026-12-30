@@ -491,6 +491,10 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("kind"),
                             call.argument<String>("value"),
                         ) { presence -> result.success(presence) }
+                        "prepareMiauyomiLinkedOpen" -> MiauyomiSearchHandoff.queryLinkedOpen(
+                            this,
+                            call.argument<String>("link"),
+                        ) { prepared -> result.success(prepared) }
                         "openMiauyomi" -> result.success(
                             MiauyomiSearchHandoff.dispatch(
                                 this,

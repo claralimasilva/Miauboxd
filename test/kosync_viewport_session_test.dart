@@ -33,6 +33,49 @@ void main() {
   );
 
   test(
+    'manual exact request needs explicit confirmation and never guesses',
+    () async {
+      var valid = true;
+      var pointerValid = true;
+      var confirmations = 0;
+      final access = KoSyncViewportManualAccess(
+        preview: fresh,
+        current: () async => valid,
+        active: () => valid,
+        resolve: (_) async => earlier,
+        encode: (anchor) async => pointerValid ? pointer(anchor) : '/different',
+      );
+      Future<KoSyncViewportDecision> request(
+        bool accept, {
+        bool stale = false,
+      }) => startManualKoSyncViewport(
+        access: access,
+        local: local,
+        visible: (_) => true,
+        markerCurrent: () async => valid,
+        confirmMove: (_) async {
+          confirmations++;
+          if (stale) valid = false;
+          return accept;
+        },
+      );
+      final declined = await request(false);
+      expect(declined.initial, local);
+      expect(declined.remote, isNull);
+      final accepted = await request(true);
+      expect(accepted.initial, earlier);
+      expect(accepted.remote, fresh);
+      expect(confirmations, 2);
+      pointerValid = false;
+      expect((await request(true)).initial, local);
+      expect(confirmations, 2);
+      pointerValid = true;
+      expect((await request(true, stale: true)).initial, local);
+      expect(confirmations, 3);
+    },
+  );
+
+  test(
     'latest receipt wins even backwards only on clean exact local anchor',
     () async {
       KoSyncPreview remote = fresh;
