@@ -121,6 +121,9 @@ void main() {
     final controller = EntryHandoffCloseController();
     await tester.pumpWidget(
       MaterialApp(
+        // EntryDialog still uses Flutter's legacy Material widgets.
+        builder: (context, child) =>
+            MaterialUiCompatibilityBridge(child: child!),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -175,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B'), findsWidgets);
     expect(find.text('A'), findsNothing);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(EntryDialog), findsNothing);
     expect(find.text('Home'), findsOneWidget);
@@ -190,6 +193,9 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
+        // EntryDialog still uses Flutter's legacy Material widgets.
+        builder: (context, child) =>
+            MaterialUiCompatibilityBridge(child: child!),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -208,7 +214,15 @@ void main() {
     );
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
-    final field = find.widgetWithText(TextFormField, 'Título');
+    final titleField = find.ancestor(
+      of: find.text('Título'),
+      matching: find.byWidgetPredicate((widget) => widget is FormField<String>),
+    );
+    final field = find.descendant(
+      of: titleField,
+      matching: find.byType(EditableText),
+    );
+    expect(field, findsOneWidget);
     await tester.ensureVisible(field);
     await tester.enterText(field, 'Rascunho local');
     await tester.pump();
