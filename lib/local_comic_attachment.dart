@@ -85,7 +85,6 @@ Future<ComicChapterPageSource?> pickLocalComicChapterSource({
   }
 }
 
-
 void _validateIdentity(List<String> values) {
   for (final part in values) {
     if (part.isEmpty ||
@@ -113,6 +112,7 @@ class PreparedComicArchive {
     if (!_current()) throw const _SelectionCancelled();
     return _pages[index].name;
   }
+
   Uint8List previewPage(int index) {
     if (!_current()) throw const _SelectionCancelled();
     return _pages[index].bytes;
@@ -124,7 +124,9 @@ class PreparedComicArchive {
     if (!_current()) throw const _SelectionCancelled();
     final directories = _pages.map((page) {
       final parts = page.name.split('/');
-      return parts.length > 1 ? parts.sublist(0, parts.length - 1).join('/') : '';
+      return parts.length > 1
+          ? parts.sublist(0, parts.length - 1).join('/')
+          : '';
     }).toList();
     List<ComicArchiveChapter> groups(List<String> labels) {
       if (labels.any((label) => label.isEmpty)) return const [];
@@ -149,38 +151,55 @@ class PreparedComicArchive {
       r'^(?:chapter|cap[ií]tulo|cap|ch)[ _.-]*(\d+)(?:[ _.-]+(?:page|p[aá]gina|p)?[ _.-]*\d+)\.[a-z]+$',
       caseSensitive: false,
     );
-    return groups(_pages.map((page) {
-      final match = marker.firstMatch(page.name.split('/').last);
-      final number = match == null ? null : int.tryParse(match.group(1)!);
-      return number == null ? '' : 'Capítulo $number';
-    }).toList());
+    return groups(
+      _pages.map((page) {
+        final match = marker.firstMatch(page.name.split('/').last);
+        final number = match == null ? null : int.tryParse(match.group(1)!);
+        return number == null ? '' : 'Capítulo $number';
+      }).toList(),
+    );
   }
 
   /// Enforce a total contiguous partition, ordered starts, unique labels,
   /// explicit first page, and the original reader's 250-page limit.
-  List<ComicArchiveChapter> validateChapters(List<ComicArchiveChapter> requested) {
-    if (requested.isEmpty || requested[0].start != 1 ||
+  List<ComicArchiveChapter> validateChapters(
+    List<ComicArchiveChapter> requested,
+  ) {
+    if (requested.isEmpty ||
+        requested[0].start != 1 ||
         requested.length > pageCount) {
-      throw const FormatException('O primeiro capítulo deve começar na página 1.');
+      throw const FormatException(
+        'O primeiro capítulo deve começar na página 1.',
+      );
     }
     final names = <String>{};
     for (var i = 0; i < requested.length; i++) {
       final group = requested[i];
       final end = i + 1 < requested.length
-          ? requested[i + 1].start : pageCount + 1;
-      if (group.start < 1 || group.start > pageCount || end <= group.start ||
-          end > pageCount + 1 || end - group.start > 250) {
-        throw const FormatException('Confira as páginas iniciais e o limite de 250 páginas por capítulo.');
+          ? requested[i + 1].start
+          : pageCount + 1;
+      if (group.start < 1 ||
+          group.start > pageCount ||
+          end <= group.start ||
+          end > pageCount + 1 ||
+          end - group.start > 250) {
+        throw const FormatException(
+          'Confira as páginas iniciais e o limite de 250 páginas por capítulo.',
+        );
       }
       final title = group.title.trim();
-      if (title.isEmpty || title.length > 80 ||
+      if (title.isEmpty ||
+          title.length > 80 ||
           group.title.contains(RegExp(r'[\x00-\x1f\x7f-\x9f]')) ||
           !names.add(title.toLowerCase())) {
-        throw const FormatException('Informe nomes diferentes para os capítulos.');
+        throw const FormatException(
+          'Informe nomes diferentes para os capítulos.',
+        );
       }
     }
-    return List.unmodifiable(requested.map((group) =>
-      (start: group.start, title: group.title.trim())));
+    return List.unmodifiable(
+      requested.map((group) => (start: group.start, title: group.title.trim())),
+    );
   }
 
   List<ComicChapterPageSource> buildSources({
@@ -196,23 +215,26 @@ class PreparedComicArchive {
     final sources = <ComicChapterPageSource>[];
     final random = Random.secure();
     String token() => List.generate(
-      24, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      24,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
     for (var i = 0; i < groups.length; i++) {
       final group = groups[i];
       final end = i + 1 < groups.length ? groups[i + 1].start - 1 : pageCount;
-      sources.add(_ImportedComicPageSource(
-        _pages.sublist(group.start - 1, end),
-        (
-          ownerScope: ownerScope,
-          workId: workId,
-          editionId: editionId,
-          chapterId: token(),
-          attachmentToken: token(),
+      sources.add(
+        _ImportedComicPageSource(
+          _pages.sublist(group.start - 1, end),
+          (
+            ownerScope: ownerScope,
+            workId: workId,
+            editionId: editionId,
+            chapterId: token(),
+            attachmentToken: token(),
+          ),
+          group.title,
+          () => _current() && stillCurrent(),
         ),
-        group.title,
-        () => _current() && stillCurrent(),
-      ));
+      );
     }
     return sources;
   }

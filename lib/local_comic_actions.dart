@@ -122,7 +122,8 @@ class _LocalComicActionsState extends State<LocalComicActions> {
         setState(() => _importing = true);
         final originalScope = scope;
         bool stillReviewing() =>
-            _current && (originalScope == null || widget.scope() == originalScope);
+            _current &&
+            (originalScope == null || widget.scope() == originalScope);
         final archive = await prepareLocalComicArchive(
           selected,
           stillCurrent: stillReviewing,

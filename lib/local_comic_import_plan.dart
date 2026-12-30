@@ -128,7 +128,8 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
               width: 46,
               height: 64,
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Icon(Icons.image_not_supported_outlined),
+              errorBuilder: (_, _, _) =>
+                  const Icon(Icons.image_not_supported_outlined),
             ),
           )
         else
@@ -201,16 +202,20 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
                 TextFormField(
                   initialValue: _label,
                   maxLength: 80,
-                  decoration: const InputDecoration(labelText: 'Nome da leitura'),
+                  decoration: const InputDecoration(
+                    labelText: 'Nome da leitura',
+                  ),
                   onChanged: (value) => _label = value,
                 ),
                 _preview(1, _pages),
               ],
               if (_split == true) ...[
                 const SizedBox(height: 12),
-                Text(_suggested
-                    ? 'Confira a divisão sugerida pelos nomes ou pastas.'
-                    : 'Não identificamos capítulos. Informe a primeira página de cada capítulo.'),
+                Text(
+                  _suggested
+                      ? 'Confira a divisão sugerida pelos nomes ou pastas.'
+                      : 'Não identificamos capítulos. Informe a primeira página de cada capítulo.',
+                ),
                 for (var i = 0; i < _drafts.length; i++) ...[
                   const SizedBox(height: 12),
                   Row(
@@ -220,7 +225,9 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
                         child: TextFormField(
                           initialValue: _drafts[i].title,
                           maxLength: 80,
-                          decoration: const InputDecoration(labelText: 'Capítulo'),
+                          decoration: const InputDecoration(
+                            labelText: 'Capítulo',
+                          ),
                           onChanged: (value) => _drafts[i].title = value,
                         ),
                       ),
@@ -231,7 +238,9 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
                           initialValue: _drafts[i].start,
                           enabled: i != 0,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Página'),
+                          decoration: const InputDecoration(
+                            labelText: 'Página',
+                          ),
                           onChanged: (value) => setState(() {
                             _drafts[i].start = value;
                             _error = null;
@@ -266,10 +275,12 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
                       ? null
                       : () => setState(() {
                           final last = int.tryParse(_drafts.last.start) ?? 1;
-                          _drafts.add(_ChapterDraft(
-                            (last + 1).clamp(1, _pages).toInt(),
-                            'Capítulo ${_drafts.length + 1}',
-                          ));
+                          _drafts.add(
+                            _ChapterDraft(
+                              (last + 1).clamp(1, _pages).toInt(),
+                              'Capítulo ${_drafts.length + 1}',
+                            ),
+                          );
                           _error = null;
                         }),
                   icon: const Icon(Icons.add),
@@ -277,14 +288,20 @@ class _ComicImportPlanDialogState extends State<_ComicImportPlanDialog> {
                 ),
               ],
               if (_error != null)
-                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
             ],
           ),
         ),
       ),
       actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancelar')),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
         FilledButton(
           onPressed: _split == null ? null : _confirm,
           child: const Text('Importar'),

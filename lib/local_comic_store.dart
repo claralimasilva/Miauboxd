@@ -224,7 +224,6 @@ CREATE TABLE comic_page_chunks (
     return current();
   }
 
-
   Future<bool> saveArchive(
     ComicAttachmentScope scope, {
     required PreparedComicArchive archive,
@@ -312,7 +311,6 @@ CREATE TABLE comic_page_chunks (
       }
       await batch.commit(noResult: true);
     }
-
   }
 
   Future<bool> _labelExists(
