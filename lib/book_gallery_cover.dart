@@ -55,6 +55,22 @@ class GalleryBookCovers {
     return false;
   }
 
+  /// Exact one-work presence for a missing catalog-cover repair. Unknown
+  /// storage/account state is not the same as absence; never reset the known
+  /// whole-library cache when checking just one record.
+  static Future<bool?> verifiedPresence(String id) async {
+    _ensureScope();
+    final revision = _revision;
+    try {
+      final key = await EpubShelf.key(id);
+      final ids = await EpubShelf.store.existingBookCovers([key]);
+      if (revision != MiauCloud.localAccountRevision.value) return null;
+      return ids.contains(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Restore only account-scoped presence. No image bytes are read in bulk.
   static Future<Set<String>?> refresh(Iterable<String> ids) async {
     _ensureScope();

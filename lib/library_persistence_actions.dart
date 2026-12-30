@@ -264,18 +264,34 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     Duration delay = const Duration(seconds: 3),
     bool revisionCheckFirst = false,
   }) {
-    cloudTimer?.cancel();
     if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
+      cloudTimer?.cancel();
+      cloudSchedulePriority.clear();
       return;
     }
+    // A normal save racing a foreground read must retain its own intent,
+    // but use the cheap check if that read has already reconciled everything.
+    if (foregroundCloudRefresh.isRunning) {
+      cloudSchedulePriority.preferRevision();
+    }
+    if (!cloudSchedulePriority.shouldSchedule(
+      revisionCheckFirst: revisionCheckFirst,
+      timerActive: cloudTimer?.isActive == true,
+      delay: delay,
+    )) {
+      return;
+    }
+    cloudTimer?.cancel();
     cloudTimer = Timer(delay, () {
       if (!mounted || !cloudAutomaticEnabled(view.prefs) || !cloudForeground) {
+        cloudSchedulePriority.clear();
         return;
       }
       final owner = view.prefs.getString(cloudLocalOwnerKey);
       if (owner != null &&
           (cloudNeedsDecision(view.prefs, owner) ||
               !cloudRetryDue(view.prefs, owner))) {
+        cloudSchedulePriority.clear();
         return;
       }
       // Do not discard the only scheduled sync during a save, modal, or
@@ -291,17 +307,63 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           (ModalRoute.of(context)?.isCurrent != true && !writerOnly)) {
         scheduleCloudBackup(
           delay: const Duration(seconds: 5),
-          revisionCheckFirst: revisionCheckFirst,
+          revisionCheckFirst: cloudSchedulePriority.revisionFirst,
         );
         return;
       }
       unawaited(
         runAutomaticCloudSync(
-          revisionCheckFirst: revisionCheckFirst,
+          revisionCheckFirst: cloudSchedulePriority.consume(),
           allowEntryWrite: writerOnly,
         ),
       );
     });
+  }
+
+  Future<void> refreshCloudOnForeground() {
+    final epoch = _workLinkLifecycleEpoch;
+    final accountRevision = MiauCloud.localAccountRevision.value;
+    bool current() =>
+        mounted &&
+        cloudForeground &&
+        _workLinkLifecycleEpoch == epoch &&
+        MiauCloud.localAccountRevision.value == accountRevision;
+    bool canCheck() {
+      if (!current() ||
+          !cloudAutomaticEnabled(view.prefs) ||
+          cloudSyncBlocked ||
+          cloudOperationBusy ||
+          _openingEntry ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return false;
+      }
+      final owner = view.prefs.getString(cloudLocalOwnerKey);
+      return owner == null ||
+          (!cloudNeedsDecision(view.prefs, owner) &&
+              cloudRetryDue(view.prefs, owner));
+    }
+
+    return foregroundCloudRefresh.request(
+      key: (epoch, accountRevision),
+      current: current,
+      canCheck: canCheck,
+      check: () async {
+        // Start before Steam/PSN can set their write guards. A healthy
+        // unchanged library uses only the existing owner/app revision RPC.
+        cloudTimer?.cancel();
+        cloudSchedulePriority.clear();
+        await runAutomaticCloudSync(
+          revisionCheckFirst: true,
+          stillCurrent: current,
+        );
+      },
+      defer: () =>
+          scheduleCloudBackup(delay: Duration.zero, revisionCheckFirst: true),
+      startIntegrations: () {
+        unawaited(syncSteamOnOpen());
+        unawaited(syncPlayStationOnOpen());
+      },
+    );
   }
 
   static const _cloudRevisionPollInterval = Duration(minutes: 2);
@@ -343,10 +405,12 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<void> runAutomaticCloudSync({
     bool revisionCheckFirst = false,
     bool allowEntryWrite = false,
+    bool Function()? stillCurrent,
   }) async {
     final writerOnly = allowEntryWrite && _openingEntry;
     if (!mounted ||
         !cloudForeground ||
+        stillCurrent?.call() == false ||
         cloudSyncBlocked ||
         (!writerOnly && ModalRoute.of(context)?.isCurrent != true)) {
       return;
@@ -354,13 +418,21 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     await automaticCloudBackup(
       List.of(items),
       view.prefs,
-      applyRemote: writerOnly ? null : applyAutomaticCloud,
+      applyRemote: writerOnly
+          ? null
+          : (payload, digest) async {
+              if (stillCurrent?.call() == false) return false;
+              return applyAutomaticCloud(payload, digest);
+            },
       deferRemoteApply: writerOnly,
       revisionCheckFirst: revisionCheckFirst,
       canContinue: () =>
-          mounted && cloudForeground && cloudAutomaticEnabled(view.prefs),
+          mounted &&
+          cloudForeground &&
+          stillCurrent?.call() != false &&
+          cloudAutomaticEnabled(view.prefs),
     );
-    if (!mounted || writerOnly) return;
+    if (!mounted || writerOnly || stillCurrent?.call() == false) return;
     final status = view.prefs.getString(cloudStatusKey) ?? '';
     if (!status.contains('Use Mesclar dispositivos.')) {
       cloudConflictNotified = false;
@@ -388,6 +460,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       );
     }
     cloudTimer?.cancel();
+    cloudSchedulePriority.clear();
     await automaticCloudBackup(
       List.of(items),
       view.prefs,
