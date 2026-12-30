@@ -30,7 +30,7 @@ create function public.miauboxd_books_prepare_native_removals_v1(
  p_expected_revision bigint, p_records jsonb
 ) returns text language plpgsql volatile security definer set search_path='' as $fn$
 declare owner_id uuid:=miauboxd_private.lock_miauyomi_progress('miauboxd','miauboxd_books_prepare_native_removals_v1');
- revision_now bigint; token text; count_ids integer;
+ revision_now bigint; token text; count_ids integer; enriched jsonb;
 begin
  if miauboxd_private.monitor_jwt()->>'session_id' is null then raise insufficient_privilege; end if;
  if p_expected_revision is null or p_expected_revision<1 or jsonb_typeof(p_records) is distinct from 'array'
@@ -46,16 +46,21 @@ begin
  if count_ids<>jsonb_array_length(p_records) then raise invalid_parameter_value; end if;
  select b.revision into revision_now from public.miau_backups b where b.user_id=owner_id and b.app_id='miauboxd';
  if revision_now is distinct from p_expected_revision then raise sqlstate 'PT409' using message='Backup changed'; end if;
- if exists(select 1 from jsonb_array_elements(p_records) r where not exists(
-    select 1 from miauboxd_private.miauyomi_native_protection p where p.user_id=owner_id
-     and p.record_id=r->>'record_id' and p.incarnation_id=r->>'incarnation_id' and p.retired_at is null))
+ -- Capture the exact active cloud lineage, not only local incarnation and
+ -- parent revision (a cloud-only deletion can reset parent revision to one).
+ select coalesce(jsonb_agg(jsonb_build_object('record_id',p.record_id,
+  'incarnation_id',p.incarnation_id,'lineage_epoch',p.lineage_epoch) order by p.record_id),'[]'::jsonb) into enriched
+ from jsonb_array_elements(p_records) x join miauboxd_private.miauyomi_native_protection p
+  on p.user_id=owner_id and p.record_id=x->>'record_id' and p.incarnation_id=x->>'incarnation_id'
+  and p.retired_at is null;
+ if jsonb_array_length(enriched)<>jsonb_array_length(p_records)
  then raise sqlstate 'PT409' using message='Protected removal unavailable'; end if;
  delete from miauboxd_private.miauyomi_native_removal_receipt t
   where t.user_id=owner_id and (t.expires_at<=clock_timestamp() or (not t.consumed and t.session_id=miauboxd_private.monitor_jwt()->>'session_id'));
  token:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
  insert into miauboxd_private.miauyomi_native_removal_receipt values(
   sha256(convert_to(token,'UTF8')),owner_id,miauboxd_private.monitor_jwt()->>'client_id',
-  miauboxd_private.monitor_jwt()->>'session_id',p_expected_revision,p_records,clock_timestamp()+interval '5 minutes',false);
+  miauboxd_private.monitor_jwt()->>'session_id',p_expected_revision,enriched,clock_timestamp()+interval '5 minutes',false);
  return token;
 end
 $fn$;
@@ -97,7 +102,8 @@ begin
  with retired as (
   update miauboxd_private.miauyomi_native_protection p set retired_at=clock_timestamp(),retirement_reason='work_removed'
    where p.user_id=owner_id and p.retired_at is null and exists(
-    select 1 from jsonb_array_elements(r.records) x where x->>'record_id'=p.record_id and x->>'incarnation_id'=p.incarnation_id)
+    select 1 from jsonb_array_elements(r.records) x where x->>'record_id'=p.record_id and x->>'incarnation_id'=p.incarnation_id
+    and (x->>'lineage_epoch')::bigint=p.lineage_epoch)
    returning p.*
  ) insert into miauboxd_private.miauyomi_native_retirements
  select z.user_id,z.record_id,z.incarnation_id,z.lineage_epoch,g.generation,z.retired_at,z.retirement_reason

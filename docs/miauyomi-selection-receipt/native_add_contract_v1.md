@@ -134,14 +134,16 @@ verificada; não fundir registros por título; exibir escolha para múltiplos
 registros exatos e homônimos. Custom: comparação normalizada apenas de
 título exato (apóstrofos tipográficos/espaços conforme #269); não busca
 por prefixo/texto parcial nem listas de IDs. Se existir homônimo, escolha
-manual; distinção de edição exige `p_confirm_distinct:true` depois da
-confirmação explícita. Não criar duplicado do mesmo ID público comprovado.
+manual; distinção de edição em criação personalizada exige `p_confirm_distinct:true` depois da
+confirmação explícita. A flag só é aceita se `kind=custom`; qualquer valor true
+com `kind=catalog` retorna 400 antes da busca, mesmo com cache verificado.
+Não criar duplicado do mesmo ID público comprovado.
 Se houver mais de cinco, responder `{"state":"unavailable","reason":"refine_exact_edition","candidates":[]}`. Sem expor cinco entradas parciais ou permitir paginação. O UI permite informar qualificador exato editável; sem mutação silenciosa.
 Limitar 20 consultas/min e 100/dia compartilhadas com match, cooldown
 server-side. `ready` é preparo, nunca link. Exigir seleção consciente de
 uma ficha quando houver mais de uma; nenhum fallback automático.
 
-Recibos aleatórios 256 bits, somente hash SHA-256 armazenado, TTL 5 min,
+Recibos opacos de 64 caracteres hexadecimais (dois UUIDv4 aleatórios), somente hash SHA-256 armazenado, TTL 5 min,
 vinculados a owner+client_id+session_id+work_key+request UUID, intenção
 account e distinct, projeção sanitizada imutável (ou ID/incarnation/
 edition hash/generation exatos selecionados), revisão parent observada
@@ -316,7 +318,7 @@ reais nem execução Deno. Flutter também não foi executado.
 Remoção individual: Boxd registra intenção local owner + ID/incarnation,
 não no backup. No sync após omissão explícita, chama
 `miauboxd_books_prepare_native_removals_v1(p_expected_revision,p_records)`
-com pares exatos e usa recibo curto em
+com pares exatos, captura o epoch da linhagem ativa no recibo curto e usa-o em
 `miauboxd_books_backup_upload_v61(snapshot,expected_revision,p_removal_receipt)`.
 A remoção/tombstone é atômica com writer v60; restore/omissão sem intenção
 conflita inclusive via endpoints diretos. O usuário que escolhe excluir
@@ -347,6 +349,13 @@ o snapshot local, provar que o gatilho AFTER avançou a geração e
 consumir recibo. Nenhum consentimento/monitor antigo é reativado.
 Uma exclusão individual já aposentada não pode voltar com o mesmo
 ID, mesmo quando a pessoa apaga a cópia inteira mais tarde.
+A revisão CAS vale somente dentro de uma vida da linha parent. O gatilho
+AFTER DELETE, junto do mesmo lock por owner, invalida todos os recibos
+não consumidos de add/remoção/adoção inclusive na exclusão legada
+permitida; não invalida histórico de recibo consumido, cujo replay ainda
+exige link ativo. O epoch da linhagem da remoção também é revalidado
+independentemente. TRUNCATE não pode apagar um parent com proteção ou
+recibos pendentes. Assim a revisão reiniciada em 1 não ressuscita intenção.
 O writer/parent não aceitam IDs reservados sem uma linhagem ativa
 exata da respectiva conta, incluindo importação antiga de outro dono.
 
@@ -362,8 +371,14 @@ previamente confirmada. Auto-sync sem intenção explícita não re-adota
 linhagens. Restore legado que tenta inserir ID removido continua
 conflito explícito, preservando biblioteca local.
 
-`test_native_add.py` agora inclui tentativa de reenvio v60 depois
-de excluir backup, re-adopção v62 com a mesma snapshot e mesmos
+O workflow existente `miauyomi-writer-generation-proof.yml` executa a prova
+`native` como terceiro job da matriz (banco PG17 novo e fixture isolada,
+sem workflow/run adicional), pois `install_writer()` cria papéis e gatilhos.
+`test_native_add.py` agora inclui rejeição direta da flag custom-only em catálogo,
+tentativa de reenvio v60 depois
+de excluir backup, ABA de revisão 1→excluir→readotar em revisão 1,
+recibos antigos add/remove recusados, revínculo novo explícito e
+exclusão legada também invalidando intent pendente, re-adopção v62 com a mesma snapshot e mesmos
 ID/incarnation, proteção do dono, lineage epoch 2, geração nova e
 read_link antigo 409. Inclui também recusa de restauração do registro
 individualmente removido, DML direto, ordenação do sidecar, >5

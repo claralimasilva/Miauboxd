@@ -231,6 +231,9 @@ begin
   qualifier:=miauboxd_private.native_norm(p_selection->>'edition_qualifier');
  end if;
  if p_selection->>'kind'='catalog' then
+  -- Distinct creation is a deliberate custom-work action only. A direct
+  -- caller cannot bypass catalog identity/homonym checks with this flag.
+  if p_confirm_distinct then raise invalid_parameter_value using message='Distinct creation is custom-only'; end if;
   if exists(select 1 from jsonb_object_keys(p_selection) k where k not in ('kind','provider','id','edition_qualifier')) then raise invalid_parameter_value; end if;
   v_provider:=p_selection->>'provider'; v_catalog_id:=p_selection->>'id';
   if v_provider is null or v_provider not in ('anilist','mal','kitsu')
@@ -498,9 +501,13 @@ create function miauboxd_private.native_protection_assert()
 returns trigger language plpgsql volatile security definer set search_path='' as $fn$
 declare owner_id uuid; parent_payload jsonb; docs jsonb;
 begin
- if (tg_op='DELETE' and old.app_id is distinct from 'miauboxd')
- or (tg_op<>'DELETE' and new.app_id is distinct from 'miauboxd') then return null; end if;
- owner_id:=case when tg_op='DELETE' then old.user_id else new.user_id end;
+ if tg_op='DELETE' then
+  if old.app_id is distinct from 'miauboxd' then return null; end if;
+  owner_id:=old.user_id;
+ else
+  if new.app_id is distinct from 'miauboxd' then return null; end if;
+  owner_id:=new.user_id;
+ end if;
  select b.payload into parent_payload from public.miau_backups b where b.user_id=owner_id and b.app_id='miauboxd';
  select b.entries into docs from miauboxd_private.backup_books b where b.user_id=owner_id and b.app_id='miauboxd';
  docs:=coalesce(docs,'[]'::jsonb);

@@ -77,6 +77,21 @@ def verify():
     assert call('POST',VERIFY,yomi,{}) == (200,True)
     base.denied(call('POST',VERIFY,boxd,{}))
     base.denied(call('POST',VERIFY,jwt(2,1,1),{}))
+    # A permitted legacy DELETE (no protected native rows yet) also fences
+    # an unused add receipt across delete/recreate ABA of parent revision 1.
+    legacy_rev,legacy_doc=fetch(other_boxd)
+    legacy_req=request('a'*64,{'kind':'custom','title':'Stale legacy receipt'})
+    status,legacy_state=call('POST',PREP,other_yomi,legacy_req)
+    assert status==200
+    if legacy_state['state']=='account_consent_required':
+        legacy_req['p_enable_account_consent']=True
+    legacy_choice=prepare(other_yomi,legacy_req)
+    legacy_path='/miau_backups?user_id=eq.'+base.owner(1)+'&app_id=eq.miauboxd'
+    assert call('DELETE',legacy_path,other_boxd)[0] in (200,204)
+    assert upload(other_boxd,None,legacy_doc)[0]==200
+    recreated_legacy_rev,_=fetch(other_boxd)
+    assert recreated_legacy_rev==legacy_rev==1
+    assert commit(other_yomi,legacy_req,legacy_choice)[0]==409
     # Existing empty absent parent, no app switch and no pre-existing Boxd record.
     owner=base.owner(2)
     sql("delete from public.miau_backups where user_id="+literal(owner)+" and app_id='miauboxd'")
@@ -104,13 +119,43 @@ def verify():
     assert row['incarnation_id'] and row['progress']==0 and row['history']==[]
     assert row['externalIds']==[] and row['sourceUrl']=='' and row['poster']==''
     assert sql("select generation from "+writer.G+" where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='1'
+    # Cloud delete/re-adopt can reuse revision 1 and the original local
+    # incarnation. Neither old add nor old removal receipt may survive
+    # this parent lifetime boundary. A fresh link and later removal work.
+    stale_add=request('9'*64,{'kind':'custom','title':'Stale add ABA'})
+    stale_choice=prepare(yomi,stale_add)
+    exact=[{'record_id':row['id'],'incarnation_id':row['incarnation_id']}]
+    code,stale_remove=call('POST',REMOVE_PREP,boxd,{'p_expected_revision':rev,'p_records':exact},books_client=True)
+    assert code==200
+    assert call('POST',DELETE61,boxd,{'p_expected_revision':rev,'p_confirm':True},books_client=True)==(200,True)
+    code,restart=call('POST',ADOPT_PREP,boxd,{'p_expected_revision':None,'p_records':exact,'p_confirm':True},books_client=True)
+    assert code==200
+    assert call('POST',UPLOAD62,boxd,{'snapshot':doc,'expected_revision':None,'p_adoption_receipt':restart},books_client=True)[0]==200
+    rev,recovered=fetch(boxd)
+    assert rev==1 and recovered==doc
+    assert commit(yomi,stale_add,stale_choice)[0]==409
+    omitted_aba=copy.deepcopy(doc)
+    omitted_aba['library']['entries']=[]
+    assert call('POST',UPLOAD61,boxd,{'snapshot':omitted_aba,'expected_revision':rev,'p_removal_receipt':stale_remove},books_client=True)[0]==409
+    assert fetch(boxd)==(rev,doc)
+    assert call('POST',READ,yomi,{'p_link_id':result['link_id']})[0]==409
+    fresh=request('1'*64,{'kind':'custom','title':row['title']})
+    fresh_choice=prepare(yomi,fresh)
+    assert fresh_choice['existing']
+    code,fresh_result=commit(yomi,fresh,fresh_choice)
+    assert code==200 and fresh_result['record_id']==row['id'] and fresh_result['link_id']!=result['link_id']
+    result=fresh_result
     # Public result is not accepted from Kotlin unless server verified cache.
     cat=request('2'*64,{'kind':'catalog','provider':'anilist','id':'123'})
     assert call('POST',PREP,yomi,cat)[1]=={'state':'unavailable','candidates':[]}
+    # Direct callers cannot use the custom-only flag to bypass catalog matching.
+    malicious=dict(cat,p_confirm_distinct=True)
+    assert call('POST',PREP,yomi,malicious)[0]==400
     meta={'provider':'anilist','id':'123','title':'Verified fictional comic',
           'author':'Public author','artist':'','synopsis':'','genres':['Drama']}
     sql("insert into public.miauyomi_verified_manga_cache values('anilist','123',"+
         literal(json.dumps(meta))+"::jsonb,now()+interval '10 minutes')")
+    assert call('POST',PREP,yomi,malicious)[0]==400  # even with fresh verified metadata
     cand=prepare(yomi,cat)
     cat_result=commit(yomi,cat,cand)
     assert cat_result[0]==200,cat_result

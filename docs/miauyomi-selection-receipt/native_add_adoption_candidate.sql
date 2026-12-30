@@ -104,7 +104,8 @@ begin
   with retired as (
    update miauboxd_private.miauyomi_native_protection p set retired_at=clock_timestamp(),retirement_reason='work_removed'
     where p.user_id=owner_id and p.retired_at is null and exists(
-      select 1 from jsonb_array_elements(r.records) x where x->>'record_id'=p.record_id and x->>'incarnation_id'=p.incarnation_id)
+      select 1 from jsonb_array_elements(r.records) x where x->>'record_id'=p.record_id and x->>'incarnation_id'=p.incarnation_id
+      and (x->>'lineage_epoch')::bigint=p.lineage_epoch)
     returning p.*
   ) insert into miauboxd_private.miauyomi_native_retirements
    select z.user_id,z.record_id,z.incarnation_id,z.lineage_epoch,g.generation,z.retired_at,z.retirement_reason
@@ -142,6 +143,43 @@ begin
  return query select next_revision;
 end
 $fn$;
+-- Revision is a CAS inside a parent lifetime, not a permanent epoch:
+-- deleting/recreating the backup can reset it to one. Invalidate every
+-- unconsumed native/add/remove/adoption receipt at the actual DELETE, under
+-- the existing BEFORE parent owner lock, including a permitted legacy
+-- DELETE of a parent with no protected rows. Consumed add receipts retain
+-- link history and can only replay while their link remains active.
+create function miauboxd_private.native_invalidate_receipts_parent_delete()
+returns trigger language plpgsql volatile security definer set search_path='' as $fn$
+begin
+ if old.app_id is distinct from 'miauboxd' then return null; end if;
+ delete from miauboxd_private.miauyomi_native_receipts
+  where user_id=old.user_id and link_id is null;
+ delete from miauboxd_private.miauyomi_native_removal_receipt
+  where user_id=old.user_id and not consumed;
+ delete from miauboxd_private.miauyomi_native_adoption_receipt
+  where user_id=old.user_id and not consumed;
+ return null;
+end
+$fn$;
+revoke all on function miauboxd_private.native_invalidate_receipts_parent_delete()
+ from public,anon,authenticated,service_role;
+create trigger native_invalidate_receipts_parent_delete after delete on public.miau_backups
+ for each row execute function miauboxd_private.native_invalidate_receipts_parent_delete();
+-- CAS cannot survive parent TRUNCATE either. The existing sidecar already
+-- forbids TRUNCATE CASCADE; fail closed for outstanding receipts as well.
+create or replace function miauboxd_private.native_no_truncate_parent()
+returns trigger language plpgsql security definer set search_path='' as $fn$
+begin
+ if exists(select 1 from miauboxd_private.miauyomi_native_protection where retired_at is null)
+  or exists(select 1 from miauboxd_private.miauyomi_native_receipts where link_id is null)
+  or exists(select 1 from miauboxd_private.miauyomi_native_removal_receipt where not consumed)
+  or exists(select 1 from miauboxd_private.miauyomi_native_adoption_receipt where not consumed)
+ then raise insufficient_privilege; end if;
+ return null;
+end
+$fn$;
+
 grant usage,create on schema public to miauboxd_books_monitor_writer;
 alter function public.miauboxd_books_prepare_native_adoption_v1(bigint,jsonb,boolean) owner to miauboxd_books_monitor_writer;
 alter function public.miauboxd_books_backup_upload_v62(jsonb,bigint,text,text) owner to miauboxd_books_monitor_writer;
