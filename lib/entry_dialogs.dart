@@ -133,6 +133,37 @@ class MiauStatusSelector extends StatelessWidget {
   }
 }
 
+enum EntryHandoffCloseResult { closed, keepEditing, deferred }
+
+/// Only the mounted, current EntryDialog may close itself for a new link.
+/// The library never pops an arbitrary navigator route.
+class EntryHandoffCloseController {
+  EntryHandoffCloseController({this.onAvailable});
+  final VoidCallback? onAvailable;
+  Object? _token;
+  Future<EntryHandoffCloseResult> Function(bool Function())? _close;
+
+  void _bind(
+    Object token,
+    Future<EntryHandoffCloseResult> Function(bool Function()) close,
+  ) {
+    _token = token;
+    _close = close;
+  }
+
+  void _unbind(Object token) {
+    if (!identical(token, _token)) return;
+    _token = null;
+    _close = null;
+  }
+
+  Future<EntryHandoffCloseResult> closeForHandoff(bool Function() current) async {
+    final close = _close;
+    if (!current() || close == null) return EntryHandoffCloseResult.deferred;
+    return close(current);
+  }
+}
+
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
     super.key,
@@ -159,6 +190,7 @@ class EntryDialog extends StatefulWidget {
     this.buildLocalComicActions,
     this.miauyomiChapters,
     this.onNominate,
+    this.handoffCloseController,
   });
   final AwardEdition? nominationEdition;
   final Future<void> Function(BuildContext, MediaEntry)? onNominate;
@@ -167,6 +199,7 @@ class EntryDialog extends StatefulWidget {
   final MediaEntry? entry;
   final Widget? Function(MediaEntry)? buildLocalComicActions;
   final Widget? miauyomiChapters;
+  final EntryHandoffCloseController? handoffCloseController;
   final SharedPreferences? prefs;
   final String? heroTag;
   final bool? isSaved;
@@ -266,6 +299,84 @@ class _EntryDialogState extends State<EntryDialog> {
   bool _editingCover = false;
   final _coverAccountRevision = MiauCloud.localAccountRevision.value;
   final _epubActionsKey = GlobalKey<EpubDetailsActionsState>();
+
+  final _handoffToken = Object();
+  Object? _initialHandoffEdit;
+  bool _handoffAvailable = false;
+
+  Object _handoffEditFingerprint() => (
+    title.text,
+    synopsis.text,
+    total.text,
+    progress.text,
+    bookAuthor.text,
+    bookCharacters.text,
+    bookPublisher.text,
+    bookPercent.text,
+    review.text,
+    storyPercent.text,
+    _bookProgressByPercent,
+    status,
+    rating,
+    privateReview,
+    bookFanfic,
+    favorite,
+    jsonEncode(reminder?.toJson()),
+    currentEntry == null ? null : encodeLibrary([currentEntry!]),
+    _newFanficAttachment,
+    _addedHere,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final controller = widget.handoffCloseController;
+    if (controller != null) {
+      _initialHandoffEdit = _handoffEditFingerprint();
+      controller._bind(_handoffToken, _closeForHandoff);
+    }
+  }
+
+  Future<EntryHandoffCloseResult> _closeForHandoff(
+    bool Function() current,
+  ) async {
+    bool available() =>
+        mounted &&
+        current() &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        !_adding &&
+        !_editingCover &&
+        !_choosingFanficFile &&
+        _coverAccountRevision == MiauCloud.localAccountRevision.value;
+    if (!available()) return EntryHandoffCloseResult.deferred;
+    if (_handoffEditFingerprint() != _initialHandoffEdit) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Abrir outra obra?'),
+          content: const Text(
+            'Há alterações nesta ficha. Para abrir outra obra agora, '
+            'as alterações não salvas serão descartadas.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Continuar editando'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Abrir sem salvar'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || !current()) return EntryHandoffCloseResult.deferred;
+      if (discard != true) return EntryHandoffCloseResult.keepEditing;
+    }
+    if (!mounted || !available()) return EntryHandoffCloseResult.deferred;
+    Navigator.of(context).pop();
+    return EntryHandoffCloseResult.closed;
+  }
 
   String? _validateTitle(String? value) =>
       value == null || value.trim().isEmpty ? 'Informe um título' : null;
@@ -1346,6 +1457,7 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   void dispose() {
+    widget.handoffCloseController?._unbind(_handoffToken);
     _feedbackTimer?.cancel();
     title.dispose();
     synopsis.dispose();
@@ -1368,7 +1480,22 @@ class _EntryDialogState extends State<EntryDialog> {
   );
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);
+  Widget build(BuildContext context) {
+    final controller = widget.handoffCloseController;
+    if (controller != null) {
+      final available = ModalRoute.of(context)?.isCurrent == true &&
+          !_adding && !_editingCover && !_choosingFanficFile;
+      if (available && !_handoffAvailable) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(controller, widget.handoffCloseController)) {
+            controller.onAvailable?.call();
+          }
+        });
+      }
+      _handoffAvailable = available;
+    }
+    return LayoutBuilder(builder: _buildDialog);
+  }
 
   Widget _buildDialog(BuildContext context, BoxConstraints constraints) {
     final width = MediaQuery.sizeOf(context).width;
