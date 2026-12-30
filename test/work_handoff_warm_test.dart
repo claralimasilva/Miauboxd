@@ -55,92 +55,123 @@ void main() {
     expect(inbox.pending?.work.title, 'A');
   });
 
-  test('suspended unshown request requeues only if still latest and owner current', () {
-    final inbox = WorkHandoffMailbox();
-    inbox.offer(work('A'), 1);
-    final first = inbox.take(1)!;
-    inbox.requeueIfCurrent(first, 1);
-    inbox.finish(first);
-    final resumed = inbox.take(1)!;
-    expect(resumed.work.title, 'A');
-    expect(identical(resumed, first), isFalse);
-    inbox.offer(work('B'), 1);
-    inbox.requeueIfCurrent(resumed, 1);
-    expect(inbox.pending?.work.title, 'B');
-    inbox.finish(resumed);
-    final second = inbox.take(1)!;
-    inbox.requeueIfCurrent(second, 2);
-    expect(inbox.pending, isNull);
-  });
+  test(
+    'suspended unshown request requeues only if still latest and owner current',
+    () {
+      final inbox = WorkHandoffMailbox();
+      inbox.offer(work('A'), 1);
+      final first = inbox.take(1)!;
+      inbox.requeueIfCurrent(first, 1);
+      inbox.finish(first);
+      final resumed = inbox.take(1)!;
+      expect(resumed.work.title, 'A');
+      expect(identical(resumed, first), isFalse);
+      inbox.offer(work('B'), 1);
+      inbox.requeueIfCurrent(resumed, 1);
+      expect(inbox.pending?.work.title, 'B');
+      inbox.finish(resumed);
+      final second = inbox.take(1)!;
+      inbox.requeueIfCurrent(second, 2);
+      expect(inbox.pending, isNull);
+    },
+  );
 
-  test('two native notifications while reading consume latest valid target', () async {
-    final inbox = WorkHandoffMailbox();
-    final first = Completer<String?>();
-    var calls = 0;
-    var owner = 1;
-    Future<String?> read() async {
-      calls++;
-      if (calls == 1) return first.future;
-      return 'miauboxd://work?w=miauyomi%3Alookup&k=book&t=B';
-    }
-    final running = inbox.drain(read, owner: () => owner, current: () => true);
-    await inbox.drain(read, owner: () => owner, current: () => true);
-    expect(inbox.consuming, isTrue);
-    first.complete('miauboxd://work?w=miauyomi%3Alookup&k=book&t=A');
-    await running;
-    expect(calls, 2);
-    expect(inbox.take(owner)?.work.title, 'B');
+  test(
+    'two native notifications while reading consume latest valid target',
+    () async {
+      final inbox = WorkHandoffMailbox();
+      final first = Completer<String?>();
+      var calls = 0;
+      var owner = 1;
+      Future<String?> read() async {
+        calls++;
+        if (calls == 1) return first.future;
+        return 'miauboxd://work?w=miauyomi%3Alookup&k=book&t=B';
+      }
 
-    final stale = Completer<String?>();
-    final pending = inbox.drain(() => stale.future,
-        owner: () => owner, current: () => true);
-    owner = 2;
-    stale.complete('miauboxd://work?w=miauyomi%3Alookup&k=book&t=C');
-    await pending;
-    expect(inbox.pending, isNull);
-  });
+      final running = inbox.drain(
+        read,
+        owner: () => owner,
+        current: () => true,
+      );
+      await inbox.drain(read, owner: () => owner, current: () => true);
+      expect(inbox.consuming, isTrue);
+      first.complete('miauboxd://work?w=miauyomi%3Alookup&k=book&t=A');
+      await running;
+      expect(calls, 2);
+      expect(inbox.take(owner)?.work.title, 'B');
 
-  testWidgets('clean card closes only itself; another card starts from home', (tester) async {
+      final stale = Completer<String?>();
+      final pending = inbox.drain(
+        () => stale.future,
+        owner: () => owner,
+        current: () => true,
+      );
+      owner = 2;
+      stale.complete('miauboxd://work?w=miauyomi%3Alookup&k=book&t=C');
+      await pending;
+      expect(inbox.pending, isNull);
+    },
+  );
+
+  testWidgets('clean card closes only itself; another card starts from home', (
+    tester,
+  ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final controller = EntryHandoffCloseController();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Builder(builder: (context) => TextButton(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => EntryDialog(
-              kind: MediaKind.book,
-              entry: work('A'),
-              isSaved: true,
-              handoffCloseController: controller,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => EntryDialog(
+                  kind: MediaKind.book,
+                  entry: work('A'),
+                  isSaved: true,
+                  handoffCloseController: controller,
+                ),
+              ),
+              child: const Text('Home'),
             ),
           ),
-          child: const Text('Home'),
-        )),
+        ),
       ),
-    ));
+    );
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(find.byType(EntryDialog), findsOneWidget);
-    expect(await controller.closeForHandoff(() => false), EntryHandoffCloseResult.deferred);
+    expect(
+      await controller.closeForHandoff(() => false),
+      EntryHandoffCloseResult.deferred,
+    );
     expect(find.byType(EntryDialog), findsOneWidget);
-    expect(await controller.closeForHandoff(() => true), EntryHandoffCloseResult.closed);
+    expect(
+      await controller.closeForHandoff(() => true),
+      EntryHandoffCloseResult.closed,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(EntryDialog), findsNothing);
     expect(find.text('Home'), findsOneWidget);
-    expect(await controller.closeForHandoff(() => true), EntryHandoffCloseResult.deferred);
+    expect(
+      await controller.closeForHandoff(() => true),
+      EntryHandoffCloseResult.deferred,
+    );
 
     final nextController = EntryHandoffCloseController();
     final homeContext = tester.element(find.text('Home'));
-    unawaited(showDialog<void>(
-      context: homeContext,
-      builder: (_) => EntryDialog(
-        kind: MediaKind.book,
-        entry: work('B'),
-        isSaved: true,
-        handoffCloseController: nextController,
+    unawaited(
+      showDialog<void>(
+        context: homeContext,
+        builder: (_) => EntryDialog(
+          kind: MediaKind.book,
+          entry: work('B'),
+          isSaved: true,
+          handoffCloseController: nextController,
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(find.text('B'), findsWidgets);
     expect(find.text('A'), findsNothing);
@@ -150,25 +181,31 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
   });
 
-  testWidgets('dirty card preserves text until explicit discard', (tester) async {
+  testWidgets('dirty card preserves text until explicit discard', (
+    tester,
+  ) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final controller = EntryHandoffCloseController();
     await tester.binding.setSurfaceSize(const Size(420, 850));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Builder(builder: (context) => TextButton(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => EntryDialog(
-              kind: MediaKind.book,
-              handoffCloseController: controller,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => EntryDialog(
+                  kind: MediaKind.book,
+                  handoffCloseController: controller,
+                ),
+              ),
+              child: const Text('Home'),
             ),
           ),
-          child: const Text('Home'),
-        )),
+        ),
       ),
-    ));
+    );
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     final field = find.widgetWithText(TextFormField, 'Título');
@@ -192,7 +229,10 @@ void main() {
     expect(await stale, EntryHandoffCloseResult.deferred);
     expect(find.text('Rascunho local'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    expect(await controller.closeForHandoff(() => true), EntryHandoffCloseResult.deferred);
+    expect(
+      await controller.closeForHandoff(() => true),
+      EntryHandoffCloseResult.deferred,
+    );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     final second = controller.closeForHandoff(() => true);

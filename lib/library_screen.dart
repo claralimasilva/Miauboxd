@@ -86,18 +86,11 @@ class WorkHandoffMailbox {
   }
 
   bool current(WorkHandoffRequest request, int owner) =>
-      identical(_active, request) &&
-      request.owner == owner &&
-      pending == null;
+      identical(_active, request) && request.owner == owner && pending == null;
 
   void requeueIfCurrent(WorkHandoffRequest request, int owner) {
     if (!current(request, owner)) return;
-    pending = WorkHandoffRequest(
-      request.work,
-      owner,
-      request.key,
-      ++_revision,
-    );
+    pending = WorkHandoffRequest(request.work, owner, request.key, ++_revision);
   }
 
   void markActiveClosing() {
@@ -886,8 +879,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       } finally {
         if (mounted &&
             !opened &&
-            (lifecycleEpoch != _workLinkLifecycleEpoch || !_workLinkForeground)) {
-          _workLinks.requeueIfCurrent(request, MiauCloud.localAccountRevision.value);
+            (lifecycleEpoch != _workLinkLifecycleEpoch ||
+                !_workLinkForeground)) {
+          _workLinks.requeueIfCurrent(
+            request,
+            MiauCloud.localAccountRevision.value,
+          );
         }
         _workLinks.finish(request);
         _readingWorkLink = false;

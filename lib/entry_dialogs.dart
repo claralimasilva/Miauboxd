@@ -141,11 +141,13 @@ class EntryHandoffCloseController {
   EntryHandoffCloseController({this.onAvailable});
   final VoidCallback? onAvailable;
   Object? _token;
-  Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?)? _close;
+  Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?)?
+  _close;
 
   void _bind(
     Object token,
-    Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?) close,
+    Future<EntryHandoffCloseResult> Function(bool Function(), VoidCallback?)
+    close,
   ) {
     _token = token;
     _close = close;
@@ -349,7 +351,8 @@ class _EntryDialogState extends State<EntryDialog> {
         mounted &&
         current() &&
         (WidgetsBinding.instance.lifecycleState == null ||
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) &&
         ModalRoute.of(context)?.isCurrent == true &&
         !_adding &&
         !_editingCover &&
@@ -1586,8 +1589,11 @@ class _EntryDialogState extends State<EntryDialog> {
   Widget build(BuildContext context) {
     final controller = widget.handoffCloseController;
     if (controller != null) {
-      final available = ModalRoute.of(context)?.isCurrent == true &&
-          !_adding && !_editingCover && !_choosingFanficFile;
+      final available =
+          ModalRoute.of(context)?.isCurrent == true &&
+          !_adding &&
+          !_editingCover &&
+          !_choosingFanficFile;
       if (available && !_handoffAvailable) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && identical(controller, widget.handoffCloseController)) {
