@@ -32,6 +32,24 @@ class KoSyncViewportAccess {
   sendOnClose;
 }
 
+/// Explicit, single-use read request. It never enables automatic resume or
+/// automatic upload, and carries no persisted auto-resume token.
+class KoSyncViewportManualAccess {
+  const KoSyncViewportManualAccess({
+    required this.preview,
+    required this.current,
+    required this.active,
+    required this.resolve,
+    required this.encode,
+  });
+
+  final KoSyncPreview preview;
+  final Future<bool> Function() current;
+  final bool Function() active;
+  final Future<EpubAnchor?> Function(String pointer) resolve;
+  final Future<String?> Function(EpubAnchor anchor) encode;
+}
+
 class KoSyncViewportCheckpoint {
   const KoSyncViewportCheckpoint({
     required this.token,
@@ -183,6 +201,49 @@ Future<KoSyncViewportDecision> startKoSyncViewport({
       return KoSyncViewportDecision(target, remote, null);
     }
     return hold('KOSync: conflito de posição. Mantida a posição local.');
+  } catch (_) {
+    return hold('KOSync indisponível. Posição local preservada.');
+  }
+}
+
+/// An explicit lookup can accept a different exact marker only after the
+/// user confirms. As with automatic resume, no approximate fallback exists.
+Future<KoSyncViewportDecision> startManualKoSyncViewport({
+  required KoSyncViewportManualAccess access,
+  required EpubAnchor local,
+  required bool Function(EpubAnchor) visible,
+  required Future<bool> Function() markerCurrent,
+  required Future<bool> Function(double fraction) confirmMove,
+}) async {
+  KoSyncViewportDecision hold(String? notice) =>
+      KoSyncViewportDecision(local, null, notice);
+  bool active() => access.active();
+  Future<bool> current() async =>
+      active() && await access.current() && await markerCurrent() && active();
+  try {
+    if (!await current()) return hold('KOSync: posição local preservada.');
+    final remote = access.preview;
+    final fraction = remote.fraction;
+    if (remote.status != KoSyncPreviewStatus.found ||
+        remote.pointer == null ||
+        fraction == null ||
+        !fraction.isFinite ||
+        fraction < 0 ||
+        fraction > 1) {
+      return hold('KOSync indisponível. Posição local preservada.');
+    }
+    final target = await access.resolve(remote.pointer!);
+    final encoded = target == null ? null : await access.encode(target);
+    if (target == null ||
+        encoded == null ||
+        _pointer(encoded) != _pointer(remote.pointer) ||
+        !visible(target) ||
+        !await current()) {
+      return hold('KOSync: não foi possível localizar a posição exata.');
+    }
+    if (target != local && !await confirmMove(fraction)) return hold(null);
+    if (!await current()) return hold('KOSync: posição local preservada.');
+    return KoSyncViewportDecision(target, remote, null);
   } catch (_) {
     return hold('KOSync indisponível. Posição local preservada.');
   }
