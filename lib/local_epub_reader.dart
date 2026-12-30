@@ -1732,7 +1732,8 @@ class EpubDetailsActionsState extends State<EpubDetailsActions> {
       return;
     }
     final freshConnection = await settings.read();
-    if (!stillCurrent() ||
+    if (!mounted ||
+        !stillCurrent() ||
         !settings.isStableAt(connectionRevision) ||
         freshConnection == null ||
         !freshConnection.sameConnection(credentials)) {

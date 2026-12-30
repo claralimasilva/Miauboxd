@@ -345,8 +345,17 @@ test('rolagem contínua com quadros lentos completa o passo', opts, async (t) =>
   await slow(r);
   const [before, step] = await r.frame.evaluate(() => [view.scrollTop,
     Math.max(40, height - theme.top - theme.bottom - 2 * theme.leading * styles[0].size)]);
-  await r.turn(1, true);
-  assert.ok(Math.abs(await r.frame.evaluate(() => view.scrollTop) - before - step) < 2);
+  // The commanded step must be marked pending synchronously, even before the
+  // first scroll event on a slow WebView. Keep the exact pixel assertion.
+  const pending = await r.frame.evaluate(() => {
+    turn(1, true);
+    return {moving, target: wantedScroll};
+  });
+  assert.equal(pending.moving, true);
+  assert.ok(Math.abs(pending.target - before - step) < 2);
+  await r.idle();
+  const actual = await r.frame.evaluate(() => view.scrollTop);
+  assert.ok(Math.abs(actual - before - step) < 2, `expected ${before + step}, got ${actual}`);
 });
 
 test('recusa posição inexistente ou no meio de um caractere e resposta não pedida', opts, async (t) => {
