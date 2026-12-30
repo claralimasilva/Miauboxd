@@ -12,6 +12,7 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_repository.dart';
 import 'package:miauboxd/library_store.dart';
 import 'package:miauboxd/local_comic_actions.dart';
+import 'package:miauboxd/local_comic_import_plan.dart';
 import 'package:miauboxd/local_comic_attachment.dart';
 import 'package:miauboxd/local_comic_reader.dart';
 import 'package:miauboxd/local_comic_store.dart';
@@ -99,6 +100,248 @@ void main() {
     await comics.close();
     await temp.delete(recursive: true);
   });
+
+  Future<PreparedComicArchive> prepareNames(
+    List<String> names, {
+    bool Function() current = _active,
+  }) async {
+    final archive = Archive();
+    for (final name in names) {
+      archive.addFile(ArchiveFile.bytes(name, _page2));
+    }
+    final bytes = ZipEncoder().encode(archive);
+    return (await prepareLocalComicArchive((
+      name: 'synthetic.cbz',
+      size: bytes.length,
+      readStream: Stream.value(bytes),
+    ), stillCurrent: current))!;
+  }
+
+  test('134 flat pages remain one whole work and naturally sorted', () async {
+    final archive = await prepareNames([
+      for (var i = 134; i >= 1; i--) '$i.png',
+    ]);
+    expect(archive.pageCount, 134);
+    expect(archive.pageName(1), '2.png');
+    expect(archive.pageName(9), '10.png');
+    expect(archive.suggestChapters(), isEmpty);
+    final scope = localComicScope(_work()..ensureIncarnationId(), _owner)!;
+    expect(
+      await comics.saveArchive(
+        scope,
+        archive: archive,
+        chapters: [(start: 1, title: 'Obra completa')],
+        current: _active,
+      ),
+      isTrue,
+    );
+    expect((await comics.chapters(scope)).single.pages, 134);
+  });
+
+  test(
+    'only explicit folders or chapter/page names suggest divisions',
+    () async {
+      final folders = await prepareNames([
+        'Volume/Cap 10/1.png',
+        'Volume/Cap 2/10.png',
+        'Volume/Cap 2/2.png',
+      ]);
+      expect(folders.suggestChapters(), [
+        (start: 1, title: 'Volume/Cap 2'),
+        (start: 3, title: 'Volume/Cap 10'),
+      ]);
+      final names = await prepareNames([
+        'chapter10-page1.png',
+        'chapter2-page2.png',
+        'chapter2-page10.png',
+      ]);
+      expect(names.suggestChapters(), [
+        (start: 1, title: 'Capítulo 2'),
+        (start: 3, title: 'Capítulo 10'),
+      ]);
+      final mixed = await prepareNames(['1.png', 'Cap 2/1.png']);
+      expect(mixed.suggestChapters(), isEmpty);
+      final justPages = await prepareNames(['001-02.png', '002-01.png']);
+      expect(justPages.suggestChapters(), isEmpty);
+      expect(
+        () => folders.validateChapters([(start: 2, title: 'Sem primeira')]),
+        throwsFormatException,
+      );
+      expect(
+        () => folders.validateChapters([
+          (start: 1, title: 'Duplicado'),
+          (start: 2, title: 'duplicado'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => folders.validateChapters([
+          (start: 1, title: 'Um'),
+          (start: 1, title: 'Dois'),
+        ]),
+        throwsFormatException,
+      );
+      expect(
+        () => folders.validateChapters([(start: 1, title: 'Inválido\nNome')]),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test('confirmed split persists ordered independent chapters', () async {
+    final archive = await prepareNames(['10.png', '1.png', '2.png']);
+    final scope = localComicScope(_work()..ensureIncarnationId(), _owner)!;
+    expect(
+      await comics.saveArchive(
+        scope,
+        archive: archive,
+        chapters: [(start: 1, title: 'Primeiro'), (start: 3, title: 'Segundo')],
+        current: _active,
+      ),
+      isTrue,
+    );
+    final chapters = await comics.chapters(scope);
+    expect(chapters.map((c) => c.pages), [2, 1]);
+    final first = (await comics.openChapter(
+      scope,
+      chapters.first,
+      current: _active,
+    ))!;
+    final second = (await comics.openChapter(
+      scope,
+      chapters.last,
+      current: _active,
+    ))!;
+    expect(first.descriptorAt(1).label, '2.png');
+    expect(second.descriptorAt(0).label, '10.png');
+    expect(
+      first.identity.attachmentToken,
+      isNot(second.identity.attachmentToken),
+    );
+    expect(
+      await comics.chapters((
+        owner: 'other',
+        recordId: scope.recordId,
+        incarnationId: scope.incarnationId,
+        editionId: scope.editionId,
+      )),
+      isEmpty,
+    );
+  });
+
+  test(
+    'duplicate or failure in later chapter rolls back the entire archive',
+    () async {
+      final archive = await prepareNames(['1.png', '2.png']);
+      final scope = localComicScope(_work()..ensureIncarnationId(), _owner)!;
+      await comics.pickAndSave(
+        scope,
+        title: 'Original',
+        current: _active,
+        picker: _pick,
+      );
+      final existing = (await comics.chapters(scope)).single;
+      await expectLater(
+        comics.saveArchive(
+          scope,
+          archive: archive,
+          chapters: [(start: 1, title: 'New'), (start: 2, title: 'Original')],
+          current: _active,
+        ),
+        throwsFormatException,
+      );
+      final triggerDb = await databaseFactoryFfi.openDatabase(path);
+      await triggerDb.execute("""
+CREATE TRIGGER second_chapter_fails BEFORE INSERT ON comic_pages
+WHEN (SELECT label FROM comic_chapters WHERE token = NEW.token) = 'Second'
+BEGIN SELECT RAISE(ABORT, 'synthetic failure in second chapter'); END
+""");
+      await expectLater(
+        comics.saveArchive(
+          scope,
+          archive: archive,
+          chapters: [(start: 1, title: 'First'), (start: 2, title: 'Second')],
+          current: _active,
+        ),
+        throwsA(anything),
+      );
+      expect((await comics.chapters(scope)).single.token, existing.token);
+      expect(comics.replaced.value, isNull);
+    },
+  );
+
+  test('scope invalidation while reviewing prevents any writes', () async {
+    var current = true;
+    final archive = await prepareNames([
+      '1.png',
+      '2.png',
+    ], current: () => current);
+    final scope = localComicScope(_work()..ensureIncarnationId(), _owner)!;
+    current = false;
+    expect(
+      await comics.saveArchive(
+        scope,
+        archive: archive,
+        chapters: [(start: 1, title: 'First'), (start: 2, title: 'Second')],
+        current: () => current,
+      ),
+      isFalse,
+    );
+    expect(await comics.chapters(scope), isEmpty);
+  });
+
+  testWidgets(
+    'import plan requires an explicit choice and cancel returns nothing',
+    (tester) async {
+      final archive = (await tester.runAsync(
+        () => prepareNames(['1.png', '2.png']),
+      ))!;
+      final changes = ValueNotifier(0);
+      addTearDown(changes.dispose);
+      List<ComicArchiveChapter>? result;
+      var closed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await showComicImportPlan(
+                    context,
+                    archive: archive,
+                    changes: changes,
+                    current: _active,
+                  );
+                  closed = true;
+                },
+                child: const Text('Testar'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Testar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Obra completa'), findsOneWidget);
+      expect(find.text('Separar em capítulos'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Importar'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Separar em capítulos'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Não identificamos capítulos'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+      expect(result, isNull);
+    },
+  );
 
   test('reopens the manifest, page, and marker after closing SQLite', () async {
     final work = _work()..ensureIncarnationId();
@@ -294,15 +537,11 @@ END
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Importar capítulo'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Capítulo 12');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Escolher ZIP ou CBZ'));
+      await tester.tap(find.text('Importar ZIP ou CBZ'));
       await tester.pumpAndSettle();
       expect(picked, 1);
       expect(prepared, isNull);
-      expect(find.text('Importar capítulo'), findsOneWidget);
+      expect(find.text('Importar ZIP ou CBZ'), findsOneWidget);
       expect(find.text('Ler capítulos'), findsNothing);
       expect(tester.takeException(), isNull);
     },

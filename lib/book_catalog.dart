@@ -383,6 +383,59 @@ class BookCatalog {
     ].where((book) => matchesSearchQuery(book, value)).toList();
   }
 
+  /// Use the existing keyless Apple Books adapter without collapsing titles
+  /// across storefronts. Three bounded storefronts cover local, US and French
+  /// catalogs; this is used only when the other HQ providers found no comics.
+  Future<List<BookEdition>> searchAppleComicMetadata(String query) async {
+    final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (value.length < 2 || value.length > 160) return const [];
+    void ensureActive() {
+      if (_managed?.cancelled ?? false) {
+        throw http.ClientException('Consulta cancelada');
+      }
+    }
+
+    ensureActive();
+    final isbn = normalizedIsbn(value);
+    final results = await Future.wait([
+      for (final country in const ['br', 'us', 'fr'])
+        _json(
+          isbn.isEmpty
+              ? Uri.https('itunes.apple.com', '/search', {
+                  'term': value,
+                  'country': country,
+                  'media': 'ebook',
+                  'entity': 'ebook',
+                  'limit': '12',
+                })
+              : Uri.https('itunes.apple.com', '/lookup', {
+                  'isbn': isbn,
+                  'country': country,
+                }),
+        ),
+    ]);
+    ensureActive();
+    var available = false;
+    final books = <BookEdition>[];
+    for (final data in results) {
+      if (data == null || data['results'] is! List) continue;
+      available = true;
+      books.addAll(
+        _list(data['results'])
+            .take(12)
+            .map(_apple)
+            .whereType<BookEdition>()
+            // ISBN lookup must return explicit matching edition metadata.
+            // Never attach a printed ISBN to a digital title by assumption.
+            .where((book) => matchesSearchQuery(book, value)),
+      );
+    }
+    if (!available) throw const BookDiscoveryUnavailable();
+    // Same Apple ID across storefronts is the same catalog item. Distinct IDs
+    // must remain separate, even if their titles and author match.
+    return books;
+  }
+
   static bool _exactTitleWithOptionalAuthor(
     BookEdition book,
     String title,
@@ -1864,8 +1917,21 @@ class BookCatalog {
       description: cleanCatalogSynopsis(item?['description']),
       sourceUrl: link.toString().split(RegExp(r'[?#]')).first,
       publicationDate: _text(item?['releaseDate']).split('T').first,
+      isbn: _appleIsbn(item),
+      subjects: [
+        _text(item?['primaryGenreName']),
+        ..._list(item?['genres']).whereType<String>(),
+      ].where((value) => value.isNotEmpty).toSet().toList(),
       provider: 'Apple Books',
     );
+  }
+
+  static String _appleIsbn(Map<String, dynamic>? item) {
+    final values = const ['isbn', 'isbn13']
+        .map((key) => _isbn(_text(item?[key])))
+        .where((value) => value.isNotEmpty)
+        .toSet();
+    return values.length == 1 ? values.single : '';
   }
 
   static String _appleCoverUrl(dynamic value) {

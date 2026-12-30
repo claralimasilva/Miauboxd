@@ -2353,7 +2353,13 @@ class _DiscoverPageState extends State<DiscoverPage>
       // textual book chart. Searches still allow proven book-catalog matches.
       return [if (search.isNotEmpty) 'popular', 'comics'];
     }
-    if (search.isNotEmpty) return ['popular'];
+    if (search.isNotEmpty) {
+      return [
+        'popular',
+        if (selected == null && kind == MediaKind.book && !onlySubscriptions)
+          'comics',
+      ];
+    }
     if (mode == 'all') {
       return [
         'popular',
@@ -2843,7 +2849,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     final key = dedicatedBrowse
         ? comicKey
         : _chartKey(kind, chart, category, submitted);
-    final useComicCatalog = comics && _showComics;
+    final useComicCatalog =
+        comics && (_showComics || (category == null && submitted.isNotEmpty));
     final errorKey =
         dedicatedBrowse || (useComicCatalog && errors.containsKey(comicKey))
         ? comicKey
@@ -2869,6 +2876,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             submitted,
             candidates,
             browsed: cache[_chartKey(kind, 'comics', category, '')] ?? const [],
+            requireRelevance: true,
           )
         : candidates;
     final filtered = ranked.where((entry) {
@@ -2918,7 +2926,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     final entries = recommendation == null
         ? filtered
         : _stableRecommendations(shelfId, recommendation.entries);
-    final sourceChart = dedicatedBrowse || (comics && _showComics)
+    final sourceChart = dedicatedBrowse || useComicCatalog
         ? 'comics'
         : chart == 'recommended'
         ? 'popular'
