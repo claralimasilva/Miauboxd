@@ -160,6 +160,112 @@ def verify_service_guard_regression():
     print('Native guard proof: reserve reproduced 403, then passed; exact owner lock and ACL preserved')
 
 
+def verify_native_cover_and_initial_status():
+    # Upgrade after existing native records already exist: no backfill of
+    # status, poster or automatic marker for any previously created work.
+    before=sql("select count(*) from miauboxd_private.miauyomi_native_protection")
+    assert int(before)>0
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+        '-c','set role fixture_host_postgres','-f',
+        str(HERE/'native_add_public_metadata_initial_status_candidate.sql')],
+        check=True,timeout=30)
+    assert sql("select count(*) from miauboxd_private.miauyomi_native_protection where initial_status_pending")== '0'
+    assert sql("select count(*) from miauboxd_private.miauyomi_native_protection")==before
+    # Defensive SQL verification even for malformed service cache metadata.
+    valid='https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx12345-test.jpg'
+    poster_checks=[
+        ('anilist','12345',valid,valid),
+        ('anilist','12346',valid,''),
+        ('anilist','12345',valid+'?token=not-public',''),
+        ('anilist','12345','https://private.invalid/12345.jpg',''),
+        ('mal','42','https://cdn.myanimelist.net/images/manga/1/2.jpg','https://cdn.myanimelist.net/images/manga/1/2.jpg'),
+        ('kitsu','555','https://media.kitsu.app/manga/555/large.jpg','https://media.kitsu.app/manga/555/large.jpg'),
+        ('kitsu','555','https://media.kitsu.app/manga/poster_images/555/medium.png','https://media.kitsu.app/manga/poster_images/555/medium.png'),
+        ('kitsu','555','https://media.kitsu.app/manga/556/large.jpg',''),
+    ]
+    for provider,catalog_id,poster,expected in poster_checks:
+        assert sql("select miauboxd_private.native_verified_poster("+literal(json.dumps({'poster':poster}))+"::jsonb,"+
+            literal(provider)+","+literal(catalog_id)+")")==expected
+    assert sql("select miauboxd_private.native_verified_poster('{}'::jsonb,'anilist','12345')")== ''
+    assert sql("select miauboxd_private.native_verified_poster("+literal(json.dumps({'poster':valid}))+"::jsonb,null,null)")== ''
+
+    # New isolated synthetic account, both apps, no real credentials.
+    owner=base.owner(3)
+    sql("insert into auth.users(id) values("+literal(owner)+"); "
+        "insert into auth.sessions(id,oauth_client_id,user_id,not_after) values"
+        "("+literal(base.session(31))+","+literal(base.client(1))+","+literal(owner)+",now()+interval '1 hour'),"
+        "("+literal(base.session(32))+","+literal(base.client(2))+","+literal(owner)+",now()+interval '1 hour'); "
+        "insert into auth.oauth_consents(client_id,user_id,revoked_at) values"
+        "("+literal(base.client(1))+","+literal(owner)+",null),"
+        "("+literal(base.client(2))+","+literal(owner)+",null)")
+    yomi,boxd=jwt(3,1,31),jwt(3,2,32)
+
+    def send_catalog(link,items):
+        import hashlib
+        from decimal import Decimal, ROUND_HALF_UP
+        digest_lines=[]
+        for item in items:
+            num=item['chapter_number']
+            canonical='' if num is None else str(int((Decimal(str(num))*1000).quantize(Decimal('1'),rounding=ROUND_HALF_UP)))
+            label_hash=hashlib.sha256(item['chapter_label'].encode()).hexdigest()
+            digest_lines.append(f"{item['position']}|{item['chapter_key']}|{'1' if item['is_read'] else '0'}|{canonical}|{label_hash}")
+        manifest=hashlib.sha256('\n'.join(digest_lines).encode()).hexdigest()
+        batch=str(uuid.uuid4())
+        common={'p_link_id':link,'p_batch_id':batch}
+        page_count=(len(items)+99)//100
+        code,begin=call('POST',ROOT+'miauboxd_miauyomi_catalog_begin_v1',yomi,dict(common,
+            p_expected_revision=0,p_total_chapters=len(items),p_page_count=page_count,p_manifest_digest=manifest))
+        assert code==200,(code,begin)
+        for page in range(page_count):
+            assert call('POST',ROOT+'miauboxd_miauyomi_catalog_page_v1',yomi,dict(common,
+                p_page_index=page,p_items=items[page*100:(page+1)*100]))==(200,True)
+        result=call('POST',ROOT+'miauboxd_miauyomi_catalog_finalize_v1',yomi,common)
+        assert result==(200,{'catalog_revision':1,'total_chapters':len(items)}),result
+        assert call('POST',ROOT+'miauboxd_miauyomi_catalog_finalize_v1',yomi,common)==result
+
+    metadata={'provider':'anilist','id':'12345','title':'Cover fixture comic',
+        'author':'Synthetic author','artist':'','synopsis':'','genres':['Drama'],'poster':valid}
+    sql("insert into public.miauyomi_verified_manga_cache values('anilist','12345',"+
+        literal(json.dumps(metadata))+"::jsonb,now()+interval '10 minutes')")
+    req=request('d'*64,{'kind':'catalog','provider':'anilist','id':'12345'},enable=True)
+    choice=prepare(yomi,req)
+    code,linked=commit(yomi,req,choice)
+    assert code==200 and linked['state']=='linked'
+    rev,doc=fetch(boxd)
+    row=doc['library']['entries'][0]
+    assert row['poster']==valid and row['status']=='planned' and row['history']==[]
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='t'
+    items=[{'position':i,'chapter_key':f'{i+1:064x}','chapter_label':f'Capítulo {n}',
+        'chapter_number':n,'is_read':n<=45}
+        for i,n in enumerate(list(range(1,52))+list(range(1,41)))]
+    assert len(items)==91 and sum(item['is_read'] for item in items)==85
+    send_catalog(linked['link_id'],items)
+    rev_after,after=fetch(boxd)
+    expected=copy.deepcopy(doc)
+    expected['library']['entries'][0]['status']='active'
+    assert rev_after==rev+1 and after==expected,(rev_after,rev)
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(row['id']))=='f'
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    # A manually changed status/cover on a new work must be left intact even
+    # when its first catalog includes reads. The marker is consumed anyway.
+    custom=request('e'*64,{'kind':'custom','title':'Manual choice fixture'})
+    custom_choice=prepare(yomi,custom)
+    code,manual=commit(yomi,custom,custom_choice)
+    assert code==200
+    base_rev,manual_doc=fetch(boxd)
+    manual_row=next(e for e in manual_doc['library']['entries'] if e['id']==manual['record_id'])
+    assert manual_row['poster']=='' and manual_row['status']=='planned'
+    manual_row['poster']='https://manual.example.invalid/cover.jpg'
+    manual_row['status']='paused'
+    assert upload(boxd,base_rev,manual_doc)[0]==200
+    modified_rev,modified_doc=fetch(boxd)
+    send_catalog(manual['link_id'],[dict(items[0],chapter_key='f'*64)])
+    assert fetch(boxd)==(modified_rev,modified_doc)
+    assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(manual['record_id']))=='f'
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    print('Native cover/status proof: exact public poster, one-time untouched promotion, manual status preserved')
+
+
 def verify():
     yomi, boxd = jwt(2,1,4), jwt(2,2,6)
     other_yomi, other_boxd = jwt(1,1,1), jwt(1,2,2)
@@ -383,6 +489,7 @@ def verify():
     assert sql("select lineage_epoch from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(last_link['record_id']))=='2'
     assert call('POST',READ,yomi,{'p_link_id':last_link['link_id']})[0]==409
     assert call('POST',UPLOAD62,boxd,body,books_client=True)[0]==409
+    verify_native_cover_and_initial_status()
     sql(f'update {NATIVE} set enabled=false; update {GEN} set enabled=false')
     print('native add loopback proof: bootstrap, cache, replay, CAS, owner, explicit removal')
 

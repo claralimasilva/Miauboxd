@@ -1,6 +1,6 @@
 import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires } from "./routes.ts";
 import { omdbNotFound, providerFailure } from "./provider_result.ts";
-import { cachedManga, fetchVerifiedManga, mangaVerifyRequest, parseManga } from "./manga_verify.ts";
+import { cachedManga, fetchVerifiedManga, mangaVerifyRequest, parseManga, verifiedPoster } from "./manga_verify.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -229,11 +229,14 @@ Deno.test("TMDB similar permits one Portuguese page for exact movie or TV IDs", 
 
 
 // No external network: only synthetic provider detail payloads.
+const aniPoster=(id:number)=>"https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx"+id+"-cover42.png";
+const malPoster="https://cdn.myanimelist.net/images/manga/3/168057.jpg";
+const kitsuPoster=(id:string)=>"https://media.kitsu.app/manga/poster_images/"+id+"/large.jpg";
 function fixtureAni(id=42) {return {data:{Media:{id,type:"MANGA",format:"MANGA",isAdult:false,
   title:{english:"Fixture’s Manga",romaji:"Fixture"},description:"<b>Story</b> https://hidden.invalid/path",
-  genres:["Drama","Drama","Fantasy"],staff:{edges:[{role:"Story",node:{name:{full:"Writer"}}},{role:"Art",node:{name:{full:"Artist"}}}]}}}};}
-function fixtureMal(id=42) {return {data:{mal_id:id,type:"Manhwa",title:"MAL fixture",synopsis:"Story",authors:[{name:"Writer"}],genres:[{name:"Drama"}],explicit_genres:[],url:"https://ignored.invalid"}};}
-function fixtureKitsu(id="42") {return {data:{id,type:"manga",attributes:{nsfw:false,subtype:"manga",canonicalTitle:"Kitsu fixture",synopsis:"Story"}}};}
+  genres:["Drama","Drama","Fantasy"],coverImage:{extraLarge:aniPoster(id),large:aniPoster(id)},staff:{edges:[{role:"Story",node:{name:{full:"Writer"}}},{role:"Art",node:{name:{full:"Artist"}}}]}}}};}
+function fixtureMal(id=42) {return {data:{mal_id:id,type:"Manhwa",title:"MAL fixture",synopsis:"Story",authors:[{name:"Writer"}],genres:[{name:"Drama"}],explicit_genres:[],images:{jpg:{large_image_url:malPoster,image_url:malPoster}},url:"https://ignored.invalid"}};}
+function fixtureKitsu(id="42") {return {data:{id,type:"manga",attributes:{nsfw:false,subtype:"manga",canonicalTitle:"Kitsu fixture",synopsis:"Story",posterImage:{large:kitsuPoster(id),medium:kitsuPoster(id).replace("/large.jpg","/medium.jpg")}}}};}
 Deno.test("native verification strictly scopes provider and 10-digit ID",()=>{
   for(const provider of ["anilist","mal","kitsu"]){
     const r=mangaVerifyRequest({provider,path:"/manga/verify",params:{id:"1234567890"}});
@@ -253,11 +256,11 @@ Deno.test("native verification strictly scopes provider and 10-digit ID",()=>{
 Deno.test("exact upstream identity and public projection for three providers",()=>{
   const a=parseManga("anilist","42",fixtureAni());
   check(a.title==="Fixture’s Manga"&&a.author==="Writer"&&a.artist==="Artist");
-  check(a.synopsis==="Story"&&a.genres.join(",")==="Drama,Fantasy");
+  check(a.synopsis==="Story"&&a.genres.join(",")==="Drama,Fantasy"&&a.poster===aniPoster(42));
   const m=parseManga("mal","42",fixtureMal());
-  check(m.title==="MAL fixture"&&m.provider==="mal"&&m.author==="Writer");
+  check(m.title==="MAL fixture"&&m.provider==="mal"&&m.author==="Writer"&&m.poster===malPoster);
   const k=parseManga("kitsu","42",fixtureKitsu());
-  check(k.title==="Kitsu fixture"&&k.genres.length===0&&k.author==="");
+  check(k.title==="Kitsu fixture"&&k.genres.length===0&&k.author===""&&k.poster===kitsuPoster("42"));
   check(cachedManga("anilist","42",a)?.title===a.title);
   check(cachedManga("anilist","41",a)===null);
   check(cachedManga("anilist","42",{...a,cover:"https://evil.invalid"})===null);
@@ -271,13 +274,49 @@ Deno.test("exact upstream identity and public projection for three providers",()
     let failed=false;try{parseManga(provider,"42",value)}catch{failed=true}check(failed);
   }
 });
+Deno.test("poster verification permits only raw provider-specific manga CDN paths",()=>{
+  const a=aniPoster(42),m=malPoster,k=kitsuPoster("42");
+  check(verifiedPoster("anilist","42",a)===a);
+  check(verifiedPoster("mal","42",m)===m);
+  check(verifiedPoster("kitsu","42",k.replace(".app/",".io/"))===k.replace(".app/",".io/"));
+  check(verifiedPoster("kitsu","42",k.replace("/poster_images",""))===k.replace("/poster_images",""));
+  for(const raw of [
+    a.replace("https:","http:"),a.replace("s4.anilist.co","evil.invalid"),
+    a.replace("s4.anilist.co","s4.anilist.co.evil.invalid"),a.replace("s4.anilist.co","s4.anilist.co:443"),
+    a.replace("s4.anilist.co","x@s4.anilist.co"),a.replace("s4.anilist.co","s4.anilist.co@evil.invalid"),
+    a+"?",a+"#fragment",a+"?token=private",a+"\n",
+    a.replace("/large/","/large/../large/"),a.replace("/large/","/large/%2E%2E/large/"),
+    a.replace("/large/","/large\\/"),a.replace("/manga/","/anime/"),aniPoster(43),
+    a.replace(".png",".svg"),a.replace(".png",".png/")," "+a,m,k,undefined,{url:a},
+  ])check(verifiedPoster("anilist","42",raw)==="");
+  for(const raw of [a,m+"?x=1",m.replace("/manga/","/anime/"),m.replace("/3/","/03/"),m.replace(".jpg",".gif")])
+    check(verifiedPoster("mal","42",raw)==="");
+  for(const raw of [a,m,k.replace("/42/","/43/"),k.replace("/large.jpg","/original.jpg"),k.replace("/large.jpg","/../large.jpg"),k.replace(".app/",".app.evil/")])
+    check(verifiedPoster("kitsu","42",raw)==="");
+});
+Deno.test("unsafe and absent posters are optional, and legacy cache is reverified",()=>{
+  const bad="https://evil.invalid/poster.jpg";
+  const replaced=parseManga("anilist","42",{data:{Media:{...fixtureAni().data.Media,coverImage:{extraLarge:bad,large:aniPoster(42)}}}});
+  check(replaced.poster===aniPoster(42));
+  const absent=parseManga("anilist","42",{data:{Media:{...fixtureAni().data.Media,coverImage:{extraLarge:bad}}}});
+  check(absent.poster===""&&absent.title==="Fixture’s Manga");
+  const mal=parseManga("mal","42",{data:{...fixtureMal().data,images:{jpg:{large_image_url:bad,image_url:malPoster}}}});
+  check(mal.poster===malPoster);
+  const missing=parseManga("kitsu","42",{data:{...fixtureKitsu().data,attributes:{...fixtureKitsu().data.attributes,posterImage:null}}});
+  check(missing.poster==="");
+  const {poster:ignored,...legacy}=replaced;
+  check(ignored===aniPoster(42)&&cachedManga("anilist","42",legacy)===null);
+  check(cachedManga("anilist","42",{...replaced,poster:bad})===null);
+  check(cachedManga("anilist","42",absent)?.poster==="");
+});
+
 Deno.test("fixed provider detail endpoints omit all caller credentials and redirects",async()=>{
   const expected={anilist:"https://graphql.anilist.co/",mal:"https://api.tenrai.org/v1/manga/42",kitsu:"https://kitsu.io/api/edge/manga/42"};
   for(const provider of ["anilist","mal","kitsu"] as const){
     const result=await fetchVerifiedManga(provider,"42",(async(input,init)=>{
       check(String(input)===expected[provider]);check(init?.redirect==="error");
       const h=new Headers(init?.headers); check(!h.has("authorization")&&!h.has("apikey"));
-      if(provider==="anilist"){const b=JSON.parse(String(init?.body));check(b.variables.id===42&&b.query.includes("type:MANGA"));}
+      if(provider==="anilist"){const b=JSON.parse(String(init?.body));check(b.variables.id===42&&b.query.includes("type:MANGA")&&b.query.includes("coverImage{extraLarge large}"));}
       return new Response(JSON.stringify(provider==="anilist"?fixtureAni():provider==="mal"?fixtureMal():fixtureKitsu()));
     }) as typeof fetch);
     check(result.id==="42"&&result.provider===provider);
@@ -348,7 +387,7 @@ Deno.test("similar and native manga verification use the real gateway handler wi
           if(init?.method==="POST"){
             if(verifyWriteFail)return json({},500);
             const row=JSON.parse(String(init.body));
-            check(!("user_id" in row)&&Object.keys(row.metadata).length===7);
+            check(!("user_id" in row)&&Object.keys(row.metadata).length===8&&row.metadata.poster===aniPoster(Number(row.catalog_id)));
             verified.set(row.provider+":"+row.catalog_id,{metadata:row.metadata,expires_at:row.expires_at});
             return new Response(null,{status:201});
           }
@@ -443,8 +482,12 @@ Deno.test("similar and native manga verification use the real gateway handler wi
     verifyAllowed=false;
     check((await manga("42","Bearer synthetic-user")).status===403&&verifyUpstreams===0&&verified.size===0);
     verifyAllowed=true;
+    const {poster:oldPoster,...legacyMetadata}=parseManga("anilist","42",fixtureAni());
+    check(oldPoster===aniPoster(42));
+    verified.set("anilist:42",{metadata:legacyMetadata,expires_at:new Date(Date.now()+90000).toISOString()});
     const v=await manga("42","Bearer synthetic-user");
-    check(v.status===200&&(await v.json()).id==="42"&&verified.size===1&&verifyUpstreams===1);
+    const vBody=await v.json();
+    check(v.status===200&&vBody.id==="42"&&vBody.poster===aniPoster(42)&&verified.size===1&&verifyUpstreams===1);
     check((await manga("42","Bearer synthetic-user")).status===200&&verifyUpstreams===1);
     verifyAllowed=false;
     check((await manga("42","Bearer synthetic-user")).status===403&&verifyUpstreams===1);

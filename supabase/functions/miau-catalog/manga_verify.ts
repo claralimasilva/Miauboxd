@@ -1,7 +1,8 @@
 // Provider-verified public manga metadata for the native monitoring flow.
-// Never expose provider URLs, credentials, private source metadata or raw responses.
+// Never expose provider resource URLs, credentials, private source metadata or raw responses.
+// The only URL retained is an allowlisted, provider-supplied public manga poster.
 export type MangaProvider = "anilist" | "mal" | "kitsu";
-export type MangaVerification = {provider:MangaProvider;id:string;title:string;author:string;artist:string;synopsis:string;genres:string[]};
+export type MangaVerification = {provider:MangaProvider;id:string;title:string;author:string;artist:string;synopsis:string;genres:string[];poster:string};
 export class MangaVerifyError extends Error {
   constructor(public status:number,public code:string) { super(code); }
 }
@@ -68,10 +69,41 @@ function sameId(value:unknown,id:string) {
   return (typeof value==="number" && Number.isSafeInteger(value) && String(value)===id) ||
     (typeof value==="string" && value===id);
 }
+// Accept the exact raw CDN URL, not a URL normalized by a browser parser.
+// This rejects even explicit :443, empty ?/#, encoded separators, credentials,
+// dot segments, backslashes, whitespace and control characters before any fetch.
+// Provider identity has already been matched to the selected manga row.
+export function verifiedPoster(provider:MangaProvider,id:string,value:unknown):string {
+  if(typeof value!=="string"||value.length>512||!value.startsWith("https://")||
+      /[^\x21-\x7e]/.test(value)||!(/^[1-9][0-9]{0,9}$/).test(id)||String(Number(id))!==id)return "";
+  const match= /^https:\/\/([a-z0-9.]+)(\/[^?#%\\@]*)$/.exec(value);
+  if(!match||match[0]!==value)return "";
+  const [,host,path]=match;
+  if(provider==="anilist"&&host==="s4.anilist.co"){
+    const cover=/^\/file\/anilistcdn\/media\/manga\/cover\/(?:large|medium|extraLarge)\/(?:b|bx|n|nx)?([1-9][0-9]{0,9})(?:-[A-Za-z0-9_-]{1,128})?\.(?:jpg|jpeg|png|webp)$/.exec(path);
+    if(cover?.[1]===id)return value;
+  }else if(provider==="mal"&&host==="cdn.myanimelist.net"){
+    if(/^\/images\/manga\/[1-9][0-9]{0,9}\/[1-9][0-9]{0,9}\.(?:jpg|jpeg|png|webp)$/.test(path))return value;
+  }else if(provider==="kitsu"&&(host==="media.kitsu.app"||host==="media.kitsu.io")){
+    const cover=/^\/manga\/(?:poster_images\/)?([1-9][0-9]{0,9})\/(?:large|medium)\.(?:jpg|jpeg|png|webp)$/.exec(path);
+    if(cover?.[1]===id)return value;
+  }
+  return "";
+}
+function optionalObject(value:unknown):Record<string,unknown> {
+  return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{};
+}
+function choosePoster(provider:MangaProvider,id:string,values:unknown[]):string {
+  for(const value of values){
+    const poster=verifiedPoster(provider,id,value);
+    if(poster)return poster;
+  }
+  return "";
+}
 const mangaTypes = new Set(["manga","manhwa","manhua","one-shot","oneshot","doujinshi","doujin","oel","webtoon"]);
 export function parseManga(provider:MangaProvider,id:string,raw:unknown):MangaVerification {
   const base=object(raw);
-  let title:string,author="",artist="",synopsis="",genres:string[]=[];
+  let title:string,author="",artist="",synopsis="",genres:string[]=[],poster="";
   if (provider==="anilist") {
     if (base.errors!==undefined) throw invalid();
     const media=object(object(base.data).Media);
@@ -90,6 +122,8 @@ export function parseManga(provider:MangaProvider,id:string,raw:unknown):MangaVe
       if(/art|illustrat/.test(role))artists.push(name);
     }
     author=joinNames(authors);artist=joinNames(artists);
+    const cover=optionalObject(media.coverImage);
+    poster=choosePoster(provider,id,[cover.extraLarge,cover.large]);
   } else if (provider==="mal") {
     const row=object(base.data);
     if(!sameId(row.mal_id,id) || !mangaTypes.has(String(row.type).toLowerCase()))throw invalid();
@@ -100,6 +134,8 @@ export function parseManga(provider:MangaProvider,id:string,raw:unknown):MangaVe
     synopsis=plain(row.synopsis,2400);
     author=joinNames(array(row.authors).map(a=>object(a).name));
     genres=names(array(row.genres).map(g=>object(g).name),60).slice(0,12);
+    const cover=optionalObject(optionalObject(row.images).jpg);
+    poster=choosePoster(provider,id,[cover.large_image_url,cover.image_url]);
   } else {
     const row=object(base.data);
     if(!sameId(row.id,id)||row.type!=="manga")throw invalid();
@@ -108,24 +144,28 @@ export function parseManga(provider:MangaProvider,id:string,raw:unknown):MangaVe
     const t=a.titles==null ? {} : object(a.titles);
     title=chooseTitle([a.canonicalTitle,t.en,t.en_jp,t.ja_jp]);
     synopsis=plain(a.synopsis??a.description,2400);
+    const cover=optionalObject(a.posterImage);
+    poster=choosePoster(provider,id,[cover.large,cover.medium]);
     // Kitsu detail does not include verified staff/genres without additional calls.
   }
-  return {provider,id,title,author,artist,synopsis,genres};
+  return {provider,id,title,author,artist,synopsis,genres,poster};
 }
 // Cache rows are written solely by the verifier, still validate exact schema and
 // canonical values before returning cached metadata to an authenticated caller.
 export function cachedManga(provider:MangaProvider,id:string,payload:unknown):MangaVerification|null {
   try {
     const r=object(payload);
-    if(!exactKeys(r,["provider","id","title","author","artist","synopsis","genres"])||
+    // A missing poster denotes a pre-upgrade cache row. Treat as stale, and
+    // re-verify on demand through the existing authenticated quota path.
+    if(!exactKeys(r,["provider","id","title","author","artist","synopsis","genres","poster"])||
        r.provider!==provider||r.id!==id) return null;
     if (typeof r.title!=="string" || typeof r.author!=="string" || typeof r.artist!=="string" ||
-        typeof r.synopsis!=="string" || !Array.isArray(r.genres) || r.genres.length>12 ||
+        typeof r.synopsis!=="string" || typeof r.poster!=="string" || !Array.isArray(r.genres) || r.genres.length>12 ||
         r.genres.some(g=>typeof g!=="string")) return null;
     const checked={provider,id,title:plain(r.title,160,true),author:plain(r.author,160),
-      artist:plain(r.artist,160),synopsis:plain(r.synopsis,2400),genres:names(r.genres,60)};
+      artist:plain(r.artist,160),synopsis:plain(r.synopsis,2400),genres:names(r.genres,60),poster:verifiedPoster(provider,id,r.poster)};
     if (checked.title!==r.title||checked.author!==r.author||checked.artist!==r.artist||
-        checked.synopsis!==r.synopsis||JSON.stringify(checked.genres)!==JSON.stringify(r.genres))return null;
+        checked.synopsis!==r.synopsis||checked.poster!==r.poster||JSON.stringify(checked.genres)!==JSON.stringify(r.genres))return null;
     return checked;
   } catch {return null;}
 }
@@ -142,7 +182,7 @@ export async function boundedText(response:Response|Request,limit:number,status:
     return raw+decoder.decode();
   }catch(error){if(error instanceof MangaVerifyError)throw error;throw new MangaVerifyError(status,code);}
 }
-const ANILIST_QUERY="query($id:Int){Media(id:$id,type:MANGA){id type format isAdult title{romaji english native} description genres staff(perPage:20,sort:RELEVANCE){edges{role node{name{full}}}}}}";
+const ANILIST_QUERY="query($id:Int){Media(id:$id,type:MANGA){id type format isAdult title{romaji english native} description genres coverImage{extraLarge large} staff(perPage:20,sort:RELEVANCE){edges{role node{name{full}}}}}}";
 export async function fetchVerifiedManga(provider:MangaProvider,id:string,fetcher:typeof fetch=fetch):Promise<MangaVerification> {
   if(!["anilist","mal","kitsu"].includes(provider)||!(/^[1-9][0-9]{0,9}$/).test(id)||String(Number(id))!==id)throw new MangaVerifyError(400,"invalid_catalog_request");
   // An AniList GraphQL Int is signed 32-bit; other provider IDs fit safely in JS.
