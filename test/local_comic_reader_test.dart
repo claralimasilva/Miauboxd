@@ -784,6 +784,44 @@ void main() {
       },
     );
 
+    testWidgets('pinch magnifies and shrinks without turning the page', (
+      tester,
+    ) async {
+      final source = _SyntheticComicSource(pageCount: 3);
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _wrapTestApp(ComicChapterReadingPage(source: source)),
+      );
+      await _settleReader(tester);
+      final zoom = find.byKey(const ValueKey('comic-zoom-0'));
+      final center = tester.getCenter(zoom);
+      final first = await tester.startGesture(center - const Offset(35, 0));
+      final second = await tester.startGesture(center + const Offset(35, 0));
+      await tester.pump();
+      await first.moveTo(center - const Offset(100, 0));
+      await second.moveTo(center + const Offset(100, 0));
+      await tester.pump();
+      final transform =
+          tester.widget<InteractiveViewer>(zoom).transformationController!;
+      expect(transform.value.getMaxScaleOnAxis(), greaterThan(1.1));
+      expect(find.text('Página 1 de 3'), findsOneWidget);
+      await first.moveTo(center - const Offset(12, 0));
+      await second.moveTo(center + const Offset(12, 0));
+      await tester.pump();
+      await first.up();
+      await second.up();
+      await _settleReader(tester);
+      expect(transform.value.getMaxScaleOnAxis(), closeTo(1.0, .02));
+      expect(find.text('Página 1 de 3'), findsOneWidget);
+      expect(
+        tester.widget<PageView>(
+          find.byKey(const ValueKey('comic-paged-view')),
+        ).physics,
+        isA<PageScrollPhysics>(),
+      );
+    });
+
     testWidgets(
       'shows invalid page error and never marks chapter completed on failure',
       (tester) async {

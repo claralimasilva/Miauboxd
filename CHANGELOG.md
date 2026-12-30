@@ -1,5 +1,9 @@
 # Próxima versão
 
+- Quadrinhos em **Quero ler** ficam na Lista, sem aparecer no Início.
+- No leitor de quadrinhos, a pinça amplia ou reduz a página sem acionar a troca de página ou a rolagem.
+- Ao voltar do Miauyomi, a ficha solicitada abre após fechar o leitor local com segurança; a gaveta Capítulos consulta novamente o vínculo e o progresso ao retornar.
+
 - O **Início** separa Quadrinhos dos livros e mostra também os quadrinhos recém-adicionados em Quero ler.
 - Quando a sincronização automática da Conta Miau está ativa, uma obra salva pode ser enviada sem fechar a ficha. Se houver mudanças recebidas de outro dispositivo, elas aguardam o fechamento da ficha.
 - Na ficha de Quadrinhos, a integração com o Miauyomi permite autorizar ou revogar o monitoramento por obra e acompanhar a gaveta **Capítulos** com lidos, pendentes e progresso, quando disponível no servidor. A sincronização preserva o histórico e não altera o progresso manual.

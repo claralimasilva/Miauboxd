@@ -10,6 +10,17 @@ import 'local_comic_reader.dart';
 import 'local_comic_store.dart';
 import 'miau_spacing.dart';
 
+/// Only the registered chapter route may close for an incoming work link.
+class LocalComicReaderHandoff {
+  Future<bool> Function(bool Function())? _close;
+
+  Future<bool> closeIfCurrent(bool Function() current) async {
+    if (!current()) return false;
+    final close = _close;
+    return close == null ? true : await close(current);
+  }
+}
+
 class LocalComicActions extends StatefulWidget {
   const LocalComicActions({
     super.key,
@@ -20,6 +31,7 @@ class LocalComicActions extends StatefulWidget {
     required this.authorize,
     required this.prepare,
     this.picker,
+    this.readerHandoff,
   });
 
   final LocalComicStore store;
@@ -29,6 +41,7 @@ class LocalComicActions extends StatefulWidget {
   final Future<bool> Function() authorize;
   final Future<ComicAttachmentScope?> Function() prepare;
   final ComicChapterFilePicker? picker;
+  final LocalComicReaderHandoff? readerHandoff;
 
   @override
   State<LocalComicActions> createState() => _LocalComicActionsState();
@@ -331,6 +344,7 @@ class _LocalComicActionsState extends State<LocalComicActions> {
         chapter: chapter,
         changes: widget.changes,
         current: () => _current && widget.scope() == scope,
+        readerHandoff: widget.readerHandoff,
       );
     } catch (_) {
       if (_current) _message('Não foi possível abrir o capítulo salvo.');
@@ -459,6 +473,7 @@ Future<void> openStoredComicReader(
   required Listenable changes,
   required bool Function() current,
   void Function(ComicPageMemoryCache)? onCache,
+  LocalComicReaderHandoff? readerHandoff,
 }) async {
   final source = await store.openChapter(scope, chapter, current: current);
   if (!context.mounted || !current()) return;
@@ -484,13 +499,27 @@ Future<void> openStoredComicReader(
     });
   }
 
+  Future<bool> closeForHandoff(bool Function() requestCurrent) async {
+    if (!requestCurrent() || !navigator.mounted || !route.isCurrent) {
+      return false;
+    }
+    navigator.pop();
+    // Let the normal reader disposal flush its marker and uncover the ficha.
+    await route.completed;
+    return requestCurrent();
+  }
+
   changes.addListener(invalidate);
   store.replaced.addListener(invalidate);
+  if (readerHandoff != null) readerHandoff._close = closeForHandoff;
   try {
     onCache?.call(cache);
     await navigator.push(route);
     await route.completed;
   } finally {
+    if (identical(readerHandoff?._close, closeForHandoff)) {
+      readerHandoff!._close = null;
+    }
     changes.removeListener(invalidate);
     store.replaced.removeListener(invalidate);
     cache.dispose();

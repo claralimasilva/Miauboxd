@@ -762,6 +762,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _readingWorkLink = false;
   bool _closingEntryForLink = false;
   EntryHandoffCloseController? _entryHandoff;
+  final _comicReaderHandoff = LocalComicReaderHandoff();
   bool get _workLinkForeground =>
       WidgetsBinding.instance.lifecycleState == null ||
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -798,6 +799,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!current()) return;
     _closingEntryForLink = true;
     try {
+      if (!await _comicReaderHandoff.closeIfCurrent(current) || !current()) {
+        return;
+      }
       final result = await controller.closeForHandoff(
         current,
         beforeClose: _workLinks.markActiveClosing,
@@ -858,6 +862,31 @@ class _LibraryScreenState extends State<LibraryScreen>
       _readingWorkLink = true;
       widget.onSharedDestinationConsumed?.call();
       try {
+        // A foreground revision check may have been deferred while the old
+        // ficha/reader was open. Reconcile before resolving the incoming work.
+        if (foregroundCloudRefresh.isRunning) {
+          await refreshCloudOnForeground();
+        }
+        if (!current()) return;
+        if (cloudSchedulePriority.revisionFirst &&
+            cloudTimer?.isActive == true &&
+            cloudAutomaticEnabled(view.prefs) &&
+            !cloudSyncBlocked &&
+            !cloudOperationBusy &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          final localOwner = view.prefs.getString(cloudLocalOwnerKey);
+          if (localOwner == null ||
+              (!cloudNeedsDecision(view.prefs, localOwner) &&
+                  cloudRetryDue(view.prefs, localOwner))) {
+            cloudTimer?.cancel();
+            cloudSchedulePriority.clear();
+            await runAutomaticCloudSync(
+              revisionCheckFirst: true,
+              stillCurrent: current,
+            );
+          }
+        }
+        if (!current()) return;
         if (work.id == miauyomiDraftId) {
           await _openMiauyomiDraft(work, owner, current, markOpened);
         } else if (work.kind == MediaKind.book &&
@@ -1858,8 +1887,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     MediaEntry saved,
     int ownerRevision,
     bool Function() detailsOpen,
-    VoidCallback onIdentityAssigned,
-  ) {
+    VoidCallback onIdentityAssigned, {
+    LocalComicReaderHandoff? readerHandoff,
+  }) {
     final store = widget.store;
     if (store == null || saved.isFanfic || !isDiscoverComic(saved)) {
       return null;
@@ -1957,6 +1987,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       },
       prepare: prepare,
+      readerHandoff: readerHandoff,
     );
   }
 
@@ -2065,11 +2096,17 @@ class _LibraryScreenState extends State<LibraryScreen>
               localComicEdition(work) != localComicEdition(shown)) {
             return null;
           }
-          return _localComicActions(work, ownerAtOpen, () => routeOpen, () {
-            if (identical(savedEntry, work)) {
-              deletionSnapshot = encodeLibrary([work]);
-            }
-          });
+          return _localComicActions(
+            work,
+            ownerAtOpen,
+            () => routeOpen,
+            () {
+              if (identical(savedEntry, work)) {
+                deletionSnapshot = encodeLibrary([work]);
+              }
+            },
+            readerHandoff: handoff == null ? null : _comicReaderHandoff,
+          );
         },
         miauyomiChapters:
             miauyomiHistoryEnabled &&

@@ -1,4 +1,3 @@
-import 'discover_comics.dart';
 import 'library.dart';
 
 enum GamePlatformFilter { all, steam, playstation, unlinked }
@@ -108,15 +107,6 @@ class LibraryIndex {
         kinds: const {MediaKind.film},
         platform: platform,
       );
-    }
-    // Planned comics are useful immediately when added for monitoring.
-    // Planned textual books and the other media keep their existing rules.
-    if (kinds.isEmpty || kinds.contains(MediaKind.book)) {
-      yield* candidates(
-        status: MediaStatus.planned,
-        kinds: const {MediaKind.book},
-        platform: platform,
-      ).where(isDiscoverComic);
     }
     yield* candidates(
       status: MediaStatus.active,

@@ -438,7 +438,11 @@ extension _LibraryPages on _LibraryScreenState {
         subscriptions.length == wishlistStreamingSubscriptions.length &&
         subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
-      if (tab == 0 && !homeKinds.contains(item.kind)) return false;
+      if (tab == 0 &&
+          (!homeKinds.contains(item.kind) ||
+              (item.status == MediaStatus.planned && isDiscoverComic(item)))) {
+        return false;
+      }
       if (splitReadingKinds && !matchesWishlistReadingKind(item)) return false;
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
@@ -1267,7 +1271,9 @@ extension _LibraryPages on _LibraryScreenState {
       final pinned = items
           .where(
             (item) =>
-                pinnedIds.contains(item.id) && homeKinds.contains(item.kind),
+                pinnedIds.contains(item.id) &&
+                homeKinds.contains(item.kind) &&
+                !(item.status == MediaStatus.planned && isDiscoverComic(item)),
           )
           .toList();
       if (pinned.isNotEmpty) {

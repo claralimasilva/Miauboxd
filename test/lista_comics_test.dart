@@ -177,7 +177,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Home separates planned comics from textual books', (
+  testWidgets('Home hides planned comics and keeps active comics', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
@@ -188,6 +188,13 @@ void main() {
         title: 'Comic',
         kind: MediaKind.book,
         status: MediaStatus.planned,
+        platforms: ['Manhwa'],
+      ),
+      MediaEntry(
+        id: 'anilist:manga:202',
+        title: 'Active comic',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
         platforms: ['Manhwa'],
       ),
       MediaEntry(
@@ -206,6 +213,14 @@ void main() {
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
     expect(find.text('Início (2)'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('library-row-anilist:manga:101')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('library-row-anilist:manga:202')),
+      findsOneWidget,
+    );
     final comics = find.byKey(const ValueKey('home-collapse-comics'));
     final books = find.byKey(const ValueKey('home-collapse-book'));
     expect(comics, findsOneWidget);
@@ -220,6 +235,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<HomeSectionCollapseButton>(comics).collapsed, isTrue);
     expect(tester.widget<HomeSectionCollapseButton>(books).collapsed, isFalse);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('wishlist-work-anilist:manga:101')),
+      findsOneWidget,
+    );
   });
 
   MediaEntry homeReading(

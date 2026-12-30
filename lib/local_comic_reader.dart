@@ -729,6 +729,22 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   Timer? _markerTimer;
   bool _showChrome = true;
   bool _isZoomed = false;
+  final _readingPointers = <int>{};
+
+  bool get _pinching => _readingPointers.length >= 2;
+
+  void _trackReadingPointer(int pointer, bool down) {
+    final wasPinching = _pinching;
+    if (down) {
+      _readingPointers.add(pointer);
+    } else {
+      _readingPointers.remove(pointer);
+    }
+    if (wasPinching != _pinching && mounted) {
+      setState(() {});
+      if (!_pinching) _scheduleDisplayProof();
+    }
+  }
   bool _trimMargins = false;
   bool _completed = false;
   bool _isProgrammaticJump = false;
@@ -907,7 +923,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
     if (_sourceChanged ||
         !_hasCurrentLease ||
         _source.identity != _identity ||
-        _isZoomed ||
+        (_isZoomed || _pinching) ||
         _route?.isCurrent != true ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
         _mode != ComicReadingMode.paged ||
@@ -1310,9 +1326,18 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
                   }
                   return SizedBox.expand(
                     key: _viewportKey,
-                    child: _mode == ComicReadingMode.paged
-                        ? _buildPagedReader(viewportSize)
-                        : _buildVerticalReader(viewportSize),
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (event) =>
+                          _trackReadingPointer(event.pointer, true),
+                      onPointerUp: (event) =>
+                          _trackReadingPointer(event.pointer, false),
+                      onPointerCancel: (event) =>
+                          _trackReadingPointer(event.pointer, false),
+                      child: _mode == ComicReadingMode.paged
+                          ? _buildPagedReader(viewportSize)
+                          : _buildVerticalReader(viewportSize),
+                    ),
                   );
                 },
               ),
@@ -1339,7 +1364,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         key: const ValueKey('comic-paged-view'),
         controller: controller,
         scrollDirection: Axis.horizontal,
-        physics: _isZoomed
+        physics: _isZoomed || _pinching
             ? const NeverScrollableScrollPhysics()
             : const PageScrollPhysics(),
         itemCount: widget.source.pageCount,
@@ -1382,7 +1407,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       itemCount: _source.pageCount,
       itemExtentBuilder: (index, _) =>
           _pageHeight(index, viewportSize.width) + _verticalPageGap,
-      physics: _isZoomed
+      physics: _isZoomed || _pinching
           ? const NeverScrollableScrollPhysics()
           : const ClampingScrollPhysics(),
       itemBuilder: (context, index) => Padding(
@@ -1616,7 +1641,7 @@ class _ComicZoomablePageState extends State<_ComicZoomablePage> {
     final scale = _transform.value.getMaxScaleOnAxis();
     final isZoomed = scale > 1.01;
     if (isZoomed != _zoomed) {
-      _zoomed = isZoomed;
+      setState(() => _zoomed = isZoomed);
       widget.onZoomChanged(isZoomed);
     }
   }
