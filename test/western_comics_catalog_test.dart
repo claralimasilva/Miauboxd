@@ -286,91 +286,137 @@ void main() {
     },
   );
 
-  test('Western fallback uses Apple storefronts and keeps editions distinct', () async {
-    final countries = <String>[];
-    Map<String, Object> apple(String id, List<String> genres, {String title = 'Kleos'}) => {
-      'kind': 'ebook',
-      'trackId': id,
-      'trackName': title,
-      'artistName': 'Serge Latapy & Mark Eacersall',
-      'trackViewUrl': 'https://books.apple.com/us/book/kleos/id$id',
-      'releaseDate': '2023-05-03T00:00:00Z',
-      'genres': genres,
-    };
-    final client = MockClient((request) async {
-      switch (request.url.host) {
-        case 'www.googleapis.com':
-          return _jsonResponse({'totalItems': 0});
-        case 'openlibrary.org':
-          return _jsonResponse({'docs': []});
-        case 'itunes.apple.com':
-          final country = request.url.queryParameters['country']!;
-          countries.add(country);
-          expect(request.url.path, '/search');
-          expect(request.url.queryParameters['term'], 'kleos');
-          expect(request.url.queryParameters['entity'], 'ebook');
-          return _jsonResponse({'results': [
-            if (country == 'us' || country == 'fr')
-              apple('6449699735', ['Comics & Graphic Novels', 'Books']),
-            if (country == 'fr')
-              apple('6449699736', ['Bandes dessinées et romans graphiques']),
-            if (country == 'br') ...[
-              apple('6449699737', ['Quadrinhos e Graphic Novels']),
-              apple('6449699738', ['Romance']),
-              apple('6449699739', ['Comics & Graphic Novels', 'Literary criticism']),
-              apple('6449699740', ['Comics & Graphic Novels', 'Manga']),
-            ],
-          ]});
-        case 'graphql.anilist.co':
-          return _jsonResponse({'data': {'Page': {'media': [
-            {'id': 789, 'title': {'romaji': 'Unrelated Manga'}, 'format': 'MANGA', 'countryOfOrigin': 'JP'},
-          ]}}});
-        default:
-          return _jsonResponse({'data': []});
-      }
-    });
-    addTearDown(client.close);
-    final results = await Catalog(client).discoverComics('kleos');
-    final visible = rankComicSearchResults('kleos', results, requireRelevance: true);
-    expect(countries, unorderedEquals(['br', 'us', 'fr']));
-    expect(visible.map((entry) => entry.id), unorderedEquals([
-      'applebooks:6449699735',
-      'applebooks:6449699736',
-      'applebooks:6449699737',
-    ]));
-    expect(visible.every((entry) => entry.bookIsbn.isEmpty), isTrue);
-    expect(visible.every((entry) => discoverComicSubtypes(entry).contains(DiscoverComicSubtype.hq)), isTrue);
-    expect(sameCatalogWork(visible[0], visible[1]), isFalse);
-  });
-
-  test('Apple ISBN fallback requires explicit matching ISBN metadata', () async {
-    final client = MockClient((request) async {
-      if (request.url.host == 'www.googleapis.com') {
-        return _jsonResponse({'totalItems': 0});
-      }
-      if (request.url.host == 'openlibrary.org') return _jsonResponse({});
-      expect(request.url.host, 'itunes.apple.com');
-      expect(request.url.path, '/lookup');
-      expect(request.url.queryParameters['isbn'], complete);
-      Map<String, Object> apple(String id, String? isbn) => {
+  test(
+    'Western fallback uses Apple storefronts and keeps editions distinct',
+    () async {
+      final countries = <String>[];
+      Map<String, Object> apple(
+        String id,
+        List<String> genres, {
+        String title = 'Kleos',
+      }) => {
         'kind': 'ebook',
         'trackId': id,
-        'trackName': 'Kleos',
-        'artistName': 'Serge Latapy',
+        'trackName': title,
+        'artistName': 'Serge Latapy & Mark Eacersall',
         'trackViewUrl': 'https://books.apple.com/us/book/kleos/id$id',
-        'genres': ['Comics & Graphic Novels'],
-        if (isbn != null) 'isbn': isbn,
+        'releaseDate': '2023-05-03T00:00:00Z',
+        'genres': genres,
       };
-      return _jsonResponse({'results': [
-        apple('101', complete),
-        apple('102', firstVolume),
-        apple('103', null),
-      ]});
-    });
-    addTearDown(client.close);
-    final results = await Catalog(client).discoverComics(complete);
-    expect(results.single.id, 'applebooks:101');
-    expect(results.single.bookIsbn, complete);
-    expect(rankComicSearchResults(complete, results, requireRelevance: true), results);
-  });
+      final client = MockClient((request) async {
+        switch (request.url.host) {
+          case 'www.googleapis.com':
+            return _jsonResponse({'totalItems': 0});
+          case 'openlibrary.org':
+            return _jsonResponse({'docs': []});
+          case 'itunes.apple.com':
+            final country = request.url.queryParameters['country']!;
+            countries.add(country);
+            expect(request.url.path, '/search');
+            expect(request.url.queryParameters['term'], 'kleos');
+            expect(request.url.queryParameters['entity'], 'ebook');
+            return _jsonResponse({
+              'results': [
+                if (country == 'us' || country == 'fr')
+                  apple('6449699735', ['Comics & Graphic Novels', 'Books']),
+                if (country == 'fr')
+                  apple('6449699736', [
+                    'Bandes dessinées et romans graphiques',
+                  ]),
+                if (country == 'br') ...[
+                  apple('6449699737', ['Quadrinhos e Graphic Novels']),
+                  apple('6449699738', ['Romance']),
+                  apple('6449699739', [
+                    'Comics & Graphic Novels',
+                    'Literary criticism',
+                  ]),
+                  apple('6449699740', ['Comics & Graphic Novels', 'Manga']),
+                ],
+              ],
+            });
+          case 'graphql.anilist.co':
+            return _jsonResponse({
+              'data': {
+                'Page': {
+                  'media': [
+                    {
+                      'id': 789,
+                      'title': {'romaji': 'Unrelated Manga'},
+                      'format': 'MANGA',
+                      'countryOfOrigin': 'JP',
+                    },
+                  ],
+                },
+              },
+            });
+          default:
+            return _jsonResponse({'data': []});
+        }
+      });
+      addTearDown(client.close);
+      final results = await Catalog(client).discoverComics('kleos');
+      final visible = rankComicSearchResults(
+        'kleos',
+        results,
+        requireRelevance: true,
+      );
+      expect(countries, unorderedEquals(['br', 'us', 'fr']));
+      expect(
+        visible.map((entry) => entry.id),
+        unorderedEquals([
+          'applebooks:6449699735',
+          'applebooks:6449699736',
+          'applebooks:6449699737',
+        ]),
+      );
+      expect(visible.every((entry) => entry.bookIsbn.isEmpty), isTrue);
+      expect(
+        visible.every(
+          (entry) =>
+              discoverComicSubtypes(entry).contains(DiscoverComicSubtype.hq),
+        ),
+        isTrue,
+      );
+      expect(sameCatalogWork(visible[0], visible[1]), isFalse);
+    },
+  );
+
+  test(
+    'Apple ISBN fallback requires explicit matching ISBN metadata',
+    () async {
+      final client = MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') {
+          return _jsonResponse({'totalItems': 0});
+        }
+        if (request.url.host == 'openlibrary.org') return _jsonResponse({});
+        expect(request.url.host, 'itunes.apple.com');
+        expect(request.url.path, '/lookup');
+        expect(request.url.queryParameters['isbn'], complete);
+        Map<String, Object> apple(String id, String? isbn) => {
+          'kind': 'ebook',
+          'trackId': id,
+          'trackName': 'Kleos',
+          'artistName': 'Serge Latapy',
+          'trackViewUrl': 'https://books.apple.com/us/book/kleos/id$id',
+          'genres': ['Comics & Graphic Novels'],
+          if (isbn != null) 'isbn': isbn,
+        };
+        return _jsonResponse({
+          'results': [
+            apple('101', complete),
+            apple('102', firstVolume),
+            apple('103', null),
+          ],
+        });
+      });
+      addTearDown(client.close);
+      final results = await Catalog(client).discoverComics(complete);
+      expect(results.single.id, 'applebooks:101');
+      expect(results.single.bookIsbn, complete);
+      expect(
+        rankComicSearchResults(complete, results, requireRelevance: true),
+        results,
+      );
+    },
+  );
 }

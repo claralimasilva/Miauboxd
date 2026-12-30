@@ -175,8 +175,7 @@ bool _comicSingleEdit(String a, String b) {
     i++;
   }
   if (i == a.length) return a.length != b.length;
-  return a.substring(i + (a.length == b.length ? 1 : 0)) ==
-      b.substring(i + 1);
+  return a.substring(i + (a.length == b.length ? 1 : 0)) == b.substring(i + 1);
 }
 
 /// Keep provider order within each tier. Previously browsed comics may enter

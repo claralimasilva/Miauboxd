@@ -469,19 +469,17 @@ class Catalog {
       }
     }
 
-    List<MediaEntry> hqs(List<BookEdition> books) =>
-        _bookEntries(books)
-            .where(
-              (entry) =>
-                  discoverComicSubtypes(entry).contains(DiscoverComicSubtype.hq),
-            )
-            .toList();
+    List<MediaEntry> hqs(List<BookEdition> books) => _bookEntries(books)
+        .where(
+          (entry) =>
+              discoverComicSubtypes(entry).contains(DiscoverComicSubtype.hq),
+        )
+        .toList();
 
     Future<List<MediaEntry>?> bibliography() async {
       final primary = await attempt(
-        () async => hqs(
-          await _books(() => _bookCatalog.searchComicMetadata(term)),
-        ),
+        () async =>
+            hqs(await _books(() => _bookCatalog.searchComicMetadata(term))),
       );
       ensureActive();
       if (primary != null && primary.isNotEmpty) return primary;
