@@ -1970,7 +1970,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     try {
-      await _editEntry(target, null, null, true);
+      // Related works nested over the active entry must not take ownership
+      // of the top-level handoff controller.
+      await _editEntry(target, null, null, true, null);
     } finally {
       _nestedArtistWorks.remove(target.id);
     }
@@ -2018,7 +2020,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     MediaKind? customKind,
     String? heroTag,
     bool loadCatalogDetails,
-    EntryHandoffCloseController handoff,
+    EntryHandoffCloseController? handoff,
   ) async {
     final initial = entry;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
