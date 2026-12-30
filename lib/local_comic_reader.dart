@@ -184,12 +184,94 @@ bool hasSupportedComicImageHeader(Uint8List bytes) {
   return false;
 }
 
+/// Visual crop only: all pixels in a side column must be opaque, neutral and
+/// near-white. No sampling, background averaging, or vertical cropping.
+typedef ComicSideMargins = ({int left, int right});
+
+ComicSideMargins? detectComicSideMargins(
+  Uint8List rgba,
+  int width,
+  int height,
+) {
+  final scan = _ComicMarginScan(rgba, width, height);
+  while (!scan.step()) {}
+  return scan.result;
+}
+
+/// Scans every pixel in a column, with at most one column per step. The
+/// asynchronous reader yields after a bounded number of pixels, while this
+/// state machine is shared by the synchronous synthetic detector tests.
+class _ComicMarginScan {
+  _ComicMarginScan(this.rgba, this.width, this.height) {
+    // Avoid guessing on landscape spreads, thumbnails or oversized rasters.
+    done = width < 64 ||
+        height <= width ||
+        width > ComicPageMemoryCache.maxSourceDimension ||
+        height > ComicPageMemoryCache.maxSourceDimension ||
+        width * height > ComicPageMemoryCache.maxDecodePixels ||
+        rgba.length != width * height * 4;
+  }
+
+  final Uint8List rgba;
+  final int width;
+  final int height;
+  late bool done;
+  var _left = 0;
+  var _right = 0;
+  var _scanRight = false;
+  ComicSideMargins? result;
+
+  bool _blankColumn(int x, int edge) {
+    final reference = edge * 4;
+    for (var y = 0; y < height; y++) {
+      final i = (y * width + x) * 4;
+      final r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      if (rgba[i + 3] != 255 ||
+          math.min(r, math.min(g, b)) < 250 ||
+          math.max(r, math.max(g, b)) - math.min(r, math.min(g, b)) > 2 ||
+          (r - rgba[reference]).abs() > 1 ||
+          (g - rgba[reference + 1]).abs() > 1 ||
+          (b - rgba[reference + 2]).abs() > 1) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool step() {
+    if (done) return true;
+    final limit = width ~/ 4;
+    if (!_scanRight) {
+      if (_blankColumn(_left, 0)) {
+        // No inner boundary within the conservative cap: no crop.
+        if (++_left == limit) done = true;
+      } else {
+        _scanRight = true;
+      }
+      return done;
+    }
+    if (_blankColumn(width - _right - 1, width - 1)) {
+      if (++_right == limit) done = true;
+      return done;
+    }
+    final guard = math.max(4, width ~/ 100);
+    final minimum = math.max(8, width ~/ 50);
+    final left = _left < minimum ? 0 : math.max(0, _left - guard);
+    final right = _right < minimum ? 0 : math.max(0, _right - guard);
+    result = left == 0 && right == 0 ? null : (left: left, right: right);
+    return done = true;
+  }
+}
+
 class _CachedComicPage {
-  const _CachedComicPage({required this.bytes, required this.image});
+  _CachedComicPage({required this.bytes, required this.image});
 
   final Uint8List bytes;
   final ui.Image image;
   int get decodedBytes => image.width * image.height * 4;
+  ComicSideMargins? margins;
+  bool marginsChecked = false;
+  int? marginFailureEnableEpoch;
 }
 
 /// One decoder worker, an active-window queue and explicit encoded/decoded
@@ -263,6 +345,10 @@ class ComicPageMemoryCache extends ChangeNotifier {
   int _totalDecodedBytes = 0;
   int _activeCenter = 0;
   int? _running;
+  bool _trimMargins = false;
+  bool _scanningMargins = false;
+  int _marginGeneration = 0;
+  int _trimEnableEpoch = 0;
   bool _disposed = false;
   bool _revoked = false;
 
@@ -283,10 +369,23 @@ class ComicPageMemoryCache extends ChangeNotifier {
   Uint8List? bytesFor(int index) => _entries[index]?.bytes;
   ui.Image? imageFor(int index) => _entries[index]?.image;
   ComicPageError? errorFor(int index) => _errors[index];
+  ComicSideMargins? marginsFor(int index) =>
+      _trimMargins ? _entries[index]?.margins : null;
+
+  void setTrimMargins(bool enabled) {
+    if (_disposed || _revoked || _trimMargins == enabled) return;
+    _trimMargins = enabled;
+    _marginGeneration++;
+    if (enabled) _trimEnableEpoch++;
+    _safeNotify();
+    if (enabled) _work();
+  }
 
   void focusOn(int centerIndex) {
     if (_disposed || source.pageCount <= 0) return;
-    _activeCenter = centerIndex.clamp(0, source.pageCount - 1);
+    final nextCenter = centerIndex.clamp(0, source.pageCount - 1);
+    if (nextCenter != _activeCenter) _marginGeneration++;
+    _activeCenter = nextCenter;
     for (final key in _entries.keys.toList()) {
       if (!_wanted(key)) _removeEntry(key);
     }
@@ -303,6 +402,7 @@ class ComicPageMemoryCache extends ChangeNotifier {
       if (prev >= 0) unawaited(ensureLoaded(prev));
     }
     _safeNotify();
+    _work();
   }
 
   Future<void> ensureLoaded(int index, {bool forceRetry = false}) async {
@@ -327,7 +427,11 @@ class ComicPageMemoryCache extends ChangeNotifier {
   }
 
   void _work() {
-    if (_disposed || _running != null || _pending.isEmpty) return;
+    if (_disposed || _revoked || _running != null) return;
+    if (_pending.isEmpty) {
+      _scanCurrentMargins();
+      return;
+    }
     final next = _pending.keys.reduce(
       (a, b) => (a - _activeCenter).abs() <= (b - _activeCenter).abs() ? a : b,
     );
@@ -342,6 +446,76 @@ class ComicPageMemoryCache extends ChangeNotifier {
         _work();
       }),
     );
+  }
+
+  void _scanCurrentMargins() {
+    if (!_trimMargins || _disposed || _revoked || _scanningMargins) return;
+    // Never scan speculative pages. Decode requests retain their own worker
+    // and may run as soon as navigation changes, even as readback drains.
+    final index = _activeCenter;
+    final entry = _entries[index];
+    if (entry == null ||
+        !_wanted(index) ||
+        entry.marginsChecked ||
+        entry.marginFailureEnableEpoch == _trimEnableEpoch) {
+      return;
+    }
+    final image = entry.image;
+    final declared = descriptors[index];
+    // Downscaled rasters can hide fine edge text; verified no crop.
+    if (image.width != declared.width ||
+        image.height != declared.height ||
+        image.height <= image.width ||
+        image.width < 64) {
+      entry.marginsChecked = true;
+      return;
+    }
+    final generation = _marginGeneration;
+    bool current() =>
+        _trimMargins &&
+        generation == _marginGeneration &&
+        index == _activeCenter &&
+        _wanted(index) &&
+        identical(_entries[index], entry);
+
+    _scanningMargins = true;
+    unawaited(() async {
+      try {
+        // One bounded scratch RGBA buffer (<=16 MB), no extra raster.
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (!current()) return;
+        if (data == null) {
+          entry.marginFailureEnableEpoch = _trimEnableEpoch;
+          return;
+        }
+        final scan = _ComicMarginScan(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          image.width,
+          image.height,
+        );
+        // Each slice tests no more than 8192 pixels (or one column, with
+        // decoded dimensions <=4096). Yield to frames, gestures and decoding.
+        final columnsPerSlice = math.max(1, 8192 ~/ image.height);
+        while (!scan.done) {
+          if (!current()) return;
+          for (var i = 0; i < columnsPerSlice && !scan.done; i++) {
+            scan.step();
+          }
+          if (!scan.done) await Future<void>.delayed(Duration.zero);
+        }
+        if (!current()) return;
+        entry.margins = scan.result;
+        entry.marginsChecked = true;
+      } catch (_) {
+        // Cancellation is not a checked result. A real failure is not retried
+        // repeatedly while enabled; explicitly toggling on permits one retry.
+        if (current()) entry.marginFailureEnableEpoch = _trimEnableEpoch;
+      } finally {
+        _scanningMargins = false;
+        _safeNotify();
+        _work();
+      }
+    }());
   }
 
   Future<void> _loadInternal(int index) async {
@@ -554,11 +728,13 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   Timer? _markerTimer;
   bool _showChrome = true;
   bool _isZoomed = false;
+  bool _trimMargins = false;
   bool _completed = false;
   bool _isProgrammaticJump = false;
   int _jumpGeneration = 0;
   Size? _lastViewportSize;
   int _zoomResetToken = 0;
+  int _trimResetToken = 0;
   late final ComicChapterIdentity _identity;
   late final ComicChapterPageSource _source;
   late final ComicReadingMarkerStore? _store;
@@ -568,6 +744,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
   Future<void> _saveChain = Future.value();
   final _displayedPages = <int>{};
   final _imageKeys = <int, GlobalKey>{};
+  final _cropKeys = <int, GlobalKey>{};
   bool _displayProofPending = false;
   final _viewportKey = GlobalKey();
   ModalRoute<dynamic>? _route;
@@ -602,6 +779,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
           prefetchRadius: widget.prefetchRadius,
           maxCachedBytes: widget.maxCachedBytes,
         );
+    _cache.setTrimMargins(false);
     _cache.addListener(_handleCacheChanged);
 
     final marker = widget.initialMarker?.identity == _identity
@@ -743,9 +921,32 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         render.image?.isCloneOf(image) != true) {
       return false;
     }
+    final margin = _cache.marginsFor(index);
+    final crop = _cropKeys[index]?.currentContext?.findRenderObject();
     final bounds = _globalRect(render);
     final visible = _globalRect(viewport);
     if (bounds == null || visible == null) return false;
+    if (margin != null) {
+      // The render image must still be the verified live cache handle. Only
+      // the proven white columns are omitted from the visible raster.
+      if (crop is! RenderBox) return false;
+      final raster = _globalRect(crop);
+      if (raster == null) return false;
+      final scale = bounds.height / image.height;
+      if (scale <= 0 ||
+          (raster.width -
+                      (image.width - margin.left - margin.right) * scale)
+                  .abs() >
+              .5 ||
+          (raster.height - bounds.height).abs() > .5 ||
+          (raster.left - bounds.left - margin.left * scale).abs() > .5 ||
+          (raster.top - bounds.top).abs() > .5) {
+        return false;
+      }
+      return visible.inflate(.5).contains(raster.topLeft) &&
+          raster.right <= visible.right + .5 &&
+          raster.bottom <= visible.bottom + .5;
+    }
     // Verify the whole fitted raster, not merely that a RenderImage was built.
     final fitted = applyBoxFit(
       BoxFit.contain,
@@ -876,6 +1077,19 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
         if (mounted && !_sourceChanged) unawaited(_persistMarker());
       });
     }
+  }
+
+  void _toggleTrimMargins() {
+    setState(() {
+      _trimMargins = !_trimMargins;
+      // A change of fitted geometry resets the optional magnification, not
+      // the current page, scroll marker or reading progress.
+      _isZoomed = false;
+      _zoomResetToken++;
+      _trimResetToken++;
+    });
+    _cache.setTrimMargins(_trimMargins);
+    _scheduleDisplayProof();
   }
 
   void _toggleMode() {
@@ -1133,6 +1347,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
           cache: _cache,
           index: index,
           imageKey: _imageKeys.putIfAbsent(index, GlobalKey.new),
+          cropKey: _cropKeys.putIfAbsent(index, GlobalKey.new),
           fit: BoxFit.contain,
           width: viewportSize.width,
           height: viewportSize.height,
@@ -1168,7 +1383,7 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
       itemBuilder: (context, index) => Padding(
         padding: const EdgeInsets.only(bottom: _verticalPageGap),
         child: _ComicZoomablePage(
-          key: ValueKey('comic-vpage-$index'),
+          key: ValueKey('comic-vpage-$index-$_trimResetToken'),
           cache: _cache,
           index: index,
           fit: BoxFit.contain,
@@ -1212,6 +1427,16 @@ class _ComicChapterReadingPageState extends State<ComicChapterReadingPage> {
                 ),
               ),
               const SizedBox(width: MiauSpacing.buttonGap),
+              IconButton(
+                key: const ValueKey('comic-trim-margins-toggle'),
+                tooltip: _trimMargins
+                    ? 'Mostrar margens originais'
+                    : 'Cortar margens laterais',
+                isSelected: _trimMargins,
+                icon: const Icon(Icons.crop_free_rounded),
+                selectedIcon: const Icon(Icons.crop_rounded),
+                onPressed: _toggleTrimMargins,
+              ),
               IconButton.filledTonal(
                 key: const ValueKey('comic-mode-toggle'),
                 tooltip: isPaged
@@ -1350,6 +1575,7 @@ class _ComicZoomablePage extends StatefulWidget {
     required this.onTapUp,
     required this.onZoomChanged,
     this.imageKey,
+    this.cropKey,
   });
 
   final ComicPageMemoryCache cache;
@@ -1360,6 +1586,7 @@ class _ComicZoomablePage extends StatefulWidget {
   final GestureTapUpCallback onTapUp;
   final ValueChanged<bool> onZoomChanged;
   final GlobalKey? imageKey;
+  final GlobalKey? cropKey;
 
   @override
   State<_ComicZoomablePage> createState() => _ComicZoomablePageState();
@@ -1400,6 +1627,51 @@ class _ComicZoomablePageState extends State<_ComicZoomablePage> {
     super.dispose();
   }
 
+  Widget _buildRaster(ui.Image image) {
+    final margin = widget.cache.marginsFor(widget.index);
+    Widget raw(BoxFit fit) => KeyedSubtree(
+      key: widget.imageKey,
+      child: RawImage(
+        key: ValueKey('comic-image-${widget.index}'),
+        image: image,
+        fit: fit,
+      ),
+    );
+    if (margin == null) return raw(widget.fit);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final sourceWidth = image.width - margin.left - margin.right;
+        final fitted = applyBoxFit(
+          BoxFit.contain,
+          Size(sourceWidth.toDouble(), image.height.toDouble()),
+          constraints.biggest,
+        ).destination;
+        final scale = fitted.width / sourceWidth;
+        return Center(
+          child: SizedBox(
+            key: widget.cropKey,
+            width: fitted.width,
+            height: fitted.height,
+            child: ClipRect(
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned(
+                    left: -margin.left * scale,
+                    top: 0,
+                    width: image.width * scale,
+                    height: fitted.height,
+                    child: raw(BoxFit.fill),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final error = widget.cache.errorFor(widget.index);
@@ -1433,14 +1705,7 @@ class _ComicZoomablePageState extends State<_ComicZoomablePage> {
             child: Semantics(
               label: 'Página ${widget.index + 1}',
               image: true,
-              child: KeyedSubtree(
-                key: widget.imageKey,
-                child: RawImage(
-                  key: ValueKey('comic-image-${widget.index}'),
-                  image: image,
-                  fit: widget.fit,
-                ),
-              ),
+              child: _buildRaster(image),
             ),
           ),
         ),

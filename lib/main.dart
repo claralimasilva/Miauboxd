@@ -90,6 +90,8 @@ import 'social_profile_view.dart';
 import 'profile_faq_page.dart';
 import 'social_profile_page.dart';
 import 'miauyomi_handoff.dart';
+import 'miauyomi_cover_repair.dart';
+import 'manga_catalog.dart' show MangaCatalog;
 import 'social_profile_link.dart';
 import 'manga_handoff_dialog.dart';
 import 'social_search_results.dart';
