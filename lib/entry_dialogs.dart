@@ -867,6 +867,7 @@ class _EntryDialogState extends State<EntryDialog> {
             );
             return false;
           }
+          if (!mounted || !current()) return false;
           return await showDialog<bool>(
                 context: context,
                 builder: (dialog) => AlertDialog(
