@@ -326,8 +326,10 @@ def verify_native_cover_and_initial_status():
     # ambiguity, extras and unknown numbers. No label guesses or raw key merge.
     mixed=[
         ('Capítulo 1.5',1.5,False),('Chapter 1.5',1.5,True),
+        ('Capítulo 1.5 [PT-BR]',1.5,False),
         ('Volume 2 Chapter 1.5',1.5,False),('Volume 3 Chapter 1.5',1.5,True),
         ('Extra 1.5',1.5,False),('Special 1.5',1.5,False),
+        ('Capítulo 1.5 Pt.2',1.5,False),
         ('Unnumbered one',None,True),('Unnumbered two',None,False),
         ('Capítulo 2.5',2.5,False),
     ]
@@ -338,20 +340,40 @@ def verify_native_cover_and_initial_status():
     manual_args=chapter_request(manual_row)
     code,mixed_projection=call('POST',chapters_v2,boxd,manual_args)
     assert code==200,(code,mixed_projection)
-    assert mixed_projection['progress']['raw_variant_count']==9
-    assert mixed_projection['progress']['total_chapters']==8
+    assert mixed_projection['progress']['raw_variant_count']==11
+    assert mixed_projection['progress']['total_chapters']==9
     assert mixed_projection['progress']['read_chapters']==3
     assert mixed_projection['progress']['max_chapter_number']==1.5
-    assert [g['variant_count'] for g in mixed_projection['chapters']]==[2,1,1,1,1,1,1,1]
+    assert [g['variant_count'] for g in mixed_projection['chapters']]==[3,1,1,1,1,1,1,1,1]
     assert mixed_projection['chapters'][0]['is_read'] is True
     assert mixed_projection['chapters'][0]['grouping']=='number'
-    assert all(g['grouping']=='raw' for g in mixed_projection['chapters'][1:7])
-    assert mixed_projection['chapters'][7]['grouping']=='number'
+    assert all(g['grouping']=='raw' for g in mixed_projection['chapters'][1:8])
+    assert mixed_projection['chapters'][8]['grouping']=='number'
     assert mixed_projection['progress']['latest_chapter_label'] is None
 
     assert fetch(boxd)==(modified_rev,modified_doc)
     assert sql("select initial_status_pending from miauboxd_private.miauyomi_native_protection where user_id="+literal(owner)+" and record_id="+literal(manual['record_id']))=='f'
     assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    # An actual reading event after page one changes v2's progress fence,
+    # even though the catalog revision stays 1. Do not mix versions of pages.
+    code,page_before=call('POST',chapters_v2,boxd,dict(manual_args,p_limit=2))
+    assert code==200 and page_before['has_more']
+    event_item=mixed_items[-1]
+    assert call('POST',base.CHAPTER,yomi,{
+        'p_link_id':manual['link_id'],'p_chapter_key':event_item['chapter_key'],
+        'p_chapter_label':event_item['chapter_label'],'p_chapter_number':event_item['chapter_number'],
+    })==(200,True)
+    assert call('POST',chapters_v2,boxd,dict(manual_args,p_offset=2,p_limit=2,
+        p_expected_revision=1,p_expected_progress_digest=page_before['progress_digest']))[0]==409
+    code,reloaded=call('POST',chapters_v2,boxd,manual_args)
+    assert code==200 and reloaded['catalog_revision']==1
+    assert reloaded['progress_digest']!=page_before['progress_digest']
+    assert reloaded['progress']['read_chapters']==4 and reloaded['progress']['max_chapter_number']==2.5
+    assert reloaded['progress']['latest_chapter_label']==event_item['chapter_label']
+    actual=next(ch for ch in reloaded['chapters'] if ch['chapter_key']==event_item['chapter_key'])
+    assert actual['is_read'] is True and actual['read_source']=='event' and actual['recorded_at'] is not None
+    assert all(ch['recorded_at'] is None for ch in reloaded['chapters'] if ch['chapter_key']!=event_item['chapter_key'])
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='1'
     # Empty first catalog permanently consumes the one-time status intent;
     # a later catalog with reads must not promote it.
     empty_req=request('c'*64,{'kind':'custom','title':'Empty first catalog fixture'})
@@ -389,7 +411,7 @@ def verify_native_cover_and_initial_status():
     code,retired=call('POST',chapters_v2,boxd,args)
     assert code==200 and retired['link_active'] is False
     assert retired['progress']['total_chapters']==51 and retired['progress']['read_chapters']==45
-    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='0'
+    assert sql("select count(*) from miauboxd_private.miauyomi_chapter_reads where user_id="+literal(owner))=='1'
     print('Native logical chapters proof: 91 raw/51 logical, read ANY, editions/extras/unknown distinct, pagination and retirement fence')
     print('Native cover/status proof: exact public poster, one-time untouched promotion, manual status preserved')
 

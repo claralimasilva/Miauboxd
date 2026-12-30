@@ -56,7 +56,7 @@ begin
  if effective_rev > 0 then
    with all_reads as materialized (
      select distinct on (r.chapter_key)
-       r.chapter_key, r.chapter_label, r.chapter_number, r.recorded_at
+       r.chapter_key, r.chapter_label, r.chapter_number, r.recorded_at, r.link_id as event_link_id
      from miauboxd_private.miauyomi_chapter_reads r
      join miauboxd_private.miauyomi_work_links l using (user_id, link_id)
      where l.user_id = owner_id and l.record_id = p_record_id
@@ -88,7 +88,8 @@ begin
          -- Explicit volume/part/extra markers are conservative ambiguity
          -- evidence, so those raw records remain distinct.
          when m.catalog_number between 0 and 1000000000
-           and m.chapter_label !~* '(^|[^[:alnum:]_])(vol[.]?|volume|part[.]?|partie|parte|pt[.]?|extra|special|especial|bonus|bônus|omake|interlude|prologue|prólogo|epilogue|epílogo|side story)([^[:alnum:]_]|$)'
+           and m.chapter_label !~* '(^|[^[:alnum:]_])(vol[.]?|volume|part[.]?|partie|parte|extra|special|especial|bonus|bônus|omake|interlude|prologue|prólogo|epilogue|epílogo|side story)([^[:alnum:]_]|$)'
+           and m.chapter_label !~* '(^|[^[:alnum:]_])pt[.]?[[:space:]]*([0-9]+|[ivxlcdm]+)([^[:alnum:]_]|$)'
            and m.chapter_label !~ '(番外|外伝|外傳|특별편|외전)'
            then 'n:' || encode(float8send(
              case when m.catalog_number=0 then 0::double precision else m.catalog_number end),'hex')
@@ -124,13 +125,15 @@ begin
        count(*) filter (where not is_read)::integer as unread_chapters,
        coalesce(sum(variant_count),0)::integer as raw_variant_count,
        max(chapter_number) filter (where is_read) as max_chapter_number,
-       coalesce(string_agg(group_key||'|'||variant_count||'|'||
-         case when is_read then '1' else '0' end||'|'||read_source||'|'||
-         coalesce(extract(epoch from recorded_at)::text,''), E'\n' order by position),'') as progress_lines
+       coalesce(string_agg(jsonb_build_array(
+         position,group_key,grouping,variant_count,chapter_key,chapter_label,
+         chapter_number,is_read,read_source,extract(epoch from recorded_at)
+       )::text,E'\n' order by position),'') as progress_lines
      from ordered_groups
    ), event_digest as (
-     select coalesce(string_agg(chapter_key||'|'||extract(epoch from recorded_at)::text,
-       E'\n' order by chapter_key),'') as event_lines
+     select coalesce(string_agg(jsonb_build_array(
+       chapter_key,chapter_label,chapter_number,extract(epoch from recorded_at),event_link_id
+       )::text,E'\n' order by chapter_key),'') as event_lines
      from all_reads
    ), extra as (
      select
@@ -148,7 +151,8 @@ begin
      'link_active', selected.link_active,
      'catalog_revision', effective_rev,
      'progress_digest', encode(sha256(convert_to(
-        selected.link_id::text||'|'||selected.link_active::text||'|'||effective_rev::text||E'\n'||t.progress_lines||E'\n--\n'||d.event_lines,'UTF8')),'hex'),
+        jsonb_build_array(p_record_id,p_incarnation_id,selected.link_id,selected.link_active,
+          effective_rev,extract(epoch from cat_updated_at),t.progress_lines,d.event_lines)::text,'UTF8')),'hex'),
      'updated_at', cat_updated_at,
      'offset', p_offset,
      'has_more', (p_offset + (select count(*) from page_rows)) < t.total_chapters,
@@ -169,7 +173,7 @@ begin
  else
    with all_reads as materialized (
      select distinct on (r.chapter_key)
-       r.chapter_key, r.chapter_label, r.chapter_number, r.recorded_at
+       r.chapter_key, r.chapter_label, r.chapter_number, r.recorded_at, r.link_id as event_link_id
      from miauboxd_private.miauyomi_chapter_reads r
      join miauboxd_private.miauyomi_work_links l using (user_id, link_id)
      where l.user_id = owner_id and l.record_id = p_record_id
@@ -190,7 +194,9 @@ begin
      offset p_offset limit p_limit
    ), totals as (
      select count(*)::integer as total_reads, max(chapter_number) as max_chapter_number,
-       coalesce(string_agg(chapter_key||'|'||extract(epoch from recorded_at)::text,E'\n' order by chapter_key),'') as event_lines
+       coalesce(string_agg(jsonb_build_array(
+       chapter_key,chapter_label,chapter_number,extract(epoch from recorded_at),event_link_id
+       )::text,E'\n' order by chapter_key),'') as event_lines
      from all_reads
    )
    select jsonb_build_object(
@@ -199,7 +205,8 @@ begin
      'link_id', selected.link_id,
      'link_active', selected.link_active,
      'catalog_revision', 0,
-     'progress_digest', encode(sha256(convert_to(selected.link_id::text||'|'||selected.link_active::text||'|0|'||t.event_lines,'UTF8')),'hex'),
+     'progress_digest', encode(sha256(convert_to(jsonb_build_array(p_record_id,p_incarnation_id,selected.link_id,
+       selected.link_active,0,t.event_lines)::text,'UTF8')),'hex'),
      'updated_at', null,
      'offset', p_offset,
      'has_more', (p_offset + (select count(*) from page_rows)) < t.total_reads,
