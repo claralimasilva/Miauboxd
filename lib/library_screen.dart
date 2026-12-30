@@ -2134,6 +2134,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!currentDeletion()) return;
       final deleted = await commitCollectionChange(
         items.where((item) => item.id != current.id).toList(),
+        explicitNativeRemoval: true,
         undoMessage: 'Obra excluída',
       );
       if (deleted) {

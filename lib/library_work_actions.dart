@@ -126,6 +126,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
     ];
     final saved = await commitCollectionChange(
       next,
+      explicitNativeRemoval: action == null,
       undoMessage: action == null
           ? (count == 1 ? 'Obra excluída' : '$count obras excluídas')
           : '$count obra(s) atualizada(s)',
@@ -323,6 +324,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
     if (!current()) return;
     final saved = await commitCollectionChange(
       [...items]..remove(item),
+      explicitNativeRemoval: true,
       undoMessage: 'Obra excluída',
     );
     if (saved) {

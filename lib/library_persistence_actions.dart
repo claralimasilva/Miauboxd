@@ -775,6 +775,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<bool> commitCollectionChange(
     List<MediaEntry> next, {
     String? undoMessage,
+    bool explicitNativeRemoval = false,
     bool evaluateRewards = true,
     bool refreshReleases = true,
   }) async {
@@ -785,13 +786,38 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final previousIds = previous.map((entry) => entry.id).toSet();
     final added = next.any((entry) => !previousIds.contains(entry.id));
     rebuild(() => savingProgress = true);
+    final generation = MiauCloud.localAccountRevision.value;
+    final prefs = view.prefs;
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    Map<String, String>? previousIntents;
+    bool committed = false;
     try {
+      final nextIds = next.map((e) => e.id).toSet();
+      final removedNative = [
+        for (final e in previous)
+          if (isNativeMiauyomiRecord(e.id) &&
+              e.incarnationId != null &&
+              !nextIds.contains(e.id))
+            e,
+      ];
+      if (explicitNativeRemoval && owner != null && removedNative.isNotEmpty) {
+        previousIntents = nativeRemovalIntents(prefs, owner);
+        final updated = {
+          ...previousIntents,
+          for (final e in removedNative) e.id: e.incarnationId!,
+        };
+        if (!await saveNativeRemovalIntents(prefs, owner, updated)) {
+          return false;
+        }
+      }
+      if (generation != MiauCloud.localAccountRevision.value) return false;
       if (!await writeLibrary(
         next,
         evaluateRewards: evaluateRewards && added,
       )) {
         return false;
       }
+      committed = true;
       if (!mounted) return true;
       rebuild(() {
         items
@@ -811,6 +837,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               onUndo: () async {
                 if (!mounted ||
                     savingProgress ||
+                    generation != MiauCloud.localAccountRevision.value ||
                     encodeLibrary(items) != expected) {
                   return;
                 }
@@ -819,9 +846,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                     if (remaining.contains(entry.id))
                       entry
                     else
-                      MediaEntry.fromJson(
-                        entry.toJson()..remove(incarnationIdKey),
-                      ),
+                      restoreRemovedWorkIdentity(entry),
                 ], evaluateRewards: false);
               },
             ),
@@ -836,7 +861,19 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         }
       }
       return true;
+    } on CloudFailure {
+      return false;
     } finally {
+      if (!committed &&
+          owner != null &&
+          previousIntents != null &&
+          generation == MiauCloud.localAccountRevision.value) {
+        try {
+          await saveNativeRemovalIntents(prefs, owner, previousIntents);
+        } catch (_) {
+          // A stale intent still cannot remove a present record or another owner.
+        }
+      }
       if (mounted) rebuild(() => savingProgress = false);
     }
   }

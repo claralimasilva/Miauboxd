@@ -1,5 +1,6 @@
 import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires } from "./routes.ts";
 import { omdbNotFound, providerFailure } from "./provider_result.ts";
+import { cachedManga, fetchVerifiedManga, mangaVerifyRequest, parseManga } from "./manga_verify.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -226,7 +227,64 @@ Deno.test("TMDB similar permits one Portuguese page for exact movie or TV IDs", 
 });
 
 
-Deno.test("similar uses the real gateway handler with fake auth, quota, cache and TMDB", async () => {
+
+// No external network: only synthetic provider detail payloads.
+function fixtureAni(id=42) {return {data:{Media:{id,type:"MANGA",format:"MANGA",isAdult:false,
+  title:{english:"Fixture’s Manga",romaji:"Fixture"},description:"<b>Story</b> https://hidden.invalid/path",
+  genres:["Drama","Drama","Fantasy"],staff:{edges:[{role:"Story",node:{name:{full:"Writer"}}},{role:"Art",node:{name:{full:"Artist"}}}]}}}};}
+function fixtureMal(id=42) {return {data:{mal_id:id,type:"Manhwa",title:"MAL fixture",synopsis:"Story",authors:[{name:"Writer"}],genres:[{name:"Drama"}],explicit_genres:[],url:"https://ignored.invalid"}};}
+function fixtureKitsu(id="42") {return {data:{id,type:"manga",attributes:{nsfw:false,subtype:"manga",canonicalTitle:"Kitsu fixture",synopsis:"Story"}}};}
+Deno.test("native verification strictly scopes provider and 10-digit ID",()=>{
+  for(const provider of ["anilist","mal","kitsu"]){
+    const r=mangaVerifyRequest({provider,path:"/manga/verify",params:{id:"1234567890"}});
+    check(r.provider===provider&&r.id==="1234567890");
+  }
+  for(const body of [
+    {provider:"tmdb",path:"/manga/verify",params:{id:"42"}},
+    {provider:"anilist",path:"/manga/verify",params:{id:"042"}},
+    {provider:"anilist",path:"/manga/verify",params:{id:"42\n"}},
+    {provider:"anilist",path:"/manga/verify",params:{id:"42/../other"}},
+    {provider:"anilist",path:"/manga/verify",params:{id:"12345678901"}},
+    {provider:"anilist",path:"/manga/verify",params:{id:42}},
+    {provider:"kitsu",path:"/manga/verify",params:{id:"42",url:"https://evil.invalid"}},
+    {provider:"mal",path:"/manga/verify",params:{id:"42"},title:"Spoof"},
+  ]){let failed=false;try{mangaVerifyRequest(body)}catch{failed=true}check(failed);}
+});
+Deno.test("exact upstream identity and public projection for three providers",()=>{
+  const a=parseManga("anilist","42",fixtureAni());
+  check(a.title==="Fixture’s Manga"&&a.author==="Writer"&&a.artist==="Artist");
+  check(a.synopsis==="Story"&&a.genres.join(",")==="Drama,Fantasy");
+  const m=parseManga("mal","42",fixtureMal());
+  check(m.title==="MAL fixture"&&m.provider==="mal"&&m.author==="Writer");
+  const k=parseManga("kitsu","42",fixtureKitsu());
+  check(k.title==="Kitsu fixture"&&k.genres.length===0&&k.author==="");
+  check(cachedManga("anilist","42",a)?.title===a.title);
+  check(cachedManga("anilist","41",a)===null);
+  check(cachedManga("anilist","42",{...a,cover:"https://evil.invalid"})===null);
+  for(const value of [fixtureAni(43),{data:{Media:{...fixtureAni().data.Media,type:"ANIME"}}},
+    {data:{Media:{...fixtureAni().data.Media,title:{english:"\u202Ebad"}}}},
+    {data:{Media:{...fixtureAni().data.Media,isAdult:true}}}]){
+    let failed=false;try{parseManga("anilist","42",value)}catch{failed=true}check(failed);
+  }
+  for(const [provider,value] of [["mal",fixtureMal(43)],["kitsu",fixtureKitsu("43")],
+    ["kitsu",{data:{...fixtureKitsu().data,type:"anime"}}]] as const){
+    let failed=false;try{parseManga(provider,"42",value)}catch{failed=true}check(failed);
+  }
+});
+Deno.test("fixed provider detail endpoints omit all caller credentials and redirects",async()=>{
+  const expected={anilist:"https://graphql.anilist.co/",mal:"https://api.tenrai.org/v1/manga/42",kitsu:"https://kitsu.io/api/edge/manga/42"};
+  for(const provider of ["anilist","mal","kitsu"] as const){
+    const result=await fetchVerifiedManga(provider,"42",(async(input,init)=>{
+      check(String(input)===expected[provider]);check(init?.redirect==="error");
+      const h=new Headers(init?.headers); check(!h.has("authorization")&&!h.has("apikey"));
+      if(provider==="anilist"){const b=JSON.parse(String(init?.body));check(b.variables.id===42&&b.query.includes("type:MANGA"));}
+      return new Response(JSON.stringify(provider==="anilist"?fixtureAni():provider==="mal"?fixtureMal():fixtureKitsu()));
+    }) as typeof fetch);
+    check(result.id==="42"&&result.provider===provider);
+  }
+});
+
+Deno.test("similar and native manga verification use the real gateway handler with fake auth, quota and cache", async () => {
   // The CI command grants neither network nor environment access. Capture the
   // actual handler before importing it, rather than opening an HTTP listener.
   const originalServe = Deno.serve;
@@ -242,6 +300,8 @@ Deno.test("similar uses the real gateway handler with fake auth, quota, cache an
   const upstream: string[] = [];
   let denyQuota = false;
   let authCalls = 0;
+  let verifyAllowed=true,verifyCalls=0,verifyUpstreams=0,verifyWriteFail=false,denyAfterFetch=false;
+  const verified=new Map<string,{metadata:unknown;expires_at:string}>();
   const env: Record<string,string> = {
     SUPABASE_URL:base,
     SUPABASE_SERVICE_ROLE_KEY:service,
@@ -271,12 +331,29 @@ Deno.test("similar uses the real gateway handler with fake auth, quota, cache an
             ? json({id:"synthetic-user-id",is_anonymous:false})
             : json({},401);
         }
+        if(url.pathname==="/rest/v1/rpc/miauboxd_miauyomi_verify_catalog_v1"){
+          verifyCalls++;
+          check(headers.get("authorization")==="Bearer synthetic-user"&&headers.get("apikey")===anon);
+          check(init?.method==="POST"&&String(init.body)==="{}");
+          return json(verifyAllowed,verifyAllowed?200:403);
+        }
         check(headers.get("authorization") === "Bearer "+service);
         check(headers.get("apikey") === service);
         if (url.pathname === "/rest/v1/rpc/miau_catalog_reserve") {
           const args = JSON.parse(String(init?.body));
           quotas.push(args);
           return json(!denyQuota);
+        }
+        if (url.pathname === "/rest/v1/miauyomi_verified_manga_cache") {
+          if(init?.method==="POST"){
+            if(verifyWriteFail)return json({},500);
+            const row=JSON.parse(String(init.body));
+            check(!("user_id" in row)&&Object.keys(row.metadata).length===7);
+            verified.set(row.provider+":"+row.catalog_id,{metadata:row.metadata,expires_at:row.expires_at});
+            return new Response(null,{status:201});
+          }
+          const key=url.searchParams.get("provider")!.slice(3)+":"+url.searchParams.get("catalog_id")!.slice(3);
+          return json(verified.has(key)?[verified.get(key)]:[]);
         }
         if (url.pathname === "/rest/v1/miau_catalog_cache") {
           if (init?.method === "POST") {
@@ -288,6 +365,12 @@ Deno.test("similar uses the real gateway handler with fake auth, quota, cache an
           const key = url.searchParams.get("cache_key")!.slice(3);
           return json(cache.has(key) ? [{payload:cache.get(key)}] : []);
         }
+      }
+      if(url.origin==="https://graphql.anilist.co"){
+        verifyUpstreams++;check(!headers.has("authorization")&&!headers.has("apikey"));
+        const args=JSON.parse(String(init?.body));
+        if(denyAfterFetch)verifyAllowed=false;
+        return json(fixtureAni(args.variables.id));
       }
       // No real fetch fallback: only these two exact upstream paths exist.
       check(url.origin === "https://api.themoviedb.org");
@@ -351,6 +434,26 @@ Deno.test("similar uses the real gateway handler with fake auth, quota, cache an
     const limited = await request("/3/tv/42/similar",params);
     check(limited.status === 429 && limited.headers.has("Retry-After"));
     check(upstream.length === 2 && cache.size === 2);
+    denyQuota=false;
+    const manga=(id:string,auth?:string)=>invoke(new Request(base+"/miau-catalog",{
+      method:"POST",headers:{"Content-Type":"application/json",apikey:anon,...(auth?{authorization:auth}:{})},
+      body:JSON.stringify({provider:"anilist",path:"/manga/verify",params:{id}})
+    }));
+    check((await manga("42")).status===401&&verifyUpstreams===0&&verifyCalls===0);
+    verifyAllowed=false;
+    check((await manga("42","Bearer synthetic-user")).status===403&&verifyUpstreams===0&&verified.size===0);
+    verifyAllowed=true;
+    const v=await manga("42","Bearer synthetic-user");
+    check(v.status===200&&(await v.json()).id==="42"&&verified.size===1&&verifyUpstreams===1);
+    check((await manga("42","Bearer synthetic-user")).status===200&&verifyUpstreams===1);
+    verifyAllowed=false;
+    check((await manga("42","Bearer synthetic-user")).status===403&&verifyUpstreams===1);
+    verifyAllowed=true;verifyWriteFail=true;
+    check((await manga("43","Bearer synthetic-user")).status===503&&!verified.has("anilist:43"));
+    verifyWriteFail=false;denyAfterFetch=true;
+    check((await manga("44","Bearer synthetic-user")).status===403);
+    check(verifyUpstreams===3&&verified.has("anilist:44"));
+    check(quotas.some(row=>row.p_scope.startsWith("yv:um:")&&row.p_scope.length<=100&&row.p_limit===20));
   } finally {
     globalThis.fetch = originalFetch;
     check(Reflect.set(Deno.env, "get", originalGet));
