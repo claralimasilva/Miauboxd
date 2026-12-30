@@ -1,5 +1,6 @@
 ## Batch 59 — correção da integração de HQs
 
+- Quadrinhos em Quero ler ficam somente na Lista; quadrinhos em leitura continuam no Início.
 - O monitoramento reconhece quadrinhos com classificação explícita de catálogo mesmo sem campo de formato canônico, preservando a identidade e os anexos existentes. A autorização individual continua necessária. Migração de servidor candidata, sujeita a testes e implantação coordenada.
 
 # Próxima versão

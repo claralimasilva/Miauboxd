@@ -101,7 +101,7 @@ void main() {
     ]);
   });
 
-  test('Home includes planned comics without including planned books', () {
+  test('Home excludes planned comics and books while Lista keeps both', () {
     final comic = MediaEntry(
       id: 'anilist:manga:101',
       title: 'Comic',
@@ -115,9 +115,16 @@ void main() {
       kind: MediaKind.book,
       status: MediaStatus.planned,
     );
-    final index = LibraryIndex([book, comic]);
-    expect(index.homeCandidates(), [comic]);
-    expect(index.homeCandidates(kinds: {MediaKind.book}), [comic]);
+    final active = MediaEntry(
+      id: 'custom:active-comic',
+      title: 'Active comic',
+      kind: MediaKind.book,
+      status: MediaStatus.active,
+      platforms: ['HQ'],
+    );
+    final index = LibraryIndex([book, comic, active]);
+    expect(index.homeCandidates(), [active]);
+    expect(index.homeCandidates(kinds: {MediaKind.book}), [active]);
     expect(index.homeCandidates(kinds: {MediaKind.film}), isEmpty);
     expect(index.candidates(status: MediaStatus.planned), [book, comic]);
   });
