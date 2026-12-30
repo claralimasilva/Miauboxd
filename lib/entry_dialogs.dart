@@ -266,6 +266,7 @@ class _EntryDialogState extends State<EntryDialog> {
   bool _editingCover = false;
   final _coverAccountRevision = MiauCloud.localAccountRevision.value;
   final _epubActionsKey = GlobalKey<EpubDetailsActionsState>();
+  final _miauyomiMonitorActions = MiauyomiMonitorActionsController();
 
   String? _validateTitle(String? value) =>
       value == null || value.trim().isEmpty ? 'Informe um título' : null;
@@ -1347,6 +1348,7 @@ class _EntryDialogState extends State<EntryDialog> {
   @override
   void dispose() {
     _feedbackTimer?.cancel();
+    _miauyomiMonitorActions.dispose();
     title.dispose();
     synopsis.dispose();
     total.dispose();
@@ -1366,6 +1368,19 @@ class _EntryDialogState extends State<EntryDialog> {
     workIdentity: (currentEntry?.id, currentEntry?.incarnationId),
     accountRevision: MiauCloud.localAccountRevision,
   );
+
+  bool _monitorMatchesSaved() =>
+      mounted &&
+      currentEntry != null &&
+      widget.entry != null &&
+      currentEntry!.id == widget.entry!.id &&
+      currentEntry!.incarnationId == widget.entry!.incarnationId &&
+      MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
+          MiauyomiChapterHistory.editionIdentity(widget.entry!);
+
+  bool _monitorActionsCurrent() =>
+      _monitorMatchesSaved() &&
+      _coverAccountRevision == MiauCloud.localAccountRevision.value;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: _buildDialog);
@@ -1390,13 +1405,7 @@ class _EntryDialogState extends State<EntryDialog> {
     final miauyomiHandoff = miauyomiAndroidAvailable && currentEntry != null
         ? miauyomiHandoffFor(currentEntry!)
         : null;
-    final monitorMatchesSaved =
-        currentEntry != null &&
-        widget.entry != null &&
-        currentEntry!.id == widget.entry!.id &&
-        currentEntry!.incarnationId == widget.entry!.incarnationId &&
-        MiauyomiChapterHistory.editionIdentity(currentEntry!) ==
-            MiauyomiChapterHistory.editionIdentity(widget.entry!);
+    final monitorMatchesSaved = _monitorMatchesSaved();
     final monitor = widget.miauyomiChapters == null
         ? null
         : monitorMatchesSaved
@@ -1492,6 +1501,39 @@ class _EntryDialogState extends State<EntryDialog> {
                   colors,
                   bookActions: [
                     ...options,
+                    if (monitor != null)
+                      ListTile(
+                        key: const ValueKey('entry-miauyomi-monitor-option'),
+                        leading: const Icon(Icons.menu_book_outlined),
+                        title: const Text('Monitoramento Miauyomi [BETA]'),
+                        enabled: !_adding,
+                        onTap: _adding
+                            ? null
+                            : () {
+                                if (monitor is MiauyomiChapterHistoryPanel) {
+                                  _miauyomiMonitorActions.open(
+                                    context,
+                                    expected: monitor,
+                                  );
+                                } else {
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (context) => Scaffold(
+                                        appBar: AppBar(
+                                          title: const Text('Miauyomi [BETA]'),
+                                        ),
+                                        body: SafeArea(
+                                          child: SingleChildScrollView(
+                                            padding: const EdgeInsets.all(16),
+                                            child: monitor,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                      ),
                     if (!bookFanfic) ...[
                       if (hasFile)
                         GutenbergEditionLink(
@@ -1545,7 +1587,12 @@ class _EntryDialogState extends State<EntryDialog> {
                     runSpacing: MiauSpacing.buttonGap,
                     children: [primary, _miauyomiButton(miauyomiHandoff)],
                   ),
-                ?monitor,
+                if (monitor is MiauyomiChapterHistoryPanel)
+                  MiauyomiMonitorActionsScope(
+                    controller: _miauyomiMonitorActions,
+                    current: _monitorActionsCurrent,
+                    child: monitor,
+                  ),
                 if (localComicActions != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),

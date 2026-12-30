@@ -295,6 +295,9 @@ class MiauyomiCatalogChapter {
     required this.readSource,
     this.chapterNumber,
     this.recordedAt,
+    this.groupKey,
+    this.grouping,
+    this.variantCount = 1,
   });
 
   final int position;
@@ -304,6 +307,11 @@ class MiauyomiCatalogChapter {
   final bool isRead;
   final MiauyomiChapterReadSource readSource;
   final DateTime? recordedAt;
+  // The group key is presentation-only; chapterKey is the raw representative.
+  final String? groupKey;
+  final String? grouping;
+  final int variantCount;
+  String get displayKey => groupKey ?? chapterKey;
 }
 
 class MiauyomiCatalogProgress {
@@ -314,6 +322,7 @@ class MiauyomiCatalogProgress {
     this.maxChapterNumber,
     this.latestChapterLabel,
     this.extraReadCount = 0,
+    this.rawVariantCount,
   });
 
   final int totalChapters;
@@ -322,6 +331,7 @@ class MiauyomiCatalogProgress {
   final double? maxChapterNumber;
   final String? latestChapterLabel;
   final int extraReadCount;
+  final int? rawVariantCount;
 }
 
 class MiauyomiChaptersPage {
@@ -337,6 +347,7 @@ class MiauyomiChaptersPage {
     required this.offset,
     required this.hasMore,
     required this.nextOffset,
+    this.progressDigest,
   });
 
   final String recordId;
@@ -350,6 +361,8 @@ class MiauyomiChaptersPage {
   final int offset;
   final bool hasMore;
   final int? nextOffset;
+  final String? progressDigest;
+  bool get isLogical => progressDigest != null;
 
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -546,6 +559,168 @@ class MiauyomiChaptersPage {
       nextOffset: nextOffset,
     );
   }
+  /// Parse v2 separately so a v1 response cannot be mistaken for grouped data.
+  static MiauyomiChaptersPage parseLogical(
+    Object? payload, {
+    required String ownerId,
+    required MediaEntry entry,
+  }) {
+    const malformed = FormatException('Projeção lógica de capítulos inválida.');
+    bool exact(Map value, Set<String> keys) =>
+        value.length == keys.length && value.keys.every(keys.contains);
+    if (payload is! Map || !exact(payload, const {
+      'record_id', 'incarnation_id', 'link_id', 'link_active',
+      'catalog_revision', 'progress_digest', 'updated_at', 'offset',
+      'has_more', 'next_offset', 'progress', 'chapters',
+    })) {
+      throw malformed;
+    }
+    final digest = payload['progress_digest'];
+    if (digest is! String || !MiauyomiChapterHistory._chapterKey.hasMatch(digest)) {
+      throw malformed;
+    }
+    // Reuse strict identity, typed number, order and date validation.
+    final raw = parse(payload, ownerId: ownerId, entry: entry);
+    final progress = payload['progress'] as Map;
+    final rawCount = progress['raw_variant_count'];
+    if (!exact(progress, const {
+      'total_chapters', 'raw_variant_count', 'read_chapters',
+      'unread_chapters', 'max_chapter_number', 'latest_chapter_label',
+      'extra_read_count',
+    }) ||
+        progress['extra_read_count'] is! int ||
+        rawCount is! int ||
+        rawCount < raw.progress.totalChapters ||
+        (raw.catalogRevision > 0 && rawCount > 50000) ||
+        ((raw.catalogRevision == 0) != (raw.updatedAt == null)) ||
+        (raw.catalogRevision == 0 &&
+            (rawCount != raw.progress.totalChapters ||
+                raw.progress.unreadChapters != 0 ||
+                raw.progress.extraReadCount != 0))) {
+      throw malformed;
+    }
+    final groups = <String>{};
+    final numbers = <double>{};
+    final chapters = <MiauyomiCatalogChapter>[];
+    for (var i = 0; i < raw.chapters.length; i++) {
+      final row = raw.chapters[i];
+      final item = (payload['chapters'] as List)[i] as Map;
+      final key = item['group_key'];
+      final grouping = item['grouping'];
+      final count = item['variant_count'];
+      if (!exact(item, const {
+        'position', 'group_key', 'grouping', 'variant_count',
+        'chapter_key', 'chapter_label', 'chapter_number', 'is_read',
+        'read_source', 'recorded_at',
+      }) ||
+          key is! String ||
+          !MiauyomiChapterHistory._chapterKey.hasMatch(key) ||
+          !groups.add(key) ||
+          (grouping != 'number' && grouping != 'raw') ||
+          count is! int || count < 1 || count > rawCount ||
+          (grouping == 'raw' && count != 1) ||
+          (grouping == 'number' &&
+              (row.chapterNumber == null ||
+                  row.chapterNumber! > 1000000000 ||
+                  !numbers.add(row.chapterNumber!))) ||
+          (raw.catalogRevision == 0 &&
+              (grouping != 'raw' || row.readSource != MiauyomiChapterReadSource.event))) {
+        throw malformed;
+      }
+      chapters.add(MiauyomiCatalogChapter(
+        position: row.position, chapterKey: row.chapterKey, label: row.label,
+        chapterNumber: row.chapterNumber, isRead: row.isRead,
+        readSource: row.readSource, recordedAt: row.recordedAt,
+        groupKey: key, grouping: grouping as String, variantCount: count,
+      ));
+    }
+    final total = raw.progress.totalChapters;
+    if (raw.offset > total ||
+        raw.offset + chapters.length > total ||
+        raw.hasMore != (raw.offset + chapters.length < total) ||
+        (raw.hasMore && chapters.isEmpty)) throw malformed;
+    final result = MiauyomiChaptersPage(
+      recordId: raw.recordId, incarnationId: raw.incarnationId,
+      linkId: raw.linkId, linkActive: raw.linkActive,
+      catalogRevision: raw.catalogRevision, updatedAt: raw.updatedAt,
+      progressDigest: digest,
+      progress: MiauyomiCatalogProgress(
+        totalChapters: total, readChapters: raw.progress.readChapters,
+        unreadChapters: raw.progress.unreadChapters,
+        maxChapterNumber: raw.progress.maxChapterNumber,
+        latestChapterLabel: raw.progress.latestChapterLabel,
+        extraReadCount: raw.progress.extraReadCount, rawVariantCount: rawCount,
+      ),
+      chapters: List.unmodifiable(chapters), offset: raw.offset,
+      hasMore: raw.hasMore, nextOffset: raw.nextOffset,
+    );
+    _validateLogicalRows(result, chapters, complete: raw.offset == 0 && !raw.hasMore);
+    return result;
+  }
+
+  static void _validateLogicalRows(
+    MiauyomiChaptersPage page, List<MiauyomiCatalogChapter> rows, {
+    required bool complete,
+  }) {
+    const malformed = FormatException('Grupos de capítulos inválidos.');
+    final groups = <String>{};
+    final keys = <String>{};
+    final numbers = <double>{};
+    var variants = 0;
+    var read = 0;
+    for (final row in rows) {
+      if (row.groupKey == null ||
+          !groups.add(row.groupKey!) || !keys.add(row.chapterKey) ||
+          (row.grouping == 'number' &&
+              (row.chapterNumber == null || !numbers.add(row.chapterNumber!)))) {
+        throw malformed;
+      }
+      variants += row.variantCount;
+      if (row.isRead) read++;
+    }
+    final progress = page.progress;
+    if (variants > progress.rawVariantCount! ||
+        read > progress.readChapters ||
+        rows.length - read > progress.unreadChapters ||
+        (complete && (rows.length != progress.totalChapters ||
+            variants != progress.rawVariantCount || read != progress.readChapters))) {
+      throw malformed;
+    }
+  }
+
+  static List<MiauyomiCatalogChapter> mergeContinuation(
+    MiauyomiChaptersPage previous, List<MiauyomiCatalogChapter> loaded,
+    MiauyomiChaptersPage next,
+  ) {
+    const malformed = FormatException('Continuação de capítulos inválida.');
+    if (!previous.hasMore || previous.nextOffset != next.offset ||
+        loaded.length != next.offset ||
+        previous.recordId != next.recordId ||
+        previous.incarnationId != next.incarnationId ||
+        previous.linkId != next.linkId ||
+        previous.linkActive != next.linkActive ||
+        previous.catalogRevision != next.catalogRevision ||
+        previous.progressDigest != next.progressDigest) throw malformed;
+    final merged = [...loaded, ...next.chapters];
+    if (previous.isLogical) {
+      final old = previous.progress;
+      final fresh = next.progress;
+      if (previous.updatedAt != next.updatedAt ||
+          old.totalChapters != fresh.totalChapters ||
+          old.readChapters != fresh.readChapters ||
+          old.unreadChapters != fresh.unreadChapters ||
+          old.rawVariantCount != fresh.rawVariantCount ||
+          old.maxChapterNumber != fresh.maxChapterNumber ||
+          old.latestChapterLabel != fresh.latestChapterLabel ||
+          old.extraReadCount != fresh.extraReadCount) throw malformed;
+      for (var i = 0; i < merged.length; i++) {
+        if (merged[i].position != i) throw malformed;
+      }
+      _validateLogicalRows(next, merged, complete: !next.hasMore);
+    }
+    return List.unmodifiable(merged);
+  }
+
 }
 
 /// The saved writer hashes PostgreSQL JSONB's textual scalar/array format.

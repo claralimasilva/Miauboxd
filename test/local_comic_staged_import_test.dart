@@ -13,23 +13,29 @@ import 'package:miauboxd/local_comic_actions.dart';
 import 'package:miauboxd/local_comic_archive_backing.dart';
 import 'package:miauboxd/local_comic_archive_native.dart';
 import 'package:miauboxd/local_comic_attachment.dart';
+import 'package:miauboxd/local_comic_import.dart';
 import 'package:miauboxd/local_comic_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-Uint8List _syntheticPng({int side = 535}) {
-  final random = Random(2026);
-  final pixels = Uint8List((side * 3 + 1) * side);
-  for (var row = 0; row < side; row++) {
-    final start = row * (side * 3 + 1);
-    for (var i = 1; i <= side * 3; i++) {
-      pixels[start + i] = random.nextInt(256);
+Uint8List _syntheticPng({int side = 535, bool monochrome = false}) {
+  // The large-pixel fixture uses valid 1-bit grayscale PNG scanlines. Its
+  // compressed bytes stay small even though the real codec decodes 4 MP.
+  final stride = monochrome ? 1 + (side + 7) ~/ 8 : side * 3 + 1;
+  final pixels = Uint8List(stride * side);
+  if (!monochrome) {
+    final random = Random(2026);
+    for (var row = 0; row < side; row++) {
+      final start = row * stride;
+      for (var i = 1; i < stride; i++) {
+        pixels[start + i] = random.nextInt(256);
+      }
     }
   }
   final header = ByteData(13)
     ..setUint32(0, side)
     ..setUint32(4, side)
-    ..setUint8(8, 8)
-    ..setUint8(9, 2);
+    ..setUint8(8, monochrome ? 1 : 8)
+    ..setUint8(9, monochrome ? 0 : 2);
   List<int> chunk(String type, List<int> data) {
     final body = [...ascii.encode(type), ...data];
     return [
@@ -342,30 +348,116 @@ void main() {
   });
 
   test(
-    'staged aggregate pixel budget is rejected before decoding any page',
+    '134 valid 4 MP scans pass staged preflight and sequential decode',
     () async {
-      // Valid 12MP PNG headers with deliberately invalid image payloads for
-      // those dimensions. 43 × 12MP = 516MP exceeds Android's 512MP total.
-      // If the importer decodes even one page before finishing the aggregate
-      // preflight, this would fail with a different invalid-image error.
+      const side = 2000;
+      final page = _syntheticPng(side: side, monochrome: true);
+      final file = _storedZip(File('${temp.path}/aggregate.cbz'), page, [
+        for (var i = 134; i >= 1; i--) '$i.png',
+      ]);
+      expect(134 * side * side, greaterThan(512 * 1000 * 1000));
+
+      // Cancellation remains responsive after crossing the former aggregate
+      // limit. All headers are checked before any codec allocation.
+      var current = true;
+      var cancelledHeaders = 0;
+      var cancelledDecodes = 0;
+      expect(
+        await prepareLocalComicArchive(
+          pick(file),
+          stillCurrent: () => current,
+          stageFactory: factory,
+          progress: (phase, done, _) {
+            if (phase == 'Conferindo dimensões') {
+              cancelledHeaders = done;
+              if (done == 130) current = false;
+            }
+            if (phase == 'Verificando páginas') cancelledDecodes = done;
+          },
+        ),
+        isNull,
+      );
+      expect(cancelledHeaders, 130);
+      expect(cancelledDecodes, 0);
+      expect(stageRoot.listSync(), isEmpty);
+
+      var headers = 0;
+      var decoded = 0;
+      final archive = (await prepareLocalComicArchive(
+        pick(file),
+        stillCurrent: active,
+        stageFactory: factory,
+        progress: (phase, done, total) {
+          expect(total, greaterThan(0));
+          if (phase == 'Conferindo dimensões') headers = done;
+          if (phase == 'Verificando páginas') {
+            expect(headers, 134);
+            decoded = done;
+          }
+        },
+      ))!;
+      try {
+        expect(archive.pageCount, 134);
+        expect(headers, 134);
+        expect(decoded, 134);
+        expect(archive.pageName(0), '1.png');
+        expect(archive.pageName(133), '134.png');
+        expect(await archive.previewPage(133), page);
+        expect(observed!.peakRead, lessThan(2 * 1024 * 1024));
+        final scope = _scope();
+        expect(
+          await store.saveArchive(
+            scope,
+            archive: archive,
+            chapters: [(start: 1, title: 'Obra completa')],
+            current: active,
+          ),
+          isTrue,
+        );
+        expect((await store.chapters(scope)).single.pages, 134);
+      } finally {
+        await archive.dispose();
+      }
+      expect(stageRoot.listSync(), isEmpty);
+
+      // The memory-only importer keeps its independent 256 MP ceiling.
+      await expectLater(
+        importLocalComicChapter(
+          workId: 'fixture',
+          chapterId: 'memory',
+          fileName: 'aggregate.cbz',
+          readStream: file.openRead(),
+          fileSize: file.lengthSync(),
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('limite de pixels'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'staged preflight still rejects a page above 12 MP before decoding',
+    () async {
       final page = _syntheticPng(side: 16);
-      final data = ByteData.sublistView(page)
-        ..setUint32(16, 4000)
+      ByteData.sublistView(page)
+        ..setUint32(16, 4001)
         ..setUint32(20, 3000)
         ..setUint32(29, getCrc32(Uint8List.sublistView(page, 12, 29)));
-      expect(data.getUint32(16), 4000);
-      final file = _storedZip(File('${temp.path}/aggregate.cbz'), page, [
-        for (var i = 1; i <= 43; i++) '$i.png',
+      final file = _storedZip(File('${temp.path}/oversize.cbz'), page, [
+        '1.png',
       ]);
-      var headers = 0;
       var decoded = 0;
       await expectLater(
         prepareLocalComicArchive(
           pick(file),
           stillCurrent: active,
           stageFactory: factory,
-          progress: (phase, done, total) {
-            if (phase == 'Conferindo dimensões') headers = done;
+          progress: (phase, done, _) {
             if (phase == 'Verificando páginas') decoded = done;
           },
         ),
@@ -373,15 +465,41 @@ void main() {
           isA<FormatException>().having(
             (error) => error.message,
             'message',
-            contains('512 megapixels somados'),
+            contains('12 megapixels por página'),
           ),
         ),
       );
-      expect(headers, 42);
       expect(decoded, 0);
       expect(stageRoot.listSync(), isEmpty);
     },
   );
+
+  test('staged ZIP rejects the 257th page before decode', () async {
+    final page = _syntheticPng(side: 16);
+    final file = _storedZip(File('${temp.path}/too-many.cbz'), page, [
+      for (var i = 1; i <= 257; i++) '$i.png',
+    ]);
+    var decoded = 0;
+    await expectLater(
+      prepareLocalComicArchive(
+        pick(file),
+        stillCurrent: active,
+        stageFactory: factory,
+        progress: (phase, done, _) {
+          if (phase == 'Verificando páginas') decoded = done;
+        },
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('mais de 256 páginas'),
+        ),
+      ),
+    );
+    expect(decoded, 0);
+    expect(stageRoot.listSync(), isEmpty);
+  });
 
   test(
     'actual stream size disagreement or insufficient disk leaves no stage',

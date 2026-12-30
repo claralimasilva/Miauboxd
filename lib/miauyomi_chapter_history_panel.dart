@@ -52,6 +52,26 @@ class MiauyomiChaptersRouteUnavailable implements Exception {
   const MiauyomiChaptersRouteUnavailable();
 }
 
+class MiauyomiLogicalChaptersRouteUnavailable implements Exception {
+  const MiauyomiLogicalChaptersRouteUnavailable();
+}
+
+bool isMiauyomiMissingChaptersRoute(int status, String body, String route) {
+  const routes = {'miauboxd_miauyomi_chapters_v1', 'miauboxd_miauyomi_chapters_v2'};
+  if (status != 404 || !routes.contains(route)) return false;
+  try {
+    final payload = jsonDecode(body);
+    if (payload is! Map || payload['code'] != 'PGRST202') return false;
+    final message = payload['message'];
+    return message is String &&
+        message.startsWith('Could not find the function public.$route(') &&
+        message.contains('schema cache');
+  } catch (_) {
+    return false;
+  }
+}
+
+
 /// User-facing states, without exposing identifiers or RPC response details.
 enum MiauyomiMonitorIssue implements Exception {
   legacySession,
@@ -87,6 +107,7 @@ Future<Object?> _callMonitor({
   bool? enabled,
   String? expectedRevision,
   int? expectedCatalogRevision,
+  String? expectedProgressDigest,
   int? offset,
   int? limit,
 }) async {
@@ -103,7 +124,12 @@ Future<Object?> _callMonitor({
   }
   if ((expectedCatalogRevision != null && expectedCatalogRevision < 0) ||
       (offset != null && offset < 0) ||
-      (limit != null && (limit < 1 || limit > 100))) {
+      (limit != null && (limit < 1 || limit > 100)) ||
+      (expectedProgressDigest != null &&
+          (route != 'miauboxd_miauyomi_chapters_v2' ||
+              !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedProgressDigest))) ||
+      (route == 'miauboxd_miauyomi_chapters_v2' && (offset ?? 0) > 0 &&
+          (expectedCatalogRevision == null || expectedProgressDigest == null))) {
     throw const FormatException('Paginação do monitor inválida.');
   }
   final client = http.Client();
@@ -140,6 +166,7 @@ Future<Object?> _callMonitor({
                     'p_enabled': ?enabled,
                     'p_expected_revision':
                         ?(expectedRevision ?? expectedCatalogRevision),
+                    'p_expected_progress_digest': ?expectedProgressDigest,
                     'p_offset': ?offset,
                     'p_limit': ?limit,
                   },
@@ -155,11 +182,15 @@ Future<Object?> _callMonitor({
     if (response.statusCode == 409 && enabled != null) {
       throw const MiauyomiConsentConflict();
     }
-    if (response.statusCode == 409 && expectedCatalogRevision != null) {
+    if (response.statusCode == 409 &&
+        (expectedCatalogRevision != null || expectedProgressDigest != null)) {
       throw const MiauyomiCatalogRevisionConflict();
     }
     if (response.statusCode == 404 &&
-        route == 'miauboxd_miauyomi_chapters_v1') {
+        isMiauyomiMissingChaptersRoute(response.statusCode, response.body, route)) {
+      if (route == 'miauboxd_miauyomi_chapters_v2') {
+        throw const MiauyomiLogicalChaptersRouteUnavailable();
+      }
       throw const MiauyomiChaptersRouteUnavailable();
     }
     if (response.statusCode == 401) {
@@ -211,6 +242,26 @@ Future<MiauyomiChaptersPage?> fetchMiauyomiChapters({
   );
   if (payload == null) return null;
   return MiauyomiChaptersPage.parse(payload, ownerId: ownerId, entry: entry);
+}
+
+Future<MiauyomiChaptersPage?> fetchMiauyomiLogicalChapters({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+  int? expectedRevision,
+  String? expectedProgressDigest,
+  int offset = 0,
+  int limit = 100,
+}) async {
+  final payload = await _callMonitor(
+    route: 'miauboxd_miauyomi_chapters_v2',
+    entry: entry, ownerId: ownerId, current: current,
+    expectedCatalogRevision: expectedRevision,
+    expectedProgressDigest: expectedProgressDigest,
+    offset: offset, limit: limit,
+  );
+  if (payload == null) return null;
+  return MiauyomiChaptersPage.parseLogical(payload, ownerId: ownerId, entry: entry);
 }
 
 Future<MiauyomiMonitoringStatus> updateMiauyomiMonitoring({
@@ -450,6 +501,16 @@ typedef MiauyomiChaptersRequest = Future<MiauyomiChaptersPage?> Function({
   int limit,
 });
 
+typedef MiauyomiLogicalChaptersRequest = Future<MiauyomiChaptersPage?> Function({
+  required MediaEntry entry,
+  required String ownerId,
+  required bool Function() current,
+  int? expectedRevision,
+  String? expectedProgressDigest,
+  int offset,
+  int limit,
+});
+
 enum _ChapterFilter { all, unread, read }
 
 String _formatChapterNumber(double number) =>
@@ -468,6 +529,135 @@ String _chapterDisplayTitle(MiauyomiCatalogChapter chapter) {
   return 'Cap. $formatted · ${chapter.label}';
 }
 
+/// Presents the already mounted chapter panel's monitor controls on demand.
+/// A route captures one binding token, never a replacement work or account.
+class MiauyomiMonitorActionsController {
+  Object? _token;
+  Object? _boundIdentity;
+  bool Function()? _current;
+  Widget Function(BuildContext)? _summary;
+  bool _disposed = false;
+  ValueNotifier<int>? _routeUpdates;
+
+  void _bind(
+    Object token,
+    Object identity,
+    bool Function() current,
+    Widget Function(BuildContext) summary,
+  ) {
+    if (_disposed) return;
+    _token = token;
+    _boundIdentity = identity;
+    _current = current;
+    _summary = summary;
+  }
+
+  void _unbind(Object token) {
+    if (!identical(token, _token)) return;
+    _token = null;
+    _boundIdentity = null;
+    _current = null;
+    _summary = null;
+    _notifyAfterFrame();
+  }
+
+  // The route owns the notifier until it closes. It remains able to report
+  // that a panel was unmounted even if the enclosing EntryDialog was disposed.
+  void _notifyAfterFrame() {
+    final route = _routeUpdates;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (identical(route, _routeUpdates)) route.value++;
+    });
+  }
+
+  void _changed(Object token) {
+    final route = _routeUpdates;
+    if (!_disposed && identical(token, _token) && route != null) {
+      route.value++;
+    }
+  }
+
+  Future<void> open(
+    BuildContext context, {
+    required MiauyomiChapterHistoryPanel expected,
+  }) async {
+    if (_disposed || _routeUpdates != null) return;
+    final expectedIdentity = _monitorPanelIdentity(expected);
+    final captured = _boundIdentity == expectedIdentity ? _token : null;
+    final route = ValueNotifier<int>(0);
+    _routeUpdates = route;
+    final page = MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: const Text('Miauyomi [BETA]')),
+        body: SafeArea(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([
+              route,
+              MiauCloud.localAccountRevision,
+            ]),
+            builder: (context, _) {
+              if (_disposed ||
+                  captured == null ||
+                  !identical(captured, _token) ||
+                  _current?.call() != true) {
+                return const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Monitoramento indisponível. Volte à ficha da obra.',
+                  ),
+                );
+              }
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: _summary!(context),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    try {
+      await Navigator.of(context).push<void>(page);
+      await page.completed;
+    } finally {
+      _routeUpdates = null;
+      route.dispose();
+    }
+  }
+
+  void dispose() {
+    _token = null;
+    _boundIdentity = null;
+    _current = null;
+    _summary = null;
+    _disposed = true;
+    _notifyAfterFrame();
+  }
+}
+
+/// Optional presentation scope. Without it, existing panel callers retain
+/// the original combined summary and chapter drawer.
+class MiauyomiMonitorActionsScope extends InheritedWidget {
+  const MiauyomiMonitorActionsScope({
+    super.key,
+    required this.controller,
+    required this.current,
+    required super.child,
+  });
+
+  final MiauyomiMonitorActionsController controller;
+  final bool Function() current;
+
+  static MiauyomiMonitorActionsScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MiauyomiMonitorActionsScope>();
+
+  @override
+  bool updateShouldNotify(MiauyomiMonitorActionsScope oldWidget) =>
+      !identical(controller, oldWidget.controller) ||
+      current != oldWidget.current;
+}
+
 class MiauyomiChapterHistoryPanel extends StatefulWidget {
   const MiauyomiChapterHistoryPanel({
     super.key,
@@ -477,6 +667,7 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
     this.loadMonitoring = updateMiauyomiMonitoring,
     this.loadHistory = fetchMiauyomiHistory,
     this.loadChapters,
+    this.loadLogicalChapters,
     this.onOpenUrl,
     this.onCopyLink,
   });
@@ -486,6 +677,7 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
   final MiauyomiMonitoringRequest loadMonitoring;
   final MiauyomiHistoryRequest loadHistory;
   final MiauyomiChaptersRequest? loadChapters;
+  final MiauyomiLogicalChaptersRequest? loadLogicalChapters;
   final Future<bool> Function(Uri url)? onOpenUrl;
   final Future<void> Function(Uri url)? onCopyLink;
 
@@ -493,6 +685,13 @@ class MiauyomiChapterHistoryPanel extends StatefulWidget {
   State<MiauyomiChapterHistoryPanel> createState() =>
       _MiauyomiChapterHistoryPanelState();
 }
+
+Object _monitorPanelIdentity(MiauyomiChapterHistoryPanel panel) => (
+  panel.ownerId,
+  panel.entry.id,
+  panel.entry.incarnationId,
+  MiauyomiChapterHistory.editionIdentity(panel.entry),
+);
 
 class _MiauyomiChapterHistoryPanelState
     extends State<MiauyomiChapterHistoryPanel> {
@@ -507,9 +706,82 @@ class _MiauyomiChapterHistoryPanelState
   MiauyomiMonitoringStatus? _monitoring;
   MiauyomiChaptersPage? _page;
   List<MiauyomiCatalogChapter> _chapters = const [];
+  MiauyomiMonitorActionsController? _actionsController;
+  Object _actionsToken = Object();
+  int? _actionsAccountRevision;
+  Object? _actionsIdentity;
+  bool Function()? _actionsHostCurrent;
+
+  Object get _identity => _monitorPanelIdentity(widget);
+
+  bool _actionsCurrent(Object token) =>
+      mounted &&
+      identical(token, _actionsToken) &&
+      _actionsIdentity == _identity &&
+      _actionsAccountRevision == MiauCloud.localAccountRevision.value &&
+      _actionsHostCurrent?.call() == true &&
+      widget.current();
+
+  bool get _currentWork => _actionsController == null
+      ? mounted && widget.current()
+      : _actionsCurrent(_actionsToken);
+
+  void _bindActions(MiauyomiMonitorActionsController? controller) {
+    _actionsController?._unbind(_actionsToken);
+    _actionsController = controller;
+    _actionsToken = Object();
+    _actionsIdentity = _identity;
+    _actionsAccountRevision = MiauCloud.localAccountRevision.value;
+    final token = _actionsToken;
+    controller?._bind(
+      token,
+      _identity,
+      () => _actionsCurrent(token),
+      (context) => _buildMonitorSummary(context, actionToken: token),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = MiauyomiMonitorActionsScope.maybeOf(context);
+    _actionsHostCurrent = scope?.current;
+    final controller = scope?.controller;
+    if (!identical(controller, _actionsController)) {
+      _bindActions(controller);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MiauyomiChapterHistoryPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_actionsController != null && _actionsIdentity != _identity) {
+      // Even an unkeyed caller cannot reuse a previous edition's projection.
+      _epoch++;
+      _busy = false;
+      _loadingMore = false;
+      _expanded = false;
+      _revisionReloaded = false;
+      _filter = _ChapterFilter.all;
+      _issue = null;
+      _historyUnavailable = false;
+      _monitoring = null;
+      _page = null;
+      _chapters = const [];
+      _bindActions(_actionsController);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refresh();
+      });
+    }
+  }
+
+  void _update(VoidCallback change) {
+    setState(change);
+    _actionsController?._changed(_actionsToken);
+  }
 
   bool get _useCatalogRoute =>
-      widget.loadChapters != null ||
+      widget.loadLogicalChapters != null || widget.loadChapters != null ||
       identical(widget.loadHistory, fetchMiauyomiHistory);
 
   @override
@@ -523,28 +795,51 @@ class _MiauyomiChapterHistoryPanelState
   @override
   void dispose() {
     _epoch++;
+    _actionsController?._unbind(_actionsToken);
     super.dispose();
   }
 
   Future<MiauyomiChaptersPage?> _fetchPage({
     required bool Function() current,
     required bool linkActive,
-    int? expectedRevision,
+    MiauyomiChaptersPage? previous,
     int offset = 0,
   }) async {
     if (_useCatalogRoute) {
+      final useLogical = previous?.isLogical ??
+          (widget.loadLogicalChapters != null || widget.loadChapters == null);
+      if (useLogical) {
+        final loader = widget.loadLogicalChapters ?? fetchMiauyomiLogicalChapters;
+        try {
+          final result = await loader(
+            entry: widget.entry, ownerId: widget.ownerId, current: current,
+            expectedRevision: offset > 0 ? previous?.catalogRevision : null,
+            expectedProgressDigest: offset > 0 ? previous?.progressDigest : null,
+            offset: offset, limit: 100,
+          );
+          if (result != null && (!result.isLogical || result.offset != offset)) {
+            throw const FormatException('Projeção lógica inválida.');
+          }
+          return result;
+        } on MiauyomiLogicalChaptersRouteUnavailable {
+          if (previous != null || offset > 0) rethrow;
+          if (!current()) return null;
+        }
+      }
       final loader = widget.loadChapters ?? fetchMiauyomiChapters;
       try {
-        return await loader(
-          entry: widget.entry,
-          ownerId: widget.ownerId,
-          current: current,
-          expectedRevision: expectedRevision,
-          offset: offset,
-          limit: 100,
+        final result = await loader(
+          entry: widget.entry, ownerId: widget.ownerId, current: current,
+          expectedRevision: offset > 0 ? previous?.catalogRevision : null,
+          offset: offset, limit: 100,
         );
+        if (result != null && (result.isLogical || result.offset != offset)) {
+          throw const FormatException('Projeção de variantes inválida.');
+        }
+        return result;
       } on MiauyomiChaptersRouteUnavailable {
-        if (offset > 0) return null;
+        if (previous != null || offset > 0) rethrow;
+        if (!current()) return null;
       }
     }
     final legacy = await widget.loadHistory(
@@ -566,11 +861,11 @@ class _MiauyomiChapterHistoryPanelState
   }
 
   Future<void> _refresh({bool? enabled, String? expectedRevision}) async {
-    if (_busy || !widget.current()) return;
+    if (_busy || _loadingMore || !_currentWork) return;
     if (enabled != null && expectedRevision == null) return;
     final epoch = ++_epoch;
-    bool current() => mounted && epoch == _epoch && widget.current();
-    setState(() {
+    bool current() => epoch == _epoch && _currentWork;
+    _update(() {
       _busy = true;
       _issue = null;
       _historyUnavailable = false;
@@ -585,7 +880,7 @@ class _MiauyomiChapterHistoryPanelState
         expectedRevision: expectedRevision,
       );
       if (!current()) return;
-      setState(() => _monitoring = monitoring);
+      _update(() => _monitoring = monitoring);
       // Only a linked work fetches chapters automatically. A secondary read
       // must never hide a status or activation proven by the first RPC.
       if (enabled != null || monitoring.state != MiauyomiMonitoring.linked) {
@@ -597,12 +892,12 @@ class _MiauyomiChapterHistoryPanelState
           linkActive: monitoring.state == MiauyomiMonitoring.linked,
         );
         if (!current()) return;
-        setState(() {
+        _update(() {
           _page = page;
           _chapters = page?.chapters ?? const [];
         });
       } catch (_) {
-        if (current()) setState(() => _historyUnavailable = true);
+        if (current()) _update(() => _historyUnavailable = true);
       }
     } on MiauyomiConsentConflict {
       if (current()) _showIssue(MiauyomiMonitorIssue.conflict);
@@ -617,7 +912,7 @@ class _MiauyomiChapterHistoryPanelState
     } catch (_) {
       if (current()) _showIssue(MiauyomiMonitorIssue.unavailable);
     } finally {
-      if (current()) setState(() => _busy = false);
+      if (current()) _update(() => _busy = false);
     }
   }
 
@@ -628,12 +923,12 @@ class _MiauyomiChapterHistoryPanelState
         page == null ||
         !page.hasMore ||
         page.nextOffset == null ||
-        !widget.current()) {
+        !_currentWork) {
       return;
     }
     final epoch = _epoch;
-    bool current() => mounted && epoch == _epoch && widget.current();
-    setState(() {
+    bool current() => epoch == _epoch && _currentWork;
+    _update(() {
       _loadingMore = true;
       _historyUnavailable = false;
       _revisionReloaded = false;
@@ -642,49 +937,61 @@ class _MiauyomiChapterHistoryPanelState
       final next = await _fetchPage(
         current: current,
         linkActive: _monitoring?.state == MiauyomiMonitoring.linked,
-        expectedRevision: page.catalogRevision,
+        previous: page,
         offset: page.nextOffset!,
       );
-      if (!current() || next == null) return;
-      final merged = [..._chapters, ...next.chapters];
-      setState(() {
+      if (!current()) return;
+      if (next == null) {
+        _update(() {
+          _page = null; _chapters = const []; _historyUnavailable = true;
+        });
+        return;
+      }
+      final merged = MiauyomiChaptersPage.mergeContinuation(page, _chapters, next);
+      _update(() {
         _page = next;
         _chapters = List.unmodifiable(merged);
       });
     } on MiauyomiCatalogRevisionConflict {
       if (!current()) return;
+      _update(() {
+        _page = null;
+        _chapters = const [];
+      });
       try {
         final fresh = await _fetchPage(
           current: current,
           linkActive: _monitoring?.state == MiauyomiMonitoring.linked,
+          previous: page,
           offset: 0,
         );
         if (!current()) return;
-        setState(() {
+        _update(() {
           _page = fresh;
           _chapters = fresh?.chapters ?? const [];
           _revisionReloaded = true;
         });
       } catch (_) {
-        if (current()) setState(() => _historyUnavailable = true);
+        if (current()) _update(() => _historyUnavailable = true);
       }
     } catch (_) {
-      if (current()) setState(() => _historyUnavailable = true);
+      if (current()) _update(() => _historyUnavailable = true);
     } finally {
-      if (current()) setState(() => _loadingMore = false);
+      if (current()) _update(() => _loadingMore = false);
     }
   }
 
   void _showIssue(MiauyomiMonitorIssue issue) {
     // A failed read or mutation is not proof of a current consent state.
     // Keep previously received chapters, but do not offer a stale mutation.
-    setState(() {
+    _update(() {
       _issue = issue;
       _monitoring = null;
     });
   }
 
   Future<void> _confirmChange(bool enabled) async {
+    if (!_currentWork) return;
     final epoch = _epoch;
     final observed = _monitoring;
     if (observed == null) return;
@@ -715,7 +1022,7 @@ class _MiauyomiChapterHistoryPanelState
       ),
     );
     if (confirmed == true &&
-        mounted &&
+        _currentWork &&
         epoch == _epoch &&
         identical(observed, _monitoring)) {
       await _refresh(enabled: enabled, expectedRevision: observed.revision);
@@ -736,9 +1043,13 @@ class _MiauyomiChapterHistoryPanelState
       _ChapterFilter.unread => _chapters.where((c) => !c.isRead).toList(),
       _ChapterFilter.read => _chapters.where((c) => c.isRead).toList(),
     };
-    final summaryText = total > 0
+    final summaryText = total == 0
+        ? 'Nenhum capítulo sincronizado ainda'
+        : page.catalogRevision == 0
+        ? '$read registros de leitura'
+        : page.isLogical
         ? '$read/$total lidos · $unread pendentes'
-        : 'Nenhum capítulo sincronizado ainda';
+        : '$read/$total variantes lidas · $unread pendentes';
     final extraDetails = <String>[
       if (progress.maxChapterNumber != null)
         'Maior capítulo: ${_formatChapterNumber(progress.maxChapterNumber!)}',
@@ -787,7 +1098,7 @@ class _MiauyomiChapterHistoryPanelState
                     ? Icons.expand_less_rounded
                     : Icons.expand_more_rounded,
               ),
-              onTap: () => setState(() => _expanded = !_expanded),
+              onTap: () => _update(() => _expanded = !_expanded),
             ),
             if (_expanded) ...[
               const Divider(height: 1),
@@ -810,19 +1121,19 @@ class _MiauyomiChapterHistoryPanelState
                           label: Text('Todos ($total)'),
                           selected: _filter == _ChapterFilter.all,
                           onSelected: (_) =>
-                              setState(() => _filter = _ChapterFilter.all),
+                              _update(() => _filter = _ChapterFilter.all),
                         ),
                         ChoiceChip(
                           label: Text('Pendentes ($unread)'),
                           selected: _filter == _ChapterFilter.unread,
                           onSelected: (_) =>
-                              setState(() => _filter = _ChapterFilter.unread),
+                              _update(() => _filter = _ChapterFilter.unread),
                         ),
                         ChoiceChip(
                           label: Text('Lidos ($read)'),
                           selected: _filter == _ChapterFilter.read,
                           onSelected: (_) =>
-                              setState(() => _filter = _ChapterFilter.read),
+                              _update(() => _filter = _ChapterFilter.read),
                         ),
                         OutlinedButton.icon(
                           onPressed: (_busy || _loadingMore)
@@ -862,7 +1173,7 @@ class _MiauyomiChapterHistoryPanelState
               else
                 for (final chapter in filtered)
                   ListTile(
-                    key: ValueKey('miauyomi-chapter-${chapter.position}'),
+                    key: ValueKey('miauyomi-chapter-${chapter.displayKey}'),
                     dense: true,
                     title: Text(_chapterDisplayTitle(chapter)),
                     subtitle: Text(switch (chapter.readSource) {
@@ -911,6 +1222,7 @@ class _MiauyomiChapterHistoryPanelState
   }
 
   Future<void> _openPublicUrl(Uri url) async {
+    if (!_currentWork) return;
     bool opened = false;
     try {
       opened =
@@ -929,6 +1241,7 @@ class _MiauyomiChapterHistoryPanelState
   }
 
   Future<void> _copyPublicLink(Uri url) async {
+    if (!_currentWork) return;
     try {
       if (widget.onCopyLink != null) {
         await widget.onCopyLink!(url);
@@ -947,6 +1260,7 @@ class _MiauyomiChapterHistoryPanelState
   }
 
   Future<void> _handleTrackPrivately() async {
+    if (!_currentWork) return;
     final monitoring = _monitoring?.state;
     if (monitoring == null) return;
     if (monitoring == MiauyomiMonitoring.disabled) {
@@ -972,39 +1286,66 @@ class _MiauyomiChapterHistoryPanelState
     );
   }
 
+  Widget _buildMonitorSummary(BuildContext _, {Object? actionToken}) {
+    final monitoring = _monitoring?.state;
+    final publicUrl = verifiablePublicMangaUrl(widget.entry);
+    bool allowed() => actionToken == null
+        ? _currentWork
+        : _actionsCurrent(actionToken);
+    // Even a tap on a stale route's last rendered button cannot target a new
+    // binding that has replaced this route's token.
+    return MiauyomiMonitorSummary(
+      monitoring: monitoring,
+      issue: _issue,
+      busy: _busy || _loadingMore,
+      publicUrl: publicUrl,
+      onToggle: monitoring == null
+          ? null
+          : () {
+              if (allowed()) {
+                _confirmChange(monitoring == MiauyomiMonitoring.disabled);
+              }
+            },
+      onRefresh: () {
+        if (allowed()) _refresh();
+      },
+      onOpenUrl: publicUrl == null
+          ? null
+          : () {
+              if (allowed()) _openPublicUrl(publicUrl);
+            },
+      onCopyLink: publicUrl == null
+          ? null
+          : () {
+              if (allowed()) _copyPublicLink(publicUrl);
+            },
+      onTrackPrivately: monitoring == null
+          ? null
+          : () {
+              if (allowed()) _handleTrackPrivately();
+            },
+      onRemove:
+          monitoring == null || monitoring == MiauyomiMonitoring.disabled
+          ? null
+          : () {
+              if (allowed()) _confirmChange(false);
+            },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
     valueListenable: MiauCloud.localAccountRevision,
     builder: (context, _, _) {
-      if (!widget.current()) return const SizedBox.shrink();
+      if (!_currentWork) {
+        return const SizedBox.shrink();
+      }
       final monitoring = _monitoring?.state;
       final page = _page;
-      final publicUrl = verifiablePublicMangaUrl(widget.entry);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MiauyomiMonitorSummary(
-            monitoring: monitoring,
-            issue: _issue,
-            busy: _busy,
-            publicUrl: publicUrl,
-            onToggle: monitoring == null
-                ? null
-                : () =>
-                      _confirmChange(monitoring == MiauyomiMonitoring.disabled),
-            onRefresh: () => _refresh(),
-            onOpenUrl: publicUrl == null
-                ? null
-                : () => _openPublicUrl(publicUrl),
-            onCopyLink: publicUrl == null
-                ? null
-                : () => _copyPublicLink(publicUrl),
-            onTrackPrivately: monitoring == null ? null : _handleTrackPrivately,
-            onRemove:
-                monitoring == null || monitoring == MiauyomiMonitoring.disabled
-                ? null
-                : () => _confirmChange(false),
-          ),
+          if (_actionsController == null) _buildMonitorSummary(context),
           if (_historyUnavailable)
             Padding(
               padding: const EdgeInsets.only(top: 4),
