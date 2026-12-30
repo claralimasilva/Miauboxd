@@ -481,6 +481,58 @@ def verify_native_cover_and_initial_status():
     print('Native cover/status proof: exact public poster, one-time untouched promotion, manual status preserved')
 
 
+
+def verify_existing_western_comics():
+    """Exact private matches, native reuse and no reclassification of stored data."""
+    owner=base.owner(4)
+    sql("insert into auth.users(id) values("+literal(owner)+"); "
+        "insert into auth.sessions(id,oauth_client_id,user_id,not_after) values"
+        "("+literal(base.session(41))+","+literal(base.client(1))+","+literal(owner)+",now()+interval '1 hour'),"
+        "("+literal(base.session(42))+","+literal(base.client(2))+","+literal(owner)+",now()+interval '1 hour'); "
+        "insert into auth.oauth_consents(client_id,user_id,revoked_at) values"
+        "("+literal(base.client(1))+","+literal(owner)+",null),"
+        "("+literal(base.client(2))+","+literal(owner)+",null)")
+    yomi,boxd=jwt(4,1,41),jwt(4,2,42)
+    hq={'id':'openlibrary:western-fixture','incarnation_id':'40000000-0000-4000-8000-000000000001',
+        'kind':'book','title':'Synthetic western comic','bookAuthor':'Synthetic Author',
+        'platforms':[],'genres':['Graphic novels','Comics & Graphic Novels'],
+        'externalIds':[],'bookFanfic':False,'status':'planned','progress':0,'total':0,
+        'poster':'https://example.invalid/cover.jpg','rating':0,'history':[]}
+    criticism=dict(hq,id='openlibrary:criticism-fixture',
+        incarnation_id='40000000-0000-4000-8000-000000000002',
+        genres=['Graphic novels / History and criticism'])
+    doc={'library':{'format':'miauboxd-library','version':1,'exportedAt':'2026-12-30T00:00:00Z',
+        'entries':[hq,criticism]},'preferences':{}}
+    assert upload(boxd,None,doc)[0]==200
+    rev,before=fetch(boxd)
+    assert sql("select miauboxd_private.monitor_comic_format("+literal(json.dumps(hq))+"::jsonb)")=='t'
+    assert sql("select miauboxd_private.monitor_comic_format("+literal(json.dumps(criticism))+"::jsonb)")=='f'
+    for role in ('anon','authenticated','service_role'):
+        assert sql("select has_function_privilege("+literal(role)+
+            ",'miauboxd_private.monitor_comic_format(jsonb)','execute')")=='f'
+    req=request('8'*64,{'kind':'custom','title':hq['title']})
+    code,result=call('POST',PREP,yomi,req)
+    assert code==200 and result['state']=='account_consent_required',(code,result)
+    req['p_enable_account_consent']=True
+    choice=prepare(yomi,req)
+    assert choice['existing'],choice
+    assert fetch(boxd)==(rev,before) # prepare is read-only for the library
+    assert commit(jwt(2,1,4),req,choice)[0]==409
+    code,linked=commit(yomi,req,choice)
+    assert code==200 and linked['record_id']==hq['id'],(code,linked)
+    assert fetch(boxd)[1]==before # no append and no identity/attachment-key change
+    writer.receipt.reset_quota()
+    code,rows=call('POST',writer.receipt.MATCH,yomi,
+        {'p_work_key':'7'*64,'p_title':hq['title']})
+    assert code==200 and len(rows)==1 and rows[0]['record_id']==hq['id'],(code,rows)
+    assert rows[0]['selection_receipt']
+    code,rows=call('POST',writer.receipt.MATCH,jwt(2,1,4),
+        {'p_work_key':'7'*64,'p_title':hq['title']})
+    assert code==200 and rows==[],(code,rows)
+    assert sql("select count(*) from "+writer.G+" where user_id="+literal(owner)+
+        " and record_id="+literal(hq['id'])+" and generation=1")=='1'
+
+
 def verify():
     yomi, boxd = jwt(2,1,4), jwt(2,2,6)
     other_yomi, other_boxd = jwt(1,1,1), jwt(1,2,2)
@@ -705,6 +757,7 @@ def verify():
     assert call('POST',READ,yomi,{'p_link_id':last_link['link_id']})[0]==409
     assert call('POST',UPLOAD62,boxd,body,books_client=True)[0]==409
     verify_native_cover_and_initial_status()
+    verify_existing_western_comics()
     sql(f'update {NATIVE} set enabled=false; update {GEN} set enabled=false')
     print('native add loopback proof: bootstrap, cache, replay, CAS, owner, explicit removal')
 
@@ -719,5 +772,8 @@ if __name__ == '__main__':
     for name in ('native_add_candidate.sql','native_add_removal_candidate.sql','native_add_adoption_candidate.sql'):
         subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
             '-c','set role fixture_host_postgres','-f',str(HERE / name)],check=True,timeout=30)
+    subprocess.run(['psql','-X','-v','ON_ERROR_STOP=1',
+        '-c','set role fixture_host_postgres','-f',str(HERE/'batch59_existing_comic_format.sql')],
+        check=True,timeout=30)
     base.verify=verify
     base.main()
