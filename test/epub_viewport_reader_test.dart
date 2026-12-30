@@ -1785,13 +1785,31 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.byType(EpubReadingPage), findsNothing);
-          expect(sent.firstWhere((m) => m['type'] == 'open')['at'], {
+          final opening = sent.firstWhere((m) => m['type'] == 'open');
+          expect(opening['at'], {
             'chapter': accept ? 2 : 1,
             'block': 0,
             'offset': 0,
           });
+          expect(opening['confirmInitial'], accept ? true : null);
+          // This session retained continuous scrolling. Model the real
+          // renderer's exact initial-place acknowledgement: pages cannot
+          // replace scroll, and unconfirmed anchors must never be persisted.
+          expect(
+            tester
+                .widget<EpubViewportPage>(find.byType(EpubViewportPage))
+                .choices
+                .mode,
+            EpubViewportMode.scroll,
+          );
           await reply({'type': 'ready', 'fonts': <String>[]});
-          await reply(place(accept ? 2 : 1, 0));
+          await reply({
+            ...place(accept ? 2 : 1, 0),
+            'mode': 'scroll',
+            'page': null,
+            'pages': null,
+            'confirmed': accept,
+          });
           await close();
         }
 

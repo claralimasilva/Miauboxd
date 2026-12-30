@@ -14,6 +14,7 @@ import 'epub_viewport_reader.dart';
 import 'kosync_progress_preview.dart';
 import 'kosync_viewport_session.dart';
 import 'local_epub.dart';
+import 'miau_spacing.dart';
 
 /// Enabled explicitly by the Android app build. Other builds keep the old
 /// reader; no preference can turn this flag on.
@@ -351,6 +352,7 @@ Future<bool> openEpubViewport(
                   content: Text(
                     'KOSync em $percent%. Ir para a posição exata no leitor?',
                   ),
+                  actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(dialog, false),
