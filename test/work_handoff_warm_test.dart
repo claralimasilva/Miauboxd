@@ -1,7 +1,9 @@
 import 'dart:async';
 
+// EntryDialog is a legacy Flutter Material widget; match the existing tests.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart';
 
@@ -121,9 +123,6 @@ void main() {
     final controller = EntryHandoffCloseController();
     await tester.pumpWidget(
       MaterialApp(
-        // EntryDialog still uses Flutter's legacy Material widgets.
-        builder: (context, child) =>
-            MaterialUiCompatibilityBridge(child: child!),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -193,9 +192,6 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        // EntryDialog still uses Flutter's legacy Material widgets.
-        builder: (context, child) =>
-            MaterialUiCompatibilityBridge(child: child!),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
