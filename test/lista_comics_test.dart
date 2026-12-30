@@ -258,6 +258,8 @@ void main() {
       extra: {homeOrderKey(MediaKind.book): HomeOrder.title.name},
     );
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    // Allow the startup gallery-presence probe to complete or time out.
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     final books = find.byKey(const ValueKey('home-collapse-book'));
     Finder row(String id) => find.byKey(ValueKey('library-row-$id'));
@@ -338,6 +340,8 @@ void main() {
         ),
       ]);
       await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+      // Allow the startup gallery-presence probe to complete or time out.
+      await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       final books = find.byKey(const ValueKey('home-collapse-book'));
       final comics = find.byKey(const ValueKey('home-collapse-comics'));
@@ -382,6 +386,8 @@ void main() {
         isTrue,
       );
       await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+      // Allow the startup gallery-presence probe to complete or time out.
+      await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-collapse-book')), findsNothing);
       expect(find.byKey(const ValueKey('home-collapse-comics')), findsNothing);
