@@ -1390,7 +1390,6 @@ class _EntryDialogState extends State<EntryDialog> {
         exactEntry() &&
         _monitorActionsCurrent() &&
         identical(widget.miauyomiChapters, panel) &&
-        panel is MiauyomiChapterHistoryPanel &&
         panel.current();
 
     return MiauyomiHandoffButton(
@@ -1399,8 +1398,7 @@ class _EntryDialogState extends State<EntryDialog> {
       workIdentity: (entry?.id, entry?.incarnationId, identity),
       accountRevision: MiauCloud.localAccountRevision,
       linkedScopeCurrent: exactPanel ? scopeCurrent : null,
-      lookupLinked:
-          exactPanel && entry != null && panel is MiauyomiChapterHistoryPanel
+      lookupLinked: exactPanel
           ? (live) async {
               bool current() => live() && scopeCurrent();
               if (!current()) throw MiauyomiMonitorIssue.accountUnavailable;

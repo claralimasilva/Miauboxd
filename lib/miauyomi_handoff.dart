@@ -333,13 +333,15 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                         channel,
                         prepared.token!,
                       );
-                      if (current() &&
+                      if (context.mounted &&
+                          current() &&
                           result != MiauyomiDispatchResult.dispatched) {
                         await showMiauyomiDispatchFailure(context, result);
                       }
                       return;
                     }
                     if (prepared.state == MiauyomiLinkedOpenState.unavailable) {
+                      if (!context.mounted || !current()) return;
                       await showMiauyomiDispatchFailure(
                         context,
                         MiauyomiDispatchResult.routeUnavailable,
@@ -349,7 +351,7 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                     // A verified absence may offer a separate explicit search.
                   }
                 } catch (_) {
-                  if (current()) {
+                  if (context.mounted && current()) {
                     await showMiauyomiDispatchFailure(
                       context,
                       MiauyomiDispatchResult.launchFailed,
@@ -366,6 +368,7 @@ class _MiauyomiHandoffButtonState extends State<MiauyomiHandoffButton>
                 // Production entry handoffs always carry that validated title.
                 if (request.kind != MiauyomiSearchKind.title) return;
               }
+              if (!context.mounted || !current()) return;
               final confirmed = await confirmMiauyomiSearch(
                 context,
                 request,
