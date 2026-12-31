@@ -177,7 +177,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Home hides planned comics and keeps active comics', (
+  testWidgets('Home shows active comics only and leaves Quero ler in Lista', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
@@ -185,17 +185,17 @@ void main() {
     final prefs = await setupPrefs([
       MediaEntry(
         id: 'anilist:manga:101',
-        title: 'Comic',
+        title: 'Planned comic',
         kind: MediaKind.book,
         status: MediaStatus.planned,
         platforms: ['Manhwa'],
       ),
       MediaEntry(
-        id: 'anilist:manga:202',
+        id: 'custom:active-comic',
         title: 'Active comic',
         kind: MediaKind.book,
         status: MediaStatus.active,
-        platforms: ['Manhwa'],
+        platforms: ['HQ'],
       ),
       MediaEntry(
         id: 'book:active',
@@ -213,12 +213,13 @@ void main() {
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
     expect(find.text('Início (2)'), findsOneWidget);
+    expect(find.text('Planned comic'), findsNothing);
     expect(
       find.byKey(const ValueKey('library-row-anilist:manga:101')),
       findsNothing,
     );
     expect(
-      find.byKey(const ValueKey('library-row-anilist:manga:202')),
+      find.byKey(const ValueKey('library-row-custom:active-comic')),
       findsOneWidget,
     );
     final comics = find.byKey(const ValueKey('home-collapse-comics'));

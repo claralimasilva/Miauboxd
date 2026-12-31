@@ -108,6 +108,7 @@ class LibraryIndex {
         platform: platform,
       );
     }
+    // Quero ler stays in Lista, including comics added by Miauyomi.
     yield* candidates(
       status: MediaStatus.active,
       kinds: kinds,

@@ -762,7 +762,6 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _readingWorkLink = false;
   bool _closingEntryForLink = false;
   EntryHandoffCloseController? _entryHandoff;
-  final _comicReaderHandoff = LocalComicReaderHandoff();
   bool get _workLinkForeground =>
       WidgetsBinding.instance.lifecycleState == null ||
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -799,9 +798,6 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!current()) return;
     _closingEntryForLink = true;
     try {
-      if (!await _comicReaderHandoff.closeIfCurrent(current) || !current()) {
-        return;
-      }
       final result = await controller.closeForHandoff(
         current,
         beforeClose: _workLinks.markActiveClosing,
@@ -873,6 +869,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             cloudAutomaticEnabled(view.prefs) &&
             !cloudSyncBlocked &&
             !cloudOperationBusy &&
+            mounted &&
             ModalRoute.of(context)?.isCurrent == true) {
           final localOwner = view.prefs.getString(cloudLocalOwnerKey);
           if (localOwner == null ||
@@ -1888,7 +1885,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     int ownerRevision,
     bool Function() detailsOpen,
     VoidCallback onIdentityAssigned, {
-    LocalComicReaderHandoff? readerHandoff,
+    ComicReaderHandoffController? readerHandoff,
   }) {
     final store = widget.store;
     if (store == null || saved.isFanfic || !isDiscoverComic(saved)) {
@@ -1987,7 +1984,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       },
       prepare: prepare,
-      readerHandoff: readerHandoff,
+      handoff: readerHandoff,
     );
   }
 
@@ -2100,7 +2097,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             if (identical(savedEntry, work)) {
               deletionSnapshot = encodeLibrary([work]);
             }
-          }, readerHandoff: handoff == null ? null : _comicReaderHandoff);
+          }, readerHandoff: handoff?.reader);
         },
         miauyomiChapters:
             miauyomiHistoryEnabled &&

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import 'discover_comics.dart';
 import 'library.dart';
 
 /// A chapter already accepted by the confirmed-link contract in PR #238.
@@ -84,7 +85,8 @@ class MiauyomiChapterHistory extends ChangeNotifier {
       entry.kind == MediaKind.book &&
       !entry.isFanfic &&
       (_aliases(entry).isNotEmpty ||
-          entry.platforms.any(_comicFormats.contains));
+          entry.platforms.any(_comicFormats.contains) ||
+          isDiscoverComic(entry));
 
   void receive(MiauyomiChapterRead read) {
     if (read.ownerId != ownerId ||
