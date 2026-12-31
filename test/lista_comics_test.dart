@@ -214,6 +214,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Início (2)'), findsOneWidget);
     expect(find.text('Planned comic'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('library-row-anilist:manga:101')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('library-row-custom:active-comic')),
+      findsOneWidget,
+    );
     final comics = find.byKey(const ValueKey('home-collapse-comics'));
     final books = find.byKey(const ValueKey('home-collapse-book'));
     expect(comics, findsOneWidget);
@@ -228,6 +236,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<HomeSectionCollapseButton>(comics).collapsed, isTrue);
     expect(tester.widget<HomeSectionCollapseButton>(books).collapsed, isFalse);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('wishlist-work-anilist:manga:101')),
+      findsOneWidget,
+    );
   });
 
   MediaEntry homeReading(

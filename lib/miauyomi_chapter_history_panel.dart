@@ -710,7 +710,10 @@ Object _monitorPanelIdentity(MiauyomiChapterHistoryPanel panel) => (
 );
 
 class _MiauyomiChapterHistoryPanelState
-    extends State<MiauyomiChapterHistoryPanel> {
+    extends State<MiauyomiChapterHistoryPanel>
+    with WidgetsBindingObserver {
+  bool _backgrounded = false;
+  bool _refreshOnReturn = false;
   int _epoch = 0;
   bool _busy = false;
   bool _loadingMore = false;
@@ -804,13 +807,40 @@ class _MiauyomiChapterHistoryPanelState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refresh();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgrounded = true;
+    }
+    if (state != AppLifecycleState.resumed || !_backgrounded) return;
+    _backgrounded = false;
+    _refreshOnReturn = true;
+    _drainReturnRefresh();
+  }
+
+  void _drainReturnRefresh() {
+    if (!_refreshOnReturn ||
+        !_currentWork ||
+        _busy ||
+        _loadingMore ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    _refreshOnReturn = false;
+    unawaited(_refresh());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _epoch++;
     _actionsController?._unbind(_actionsToken);
     super.dispose();
@@ -908,7 +938,13 @@ class _MiauyomiChapterHistoryPanelState
         expectedRevision: expectedRevision,
       );
       if (!current()) return;
-      _update(() => _monitoring = monitoring);
+      _update(() {
+        _monitoring = monitoring;
+        if (monitoring.state != MiauyomiMonitoring.linked) {
+          _page = null;
+          _chapters = const [];
+        }
+      });
       // Only a linked work fetches chapters automatically. A secondary read
       // must never hide a status or activation proven by the first RPC.
       if (enabled != null || monitoring.state != MiauyomiMonitoring.linked) {
@@ -940,7 +976,10 @@ class _MiauyomiChapterHistoryPanelState
     } catch (_) {
       if (current()) _showIssue(MiauyomiMonitorIssue.unavailable);
     } finally {
-      if (current()) _update(() => _busy = false);
+      if (current()) {
+        _update(() => _busy = false);
+        _drainReturnRefresh();
+      }
     }
   }
 
@@ -1011,7 +1050,10 @@ class _MiauyomiChapterHistoryPanelState
     } catch (_) {
       if (current()) _update(() => _historyUnavailable = true);
     } finally {
-      if (current()) _update(() => _loadingMore = false);
+      if (current()) {
+        _update(() => _loadingMore = false);
+        _drainReturnRefresh();
+      }
     }
   }
 

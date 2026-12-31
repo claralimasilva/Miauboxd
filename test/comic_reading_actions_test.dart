@@ -609,6 +609,7 @@ void main() {
   testWidgets('estado confirmado não depende da consulta de capítulos', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     var monitoring = MiauyomiMonitoring.disabled;
     var failStatus = false;
     var historyQueries = 0;
@@ -662,7 +663,8 @@ void main() {
     expect(historyQueries, 0);
 
     monitoring = MiauyomiMonitoring.linked;
-    await tester.tap(refresh);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(historyQueries, 1);
     expect(find.text('Ativo'), findsOneWidget);
