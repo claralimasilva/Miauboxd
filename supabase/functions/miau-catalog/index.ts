@@ -1,3 +1,15 @@
+// Call only after Supabase Auth has verified this exact bearer and returned its user.
+// Prevent the dedicated Viagens OAuth token from using this unrelated service.
+function outsideViagensOAuth(authorization: string,verifiedId: string) {
+  try {
+    if(typeof authorization!=="string"||!authorization.startsWith("Bearer "))return false;
+    const p=authorization.slice(7).split(".");
+    if(p.length!==3||!p[1]||!/^[A-Za-z0-9_-]+$/.test(p[1]))return false;
+    const b=p[1].replace(/-/g,"+").replace(/_/g,"/");
+    const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.padEnd(Math.ceil(b.length/4)*4,"=")),c=>c.charCodeAt(0))));
+    return claims.sub===verifiedId && claims.client_id!=="3bee197a-a755-40b8-aee8-c755012e040e";
+  }catch{return false;}
+}
 import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires, type Provider } from "./routes.ts";
 import { omdbNotFound, providerFailure } from "./provider_result.ts";
 import { MangaVerifyError, boundedText, cachedManga, fetchVerifiedManga, mangaVerifyRequest, type MangaProvider, type MangaVerification } from "./manga_verify.ts";
@@ -408,6 +420,7 @@ Deno.serve(async req => {
       if (!userResponse.ok) throw new Failure(401,"invalid_session");
       const user = await userResponse.json();
       if (typeof user.id !== "string" || !user.id || user.is_anonymous === true) throw new Failure(401,"invalid_session");
+      if (!outsideViagensOAuth(auth,user.id)) throw new Failure(403,"app_not_allowed");
       userId = user.id;
     } else {
       // Guest use creates no Supabase account or session. This is a public,
