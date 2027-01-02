@@ -1,3 +1,15 @@
+// Call only after Supabase Auth has verified this exact bearer and returned its user.
+// Prevent the dedicated Viagens OAuth token from using this unrelated service.
+function outsideViagensOAuth(authorization: string,verifiedId: string) {
+  try {
+    if(typeof authorization!=="string"||!authorization.startsWith("Bearer "))return false;
+    const p=authorization.slice(7).split(".");
+    if(p.length!==3||!p[1]||!/^[A-Za-z0-9_-]+$/.test(p[1]))return false;
+    const b=p[1].replace(/-/g,"+").replace(/_/g,"/");
+    const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.padEnd(Math.ceil(b.length/4)*4,"=")),c=>c.charCodeAt(0))));
+    return claims.sub===verifiedId && claims.client_id!=="3bee197a-a755-40b8-aee8-c755012e040e";
+  }catch{return false;}
+}
 import {allowedEndpoint,workDestination} from "../miau-web-push/rules.ts";
 const env=(name:string)=>Deno.env.get(name)??"";
 const cors={"Access-Control-Allow-Origin":"https://miauboxd.vercel.app","Access-Control-Allow-Headers":"authorization,apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
@@ -18,6 +30,7 @@ Deno.serve(async request=>{
     if(!verified.ok)return reply(401,{error:"auth"});
     const user=await verified.json();
     if(typeof user.id!=="string"||user.is_anonymous===true)return reply(401,{error:"auth"});
+    if(!outsideViagensOAuth(bearer,user.id))return reply(403,{error:"app_not_allowed"});
     const raw=await request.text();
     if(raw.length>40000)return reply(413,{error:"size"});
     const data=JSON.parse(raw);
