@@ -6,6 +6,8 @@
 
 # Próxima versão
 
+- Em Ajustes, Cole do Miau Viagens para conferir um livro, filme, série ou anime e escolher a obra sem duplicar a biblioteca ou salvar automaticamente.
+
 - No leitor de quadrinhos, a pinça amplia ou reduz a página sem acionar a troca de página ou a rolagem.
 - Quadrinhos em **Quero ler** também não aparecem no Início quando fixados (sem remover a preferência de fixação).
 - Ao voltar do Miauyomi, a verificação de revisão pendente da Conta Miau é reaproveitada e a gaveta Capítulos consulta novamente o vínculo e o progresso ao retornar.
