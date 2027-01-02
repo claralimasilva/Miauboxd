@@ -117,6 +117,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         final search = await showDialog<bool>(
           context: origin,
           builder: (dialogContext) => AlertDialog(
+            actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
             scrollable: true,
             title: const Text('Pesquisar no catálogo?'),
             content: Text(

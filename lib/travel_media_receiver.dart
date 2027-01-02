@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'library.dart';
 import 'miau_travel_handoff.dart';
+import 'miau_spacing.dart';
 
 /// Clipboard text is a search hint, never a library ID or permission to save.
 class TravelMediaHint {
@@ -115,6 +116,7 @@ class _TravelMediaPreviewState extends State<TravelMediaPreview> {
   Widget build(BuildContext context) {
     final hint = _hint;
     return AlertDialog(
+      actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
       title: const Text('Colar do Miau Viagens'),
       scrollable: true,
       content: Column(
@@ -189,6 +191,7 @@ Future<Object?> showTravelMediaMatches(
 }) => showDialog<Object>(
   context: context,
   builder: (dialogContext) => AlertDialog(
+    actionsOverflowButtonSpacing: MiauSpacing.buttonGap,
     scrollable: true,
     title: const Text('Confira a obra na biblioteca'),
     content: Column(
