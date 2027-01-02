@@ -1988,6 +1988,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
+  bool _receivingTravelMedia = false;
   bool _openingEntry = false;
   final _nestedArtistWorks = <String>{};
 

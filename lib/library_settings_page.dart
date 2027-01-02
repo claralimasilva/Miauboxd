@@ -67,6 +67,125 @@ class _SettingsHeading extends StatelessWidget {
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
+  Future<void> _receiveTravelMedia(BuildContext origin) async {
+    if (!mounted ||
+        savingProgress ||
+        cloudOperationBusy ||
+        _openingEntry ||
+        _receivingTravelMedia) {
+      return;
+    }
+    _receivingTravelMedia = true;
+    try {
+      final revision = MiauCloud.localAccountRevision.value;
+      final owner = view.prefs.getString(cloudLocalOwnerKey);
+      bool active() =>
+          mounted &&
+          origin.mounted &&
+          !savingProgress &&
+          !cloudOperationBusy &&
+          !_openingEntry &&
+          MiauCloud.localAccountRevision.value == revision &&
+          view.prefs.getString(cloudLocalOwnerKey) == owner;
+      final hint = await showTravelMediaPreview(origin);
+      if (!origin.mounted || hint == null || !active()) return;
+
+      // The code contains no record identity. A local title match is a candidate
+      // for explicit selection, never an automatic match or import.
+      final matches = hint.localMatches(items);
+      if (matches.isNotEmpty) {
+        final selected = await showTravelMediaMatches(
+          origin,
+          matches,
+          allowCatalog: true,
+        );
+        if (!active() || selected == null) return;
+        if (selected is MediaEntry) {
+          final current = items
+              .where(
+                (item) =>
+                    item.id == selected.id &&
+                    item.incarnationId == selected.incarnationId &&
+                    sameCatalogWork(item, selected),
+              )
+              .firstOrNull;
+          if (current != null) await edit(current);
+          return;
+        }
+        if (selected != TravelMediaChoice.catalog) return;
+      } else {
+        final search = await showDialog<bool>(
+          context: origin,
+          builder: (dialogContext) => AlertDialog(
+            scrollable: true,
+            title: const Text('Pesquisar no catálogo?'),
+            content: Text(
+              'Não encontramos “${hint.title}” na biblioteca local. '
+              'A pesquisa envia o título ao catálogo escolhido pelo Miauboxd; '
+              'nenhuma obra será salva sem sua confirmação.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Pesquisar'),
+              ),
+            ],
+          ),
+        );
+        if (search != true) return;
+      }
+      if (!origin.mounted || !active()) return;
+      final candidate = await Navigator.of(origin).push<MediaEntry>(
+        MaterialPageRoute(
+          builder: (_) => CatalogScreen(
+            kind: hint.kind,
+            query: hint.title,
+            deferDetails: true,
+          ),
+        ),
+      );
+      if (!origin.mounted ||
+          !active() ||
+          candidate == null ||
+          candidate.kind != hint.kind) {
+        return;
+      }
+
+      // A catalog alias may already correspond to a saved item. Re-read the
+      // library after the search and select an existing ID explicitly.
+      final existing = items
+          .where((item) => sameCatalogWork(item, candidate))
+          .toList();
+      if (existing.isNotEmpty) {
+        final selected = await showTravelMediaMatches(
+          origin,
+          existing,
+          allowCatalog: false,
+        );
+        if (!active() || selected is! MediaEntry) return;
+        final current = items
+            .where(
+              (item) =>
+                  item.id == selected.id &&
+                  item.incarnationId == selected.incarnationId &&
+                  sameCatalogWork(item, selected),
+            )
+            .firstOrNull;
+        if (current != null) await edit(current);
+        return;
+      }
+      // Never replace an existing ID if the catalog identity is inconsistent.
+      if (items.any((item) => item.id == candidate.id)) return;
+      if (active()) await edit(candidate, null, null, true);
+    } finally {
+      _receivingTravelMedia = false;
+    }
+  }
+
   static const _coverBatchSize = 5;
   static const _coverFailureReasonLimit = 1000;
 
@@ -1828,6 +1947,20 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ],
         ),
       ),
+    const _SettingsHeading('Viagens'),
+    Card(
+      child: ListTile(
+        leading: const Icon(Icons.luggage_outlined),
+        title: const Text('Colar do Miau Viagens'),
+        subtitle: const Text(
+          'Conferir uma obra para ler ou assistir na viagem',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: savingProgress || cloudOperationBusy || _openingEntry
+            ? null
+            : () => _receiveTravelMedia(context),
+      ),
+    ),
     const _SettingsHeading('Dados e manutenção'),
     Card(
       child: ExpansionTile(
