@@ -754,11 +754,27 @@ void main() {
       await tester.pumpAndSettle();
 
       // Todos os favoritos separates Livros (1) and Quadrinhos (2, including active favorite comic).
-      expect(find.text('Livros (1)'), findsOneWidget);
-      expect(find.text('Quadrinhos (2)'), findsOneWidget);
+      // The list builds rows lazily, so these headings need not be mounted
+      // at the same time on a narrow viewport with enlarged text.
+      final booksHeading = find.text('Livros (1)');
+      final comicsHeading = find.text('Quadrinhos (2)');
+      await tester.scrollUntilVisible(
+        booksHeading,
+        150,
+        scrollable: listScroll,
+      );
+      await tester.pumpAndSettle();
+      expect(booksHeading, findsOneWidget);
+      await tester.scrollUntilVisible(
+        comicsHeading,
+        150,
+        scrollable: listScroll,
+      );
+      await tester.pumpAndSettle();
+      expect(comicsHeading, findsOneWidget);
 
       await chooseDropdown(tester, 'Escolher categoria', 'Quadrinhos');
-      expect(find.text('Quadrinhos (2)'), findsWidgets);
+      expect(comicsHeading, findsWidgets);
       await chooseDropdown(tester, 'Escolher subtipo', 'Webtoons');
       final webtoonRow = find.byKey(
         const ValueKey('library-row-anilist:manga:205'),

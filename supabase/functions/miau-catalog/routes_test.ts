@@ -333,6 +333,19 @@ Deno.test("similar and native manga verification use the real gateway handler wi
   const secret = "synthetic-tmdb-secret";
   const service = "synthetic-service-role";
   const anon = "synthetic-anon";
+  // These tokens are accepted only by this test's fake Auth endpoint.
+  // Their payloads model verified claims; the fake signature isn't real.
+  const verifiedId = "synthetic-user-id";
+  const jwt = (claims: Record<string, string>) =>
+    "Bearer eyJhbGciOiJIUzI1NiJ9." +
+    btoa(JSON.stringify(claims)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") +
+    ".synthetic";
+  const userBearer = jwt({sub: verifiedId});
+  const viagensBearer = jwt({
+    sub: verifiedId, client_id: "3bee197a-a755-40b8-aee8-c755012e040e",
+  });
+  const wrongSubjectBearer = jwt({sub: "different-user-id"});
+  const malformedBearer = "Bearer synthetic-user";
   const base = "https://fixture.invalid";
   const cache = new Map<string, unknown>();
   const quotas: {p_scope:string;p_limit:number}[] = [];
@@ -366,13 +379,13 @@ Deno.test("similar and native manga verification use the real gateway handler wi
         if (url.pathname === "/auth/v1/user") {
           authCalls++;
           check(headers.get("apikey") === anon);
-          return headers.get("authorization") === "Bearer synthetic-user"
-            ? json({id:"synthetic-user-id",is_anonymous:false})
+          return [userBearer, viagensBearer, wrongSubjectBearer, malformedBearer].includes(headers.get("authorization") ?? "")
+            ? json({id:verifiedId,is_anonymous:false})
             : json({},401);
         }
         if(url.pathname==="/rest/v1/rpc/miauboxd_miauyomi_verify_catalog_v1"){
           verifyCalls++;
-          check(headers.get("authorization")==="Bearer synthetic-user"&&headers.get("apikey")===anon);
+          check(headers.get("authorization")===userBearer&&headers.get("apikey")===anon);
           check(init?.method==="POST"&&String(init.body)==="{}");
           return json(verifyAllowed,verifyAllowed?200:403);
         }
@@ -433,7 +446,7 @@ Deno.test("similar and native manga verification use the real gateway handler wi
       }));
     const params = {language:"pt-BR",page:"1"};
     // Authenticated and guest requests both pass through existing limits.
-    const movie = await request("/3/movie/42/similar",params,"Bearer synthetic-user");
+    const movie = await request("/3/movie/42/similar",params,userBearer);
     check(movie.status === 200 && movie.headers.get("X-Miau-Public-Catalog") === "1");
     const movieData = await movie.text();
     check(JSON.parse(movieData).results[0].id === 99 && !movieData.includes(secret));
@@ -468,6 +481,11 @@ Deno.test("similar and native manga verification use the real gateway handler wi
     }
     check(quotas.length === previousQuotas && upstream.length === 2);
     check((await request("/3/movie/42/similar",params,"Bearer invalid")).status === 401);
+    for (const auth of [viagensBearer, wrongSubjectBearer, malformedBearer]) {
+      const denied = await request("/3/movie/42/similar", params, auth);
+      check(denied.status === 403 && (await denied.json()).error === "app_not_allowed");
+    }
+    check(quotas.length === previousQuotas && upstream.length === 2);
     check(upstream.length === 2);
     denyQuota = true;
     const limited = await request("/3/tv/42/similar",params);
@@ -479,22 +497,23 @@ Deno.test("similar and native manga verification use the real gateway handler wi
       body:JSON.stringify({provider:"anilist",path:"/manga/verify",params:{id}})
     }));
     check((await manga("42")).status===401&&verifyUpstreams===0&&verifyCalls===0);
+    check((await manga("42",viagensBearer)).status===403&&verifyUpstreams===0&&verifyCalls===0);
     verifyAllowed=false;
-    check((await manga("42","Bearer synthetic-user")).status===403&&verifyUpstreams===0&&verified.size===0);
+    check((await manga("42",userBearer)).status===403&&verifyUpstreams===0&&verified.size===0);
     verifyAllowed=true;
     const {poster:oldPoster,...legacyMetadata}=parseManga("anilist","42",fixtureAni());
     check(oldPoster===aniPoster(42));
     verified.set("anilist:42",{metadata:legacyMetadata,expires_at:new Date(Date.now()+90000).toISOString()});
-    const v=await manga("42","Bearer synthetic-user");
+    const v=await manga("42",userBearer);
     const vBody=await v.json();
     check(v.status===200&&vBody.id==="42"&&vBody.poster===aniPoster(42)&&verified.size===1&&verifyUpstreams===1);
-    check((await manga("42","Bearer synthetic-user")).status===200&&verifyUpstreams===1);
+    check((await manga("42",userBearer)).status===200&&verifyUpstreams===1);
     verifyAllowed=false;
-    check((await manga("42","Bearer synthetic-user")).status===403&&verifyUpstreams===1);
+    check((await manga("42",userBearer)).status===403&&verifyUpstreams===1);
     verifyAllowed=true;verifyWriteFail=true;
-    check((await manga("43","Bearer synthetic-user")).status===503&&!verified.has("anilist:43"));
+    check((await manga("43",userBearer)).status===503&&!verified.has("anilist:43"));
     verifyWriteFail=false;denyAfterFetch=true;
-    check((await manga("44","Bearer synthetic-user")).status===403);
+    check((await manga("44",userBearer)).status===403);
     check(verifyUpstreams===3&&verified.has("anilist:44"));
     check(quotas.some(row=>row.p_scope.startsWith("yv:um:")&&row.p_scope.length<=100&&row.p_limit===20));
   } finally {
